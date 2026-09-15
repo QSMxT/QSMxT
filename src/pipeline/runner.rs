@@ -330,6 +330,8 @@ pub fn run_pipeline_cached(
         stage_chi_separation(&mut ctx, &mask_path, progress)?;
     }
 
+    stage_output_space(&mut ctx, progress)?;
+
     ctx.state.mark_run_complete();
     ctx.state.save(&state_path)?;
 
@@ -385,6 +387,118 @@ fn validate_run_dims(run: &QsmRun, reference: &NiftiData) -> crate::Result<()> {
     }
 
     Ok(())
+}
+
+/// Put the derivatives back on the grid the data was acquired on.
+///
+/// A run that was resampled to axial reconstructs, and by default writes, on the cardinal grid.
+/// That is the wrong place for anything the caller already holds in the acquired space — a FLIRT
+/// matrix is defined in a coordinate space derived from the image's dimensions and voxel sizes,
+/// so applying one to a volume on a different grid gives a wrong registration rather than an
+/// error. `--output-space working` keeps the resampled grid for callers who want it.
+///
+/// Each kind of volume travels the way it must: masks by nearest neighbour, wrapped phase with
+/// its magnitude through the complex domain, everything else trilinearly. This is a second
+/// interpolation on top of the first, so the result is slightly smoother than a reconstruction
+/// that was never resampled.
+fn stage_output_space(ctx: &mut StageContext, progress: &dyn Fn(&str)) -> crate::Result<()> {
+    let Some((dst_dims, dst_affine)) = ctx.meta.source_geometry else { return Ok(()) };
+    if ctx.config.pipeline.output_space != crate::pipeline::config::OutputSpace::Acquired {
+        log::info!("Leaving outputs on the resampled grid (--output-space working)");
+        return Ok(());
+    }
+    let params = serde_json::json!({ "space": "acquired", "dims": [dst_dims.0, dst_dims.1, dst_dims.2] });
+    if ctx.is_cached_with_params("output_space", None, &params) {
+        return Ok(());
+    }
+    let t = Instant::now();
+    progress("Resampling outputs to the acquired grid");
+    log::info!(
+        "Returning outputs to the acquired grid: {}x{}x{} -> {}x{}x{}",
+        ctx.meta.dims.0, ctx.meta.dims.1, ctx.meta.dims.2, dst_dims.0, dst_dims.1, dst_dims.2
+    );
+
+    let src_dims = ctx.meta.dims;
+    let src_affine = ctx.meta.affine;
+    let anat = ctx.output.anat_dir(&ctx.run.key);
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&anat)
+        .map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path()))
+            .filter(|p| p.extension().map(|e| e == "nii").unwrap_or(false))
+            .collect())
+        .unwrap_or_default();
+    files.sort();
+
+    // Phase is only meaningful alongside its magnitude, so handle those pairs first and skip
+    // them in the scalar pass.
+    let mut done: std::collections::HashSet<PathBuf> = std::collections::HashSet::new();
+    for phase_path in files.iter().filter(|p| p.to_string_lossy().contains("part-phase")) {
+        let mag_path = PathBuf::from(phase_path.to_string_lossy().replace("part-phase", "part-mag"));
+        if !mag_path.exists() {
+            continue;
+        }
+        let (phase, mag) = (load_volume(phase_path)?, load_volume(&mag_path)?);
+        let resampled = qsm_core::geometry::resample_complex_onto(
+            &mag, &phase, src_dims, &src_affine, dst_dims, &dst_affine,
+        );
+        if let Some((new_mag, new_phase)) = resampled {
+            write_on_grid(phase_path, &new_phase, dst_dims, &dst_affine)?;
+            write_on_grid(&mag_path, &new_mag, dst_dims, &dst_affine)?;
+            done.insert(phase_path.clone());
+            done.insert(mag_path);
+        }
+    }
+
+    for f in files.iter().filter(|f| !done.contains(*f)) {
+        let is_mask = f.file_name().map(|n| n.to_string_lossy().contains("mask")).unwrap_or(false);
+        if is_mask {
+            let m: Vec<u8> = load_volume(f)?.iter().map(|v| if *v > 0.5 { 1u8 } else { 0u8 }).collect();
+            if let Some(out) = qsm_core::geometry::resample_mask_onto(&m, src_dims, &src_affine, dst_dims, &dst_affine) {
+                let as_f64: Vec<f64> = out.iter().map(|v| *v as f64).collect();
+                write_on_grid(f, &as_f64, dst_dims, &dst_affine)?;
+            }
+        } else if let Some(out) =
+            qsm_core::geometry::resample_onto(&load_volume(f)?, src_dims, &src_affine, dst_dims, &dst_affine)
+        {
+            write_on_grid(f, &out, dst_dims, &dst_affine)?;
+        }
+    }
+
+    ctx.complete_step("output_space", None, params, &[], files, t)?;
+    log_step_done("Output space", t);
+    Ok(())
+}
+
+/// Overwrite a NIfTI with data on a different grid.
+fn write_on_grid(path: &Path, data: &[f64], dims: (usize, usize, usize), affine: &[f64; 16]) -> crate::Result<()> {
+    let voxel_size = qsm_core::geometry::voxel_sizes_from_affine(affine);
+    io::save_nifti_to_file(path, data, dims, voxel_size, affine).map_err(QsmxtError::NiftiIo)
+}
+
+/// The box the FFT-based stages reconstruct in.
+///
+/// FFT cost is `O(N log N)` in the whole grid, but the brain fills a fifth of an acquired volume
+/// and a tenth of a resampled one. Reconstructing in a box around the mask and padding the answer
+/// back is close to free; see `qsm_core::crop`. Returns the full grid when cropping is disabled,
+/// when the mask does not allow a worthwhile box, or when the saving would be marginal.
+fn crop_box_for(ctx: &StageContext, mask: &[u8], stage: &str) -> qsm_core::crop::CropBox {
+    let full = qsm_core::crop::CropBox::full(ctx.meta.dims);
+    if !ctx.config.pipeline.crop_to_mask {
+        return full;
+    }
+    let b = qsm_core::crop::crop_box_for_mask(
+        mask, ctx.meta.dims, ctx.meta.voxel_size, ctx.config.pipeline.crop_margin_mm,
+    );
+    // Copying the volumes is only worth it if the grid actually shrinks.
+    if b.reduction() < 1.1 {
+        return full;
+    }
+    log::info!(
+        "{}: reconstructing in {}x{}x{} instead of {}x{}x{} ({:.1}x fewer voxels, {:.0} mm margin)",
+        stage, b.dims.0, b.dims.1, b.dims.2,
+        b.full_dims.0, b.full_dims.1, b.full_dims.2, b.reduction(),
+        ctx.config.pipeline.crop_margin_mm,
+    );
+    b
 }
 
 /// Work out the grid and B0 direction the pipeline will actually reconstruct on.
@@ -1704,8 +1818,9 @@ fn stage_standard_qsm(
         let mask = load_mask(mask_path)?;
 
         let (_, bg_config, _, _) = crate::pipeline::config::to_pipeline_stages(ctx.config);
+        let cb = crop_box_for(ctx, &mask, "Background removal");
         let scan_meta = crate::pipeline::config::to_scan_metadata(
-            ctx.meta.dims, ctx.meta.voxel_size, &ctx.meta.echo_times,
+            cb.dims, ctx.meta.voxel_size, &ctx.meta.echo_times,
             ctx.meta.field_strength, ctx.meta.b0_direction,
         );
 
@@ -1714,10 +1829,17 @@ fn stage_standard_qsm(
         log::info!("Background removal ({})", bf_name);
         let (mut prog, _) = iter_progress_bar(&ctx.run.key.to_string(), &bf_name);
         let bg_result = qsm_core::pipeline::run_bg_removal(
-            &field_ppm, &mask, &scan_meta, &bg_config, &mut *prog,
+            &qsm_core::crop::crop_volume(&field_ppm, &cb),
+            &qsm_core::crop::crop_volume(&mask, &cb),
+            &scan_meta, &bg_config, &mut *prog,
         ).map_err(|e| QsmxtError::Config(format!("bg removal: {}", e)))?;
 
-        let (local_field, eroded_mask) = (bg_result.local_field_ppm, bg_result.eroded_mask);
+        // Back onto the full grid: the local field and the eroded mask are both undefined
+        // outside the box, so zero is the right fill for each.
+        let (local_field, eroded_mask) = (
+            qsm_core::crop::uncrop_volume(&bg_result.local_field_ppm, &cb, 0.0),
+            qsm_core::crop::uncrop_volume(&bg_result.eroded_mask, &cb, 0u8),
+        );
         save_volume(&local_field_path, &local_field, ctx.meta)?;
         save_mask(&bg_mask_path, &eroded_mask, ctx.meta)?;
         ctx.complete_step("bgremove", Some(&bf_name),
@@ -1796,15 +1918,18 @@ fn stage_standard_qsm(
         let eroded_mask = if skip_bgremove { load_mask(mask_path)? } else { load_mask(&bg_mask_path)? };
 
         let (_, _, inv_config, _) = crate::pipeline::config::to_pipeline_stages(ctx.config);
+        // The dipole kernel has infinite support, so this is the stage most exposed to the
+        // periodic boundary moving inward; the margin is there to keep it off the object.
+        let cb = crop_box_for(ctx, &eroded_mask, "Dipole inversion");
         let scan_meta = crate::pipeline::config::to_scan_metadata(
-            ctx.meta.dims, ctx.meta.voxel_size, &ctx.meta.echo_times,
+            cb.dims, ctx.meta.voxel_size, &ctx.meta.echo_times,
             ctx.meta.field_strength, ctx.meta.b0_direction,
         );
 
         // Load combined magnitude for MEDI edge weighting
         let mag_combined_path = ctx.output.magnitude_path(&ctx.run.key);
         let magnitude: Option<Vec<f64>> = if mag_combined_path.exists() {
-            Some(load_volume(&mag_combined_path)?)
+            Some(qsm_core::crop::crop_volume(&load_volume(&mag_combined_path)?, &cb))
         } else {
             None
         };
@@ -1814,9 +1939,11 @@ fn stage_standard_qsm(
         log::info!("Dipole inversion ({})", alg_name);
         let (mut prog, _) = iter_progress_bar(&ctx.run.key.to_string(), &alg_name);
         let chi = qsm_core::pipeline::run_dipole_inversion(
-            &local_field, &eroded_mask, &scan_meta, &inv_config,
-            magnitude.as_deref(), &mut *prog,
+            &qsm_core::crop::crop_volume(&local_field, &cb),
+            &qsm_core::crop::crop_volume(&eroded_mask, &cb),
+            &scan_meta, &inv_config, magnitude.as_deref(), &mut *prog,
         ).map_err(|e| QsmxtError::Config(format!("inversion: {}", e)))?;
+        let chi = qsm_core::crop::uncrop_volume(&chi, &cb, 0.0);
         save_volume(&chi_raw_path, &chi, ctx.meta)?;
         let lf_input = if skip_bgremove { field_path } else { local_field_path.as_path() };
         let mask_input = if skip_bgremove { mask_path } else { bg_mask_path.as_path() };

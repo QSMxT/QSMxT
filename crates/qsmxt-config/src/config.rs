@@ -407,10 +407,25 @@ pub struct PipelineToggles {
     pub do_chi_separation: bool,
     pub export_dicom: bool,
     pub obliquity_threshold: f64,
+    /// Reconstruct inside a box around the mask rather than the whole field of view. Pure speed
+    /// on paper, but it moves the FFT's periodic boundary closer to the object, so it is opt-in.
+    #[serde(default)]
+    pub crop_to_mask: bool,
+    /// Margin in millimetres around the mask when `crop_to_mask` is set. Must clear the largest
+    /// SMV kernel in use (V-SHARP defaults to 12 mm) and leave the dipole kernel room.
+    #[serde(default = "default_crop_margin_mm")]
+    pub crop_margin_mm: f64,
+    /// Which grid the derivatives are written on when the run was resampled to axial. `Acquired`
+    /// (the default) puts them back where the data came from, so transforms the caller already
+    /// holds still apply; `Working` leaves them on the resampled grid.
+    #[serde(default)]
+    pub output_space: OutputSpace,
 }
 impl Default for PipelineToggles {
     fn default() -> Self {
-        Self { do_qsm: true, do_swi: false, do_t2starmap: false, do_r2starmap: false, do_r2map: false, do_r2primemap: false, do_chi_separation: false, export_dicom: false, obliquity_threshold: -1.0 }
+        Self { do_qsm: true, do_swi: false, do_t2starmap: false, do_r2starmap: false, do_r2map: false, do_r2primemap: false, do_chi_separation: false, export_dicom: false, obliquity_threshold: -1.0,
+            crop_to_mask: false, crop_margin_mm: default_crop_margin_mm(),
+            output_space: OutputSpace::Acquired }
     }
 }
 
@@ -431,6 +446,29 @@ pub struct FieldMappingConfig {
     pub linear_fit: LinearFitConfig,
 }
 fn default_coil_combination_sigma() -> [f64; 3] { [10.0, 10.0, 5.0] }
+
+fn default_crop_margin_mm() -> f64 { 16.0 }
+
+/// Grid the derivatives are written on after an axial resampling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum OutputSpace {
+    /// The grid the data was acquired on — a second interpolation, but the space any
+    /// precomputed transform expects.
+    #[default]
+    Acquired,
+    /// The grid the pipeline reconstructed on.
+    Working,
+}
+
+impl std::fmt::Display for OutputSpace {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OutputSpace::Acquired => write!(f, "acquired"),
+            OutputSpace::Working => write!(f, "working"),
+        }
+    }
+}
 
 impl Default for FieldMappingConfig {
     fn default() -> Self {

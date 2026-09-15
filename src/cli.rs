@@ -1060,6 +1060,23 @@ pub struct PipelineArgs {
     #[arg(long)]
     pub obliquity_threshold: Option<f64>,
 
+    /// Reconstruct inside a box around the mask instead of the whole field of view. Cuts the
+    /// FFT-bound stages roughly in proportion to the voxels removed. Outputs are written on the
+    /// full grid either way; this only changes where the arithmetic happens.
+    #[arg(long)]
+    pub crop_to_mask: bool,
+
+    /// Margin in mm around the mask when --crop-to-mask is set (default 16). Must clear the
+    /// largest SMV kernel in use; V-SHARP defaults to 12 mm.
+    #[arg(long)]
+    pub crop_margin_mm: Option<f64>,
+
+    /// Grid to write derivatives on when the run was resampled to axial. `acquired` (default)
+    /// puts them back where the data came from, so transforms you already hold still apply;
+    /// `working` leaves them on the resampled grid and avoids a second interpolation.
+    #[arg(long, value_enum)]
+    pub output_space: Option<OutputSpaceArg>,
+
     /// Mask preset: robust-threshold, bet, or hd-bet (HD-BET deep-learning brain extraction +
     /// signal-gated erosion; needs a deep-learning build)
     #[arg(long, value_enum)]
@@ -2732,6 +2749,11 @@ pub enum QsmAlgorithmArg {
     Xqsm, Qsmnet, QsmnetPlus, Autoqsm, Qsmgan, Ir2qsm, Lpcnn, ModlQsm, Nextqsm,
     // End-to-end DL reconstructions from wrapped phase (no separate unwrap/BFR).
     Iqsm, IqsmPlus,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]
+pub enum OutputSpaceArg {
+    Acquired, Working,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]
