@@ -680,7 +680,7 @@ fn describe_field_mapping(config: &PipelineConfig, sentences: &mut Vec<String>, 
         };
         sentences.push(format!(
             "Before field mapping, every echo was rigidly co-registered to {reference} by maximising the normalised cross-correlation of the magnitude images (multi-resolution, {} levels), and the phase was resampled with it through the complex signal; the brain mask was restricted to voxels covered by every echo.",
-            m.registration.levels));
+            config.registration.levels));
     }
     // Phase offset removal and/or bipolar correction (ROMEO only: the Laplacian path skips both)
     let romeo = config.field_mapping.unwrapping_algorithm == UnwrappingAlgorithm::Romeo;

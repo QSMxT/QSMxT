@@ -140,7 +140,7 @@ pub fn generate_command(config: &PipelineConfig) -> String {
         if !m.chain { parts.push("--no-motion-chain".into()); }
         if m.chain { emit_usize(&mut parts, "--motion-chain-levels", m.chain_levels, md.chain_levels); }
         emit_f64(&mut parts, "--motion-min-ncc", m.min_ncc, md.min_ncc);
-        let (r, rd) = (&m.registration, &md.registration);
+        let (r, rd) = (&config.registration, &d.registration);
         emit_usize(&mut parts, "--registration-levels", r.levels, rd.levels);
         emit_usize(&mut parts, "--registration-max-samples", r.max_samples, rd.max_samples);
         emit_usize(&mut parts, "--registration-max-iterations", r.max_iterations, rd.max_iterations);
@@ -948,8 +948,8 @@ frangi_c = 400.0
         c.motion_correction.reference = crate::motion::MotionReference::Echo(2);
         c.motion_correction.chain = false;
         c.motion_correction.min_ncc = 0.9;
-        c.motion_correction.registration.levels = 4;
-        c.motion_correction.registration.min_overlap = 0.5;
+        c.registration.levels = 4;
+        c.registration.min_overlap = 0.5;
         let cmd = generate_command(&c);
         for f in ["--motion-reference 2", "--no-motion-chain", "--motion-min-ncc 0.9",
                   "--registration-levels 4", "--registration-min-overlap 0.5"] {

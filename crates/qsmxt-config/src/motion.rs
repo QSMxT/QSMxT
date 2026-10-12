@@ -66,8 +66,8 @@ impl MotionReference {
     }
 }
 
-/// Rigid registration (`qsm_core::registration::RigidParams`), shared by motion correction and
-/// anything else that registers volumes. `initial` is not exposed: chaining overwrites it, and it
+/// Rigid registration (`qsm_core::registration::RigidParams`), top-level in the config because
+/// it is shared: motion correction uses it, and so does co-registering multi-orientation groups. `initial` is not exposed: chaining overwrites it, and it
 /// is per volume.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -118,7 +118,6 @@ pub struct MotionCorrectionConfig {
     pub chain_levels: usize,
     /// NCC below which a registration is reported as suspect.
     pub min_ncc: f64,
-    pub registration: RegistrationConfig,
 }
 
 impl Default for MotionCorrectionConfig {
@@ -130,18 +129,18 @@ impl Default for MotionCorrectionConfig {
             chain: p.chain,
             chain_levels: p.chain_levels,
             min_ncc: p.min_ncc,
-            registration: RegistrationConfig::default(),
         }
     }
 }
 
 impl MotionCorrectionConfig {
-    pub fn to_core(&self) -> qsm_core::pipeline::MotionCorrectionConfig {
+    /// qsm-core's stage config, with the shared rigid-registration settings.
+    pub fn to_core(&self, registration: &RegistrationConfig) -> qsm_core::pipeline::MotionCorrectionConfig {
         qsm_core::pipeline::MotionCorrectionConfig {
             enabled: self.enabled,
             motion: qsm_core::motion::MotionParams {
                 reference: self.reference.to_core(),
-                rigid: self.registration.to_core(),
+                rigid: registration.to_core(),
                 chain: self.chain,
                 chain_levels: self.chain_levels,
                 declared_b0: None,
@@ -173,7 +172,7 @@ mod tests {
     fn defaults_are_off_and_otherwise_qsm_cores() {
         let c = MotionCorrectionConfig::default();
         assert!(!c.enabled);
-        let core = c.to_core();
+        let core = c.to_core(&RegistrationConfig::default());
         let d = qsm_core::motion::MotionParams::default();
         assert_eq!((core.motion.chain, core.motion.chain_levels, core.motion.min_ncc), (d.chain, d.chain_levels, d.min_ncc));
         assert_eq!(core.motion.rigid.levels, d.rigid.levels);

@@ -851,6 +851,7 @@ fn stage_load(
         // Everything after masking reads the motion-corrected echoes, and no later step's cache
         // key says so; changing these recomputes the run, as a geometry change does.
         "motion_correction": config.motion_correction,
+        "registration": if config.motion_correction.enabled { Some(&config.registration) } else { None },
         "axial_only": qsmxt_config::bridge::axial_only_algorithms(
             config, run_orientation_facts(qsm_run, config)),
     });
@@ -908,7 +909,9 @@ fn stage_motion(ctx: &mut StageContext, mask_path: &Path, progress: &dyn Fn(&str
         return Ok(mask_path.to_path_buf());
     }
     let out_mask = ctx.output.motion_mask_path(&ctx.run.key);
-    let params = serde_json::json!({ "motion_correction": m, "n_echoes": ctx.meta.n_echoes });
+    let params = serde_json::json!({
+        "motion_correction": m, "registration": ctx.config.registration, "n_echoes": ctx.meta.n_echoes,
+    });
     if ctx.is_cached_with_params("motion", None, &params) && out_mask.exists() {
         log::info!("Skipping motion correction (cached)");
         return Ok(out_mask);
@@ -941,7 +944,7 @@ fn stage_motion(ctx: &mut StageContext, mask_path: &Path, progress: &dyn Fn(&str
         ctx.meta.dims, ctx.meta.voxel_size, &ctx.meta.echo_times, ctx.meta.field_strength, ctx.meta.b0_direction,
     );
     let r = qsm_core::pipeline::run_motion_correction(
-        &phase_refs, &mag_refs, &mask, &meta, &m.to_core(), &mut |_, _| {},
+        &phase_refs, &mag_refs, &mask, &meta, &m.to_core(&ctx.config.registration), &mut |_, _| {},
     ).map_err(|e| QsmxtError::Config(format!("motion correction: {e}")))?;
 
     let mut outputs = Vec::with_capacity(2 * n + 2);

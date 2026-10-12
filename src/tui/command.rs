@@ -810,7 +810,7 @@ pub fn config_from_app(app: &App) -> PipelineConfig {
         m.chain = ps.motion_chain;
         if let Some(v) = parse_optional_usize(&ps.motion_chain_levels) { m.chain_levels = v; }
         if let Some(v) = parse_optional_f64(&ps.motion_min_ncc) { m.min_ncc = v; }
-        let r = &mut m.registration;
+        let r = &mut config.registration;
         if let Some(v) = parse_optional_usize(&ps.reg_levels) { r.levels = v; }
         if let Some(v) = parse_optional_usize(&ps.reg_max_samples) { r.max_samples = v; }
         if let Some(v) = parse_optional_usize(&ps.reg_max_iterations) { r.max_iterations = v; }
@@ -1259,7 +1259,8 @@ mod tests {
         let m = config_from_app(&app).motion_correction;
         assert!(m.enabled && !m.chain);
         assert_eq!(m.reference, qsmxt_config::MotionReference::Echo(2));
-        assert_eq!((m.min_ncc, m.registration.levels, m.registration.min_overlap), (0.9, 4, 0.5));
+        let reg = config_from_app(&app).registration;
+        assert_eq!((m.min_ncc, reg.levels, reg.min_overlap), (0.9, 4, 0.5));
         let a = pipeline_args_from_app(&app).motion_params;
         assert!(a.motion_correction && a.no_motion_chain);
         assert_eq!(a.motion_reference.as_deref(), Some("2"));

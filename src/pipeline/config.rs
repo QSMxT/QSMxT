@@ -147,7 +147,7 @@ pub fn apply_motion_overrides(config: &mut PipelineConfig, p: &cli::MotionParamA
     if p.no_motion_chain { m.chain = false; }
     if let Some(v) = p.motion_chain_levels { m.chain_levels = v; }
     if let Some(v) = p.motion_min_ncc { m.min_ncc = v; }
-    let r = &mut m.registration;
+    let r = &mut config.registration;
     if let Some(v) = p.registration_levels { r.levels = v; }
     if let Some(v) = p.registration_max_samples { r.max_samples = v; }
     if let Some(v) = p.registration_max_iterations { r.max_iterations = v; }
@@ -834,7 +834,7 @@ mod tests {
         assert!(m.enabled && !m.chain);
         assert_eq!(m.reference, qsmxt_config::MotionReference::Echo(3));
         assert_eq!((m.chain_levels, m.min_ncc), (2, 0.9));
-        let r = &m.registration;
+        let r = &c.registration;
         assert_eq!((r.levels, r.max_samples, r.max_iterations, r.max_evaluations), (4, 1000, 7, 99));
         assert_eq!((r.tolerance, r.rotation_step_deg, r.translation_step_mm, r.min_overlap), (0.001, 2.0, 1.5, 0.4));
         let l = config_from_cli(&["qsmxt", "run", "<bids>", "--motion-correction", "--motion-reference", "last"]);
