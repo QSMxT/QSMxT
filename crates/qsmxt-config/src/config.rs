@@ -657,6 +657,9 @@ pub struct PipelineConfig {
     pub homogeneity: HomogeneityConfig,
     #[serde(default)]
     pub multi_orientation: MultiOrientationConfig,
+    /// Rigid co-registration of the echoes before field mapping. Off by default.
+    #[serde(default)]
+    pub motion_correction: crate::motion::MotionCorrectionConfig,
 }
 
 /// Multi-orientation reconstruction (COSMOS / STI) over a group of runs.
