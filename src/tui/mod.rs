@@ -1,5 +1,8 @@
 mod app;
 mod command;
+mod tabs;
+#[cfg(test)]
+mod tab_mockups;
 mod ui;
 
 use std::io;

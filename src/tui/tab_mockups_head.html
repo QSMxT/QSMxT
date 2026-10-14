@@ -1,0 +1,53 @@
+<meta charset="utf-8">
+<title>QSMxT Tab Bar Mockups</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* Layout: one section per app state; within it each terminal size gets a grid of the four styles. */
+:root {
+  color-scheme: dark;
+  --ground: #0f1114;
+  --panel: #181b20;
+  --term: #16181c;
+  --line: #2a2f37;
+  --text: #d7dbe0;
+  --muted: #8b93a0;
+  --accent: #e5c84a;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "DejaVu Sans Mono", "Menlo", "Consolas", "Liberation Mono", monospace;
+}
+body { background: var(--ground); color: var(--text); font-family: var(--sans); font-size: 15px; line-height: 1.5; margin: 0; padding-inline: 16px; padding-block: 24px 48px; }
+main { max-width: 1900px; margin: 0 auto; display: grid; gap: 28px; }
+header h1 { font-size: 1.6rem; margin: 0 0 4px; text-wrap: balance; }
+header p { margin: 0; color: var(--muted); max-width: 75ch; }
+code, kbd { font-family: var(--mono); font-size: .9em; color: var(--accent); }
+.filter { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.filter button { font: inherit; font-size: .85rem; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 4px 10px; cursor: pointer; }
+.filter button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+.filter button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.legend { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 12px; }
+.legend article { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; min-width: 0; }
+.legend h3 { margin: 0 0 4px; font-size: 1rem; color: var(--accent); }
+.legend p { margin: 0; font-size: .88rem; color: var(--muted); }
+.scenario { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 16px; }
+.scenario h2 { margin: 0; font-size: 1.2rem; }
+.scenario h4 { margin: 6px 0 0; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-variant-numeric: tabular-nums; }
+.grid { display: grid; gap: 14px; }
+.grid.c120 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 900px), 1fr)); }
+.grid.c80 { grid-template-columns: repeat(auto-fill, minmax(min(100%, 610px), 1fr)); }
+figure { margin: 0; min-width: 0; }
+figcaption { font-size: .82rem; color: var(--muted); margin-bottom: 4px; }
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 4px; background: var(--term); }
+pre.term { margin: 0; padding: 6px; font-family: var(--mono); font-size: 12px; line-height: 1.2; color: #d4d4d4; background: var(--term); width: max-content; font-variant-ligatures: none; }
+pre.term span { white-space: pre; }
+</style>
+<main>
+<header>
+<h1>QSMxT tab bar mockups</h1>
+<p>Real app state rendered through each style with ratatui's <code>TestBackend</code> and converted cell by cell to coloured HTML. Only the tab bar, sub-tab bar and panel frame differ; keys (<kbd>1</kbd>–<kbd>7</kbd>, <kbd>Tab</kbd>, <kbd>[</kbd>/<kbd>]</kbd>) are unchanged. Try a style live with <code>QSMXT_TAB_STYLE=a|b|c qsmxt</code> on branch <code>exp/tui-tab-mockups</code>.</p>
+<div class="filter" role="group" aria-label="Show styles">
+<button type="button" data-show="all" aria-pressed="true">All styles</button>
+<button type="button" data-show="a-filled" aria-pressed="false">Current vs A</button>
+<button type="button" data-show="b-pills" aria-pressed="false">Current vs B</button>
+<button type="button" data-show="c-folder" aria-pressed="false">Current vs C</button>
+</div>
+</header>
