@@ -450,6 +450,8 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
             dr_pos_3t: s.hc_chisep.dr_pos_3t, bin_hz: s.hc_chisep.bin_hz,
             ..qsm_core::separation::HcChisepParams::default()
         },
+        chi_sepnet: s.chi_sepnet.params(),
+        susep_net: s.susep_net.params(),
     }
 }
 
