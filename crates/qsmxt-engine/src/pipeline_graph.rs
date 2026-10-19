@@ -728,6 +728,7 @@ pub fn pipeline_graph(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, g
 ///
 /// [`PipelineGraph::differs_from`] says whether it differs from the planned graph.
 pub fn pipeline_graph_after(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, record: &RunRecord) -> PipelineGraph {
+    let config = &config.normalised().0;
     let decided = |topic: Topic| record.decisions().find(|(_, d)| d.topic == topic).map(|(_, d)| d.choice);
     let mut ran = facts.clone();
     if let Some(c) = decided(Topic::MaskSource) {
@@ -810,6 +811,7 @@ fn setup_text(settings: &[String], node: &Node) -> String {
 /// its whole grid: the planned graph a run's graph after it ([`pipeline_graph_after`]) is compared
 /// with.
 pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, resampled: Option<bool>) -> PipelineGraph {
+    let config = &config.normalised().0;
     let ctx = Ctx { plan, config, facts };
     let mut nodes: Vec<Node> = Vec::new();
     let mut edges: Vec<Edge> = Vec::new();
