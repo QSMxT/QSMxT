@@ -918,7 +918,7 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
             let phase_refs: Vec<&[f64]> = phases.iter().map(|p| p.as_slice()).collect();
             let mag_refs: Vec<&[f64]> = magnitudes.iter().map(|m| m.as_slice()).collect();
             self.store.models(&step.models)?;
-            let local = stages::background::iqfm(&phase_refs, &mag_refs, &mask, &self.meta)?;
+            let local = stages::background::iqfm(&phase_refs, &mag_refs, &mask, &self.meta, self.config)?;
             let inputs: Vec<Item> = (1..=self.n_echoes()).map(|e| self.echo_phase(e))
                 .chain(std::iter::once(mask_item)).collect();
             (local, inputs)

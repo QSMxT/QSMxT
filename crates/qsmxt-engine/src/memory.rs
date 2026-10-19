@@ -231,6 +231,15 @@ pub fn estimate_peak_memory_bytes(
     peak * 13 / 10
 }
 
+/// The voxels a deep-learning network holds activations for at once: the volume's `n`, or one
+/// tile's patch when `inversion.tile_size` tiles it.
+fn dl_voxels(n: u64, config: &PipelineConfig) -> u64 {
+    match config.dl_tile() {
+        Some((core, halo)) => ((core + 2 * halo) as u64).saturating_pow(3).min(n),
+        None => n,
+    }
+}
+
 /// Estimate peak temporary memory for the standard pipeline path.
 ///
 /// Returns the maximum memory across the sequential stages:
@@ -267,7 +276,7 @@ fn estimate_standard_pipeline(n: u64, n_echoes: u64, config: &PipelineConfig) ->
         // iHARPERELLA: similar to HARPERELLA
         BfAlgorithm::Iharperella => 60 * n,
         // BFRnet / iQFM: ONNX U-Net activations dominate; padded field + network working set
-        BfAlgorithm::Bfrnet | BfAlgorithm::Iqfm => 120 * n,
+        BfAlgorithm::Bfrnet | BfAlgorithm::Iqfm => 120 * dl_voxels(n, config),
     };
 
     // Dipole inversion
@@ -275,13 +284,7 @@ fn estimate_standard_pipeline(n: u64, n_echoes: u64, config: &PipelineConfig) ->
     let inv_carry = 9 * n;
     // With overlap-tiling on, a DL net's activations are bounded by one patch, not the whole
     // volume — use the padded patch voxel count for the tileable nets (never more than `n`).
-    let dl_voxels = match config.inversion.tile_size {
-        Some(core) => {
-            let halo = config.inversion.tile_halo.unwrap_or(8);
-            ((core + 2 * halo) as u64).saturating_pow(3).min(n)
-        }
-        None => n,
-    };
+    let dl_voxels = dl_voxels(n, config);
     let inv_temp = match config.inversion.algorithm {
         // TKD: dipole kernel + inverse + complex field + output
         QsmAlgorithm::Tkd => 40 * n,
@@ -324,14 +327,14 @@ fn estimate_standard_pipeline(n: u64, n_echoes: u64, config: &PipelineConfig) ->
         // Deep-learning inversions: ONNX U-Net activations dominate. QSMnet/QSMnet+ are the
         // heaviest (deeper 3D U-Net, /16 padding); xQSM/AutoQSM are lighter patch/octave nets.
         // `dl_voxels` == `n` unless tiling is enabled (then it's one patch); autoqsm/qsmgan patch
-        // natively (unaffected by the tiling flag) and iqsm/iqsm+ take a separate phase path.
+        // natively (unaffected by the tiling flag).
         QsmAlgorithm::Qsmnet | QsmAlgorithm::QsmnetPlus => 200 * dl_voxels,
         QsmAlgorithm::Xqsm => 120 * dl_voxels,
         QsmAlgorithm::Autoqsm => 120 * n,
         // Other DL nets: unrolled/patch/single-step U-Nets. NeXtQSM (two U-Nets + unroll)
         // and iQSM/iQSM+ (per-echo passes) are the heaviest; the rest are moderate.
         QsmAlgorithm::Nextqsm => 220 * dl_voxels,
-        QsmAlgorithm::Iqsm | QsmAlgorithm::IqsmPlus => 200 * n,
+        QsmAlgorithm::Iqsm | QsmAlgorithm::IqsmPlus => 200 * dl_voxels,
         QsmAlgorithm::Qsmgan => 140 * n,
         QsmAlgorithm::Ir2qsm | QsmAlgorithm::Lpcnn | QsmAlgorithm::ModlQsm => 140 * dl_voxels,
     };

@@ -146,9 +146,7 @@ pub fn settings_view(config: &PipelineConfig, facts: &ViewFacts) -> Vec<SettingV
         axial_forced: !crate::bridge::axial_only_algorithms(
             &c, crate::bridge::RunOrientationFacts { has_measured_r2: false }).is_empty(),
         uses_bet: uses_bet(&c),
-        tileable: matches!(c.inversion.algorithm,
-            QsmAlgorithm::Xqsm | QsmAlgorithm::Qsmnet | QsmAlgorithm::QsmnetPlus | QsmAlgorithm::Ir2qsm
-            | QsmAlgorithm::Lpcnn | QsmAlgorithm::ModlQsm | QsmAlgorithm::Nextqsm),
+        tileable: c.runs_a_tileable_network(),
         reads_qsm: p.do_chi_separation || p.do_analysis || p.do_smwi,
         reads_r2: p.do_r2map || (computes_r2prime && s.r2prime_strategy != R2PrimeStrategy::R2primenet),
         reads_r2prime,
