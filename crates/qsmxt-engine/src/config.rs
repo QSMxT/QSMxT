@@ -541,7 +541,7 @@ pub struct QsmartConfig {
     pub ilsqr_max_iter: usize,
     /// Zero-padding (mm per side) of QSMART's inner iLSQR solves. Default 6 mm, STI Suite's.
     pub ilsqr_pad_mm: f64,
-    /// Bottom-hat sphere radius for vasculature detection, in mm (converted to voxels at run time)
+    /// Bottom-hat sphere radius for vasculature detection, in `vessel_size_units`
     pub vasc_sphere_radius: i32,
     /// Inner dipole inversion algorithm used for both QSMART stages
     pub inversion: QsmAlgorithm,
@@ -554,13 +554,26 @@ pub struct QsmartConfig {
     pub sdf_lower_lim: f64,
     /// SDF curvature constant
     pub sdf_curv_constant: f64,
-    // Frangi vesselness, vessel radii in mm (converted to voxels at run time)
+    // Frangi vesselness, vessel radii in `vessel_size_units`
     pub frangi_scale_min: f64,
     pub frangi_scale_max: f64,
     pub frangi_scale_ratio: f64,
     /// Frangi C noise threshold (unitless)
     pub frangi_c: f64,
+    /// The magnitude vessels are detected on: the mean over echoes, N4 bias-corrected (default),
+    /// or the run's combined magnitude.
+    pub vessel_magnitude: QsmartVesselMagnitude,
+    /// The units of `vasc_sphere_radius` and the Frangi scales: voxels (default, as QSMART
+    /// specifies them) or mm (converted with the mean voxel size).
+    ///
+    /// A configuration that gives vessel sizes without this field was written when they were
+    /// in mm, and reads as mm ([`PipelineConfig::from_toml_migrating`]).
+    pub vessel_size_units: VesselSizeUnits,
 }
+
+/// The `[inversion.qsmart]` keys measured in `vessel_size_units`.
+pub const QSMART_VESSEL_SIZE_KEYS: [&str; 4] =
+    ["vasc_sphere_radius", "frangi_scale_min", "frangi_scale_max", "frangi_scale_ratio"];
 impl Default for QsmartConfig {
     fn default() -> Self {
         let p = qsm_core::utils::QsmartParams::default();
@@ -578,6 +591,8 @@ impl Default for QsmartConfig {
             frangi_scale_max: p.frangi_scale_range[1],
             frangi_scale_ratio: p.frangi_scale_ratio,
             frangi_c: p.frangi_c,
+            vessel_magnitude: QsmartVesselMagnitude::default(),
+            vessel_size_units: VesselSizeUnits::default(),
         }
     }
 }
@@ -1012,6 +1027,36 @@ pub struct FieldMappingConfig {
     /// The motion-robust echo fit (`b0_estimation = "robust-fit"`).
     #[serde(default)]
     pub robust_fit: RobustFitConfig,
+    /// The fit-residual threshold of QSMART's echo fit (`b0_estimation = "qsmart-echofit"`):
+    /// voxels whose residual reaches it are left out of QSMART's reconstruction. Default 40,
+    /// QSMART's (`qsm_core::utils::QSMART_FIT_THRESHOLD`).
+    #[serde(default = "default_qsmart_fit_threshold")]
+    pub qsmart_fit_threshold: f64,
+    /// The user chose `unwrapping_algorithm`, `laplacian_solver` or `b0_estimation`, so the run
+    /// keeps it as it is. Left unset, the general default gives way to the inversion's own where
+    /// it has one: QSMART's Laplacian unwrapping with the `mirror` solver and its echo fit
+    /// ([`PipelineConfig::normalised`]). As [`MaskingConfig::recipe_chosen`]: normalising keeps
+    /// a mark only where it decides something, and it is written out only when set.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unwrapping_chosen: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub laplacian_solver_chosen: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub b0_estimation_chosen: bool,
+}
+
+impl FieldMappingConfig {
+    /// Why these settings cannot be run together, if they cannot: QSMART's echo fit follows its
+    /// own Laplacian unwrapping. (It has no bipolar correction either, but bipolar correction
+    /// belongs to ROMEO's phase offset removal and is not applied with Laplacian unwrapping.)
+    pub fn validate(&self) -> Result<(), String> {
+        if self.b0_estimation == B0Estimation::QsmartEchofit && self.unwrapping_algorithm != UnwrappingAlgorithm::Laplacian {
+            return Err(format!(
+                "B0 estimation by QSMART's echo fit needs Laplacian unwrapping, not {}: choose Laplacian \
+                 unwrapping, or another B0 estimation", self.unwrapping_algorithm.to_string().to_uppercase()));
+        }
+        Ok(())
+    }
 }
 
 /// Motion-robust echo fit (`qsm_core::fieldmap::RobustFitParams`): an IRLS fit of phase against
@@ -1047,6 +1092,7 @@ impl Default for RobustFitConfig {
     }
 }
 pub fn default_b0_weight_assumed_t2star_ms() -> f64 { 40.0 }
+pub fn default_qsmart_fit_threshold() -> f64 { qsm_core::utils::QSMART_FIT_THRESHOLD }
 pub fn default_laplacian_fft_pad() -> [usize; 3] { [64; 3] }
 
 /// A per-axis count given as one number for every axis or as three.
@@ -1107,6 +1153,10 @@ impl Default for FieldMappingConfig {
             romeo: RomeoConfig::default(),
             linear_fit: LinearFitConfig::default(),
             robust_fit: RobustFitConfig::default(),
+            qsmart_fit_threshold: default_qsmart_fit_threshold(),
+            unwrapping_chosen: false,
+            laplacian_solver_chosen: false,
+            b0_estimation_chosen: false,
         }
     }
 }
@@ -1371,6 +1421,19 @@ impl PipelineConfig {
                 _ => {}
             }
         }
+        // QSMART's vessel sizes were in mm before `vessel_size_units` existed: a config that gives
+        // them without units keeps that meaning.
+        let qsmart_selected = value.get("inversion").and_then(|i| i.get("algorithm"))
+            .and_then(|a| a.as_str()) == Some("qsmart");
+        if let Some(toml::Value::Table(q)) = value.get_mut("inversion").and_then(|i| i.get_mut("qsmart")) {
+            if !q.contains_key("vessel_size_units") && QSMART_VESSEL_SIZE_KEYS.iter().any(|k| q.contains_key(*k)) {
+                q.insert("vessel_size_units".into(), toml::Value::String("mm".into()));
+                if qsmart_selected {
+                    warnings.push("inversion.qsmart gives vessel sizes without vessel_size_units: read in mm; \
+                                   add vessel_size_units = \"voxels\" to read them in voxels".into());
+                }
+            }
+        }
         let config: Self = toml::Value::Table(value).try_into().map_err(parse_err)?;
         config.masking.validate().map_err(crate::error::ConfigError::Parse)?;
         Ok((config, warnings))
@@ -1416,6 +1479,14 @@ impl PipelineConfig {
             return Err(crate::error::ConfigError::Serialize("a config is not a TOML table".into()));
         };
         keep_changed(&mut mine, &defaults);
+        // Vessel sizes without their units read as mm ([`Self::from_toml_migrating`]), so the
+        // units go wherever a size does, default or not.
+        if let Some(toml::Value::Table(q)) = mine.get_mut("inversion").and_then(|i| i.get_mut("qsmart")) {
+            if QSMART_VESSEL_SIZE_KEYS.iter().any(|k| q.contains_key(*k)) {
+                q.insert("vessel_size_units".into(),
+                         toml::Value::String(pruned.inversion.qsmart.vessel_size_units.to_string()));
+            }
+        }
         toml::to_string_pretty(&mine).map_err(|e| crate::error::ConfigError::Serialize(format!("{}", e)))
     }
 }
@@ -1879,5 +1950,66 @@ mod removed_settings_tests {
         let inversion = saved["inversion"].as_table().unwrap();
         assert!(!inversion["tfi"].as_table().unwrap().contains_key("merit"));
         assert!(!inversion["qsmart"].as_table().unwrap().contains_key("sdf_spatial_radius"));
+    }
+}
+
+#[cfg(test)]
+mod qsmart_inputs_tests {
+    use super::*;
+
+    /// Vessel sizes given without their units were written in mm and read as mm (said under
+    /// QSMART); with their units, or not given at all, they read as written, in voxels by default.
+    #[test]
+    fn vessel_sizes_without_units_read_as_mm() {
+        let old = "[inversion]\nalgorithm = \"qsmart\"\n\n[inversion.qsmart]\nvasc_sphere_radius = 8\nfrangi_scale_max = 6.0\n";
+        let (c, warnings) = PipelineConfig::from_toml_migrating(old).unwrap();
+        assert_eq!(c.inversion.qsmart.vessel_size_units, VesselSizeUnits::Mm);
+        assert!(warnings.len() == 1 && warnings[0].contains("vessel_size_units"), "{warnings:?}");
+        assert!(!warnings[0].contains("--"), "names settings, not flags");
+        // Under another inversion the sizes do nothing, so nothing is said.
+        let (c, warnings) = PipelineConfig::from_toml_migrating(&old.replace("qsmart\"", "rts\"")).unwrap();
+        assert_eq!(c.inversion.qsmart.vessel_size_units, VesselSizeUnits::Mm);
+        assert!(warnings.is_empty());
+        // Units given: as written.
+        let (c, warnings) = PipelineConfig::from_toml_migrating(&format!("{old}vessel_size_units = \"voxels\"\n")).unwrap();
+        assert_eq!(c.inversion.qsmart.vessel_size_units, VesselSizeUnits::Voxels);
+        assert!(warnings.is_empty());
+        // No sizes: the defaults, in voxels.
+        let (c, _) = PipelineConfig::from_toml_migrating("[inversion]\nalgorithm = \"qsmart\"\n").unwrap();
+        assert_eq!(c.inversion.qsmart, QsmartConfig::default());
+        assert_eq!(c.inversion.qsmart.vessel_size_units, VesselSizeUnits::Voxels);
+    }
+
+    /// Every file QSMxT writes reads back with the units it was written with: the full one, and
+    /// the changed-settings one, which carries the units wherever it carries a size.
+    #[test]
+    fn written_configs_keep_their_vessel_units() {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Qsmart;
+        c.inversion.qsmart.vasc_sphere_radius = 6;
+        for units in [VesselSizeUnits::Voxels, VesselSizeUnits::Mm] {
+            c.inversion.qsmart.vessel_size_units = units;
+            for text in [c.to_toml().unwrap(), c.to_toml_changed().unwrap()] {
+                let (back, warnings) = PipelineConfig::from_toml_migrating(&text).unwrap();
+                assert_eq!(back.inversion.qsmart.vessel_size_units, units, "{text}");
+                assert_eq!(back.inversion.qsmart.vasc_sphere_radius, 6);
+                assert!(warnings.is_empty(), "{warnings:?}");
+            }
+        }
+        // Without a size, the changed-settings file needs no units.
+        let mut d = PipelineConfig::default();
+        d.inversion.algorithm = QsmAlgorithm::Qsmart;
+        assert!(!d.to_toml_changed().unwrap().contains("vessel_size_units"));
+    }
+
+    #[test]
+    fn the_echo_fit_needs_laplacian_unwrapping() {
+        let mut fm = FieldMappingConfig { b0_estimation: B0Estimation::QsmartEchofit, ..Default::default() };
+        let e = fm.validate().unwrap_err();
+        assert!(e.contains("Laplacian") && e.contains("ROMEO") && !e.contains("--"), "{e}");
+        fm.unwrapping_algorithm = UnwrappingAlgorithm::Laplacian;
+        fm.bipolar_correction = true; // ROMEO's; not applied with Laplacian unwrapping
+        assert!(fm.validate().is_ok());
+        assert!(FieldMappingConfig::default().validate().is_ok());
     }
 }

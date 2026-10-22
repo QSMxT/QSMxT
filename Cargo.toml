@@ -23,15 +23,17 @@ default = ["dl"]
 dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx"]
 
 [dependencies]
-# TEMP: pinned by rev to QSM.rs main after #208 (v0.39.0 plus MindGrab and `ScanMetadata::affine`
+# TEMP: pinned by rev to QSM.rs main after #267 (v0.39.0 plus MindGrab and `ScanMetadata::affine`
 # (#189), iLSQR without a clock (#190), the in-memory weight provider (#192), QSMART's
 # intermediates through an Observer (#191), SynthSeg's sliding window (#203), TGV's oblique
-# stencil by a fast DST (#204), the χ-separation networks' patch sizes (#208) and MEDI's
-# k-space SMV with SDF's radius and TFI's MERIT removed (#202)), and NDI following FANSI (#223). Re-pin to the release tag once one is
-# cut: a `rev` pin is what CI can resolve, but it must become a `tag` pin before the next QSMxT
-# release, or qsmbly (which pins qsmxt-engine) has no release to match. qsmxt-engine must move in
-# lockstep.
-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "ca8aae8c106a4e6d99aa5f2fc7b75480f45d63ee", features = ["parallel"] }
+# stencil by a fast DST (#204), the χ-separation networks' patch sizes (#208), MEDI's k-space
+# SMV with SDF's radius and TFI's MERIT removed (#202), NDI following FANSI (#223), STAR-QSM
+# (#220, not wired in QSMxT), QSMART's original inputs (the Laplacian `mirror` solver, the
+# `QsmartEchofit` B0 estimation and its reliability map, #247) and QSMART's vessel magnitude
+# (#267)). Re-pin to the release tag once one is cut: a `rev` pin is what CI can resolve, but it
+# must become a `tag` pin before the next QSMxT release, or qsmbly (which pins qsmxt-engine) has
+# no release to match. qsmxt-engine must move in lockstep.
+qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "a44735bca3c9c56bfd4de5b018d8dac9b620bc4a", features = ["parallel"] }
 qsmxt-engine = { path = "crates/qsmxt-engine" }
 clap = { version = "4", features = ["derive"] }
 const_format = "0.2"
