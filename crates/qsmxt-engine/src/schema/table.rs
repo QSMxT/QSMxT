@@ -861,7 +861,7 @@ pub(super) fn table() -> Vec<Def> {
         // QSM.rs separation/decompose.rs: a negative bound makes lb > ub and f64::clamp panics.
         d("separation.decompose.chi_bound", Separation, "Chi bound (ppm)", "Upper bound on |χ| in the fit", Float).min(0.0).units("ppm").flag("--decompose-chi-bound").parent("separation.algorithm")
         .when(|x| x.sep("decompose")).full("χ bound"),
-        d("separation.decompose.max_lm_iter", Separation, "Max LM iter", "Levenberg–Marquardt max iterations", Int).flag("--decompose-max-lm-iter").parent("separation.algorithm")
+        d("separation.decompose.max_iterations", Separation, "Max LM iter", "Levenberg–Marquardt max iterations", Int).flag("--decompose-max-lm-iter").parent("separation.algorithm")
         .when(|x| x.sep("decompose")).full("Maximum LM iterations")
         .gui("Maximum Levenberg–Marquardt iterations"),
         d("separation.chi_sep_ilsqr.dr_pos", Separation, "Dr+ (Hz/ppm)", "Paramagnetic relaxometric constant", Float).units("Hz/ppm").flag("--chi-sep-ilsqr-dr-pos").parent("separation.algorithm")

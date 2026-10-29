@@ -313,7 +313,7 @@ param_config!(WaveSepConfig from qsm_core::separation::WaveSepParams {
     dr_pos: f64, dr_neg: f64, alpha: f64, lambda: f64, wavelet_order: usize, max_iter: usize, tol: f64
 });
 param_config!(DecomposeConfig from qsm_core::separation::DecomposeParams {
-    n_inner: usize, chi_bound: f64, max_lm_iter: usize
+    n_inner: usize, chi_bound: f64, max_iterations: usize
 });
 param_config!(HcChisepConfig from qsm_core::separation::HcChisepParams {
     dr_pos_3t: f64, bin_hz: f64

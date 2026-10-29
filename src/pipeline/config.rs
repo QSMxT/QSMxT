@@ -694,7 +694,7 @@ pub fn apply_run_overrides(config: &mut PipelineConfig, args: &cli::PipelineArgs
         if let Some(v) = sp.r2star_qsm_r_const_3t { config.separation.r2star_qsm.r_const_3t = v; }
         if let Some(v) = sp.decompose_n_inner { config.separation.decompose.n_inner = v; }
         if let Some(v) = sp.decompose_chi_bound { config.separation.decompose.chi_bound = v; }
-        if let Some(v) = sp.decompose_max_lm_iter { config.separation.decompose.max_lm_iter = v; }
+        if let Some(v) = sp.decompose_max_lm_iter { config.separation.decompose.max_iterations = v; }
         if let Some(v) = sp.chi_sep_ilsqr_dr_pos { config.separation.chi_sep_ilsqr.dr_pos = v; }
         if let Some(v) = sp.chi_sep_ilsqr_dr_neg { config.separation.chi_sep_ilsqr.dr_neg = v; }
         if let Some(v) = sp.chi_sep_ilsqr_lambda1 { config.separation.chi_sep_ilsqr.lambda1 = v; }

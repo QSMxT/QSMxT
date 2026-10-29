@@ -409,7 +409,7 @@ fn command_for(config: &PipelineConfig) -> String {
             SeparationAlgorithm::Decompose => {
                 emit_usize(&mut parts, "--decompose-n-inner", s.decompose.n_inner, ds.decompose.n_inner);
                 emit_f64(&mut parts, "--decompose-chi-bound", s.decompose.chi_bound, ds.decompose.chi_bound);
-                emit_usize(&mut parts, "--decompose-max-lm-iter", s.decompose.max_lm_iter, ds.decompose.max_lm_iter);
+                emit_usize(&mut parts, "--decompose-max-lm-iter", s.decompose.max_iterations, ds.decompose.max_iterations);
             }
             SeparationAlgorithm::ChiSepIlsqr => {
                 emit_f64(&mut parts, "--chi-sep-ilsqr-dr-pos", s.chi_sep_ilsqr.dr_pos, ds.chi_sep_ilsqr.dr_pos);
@@ -994,7 +994,7 @@ mod tests {
 
         // Selecting a non-default method emits it; editing a param emits that too.
         config.separation.algorithm = SeparationAlgorithm::Decompose;
-        config.separation.decompose.max_lm_iter = 99;
+        config.separation.decompose.max_iterations = 99;
         let cmd = generate_command(&config);
         assert!(cmd.contains("--chisep decompose"));
         assert!(cmd.contains("--decompose-max-lm-iter 99"));

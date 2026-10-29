@@ -538,7 +538,7 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
         },
         decompose: qsm_core::separation::DecomposeParams {
             n_inner: s.decompose.n_inner, chi_bound: s.decompose.chi_bound,
-            max_lm_iter: s.decompose.max_lm_iter,
+            max_iterations: s.decompose.max_iterations,
             ..qsm_core::separation::DecomposeParams::default()
         },
         hc_chisep: qsm_core::separation::HcChisepParams {
