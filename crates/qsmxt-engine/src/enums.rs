@@ -471,8 +471,22 @@ mirror_enum! {
         /// Voxels, as QSMART specifies them.
         #[default]
         Voxels => "voxels",
-        /// Millimetres, converted to voxels with the mean voxel size.
+        /// Millimetres, converted to voxels with the voxel size `vessel_voxel_size` picks.
         Mm => "mm",
+    }
+}
+
+mirror_enum! {
+    /// The voxel size QSMART's vessel sizes in mm are converted to voxels with
+    /// (`inversion.qsmart.vessel_voxel_size`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+    pub enum QsmartVesselVoxelSize {
+        /// The mean of the three voxel dimensions (default).
+        #[default]
+        Mean => "mean",
+        /// The smallest voxel dimension, usually the in-plane one, so a thick-slice acquisition's
+        /// slice thickness does not shrink the vessel sizes in voxels.
+        Min => "min",
     }
 }
 

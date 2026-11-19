@@ -380,6 +380,9 @@ pub struct QsmartConfig {
     /// A file without `schema_version` that gives vessel sizes without this field was written
     /// when they were in mm, and reads as mm ([`crate::migrate`]).
     pub vessel_size_units: VesselSizeUnits,
+    /// The voxel size vessel sizes in mm are converted with: the mean of the three dimensions
+    /// (default) or the smallest. Used when `vessel_size_units` is `mm`.
+    pub vessel_voxel_size: QsmartVesselVoxelSize,
 }
 
 impl QsmartConfig {
@@ -417,6 +420,7 @@ impl Default for QsmartConfig {
             vessel_magnitude: QsmartVesselMagnitude::default(),
             offset_grid: QsmartOffsetGrid::default(),
             vessel_size_units: VesselSizeUnits::default(),
+            vessel_voxel_size: QsmartVesselVoxelSize::default(),
         }
     }
 }

@@ -173,4 +173,17 @@ mod tests {
         assert!(crate::cli::Cli::try_parse_from(["qsmxt", "qsmart", "f", "-m", "m", "-o", "o",
             "--field-strength", "3", "--echo-time", "0.02", "--ilsqr-precision", "half"]).is_err());
     }
+
+    /// `qsmxt qsmart` converts vessel sizes in mm with the voxel size `qsmxt run` would.
+    #[test]
+    fn vessel_voxel_size_reaches_the_conversion() {
+        let radius = |extra: &[&str]| {
+            let mut a = vec!["--qsmart-vessel-units", "mm", "--qsmart-vasc-sphere-radius", "4"];
+            a.extend_from_slice(extra);
+            let cfg = super::pipeline_config(&args(&a)).unwrap();
+            qsmxt_engine::stages::qsmart::vessel_sizes_in_voxels(&cfg, (0.5, 0.5, 2.0)).qsmart.vasc_sphere_radius
+        };
+        assert_eq!(radius(&[]), 4, "the mean, 1 mm");
+        assert_eq!(radius(&["--qsmart-vessel-voxel-size", "min"]), 8, "the smallest, 0.5 mm");
+    }
 }

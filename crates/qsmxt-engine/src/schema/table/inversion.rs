@@ -486,7 +486,15 @@ pub(super) fn defs() -> Vec<Def> {
         ])).flag("--qsmart-vessel-units").parent("inversion.algorithm")
         .when(|x| x.inv("qsmart"))
         .gui("The units of the vasculature sphere radius and the Frangi scales")
-        .cli("Units of QSMART's vessel sizes (--qsmart-vasc-sphere-radius and the Frangi scales): `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with the mean voxel size)"),
+        .cli("Units of QSMART's vessel sizes (--qsmart-vasc-sphere-radius and the Frangi scales): `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with --qsmart-vessel-voxel-size)"),
+        d("inversion.qsmart.vessel_voxel_size", Inversion, "Vessel voxel size", "", Enum(vec![
+            o("mean", "mean", "Mean", "The mean of the three voxel dimensions (default)"),
+            o("min", "min", "Smallest", "The smallest voxel dimension, so thick slices do not shrink the vessel sizes in voxels"),
+        ])).flag("--qsmart-vessel-voxel-size").parent("inversion.algorithm")
+        .when(|x| x.inv("qsmart") && x.c.inversion.qsmart.vessel_size_units == VesselSizeUnits::Mm)
+        .full("Vessel size conversion voxel size")
+        .gui("The voxel size vessel sizes in mm are converted to voxels with")
+        .cli("The voxel size QSMART's vessel sizes in mm are converted to voxels with: `mean` (the mean of the three dimensions; default) or `min` (the smallest, so a thick-slice acquisition's slice thickness does not shrink them); used with --qsmart-vessel-units mm"),
         d("inversion.qsmart.vasc_sphere_radius", Inversion, "Vasc radius", "Bottom-hat sphere radius for vasculature detection, in the vessel size units", Int).flag("--qsmart-vasc-sphere-radius").parent("inversion.algorithm")
         .when(|x| x.inv("qsmart")).full("Vasculature sphere radius")
         .cli("QSMART vasculature detection sphere radius, in --qsmart-vessel-units (default 8)")

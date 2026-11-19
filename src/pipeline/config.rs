@@ -124,6 +124,12 @@ pub fn apply_qsmart_overrides(config: &mut PipelineConfig, p: &cli::QsmartParamA
             cli::VesselSizeUnitsArg::Mm => VesselSizeUnits::Mm,
         };
     }
+    if let Some(v) = p.qsmart_vessel_voxel_size {
+        config.inversion.qsmart.vessel_voxel_size = match v {
+            cli::QsmartVesselVoxelSizeArg::Mean => qsmxt_engine::QsmartVesselVoxelSize::Mean,
+            cli::QsmartVesselVoxelSizeArg::Min => qsmxt_engine::QsmartVesselVoxelSize::Min,
+        };
+    }
     if let Some(m) = p.qsmart_vessel_magnitude {
         config.inversion.qsmart.vessel_magnitude = match m {
             cli::QsmartVesselMagnitudeArg::MeanN4 => QsmartVesselMagnitude::MeanN4,

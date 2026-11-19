@@ -650,6 +650,10 @@
     (no change)
 --qsmart-vessel-units mm
     /inversion/qsmart/vessel_size_units: "voxels" -> "mm"
+--qsmart-vessel-voxel-size mean
+    (no change)
+--qsmart-vessel-voxel-size min
+    /inversion/qsmart/vessel_voxel_size: "mean" -> "min"
 --qsmart-vessel-magnitude mean-n4
     (no change)
 --qsmart-vessel-magnitude combined

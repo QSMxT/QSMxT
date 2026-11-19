@@ -344,7 +344,8 @@ config:
       "frangi_c_factor": 0.25,
       "vessel_magnitude": "mean-n4",
       "offset_grid": "fft",
-      "vessel_size_units": "voxels"
+      "vessel_size_units": "voxels",
+      "vessel_voxel_size": "mean"
     },
     "ndi": {
       "tau": 2.0,

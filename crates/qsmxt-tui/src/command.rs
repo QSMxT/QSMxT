@@ -1622,6 +1622,11 @@ mod tests {
         let cmd = build_command_string(&app);
         assert!(cmd.contains("--qsmart-frangi-c-mode relative") && cmd.contains("--qsmart-frangi-c-factor 0.3"), "{cmd}");
 
+        // With the vessel sizes in mm (above), the voxel size they are converted with is offered.
+        app.set_field_select("qsmart_vessel_voxel_size", 1);
+        assert_eq!(config_from_app(&app).unwrap().inversion.qsmart.vessel_voxel_size, qsmxt_engine::QsmartVesselVoxelSize::Min);
+        assert!(build_command_string(&app).contains("--qsmart-vessel-voxel-size min"));
+
         app.set_field_select("mask_preset", 1);
         assert!(build_command_string(&app).contains("--mask-preset bet"));
     }

@@ -661,9 +661,14 @@ Options:
           QSMART's relative Frangi C: this factor × the vessel magnitude's median inside the brain mask (default 0.25); used with --qsmart-frangi-c-mode relative
 
       --qsmart-vessel-units <QSMART_VESSEL_UNITS>
-          Units of QSMART's vessel sizes (--qsmart-vasc-sphere-radius and the Frangi scales): `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with the mean voxel size)
+          Units of QSMART's vessel sizes (--qsmart-vasc-sphere-radius and the Frangi scales): `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with --qsmart-vessel-voxel-size)
 
           [possible values: voxels, mm]
+
+      --qsmart-vessel-voxel-size <QSMART_VESSEL_VOXEL_SIZE>
+          The voxel size QSMART's vessel sizes in mm are converted to voxels with: `mean` (the mean of the three dimensions; default) or `min` (the smallest, so a thick-slice acquisition's slice thickness does not shrink them); used with --qsmart-vessel-units mm
+
+          [possible values: mean, min]
 
       --qsmart-vessel-magnitude <QSMART_VESSEL_MAGNITUDE>
           The magnitude QSMART detects vessels on: `mean-n4` (the mean over echoes, N4 bias-corrected, as QSMART prepares it; default) or `combined` (the root sum of squares over echoes, inhomogeneity-corrected unless --no-inhomogeneity-correction)

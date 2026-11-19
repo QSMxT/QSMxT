@@ -7,7 +7,8 @@ use super::*;
 pub(super) fn qsmart_changes(config: &PipelineConfig) -> Changed {
     let (q, d) = (&config.inversion.qsmart, QsmartConfig::default());
     let mut c = Changed::default();
-    let mut skip = vec!["inversion", "vessel_magnitude", "vessel_size_units", "offset_grid", "frangi_c_mode", "frangi_c_factor"];
+    let mut skip = vec!["inversion", "vessel_magnitude", "vessel_size_units", "offset_grid", "frangi_c_mode", "frangi_c_factor",
+        "vessel_voxel_size"];
     skip.extend(QSMART_VESSEL_SIZE_KEYS);
     // A relative c replaces the absolute one, which then plays no part.
     let relative_c = q.frangi_c_mode == crate::enums::QsmartFrangiCMode::Relative;
@@ -28,5 +29,8 @@ pub(super) fn qsmart_changes(config: &PipelineConfig) -> Changed {
     c.add(other_units || differs(q.frangi_scale_min, d.frangi_scale_min) || differs(q.frangi_scale_max, d.frangi_scale_max)
             || differs(q.frangi_scale_ratio, d.frangi_scale_ratio),
         || format!("Frangi scales from {} to {} {u} in steps of {} {u}", q.frangi_scale_min, q.frangi_scale_max, q.frangi_scale_ratio));
+    // Only sizes in mm are converted, so the voxel size they are converted with matters only then.
+    c.add(u == crate::enums::VesselSizeUnits::Mm && q.vessel_voxel_size == crate::enums::QsmartVesselVoxelSize::Min,
+        || "vessel sizes converted to voxels with the smallest voxel dimension".to_string());
     c
 }

@@ -129,6 +129,7 @@ pub const FIELD_PATHS: &[(&str, &str)] = &[
     ("qsmart_frangi_c", "inversion.qsmart.frangi_c"), ("qsmart_frangi_c_mode", "inversion.qsmart.frangi_c_mode"),
     ("qsmart_frangi_c_factor", "inversion.qsmart.frangi_c_factor"),
     ("qsmart_vessel_magnitude", "inversion.qsmart.vessel_magnitude"), ("qsmart_offset_grid", "inversion.qsmart.offset_grid"), ("qsmart_vessel_units", "inversion.qsmart.vessel_size_units"),
+    ("qsmart_vessel_voxel_size", "inversion.qsmart.vessel_voxel_size"),
     ("qsmart_fit_threshold_mode", "field_mapping.qsmart_fit_threshold_mode"),
     ("qsmart_fit_percentile", "field_mapping.qsmart_fit_percentile"), ("qsmart_fit_threshold", "field_mapping.qsmart_fit_threshold"),
     ("ndi_tau", "inversion.ndi.tau"), ("ndi_alpha", "inversion.ndi.alpha"), ("ndi_max_iter", "inversion.ndi.max_iter"),

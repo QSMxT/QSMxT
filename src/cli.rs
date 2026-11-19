@@ -413,10 +413,15 @@ pub struct QsmartParamArgs {
     #[arg(long)]
     pub qsmart_frangi_c_factor: Option<f64>,
     /// Units of QSMART's vessel sizes (--qsmart-vasc-sphere-radius and the Frangi scales):
-    /// `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with the mean voxel
-    /// size)
+    /// `voxels` (default, as QSMART gives them) or `mm` (converted to voxels with
+    /// --qsmart-vessel-voxel-size)
     #[arg(long, value_enum)]
     pub qsmart_vessel_units: Option<VesselSizeUnitsArg>,
+    /// The voxel size QSMART's vessel sizes in mm are converted to voxels with: `mean` (the mean of
+    /// the three dimensions; default) or `min` (the smallest, so a thick-slice acquisition's slice
+    /// thickness does not shrink them); used with --qsmart-vessel-units mm
+    #[arg(long, value_enum)]
+    pub qsmart_vessel_voxel_size: Option<QsmartVesselVoxelSizeArg>,
     /// The magnitude QSMART detects vessels on: `mean-n4` (the mean over echoes, N4
     /// bias-corrected, as QSMART prepares it; default) or `combined` (the root sum of squares over
     /// echoes, inhomogeneity-corrected unless --no-inhomogeneity-correction)
@@ -3492,6 +3497,11 @@ pub enum VesselSizeUnitsArg {
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]
 pub enum QsmartFrangiCModeArg {
     Absolute, Relative,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]
+pub enum QsmartVesselVoxelSizeArg {
+    Mean, Min,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, PartialEq)]

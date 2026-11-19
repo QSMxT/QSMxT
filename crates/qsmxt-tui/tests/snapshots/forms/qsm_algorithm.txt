@@ -275,6 +275,15 @@ command:
   + --heidi-te 20
 methods: 1c623872ada8008a (22 lines)
 
+## qsm_algorithm = qsmart, qsmart_vessel_units = mm
+config:
+  /inversion/algorithm: "ilsqr" -> "qsmart"
+  /inversion/qsmart/vessel_size_units: "voxels" -> "mm"
+command:
+  + --qsm-algorithm qsmart
+  + --qsmart-vessel-units mm
+methods: 99d76706b2b89443 (34 lines)
+
 ## qsm_algorithm = qsmart, qsmart_frangi_c_mode = relative
 config:
   /inversion/algorithm: "ilsqr" -> "qsmart"

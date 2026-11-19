@@ -559,6 +559,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.qsmart.vessel_magnitude` | choice | `"mean-n4"` | `--qsmart-vessel-magnitude` | The magnitude vessels are detected on. Values: `mean-n4`, `combined`. |
 | `inversion.qsmart.offset_grid` | choice | `"fft"` | `--qsmart-offset-grid` | The dipole grid QSMART's offset adjustment uses. Values: `fft`, `qsmart-reference`. |
 | `inversion.qsmart.vessel_size_units` | choice | `"voxels"` | `--qsmart-vessel-units` | The units of the vasculature sphere radius and the Frangi scales. Values: `voxels`, `mm`. |
+| `inversion.qsmart.vessel_voxel_size` | choice | `"mean"` | `--qsmart-vessel-voxel-size` | The voxel size vessel sizes in mm are converted to voxels with. Values: `mean`, `min`. |
 | `inversion.qsmart.vasc_sphere_radius` | whole number | `8` | `--qsmart-vasc-sphere-radius` | Bottom-hat sphere radius for vasculature detection, in the vessel size units. |
 | `inversion.qsmart.frangi_scale_min` | number | `0.5` | `--qsmart-frangi-scale-min` | Frangi minimum vessel radius, in the vessel size units. |
 | `inversion.qsmart.frangi_scale_max` | number | `6.0` | `--qsmart-frangi-scale-max` | Frangi maximum vessel radius, in the vessel size units. |

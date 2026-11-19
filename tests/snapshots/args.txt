@@ -167,6 +167,7 @@
 --qsmart-frangi-c-mode value=QSMART_FRANGI_C_MODE num_args=1 action=Set values=absolute,relative
 --qsmart-frangi-c-factor value=QSMART_FRANGI_C_FACTOR num_args=1 action=Set
 --qsmart-vessel-units value=QSMART_VESSEL_UNITS num_args=1 action=Set values=voxels,mm
+--qsmart-vessel-voxel-size value=QSMART_VESSEL_VOXEL_SIZE num_args=1 action=Set values=mean,min
 --qsmart-vessel-magnitude value=QSMART_VESSEL_MAGNITUDE num_args=1 action=Set values=mean-n4,combined
 --qsmart-offset-grid value=QSMART_OFFSET_GRID num_args=1 action=Set values=fft,qsmart-reference
 --ndi-tau value=NDI_TAU num_args=1 action=Set
@@ -632,6 +633,7 @@
 --qsmart-frangi-c-mode value=QSMART_FRANGI_C_MODE num_args=1 action=Set values=absolute,relative
 --qsmart-frangi-c-factor value=QSMART_FRANGI_C_FACTOR num_args=1 action=Set
 --qsmart-vessel-units value=QSMART_VESSEL_UNITS num_args=1 action=Set values=voxels,mm
+--qsmart-vessel-voxel-size value=QSMART_VESSEL_VOXEL_SIZE num_args=1 action=Set values=mean,min
 --qsmart-vessel-magnitude value=QSMART_VESSEL_MAGNITUDE num_args=1 action=Set values=mean-n4,combined
 --qsmart-offset-grid value=QSMART_OFFSET_GRID num_args=1 action=Set values=fft,qsmart-reference
 --ndi-tau value=NDI_TAU num_args=1 action=Set
@@ -1055,6 +1057,7 @@
 --qsmart-frangi-c-mode value=QSMART_FRANGI_C_MODE num_args=1 action=Set values=absolute,relative
 --qsmart-frangi-c-factor value=QSMART_FRANGI_C_FACTOR num_args=1 action=Set
 --qsmart-vessel-units value=QSMART_VESSEL_UNITS num_args=1 action=Set values=voxels,mm
+--qsmart-vessel-voxel-size value=QSMART_VESSEL_VOXEL_SIZE num_args=1 action=Set values=mean,min
 --qsmart-vessel-magnitude value=QSMART_VESSEL_MAGNITUDE num_args=1 action=Set values=mean-n4,combined
 --qsmart-offset-grid value=QSMART_OFFSET_GRID num_args=1 action=Set values=fft,qsmart-reference
 --ndi-tau value=NDI_TAU num_args=1 action=Set
@@ -2512,6 +2515,7 @@
 --qsmart-frangi-c-mode value=QSMART_FRANGI_C_MODE num_args=1 action=Set values=absolute,relative
 --qsmart-frangi-c-factor value=QSMART_FRANGI_C_FACTOR num_args=1 action=Set
 --qsmart-vessel-units value=QSMART_VESSEL_UNITS num_args=1 action=Set values=voxels,mm
+--qsmart-vessel-voxel-size value=QSMART_VESSEL_VOXEL_SIZE num_args=1 action=Set values=mean,min
 --qsmart-vessel-magnitude value=QSMART_VESSEL_MAGNITUDE num_args=1 action=Set values=mean-n4,combined
 --qsmart-offset-grid value=QSMART_OFFSET_GRID num_args=1 action=Set values=fft,qsmart-reference
 --help -h num_args=0 action=Help
