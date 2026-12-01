@@ -610,7 +610,7 @@ mod tests {
         let core = |p: &PInversion| [p.nltv.te, p.medi.te, p.tfi.te, p.ndi.te, p.fansi.te, p.l1qsm.te,
                                       p.whqsm.te, p.heidi.te, p.tgv.te];
         assert_eq!(core(&inv), [E::First, E::Spacing, E::Spacing, E::First, E::Spacing, E::First,
-                                E::First, E::Last, E::First]);
+                                E::First, E::Last, E::Seconds(0.005)]);
         assert_eq!(inv.whqsm.weight, qsm_core::inversion::WhQsmWeight::Flat);
         assert_eq!((bg.pdf.n_cg, bg.pdf.n_pad, bg.harperella.pad, bg.iharperella.pad),
                    (30, 40, [0, 0, 0], [0, 0, 0]));
