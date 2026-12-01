@@ -342,7 +342,7 @@ fn iqfm_with_a_total_field_inversion_is_refused_before_processing() {
         args.pipeline.add(&["--qsm-algorithm", alg]);
         args.pipeline.add(&["--bf-algorithm", "iqfm"]);
         let err = super::run::execute(args).unwrap_err().to_string();
-        assert!(err.contains("iqfm") && err.contains("no effect"), "{alg:?}: {err}");
+        assert!(err.contains("iQFM") && err.contains("no effect"), "{alg:?}: {err}");
     }
 }
 
