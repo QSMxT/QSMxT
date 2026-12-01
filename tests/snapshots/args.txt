@@ -2648,6 +2648,9 @@
 --yes -y value=YES num_args=0 action=SetTrue default=false
 --force value=FORCE num_args=0 action=SetTrue default=false
 --main value=MAIN num_args=0 action=SetTrue default=false
+--version value=VERSION num_args=1 action=Set
+--list value=LIST num_args=0 action=SetTrue default=false
+--allow-unverified value=ALLOW_UNVERIFIED num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt news
