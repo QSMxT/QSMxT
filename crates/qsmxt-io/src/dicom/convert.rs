@@ -275,26 +275,26 @@ fn readout_polarity(files: &[PathBuf]) -> Option<ReadoutPolarity> {
 
 /// Add `ReadoutPolarity` (`"monopolar"` or `"bipolar"`) to a sidecar dcm2niix wrote: not a BIDS
 /// field; QSMxT reads it to require bipolar correction for a bipolar readout.
-fn add_readout_polarity(json_path: &Path, polarity: ReadoutPolarity) {
-    let Ok(content) = fs::read_to_string(json_path) else { return };
-    let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&content) else { return };
-    let Some(obj) = json.as_object_mut() else { return };
-    obj.insert("ReadoutPolarity".into(), serde_json::json!(polarity.id()));
-    if let Ok(out) = serde_json::to_string_pretty(&json) {
-        let _ = fs::write(json_path, out);
-    }
+fn add_readout_polarity(json_path: &Path, polarity: ReadoutPolarity) -> Result<(), String> {
+    add_to_sidecar(json_path, "ReadoutPolarity", serde_json::json!(polarity.id()))
 }
 
 /// Add `FrameOfReferenceUID` to a sidecar dcm2niix wrote, under the DICOM keyword as BIDS
 /// recommends for metadata it does not define.
-fn add_frame_of_reference(json_path: &Path, uid: &str) {
-    let Ok(content) = fs::read_to_string(json_path) else { return };
-    let Ok(mut json) = serde_json::from_str::<serde_json::Value>(&content) else { return };
-    let Some(obj) = json.as_object_mut() else { return };
-    obj.insert("FrameOfReferenceUID".into(), serde_json::json!(uid));
-    if let Ok(out) = serde_json::to_string_pretty(&json) {
-        let _ = fs::write(json_path, out);
-    }
+fn add_frame_of_reference(json_path: &Path, uid: &str) -> Result<(), String> {
+    add_to_sidecar(json_path, "FrameOfReferenceUID", serde_json::json!(uid))
+}
+
+/// Set `key` in a sidecar dcm2niix wrote. A sidecar that cannot be read, parsed or rewritten is an
+/// error naming it: left without `ReadoutPolarity`, a bipolar series would be treated as monopolar.
+fn add_to_sidecar(json_path: &Path, key: &str, value: serde_json::Value) -> Result<(), String> {
+    let fail = |why: String| format!("cannot add {key} to {}: {why}", json_path.display());
+    let content = fs::read_to_string(json_path).map_err(|e| fail(e.to_string()))?;
+    let mut json = serde_json::from_str::<serde_json::Value>(&content).map_err(|e| fail(e.to_string()))?;
+    let obj = json.as_object_mut().ok_or_else(|| fail("it is not a JSON object".into()))?;
+    obj.insert(key.into(), value);
+    let out = serde_json::to_string_pretty(&json).map_err(|e| fail(e.to_string()))?;
+    fs::write(json_path, out).map_err(|e| fail(e.to_string()))
 }
 
 /// Run dcm2niix once on `files` in `work`; its outputs (`<base>…`), sorted.
@@ -333,12 +333,13 @@ fn dcm2niix_once(d: &Dcm2niix, files: &[PathBuf], work: &Path, base: &str, log: 
         .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(base)))
         .collect();
     outputs.sort();
+    let sidecars = || outputs.iter().filter(|p| p.extension().is_some_and(|e| e == "json"));
     if let Some(polarity) = readout_polarity(files) {
-        outputs.iter().filter(|p| p.extension().is_some_and(|e| e == "json")).for_each(|p| add_readout_polarity(p, polarity));
+        sidecars().try_for_each(|p| add_readout_polarity(p, polarity))?;
     }
     if d.keep_uids {
         if let Some(uid) = frame_of_reference_uid(files) {
-            outputs.iter().filter(|p| p.extension().is_some_and(|e| e == "json")).for_each(|p| add_frame_of_reference(p, &uid));
+            sidecars().try_for_each(|p| add_frame_of_reference(p, &uid))?;
         }
     }
     Ok(outputs)
@@ -685,7 +686,10 @@ fn place_staged(mut staged: Vec<Staged>, failed: &[String], output_dir: &Path, t
         }
         let dest = output_dir.join(&s.rel);
         if let Some(parent) = dest.parent() {
-            let _ = fs::create_dir_all(parent);
+            if let Err(e) = fs::create_dir_all(parent) {
+                send(ConvertMessage::Error(format!("Failed to create {}: {e}", parent.display())));
+                continue;
+            }
         }
         if fs::rename(&s.from, &dest).is_err() {
             if let Err(e) = fs::copy(&s.from, &dest) {
@@ -735,7 +739,7 @@ mod tests {
         assert_eq!(frame_of_reference_uid(&files[..1]), None);
         let json = dir.path().join("x.json");
         fs::write(&json, r#"{"EchoTime": 0.02, "StudyInstanceUID": "2.25.7"}"#).unwrap();
-        add_frame_of_reference(&json, "2.25.42");
+        add_frame_of_reference(&json, "2.25.42").unwrap();
         let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&json).unwrap()).unwrap();
         assert_eq!((v["FrameOfReferenceUID"].as_str(), v["StudyInstanceUID"].as_str(), v["EchoTime"].as_f64()),
                    (Some("2.25.42"), Some("2.25.7"), Some(0.02)));
@@ -771,12 +775,30 @@ mod tests {
         assert_eq!(readout_polarity(&[none]), None);
         let json = dir.path().join("x.json");
         fs::write(&json, r#"{"EchoTime": 0.02}"#).unwrap();
-        add_readout_polarity(&json, ReadoutPolarity::Bipolar);
+        add_readout_polarity(&json, ReadoutPolarity::Bipolar).unwrap();
         let v: serde_json::Value = serde_json::from_str(&fs::read_to_string(&json).unwrap()).unwrap();
         assert_eq!((v["ReadoutPolarity"].as_str(), v["EchoTime"].as_f64()), (Some("bipolar"), Some(0.02)));
         let sc = qsmxt_engine::scan::QsmSidecar::from_json(&serde_json::json!({
             "EchoTime": 0.02, "MagneticFieldStrength": 3.0, "ReadoutPolarity": v["ReadoutPolarity"]})).unwrap();
         assert_eq!(sc.readout_polarity, Some(ReadoutPolarity::Bipolar));
+    }
+
+    /// A sidecar the readout polarity or frame of reference cannot be added to is an error naming
+    /// it, not a sidecar silently left without it (a bipolar series would be treated as monopolar).
+    #[test]
+    fn a_sidecar_that_cannot_take_the_readout_polarity_is_an_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
+        let err = add_readout_polarity(&missing, ReadoutPolarity::Bipolar).unwrap_err();
+        assert!(err.contains("ReadoutPolarity") && err.contains("missing.json"), "{err}");
+        let broken = dir.path().join("broken.json");
+        fs::write(&broken, "{not json").unwrap();
+        let err = add_readout_polarity(&broken, ReadoutPolarity::Bipolar).unwrap_err();
+        assert!(err.contains("broken.json"), "{err}");
+        let array = dir.path().join("array.json");
+        fs::write(&array, "[]").unwrap();
+        let err = add_frame_of_reference(&array, "2.25.42").unwrap_err();
+        assert!(err.contains("FrameOfReferenceUID") && err.contains("not a JSON object"), "{err}");
     }
 
     /// Serializes tests that mutate process-wide environment variables.
