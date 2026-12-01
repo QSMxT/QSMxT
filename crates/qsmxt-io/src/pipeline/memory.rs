@@ -1,5 +1,8 @@
 //! Memory: the engine's estimates of a run's peak (re-exported), and what the host has.
 
+// The browser build reads none of the Linux sources.
+#![cfg_attr(target_os = "wasi", allow(dead_code))]
+
 use std::path::{Path, PathBuf};
 
 use qsmxt_engine::memory::*;
@@ -21,6 +24,9 @@ pub enum Limit {
     Cgroup(u64),
     /// Nothing could be read: an assumed 8 GB.
     Assumed,
+    /// The browser build: wasm32's 4 GiB address space, less what the process already uses.
+    #[cfg_attr(not(target_os = "wasi"), allow(dead_code))]
+    Wasm32,
 }
 
 impl Available {
@@ -31,6 +37,7 @@ impl Available {
             Limit::System => String::new(),
             Limit::Cgroup(limit) => format!(" (within this job's or container's limit of {})", format_bytes(limit)),
             Limit::Assumed => " (assumed: the system's memory could not be read)".to_string(),
+            Limit::Wasm32 => " (of the browser's 4 GB WebAssembly memory)".to_string(),
         }
     }
 }
@@ -56,7 +63,13 @@ pub fn available_memory() -> Available {
             .and_then(|own| cgroup_headroom(&own, Path::new("/sys/fs/cgroup"), read));
         combine(system, cgroup)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "wasi")]
+    {
+        // The heap can grow to 4 GiB; what the process already holds is not available.
+        let used = process_rss_bytes();
+        Available { bytes: (4u64 << 30).saturating_sub(used).saturating_sub(256 << 20), limit: Limit::Wasm32 }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "wasi")))]
     {
         combine(None, None)
     }
@@ -156,6 +169,12 @@ pub fn process_rss_bytes() -> u64 {
             }
         }
     }
+    // The browser build: the wasm heap's size (it never shrinks, so this is its peak).
+    #[cfg(target_os = "wasi")]
+    {
+        return core::arch::wasm32::memory_size::<0>() as u64 * 65536;
+    }
+    #[allow(unreachable_code)]
     0
 }
 
