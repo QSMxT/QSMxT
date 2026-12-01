@@ -1285,8 +1285,6 @@
     /pipeline/export_dicom: false -> true
 --dismiss-recommendation 2
     refused: Pipeline configuration error: --dismiss-recommendation 2: give the rule and the value it is dismissed for, as RULE=VALUE (`qsmxt run --dry` lists them)
---n-procs 2
-    (no change)
 --source-dicom 2
     (no change)
 --dicom-outputs magnitude
@@ -1334,6 +1332,8 @@
 --debug
     (no change)
 --clean-intermediates
+    (no change)
+--n-procs 2
     (no change)
 --mem-limit-gb 2
     (no change)

@@ -464,26 +464,30 @@ impl App {
 
     /// The Execution tab: local or SLURM, each mode's own settings, then what applies to both.
     fn execution_rows(&self) -> Vec<PipelineRow> {
+        use qsmxt_io::run_options::{self as opts, RunOption};
         use PipelineRow::{AlgoSelect, Param, Toggle};
+        // The run options' rows: label and help from the options' one description.
+        let param = |o: RunOption, field| Param { label: o.label, field, help: o.row_help() };
+        let toggle = |o: RunOption, field| Toggle { label: o.label, field, help: o.row_help() };
         let local = self.form.execution_mode == 0;
         let mut rows = vec![AlgoSelect { label: "Execution mode", field: "execution_mode", options: EXECUTION_MODE_OPTIONS, help: EXECUTION_MODE_HELP }];
         if local {
             rows.push(Toggle { label: "  Dry run", field: "dry_run", help: "Print the processing plan, pipeline graph and methods text without running anything" });
-            rows.push(Param { label: "  Num processes", field: "n_procs", help: "Number of parallel threads (empty = auto)" });
+            rows.push(param(opts::N_PROCS, "n_procs"));
             // The memory limit schedules concurrent local runs.
-            rows.push(Param { label: "  Memory limit (GB)", field: "mem_limit_gb", help: "Memory budget for scheduling concurrent runs: auto (empty) detects it, a number of GB, or none for no limit" });
+            rows.push(param(opts::MEM_LIMIT_GB, "mem_limit_gb"));
         } else {
-            rows.push(Param { label: "  SLURM account", field: "slurm_account", help: "SLURM account name (required for SLURM mode)" });
-            rows.push(Param { label: "  SLURM partition", field: "slurm_partition", help: "SLURM partition (optional)" });
-            rows.push(Param { label: "  SLURM time limit", field: "slurm_time", help: "Wall time limit per job (e.g. 02:00:00)" });
-            rows.push(Param { label: "  SLURM memory (GB)", field: "slurm_mem", help: "Memory per job in GB (empty = estimated per run)" });
-            rows.push(Param { label: "  SLURM CPUs/Task", field: "slurm_cpus", help: "CPUs per SLURM task" });
-            rows.push(Toggle { label: "  Auto-submit", field: "slurm_submit", help: "Automatically submit generated scripts via sbatch" });
+            rows.push(param(opts::ACCOUNT, "slurm_account"));
+            rows.push(param(opts::PARTITION, "slurm_partition"));
+            rows.push(param(opts::TIME, "slurm_time"));
+            rows.push(param(opts::MEM, "slurm_mem"));
+            rows.push(param(opts::CPUS_PER_TASK, "slurm_cpus"));
+            rows.push(toggle(opts::SUBMIT, "slurm_submit"));
         }
         rows.push(PipelineRow::Separator);
-        rows.push(Toggle { label: "Debug logging", field: "debug", help: "Enable verbose debug log output" });
-        rows.push(Toggle { label: "Force re-run", field: "force", help: "Ignore cached pipeline state and recompute everything" });
-        rows.push(Toggle { label: "Clean intermediates", field: "clean_intermediates", help: "Remove intermediate files after the run, keeping only final outputs" });
+        rows.push(toggle(opts::DEBUG, "debug"));
+        rows.push(toggle(opts::FORCE, "force"));
+        rows.push(toggle(opts::CLEAN_INTERMEDIATES, "clean_intermediates"));
         rows.push(PipelineRow::Separator);
         rows.push(PipelineRow::RunButton);
         rows

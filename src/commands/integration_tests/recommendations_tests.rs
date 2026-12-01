@@ -9,7 +9,7 @@ fn departing_args(bids: PathBuf, out: PathBuf) -> RunArgs {
     args.pipeline.add(&["--qsm-algorithm", "tkd"]);
     args.pipeline.add(&["--phase-offset-removal", "false"]);
     args.pipeline.add(&["--masking-input", "magnitude-first"]);
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args
 }
 

@@ -97,7 +97,7 @@ fn test_slurm_command_string_parses() {
         crate::cli::Command::Slurm(args) => {
             let algorithm = args.pipeline.given.iter().find(|g| g.flag.long == "qsm-algorithm").map(|g| g.values.clone());
             assert_eq!(algorithm, Some(vec!["tgv".to_string()]));
-            assert_eq!(args.account, "acct");
+            assert_eq!(args.job.account, "acct");
         }
         _ => panic!("expected the slurm subcommand"),
     }
@@ -121,7 +121,7 @@ fn slurm_mode_carries_debug_and_dicom_export() {
     app.form.dicom_unticked = vec!["minip".to_string()];
 
     let args = build_slurm_args(&app).unwrap();
-    assert!(args.debug);
+    assert!(args.exec.debug);
     assert_eq!(args.source_dicom, Some(PathBuf::from("/dicom")));
     assert_eq!(args.dicom_outputs, Some(vec!["magnitude".to_string(), "Chimap".to_string(), "swi".to_string()]));
     assert!(qsmxt_io::settings::build_config(Default::default(), &args.pipeline).unwrap().pipeline.export_dicom);
@@ -131,7 +131,7 @@ fn slurm_mode_carries_debug_and_dicom_export() {
         .unwrap_or_else(|e| panic!("{e}\ncmd: {cmd}"));
     let crate::cli::Command::Slurm(shown) = cli.command else { panic!("not slurm: {cmd}") };
     assert_eq!((shown.exec.debug, shown.dicom.source_dicom, shown.dicom.dicom_outputs),
-               (args.debug, args.source_dicom, args.dicom_outputs), "{cmd}");
+               (args.exec.debug, args.source_dicom, args.dicom_outputs), "{cmd}");
 
     // Without DICOM export its settings are not passed on.
     app.form.export_dicom = false;

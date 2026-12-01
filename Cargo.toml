@@ -37,7 +37,7 @@ dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx", "qsmxt-io/dl"]
 # Pinned once, in [workspace.dependencies].
 qsm-core = { workspace = true, features = ["parallel"] }
 qsmxt-engine = { path = "crates/qsmxt-engine" }
-qsmxt-io = { path = "crates/qsmxt-io" }
+qsmxt-io = { path = "crates/qsmxt-io", features = ["clap"] }
 qsmxt-tui = { path = "crates/qsmxt-tui" }
 clap = { version = "4", features = ["derive"] }
 const_format = "0.2"

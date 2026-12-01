@@ -43,6 +43,8 @@ zip = { version = "8", default-features = false, features = ["deflate-flate2-zli
 # ~40 crates for an SVG renderer (which also drags in JPEG/GIF/WebP decoders and font discovery).
 fontdue = "0.9"
 png = "0.17"
+# The run options' flags (`run_options`), for the binary (`clap`).
+clap = { version = "4", features = ["derive"], optional = true }
 
 [features]
 # Deep-learning weight download and inference (the binary's `dl`). Off here, so this crate's own
@@ -50,6 +52,8 @@ png = "0.17"
 dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx"]
 # The synthetic data generators (`testutils`) for the binary's tests.
 testutils = ["dep:tempfile"]
+# The run options as `qsmxt run`'s and `qsmxt slurm`'s arguments (`run_options`).
+clap = ["dep:clap"]
 
 [dev-dependencies]
 tempfile = "3"

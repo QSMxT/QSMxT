@@ -11,12 +11,14 @@ fn test_slurm_command() {
 
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
-        account: "testacct".to_string(),
-        partition: Some("gpu".to_string()),
-        time: "01:00:00".to_string(),
-        mem: Some(16),
-        cpus_per_task: 2,
-        submit: false,
+        job: crate::cli::SlurmJobOptions {
+            account: "testacct".to_string(),
+            partition: Some("gpu".to_string()),
+            time: "01:00:00".to_string(),
+            mem: Some(16),
+            cpus_per_task: 2,
+            submit: false,
+        },
         pipeline: Default::default(),
         exec: ExecArgs { force: false, clean_intermediates: false, debug: false },
         dicom: DicomExportArgs { source_dicom: None, dicom_outputs: None },
@@ -37,12 +39,14 @@ fn test_slurm_writes_requested_pipeline_config() {
 
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
-        account: "testacct".to_string(),
-        partition: None,
-        time: "01:00:00".to_string(),
-        mem: Some(16),
-        cpus_per_task: 2,
-        submit: false,
+        job: crate::cli::SlurmJobOptions {
+            account: "testacct".to_string(),
+            partition: None,
+            time: "01:00:00".to_string(),
+            mem: Some(16),
+            cpus_per_task: 2,
+            submit: false,
+        },
         pipeline: crate::cli_settings::SettingsArgs::from_flags(&[
             "--qsm-algorithm", "tkd", "--unwrapping-algorithm", "laplacian", "--bf-algorithm", "pdf",
         ]),
@@ -103,7 +107,7 @@ fn run_job(script: &Path) {
     let cli = Cli::try_parse_from(&argv).unwrap_or_else(|e| panic!("{argv:?}: {e}"));
     match cli.command {
         Command::Run(mut args) => {
-            args.no_mem_limit = true;
+            args.local.no_mem_limit = true;
             super::run::execute(args).unwrap_or_else(|e| panic!("{argv:?}: {e}"));
         }
         Command::Aggregate(args) => super::aggregate::execute(args).unwrap_or_else(|e| panic!("{argv:?}: {e}")),
@@ -171,7 +175,7 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     let local = dir.path().join("local");
     let mut args = default_run_args(bids.clone(), local.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.dataset.filter.include = include.clone();
     args.dataset.num_echoes = Some(1);
     args.pipeline = pipeline();
@@ -180,12 +184,14 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     let dist = dir.path().join("dist");
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids.clone(), output_dir: Some(dist.clone()), config: None, num_echoes: Some(1), filter: RunFilterArgs { include, exclude: None } },
-        account: "acct".into(),
-        partition: None,
-        time: "01:00:00".into(),
-        mem: None,
-        cpus_per_task: 1,
-        submit: false,
+        job: crate::cli::SlurmJobOptions {
+            account: "acct".into(),
+            partition: None,
+            time: "01:00:00".into(),
+            mem: None,
+            cpus_per_task: 1,
+            submit: false,
+        },
         pipeline: pipeline(),
         exec: ExecArgs { force: false, clean_intermediates: false, debug: false },
         dicom: DicomExportArgs { source_dicom: None, dicom_outputs: None },
@@ -275,7 +281,7 @@ fn aggregate_names_runs_that_were_not_processed_under_its_configuration() {
     testutils::create_multi_orientation_bids(&bids);
     let mut worker = default_run_args(bids.clone(), out.clone());
     worker.dry = false;
-    worker.no_mem_limit = true;
+    worker.local.no_mem_limit = true;
     worker.no_dataset_steps = true;
     worker.dataset.filter.include = Some(vec!["*acq-dir1*".to_string()]);
     worker.pipeline = cheap_pipeline();

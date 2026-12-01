@@ -1,9 +1,10 @@
-use crate::cli::{DicomExportArgs, ExecArgs, SlurmArgs};
+use crate::cli::{DicomExportArgs, ExecArgs, SlurmArgs, SlurmJobOptions};
 
 pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses.
-    let SlurmArgs { dataset, account, partition, time, mem, cpus_per_task, submit, exec, dicom, accept, pipeline } = args;
+    let SlurmArgs { dataset, job, exec, dicom, accept, pipeline } = args;
+    let SlurmJobOptions { account, partition, time, mem, cpus_per_task, submit } = job;
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
     // As `qsmxt run` prepares a run: file -> CLI/TUI overrides -> recommendations asked for ->

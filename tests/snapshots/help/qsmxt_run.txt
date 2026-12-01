@@ -1460,9 +1460,6 @@ Options:
       --dismiss-recommendation <RULE=VALUE>
           Stop offering a recommendation for the setting's current value: RULE=VALUE, the rule's id and the value it was dismissed for, as `qsmxt run --dry` lists them (e.g. field-mapping.phase-offsets=false). Repeatable. A change to the setting brings the recommendation back. A required one cannot be dismissed, and a reference-pipeline difference has nothing to dismiss (if omitted: every recommendation is offered)
 
-      --n-procs <N_PROCS>
-          Number of parallel threads (if omitted: the number of CPUs available)
-
       --source-dicom <SOURCE_DICOM>
           Optional source DICOM directory; inherit patient/study identity from the original DICOMs when exporting (used with --export-dicom)
 
@@ -1488,6 +1485,9 @@ Options:
 
       --clean-intermediates
           Once every run (and any multi-orientation combination) is done, delete the intermediate images under workflow/. Published outputs, per-step provenance and the cache state are kept: a re-run with the same configuration recomputes nothing, one with a changed configuration recomputes the intermediates it needs
+
+      --n-procs <N_PROCS>
+          Number of parallel threads (if omitted: the number of CPUs available)
 
       --mem-limit-gb <MEM_LIMIT_GB>
           Memory limit in GB for concurrent run scheduling (if omitted: the memory available, within a Slurm job's or container's memory limit when there is one)

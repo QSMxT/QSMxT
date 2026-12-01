@@ -24,13 +24,11 @@ fn default_run_args(bids_dir: PathBuf, output_dir: PathBuf) -> RunArgs {
     RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir: Some(output_dir), ..Default::default() },
         pipeline: Default::default(),
-        n_procs: Some(1),
         dicom: Default::default(),
         dry: true,
         accept: Default::default(),
         exec: Default::default(),
-        mem_limit_gb: None,
-        no_mem_limit: false,
+        local: crate::cli::LocalRunOptions { n_procs: Some(1), mem_limit_gb: None, no_mem_limit: false },
         no_dataset_steps: false,
     }
 }
@@ -91,7 +89,7 @@ fn bids_validator_fixture() {
     let run = |case: &str, bids: &Path, set: &dyn Fn(&mut RunArgs)| {
         let mut args = default_run_args(bids.to_path_buf(), root.join(case));
         args.dry = false;
-        args.no_mem_limit = true;
+        args.local.no_mem_limit = true;
         args.pipeline.add(&["--masking-input", "magnitude"]);
         args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
         // Output names and sidecars do not depend on the inversion, and the default (iLSQR,

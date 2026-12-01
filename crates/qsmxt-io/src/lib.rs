@@ -3,7 +3,8 @@
 //! example datasets and the local and SLURM executors.
 //!
 //! What runs and how is decided in `qsmxt-engine`, which has no file I/O; this crate reads and
-//! writes the files. It has no terminal UI and no command-line parsing.
+//! writes the files. It has no terminal UI and no command-line parsing; with the `clap` feature,
+//! its run options ([`run_options`]) are flags the binary flattens into its own.
 
 pub mod bids;
 pub mod dataset;
@@ -15,6 +16,7 @@ pub mod nifti;
 pub mod news;
 pub mod pipeline;
 pub mod release;
+pub mod run_options;
 pub mod settings;
 #[cfg(any(test, feature = "testutils"))]
 pub mod testutils;
