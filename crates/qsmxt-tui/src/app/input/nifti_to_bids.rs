@@ -65,15 +65,7 @@ impl NiftiState {
         if trimmed.is_empty() {
             return;
         }
-        let dir_str = if let Some(rest) = trimmed.strip_prefix("~/") {
-            if let Some(home) = std::env::var_os("HOME") {
-                format!("{}/{}", home.to_string_lossy(), rest)
-            } else {
-                trimmed.to_string()
-            }
-        } else {
-            trimmed.to_string()
-        };
+        let dir_str = qsmxt_io::home::expand_tilde(trimmed).to_string_lossy().into_owned();
         let dir = std::path::Path::new(&dir_str);
         if !dir.is_dir() {
             return;
@@ -117,15 +109,7 @@ impl NiftiState {
 
     /// Add files from a glob pattern or single path to the specified list.
     pub fn add_files_from_pattern(&mut self, pattern: &str, part: nifti::convert::NiftiPartType) {
-        let expanded = if let Some(rest) = pattern.trim().strip_prefix("~/") {
-            if let Some(home) = std::env::var_os("HOME") {
-                format!("{}/{}", home.to_string_lossy(), rest)
-            } else {
-                pattern.trim().to_string()
-            }
-        } else {
-            pattern.trim().to_string()
-        };
+        let expanded = qsmxt_io::home::expand_tilde(pattern.trim()).to_string_lossy().into_owned();
 
         let list = match part {
             nifti::convert::NiftiPartType::Magnitude => &mut self.magnitude_files,
@@ -289,15 +273,7 @@ impl App {
         let output_dir_str = if self.nifti_state.output_dir.trim().is_empty() {
             let input_dir = self.nifti_state.input_dir.trim();
             if !input_dir.is_empty() {
-                let expanded = if let Some(rest) = input_dir.strip_prefix("~/") {
-                    if let Some(home) = std::env::var_os("HOME") {
-                        format!("{}/{}", home.to_string_lossy(), rest)
-                    } else {
-                        input_dir.to_string()
-                    }
-                } else {
-                    input_dir.to_string()
-                };
+                let expanded = qsmxt_io::home::expand_tilde(input_dir).to_string_lossy().into_owned();
                 let p = std::path::Path::new(&expanded);
                 let parent = p.parent().unwrap_or(p);
                 parent.join("bids_output").to_string_lossy().to_string()
@@ -306,15 +282,7 @@ impl App {
             }
         } else {
             let d = self.nifti_state.output_dir.trim().to_string();
-            if let Some(rest) = d.strip_prefix("~/") {
-                if let Some(home) = std::env::var_os("HOME") {
-                    format!("{}/{}", home.to_string_lossy(), rest)
-                } else {
-                    d
-                }
-            } else {
-                d
-            }
+            qsmxt_io::home::expand_tilde(&d).to_string_lossy().into_owned()
         };
 
         self.nifti_state.convert_status = ConvertStatus::Converting;

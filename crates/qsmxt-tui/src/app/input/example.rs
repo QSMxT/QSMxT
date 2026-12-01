@@ -1,6 +1,7 @@
 //! The example dataset: its download and the picker's keys.
 
 use super::*;
+use qsmxt_io::home::expand_tilde;
 
 // ─── Example dataset state ───
 
@@ -222,16 +223,6 @@ impl ExampleState {
         self.progress.1.store(0, Ordering::Relaxed);
         done
     }
-}
-
-/// Expand a leading `~/` against `$HOME`, leaving anything else untouched.
-fn expand_tilde(path: &str) -> std::path::PathBuf {
-    if let Some(rest) = path.strip_prefix("~/") {
-        if let Some(home) = std::env::var_os("HOME") {
-            return std::path::Path::new(&home).join(rest);
-        }
-    }
-    std::path::PathBuf::from(path)
 }
 
 impl App {

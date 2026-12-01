@@ -225,16 +225,7 @@ fn dismissals(app: &App) -> Vec<Given> {
     vec![Given { flag, values: dismissed.iter().map(|d| format!("{}={}", d.rule, d.chosen)).collect() }]
 }
 
-pub(super) fn expand_tilde(s: &str) -> PathBuf {
-    let home = || std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("~"));
-    if s == "~" {
-        home()
-    } else if let Some(rest) = s.strip_prefix("~/") {
-        home().join(rest)
-    } else {
-        PathBuf::from(s)
-    }
-}
+pub(super) use qsmxt_io::home::expand_tilde;
 
 fn parse_optional_path(s: &str) -> Option<PathBuf> {
     let trimmed = s.trim();

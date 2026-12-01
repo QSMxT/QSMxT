@@ -96,15 +96,7 @@ impl DicomConvertState {
         self.poll_scan();
 
         let trimmed = self.dicom_dir.trim();
-        let dir = if let Some(rest) = trimmed.strip_prefix("~/") {
-            if let Some(home) = std::env::var_os("HOME") {
-                format!("{}/{}", home.to_string_lossy(), rest)
-            } else {
-                trimmed.to_string()
-            }
-        } else {
-            trimmed.to_string()
-        };
+        let dir = qsmxt_io::home::expand_tilde(trimmed).to_string_lossy().into_owned();
         if dir.is_empty() {
             return;
         }
@@ -349,29 +341,13 @@ impl App {
         // Determine output directory
         let output_dir = if self.dicom_state.output_dir.trim().is_empty() {
             let dicom_dir = self.dicom_state.dicom_dir.trim().to_string();
-            let expanded = if let Some(rest) = dicom_dir.strip_prefix("~/") {
-                if let Some(home) = std::env::var_os("HOME") {
-                    format!("{}/{}", home.to_string_lossy(), rest)
-                } else {
-                    dicom_dir.clone()
-                }
-            } else {
-                dicom_dir.clone()
-            };
+            let expanded = qsmxt_io::home::expand_tilde(&dicom_dir).to_string_lossy().into_owned();
             let p = std::path::Path::new(&expanded);
             let parent = p.parent().unwrap_or(p);
             parent.join("bids_output").to_string_lossy().to_string()
         } else {
             let d = self.dicom_state.output_dir.trim().to_string();
-            if let Some(rest) = d.strip_prefix("~/") {
-                if let Some(home) = std::env::var_os("HOME") {
-                    format!("{}/{}", home.to_string_lossy(), rest)
-                } else {
-                    d
-                }
-            } else {
-                d
-            }
+            qsmxt_io::home::expand_tilde(&d).to_string_lossy().into_owned()
         };
 
         self.dicom_state.convert_status = ConvertStatus::Converting;

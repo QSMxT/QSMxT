@@ -37,7 +37,7 @@ jobs:
           fi
 
   coverage-gate:
-    name: Coverage Gate (90%)
+    name: Coverage Gate (70%)
     needs: guard
     if: needs.guard.outputs.is_rust == 'true'
     runs-on: ubuntu-latest

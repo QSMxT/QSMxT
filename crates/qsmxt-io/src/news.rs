@@ -260,8 +260,7 @@ fn dir() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os(DIR_ENV) {
         return Some(PathBuf::from(p));
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".qsmxt"))
+    crate::home::qsmxt_dir()
 }
 
 fn cache_path() -> Option<PathBuf> {

@@ -117,8 +117,9 @@ Tests check wiring, not algorithms; QSM.rs's CI guarantees algorithm correctness
   mocks where data must flow.
 - Test names are sentences (`a_skipped_step_differs`). Never delete or weaken what a test checks;
   rewrite it to check the same thing more cheaply.
-- Coverage stays at or above the 70% gate. CI should stay well under 5 minutes; fix the slow
-  tail (over about 1 s), not only the slowest test.
+- Coverage (LLVM line coverage of non-test code) aims at 90% and is about 90% now. CI warns
+  below 90% and fails below 70%, the gate the release workflow enforces. CI should stay well
+  under 5 minutes; fix the slow tail (over about 1 s), not only the slowest test.
 - **Snapshots** (each crate's `tests/snapshots/`) record help text, flags, command lines,
   methods text, step cache keys, dry runs and TUI forms. A change that shows in one is a
   behaviour change: regenerate with `QSMXT_UPDATE_SNAPSHOTS=1`, in its own commit, and say why

@@ -27,9 +27,7 @@ fn dcm2niix_exe_name() -> &'static str {
 /// Directory where the bundled dcm2niix is installed (`~/.qsmxt/bin`).
 /// Matches the install scripts and `qsmxt update`.
 pub fn qsmxt_bin_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")
-        .or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".qsmxt").join("bin"))
+    crate::home::qsmxt_dir().map(|d| d.join("bin"))
 }
 
 /// Resolve the dcm2niix executable, preferring the bundled copy over PATH.
