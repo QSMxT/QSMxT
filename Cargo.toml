@@ -11,7 +11,7 @@ version = "0.0.0"  # set automatically by release CI from git tag
 # (rev) between releases. qsmbly pins qsmxt-engine, so it resolves the same qsm-core.
 # tests/qsm_core_pin.rs checks it against Cargo.lock.
 # TEMP: QSM.rs PR branch fix/tgv-reference-te, for CI; repin to QSM.rs main before ready.
-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "2269678682ed82e3d622e9a2a67e0676b72e958c" }
+qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "9812beab1ebe5078453bab8fb3110b27fb71cce5" }
 
 [package]
 name = "qsmxt"
