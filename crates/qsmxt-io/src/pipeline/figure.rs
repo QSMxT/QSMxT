@@ -654,7 +654,7 @@ mod tests {
     ///
     /// `cargo test -p qsmxt preview_figures -- --ignored --nocapture`
     #[test]
-    #[ignore]
+    #[ignore = "tool: writes figures to eyeball, checks nothing"]
     fn preview_figures() {
         // Plausible shapes rather than real data: a map that changes sign, one that does not, and
         // volumes spanning three orders of magnitude.

@@ -210,10 +210,21 @@ fn test_mask_mindgrab_needs_dl() {
     assert!(format!("{err}").contains("deep-learning"), "{err}");
 }
 
+/// Downloads the weights the `weights:` tests run (into `QSM_MODEL_CACHE`), before the nightly
+/// deep-learning workflow runs them with `QSMXT_REQUIRE_WEIGHTS` set. Not a test on its own.
+#[cfg(feature = "dl")]
+#[test]
+#[ignore = "fixture: the nightly DL workflow runs it to download the weights tests' models"]
+fn fetch_the_weights_tests_models() {
+    for id in ["r2primenet", "chi-sepnet", "qsmnetme", "synthseg", "hd-bet"] {
+        qsmxt_io::pipeline::runner::prefetch_weights(id, id).unwrap_or_else(|e| panic!("{id}: {e}"));
+    }
+}
+
 /// Runs HD-BET for real (downloads the ~120 MB weights on first use).
 #[cfg(feature = "dl")]
 #[test]
-#[ignore]
+#[ignore = "weights: downloads HD-BET's ~120 MB weights; the nightly DL workflow runs it"]
 fn test_mask_hd_bet() {
     let dir = tempfile::tempdir().unwrap();
     let input = dir.path().join("mag.nii");

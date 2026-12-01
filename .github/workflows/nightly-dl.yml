@@ -1,0 +1,58 @@
+name: Nightly deep-learning wiring
+
+# The tests that run a deep-learning stage for real (`#[ignore = "weights: ..."]`: χ-sepnet with
+# R2PRIMEnet, its toolbox route, SynthSeg, HD-BET). Their models' weights are ~450 MB and the
+# runs take minutes in a debug build, so the pull-request CI leaves them out
+# (.github/scripts/nextest_filter.py) and they run here instead: nightly on main, and on demand.
+#
+# The weights are cached between runs, keyed on the lockfile (which pins qsm-core, and so the
+# weights' URLs and checksums). `QSMXT_REQUIRE_WEIGHTS` turns a test's "weights not available"
+# skip into a failure, so a download that went wrong cannot pass as a green run.
+
+on:
+  schedule:
+    - cron: '17 15 * * *'
+  workflow_dispatch:
+  # A change to this workflow, or to how it picks the tests, runs it on its pull request.
+  pull_request:
+    paths:
+      - .github/workflows/nightly-dl.yml
+      - .github/scripts/nextest_filter.py
+
+env:
+  CARGO_TERM_COLOR: always
+  QSM_MODEL_CACHE: /home/runner/qsm-models
+
+jobs:
+  weights-tests:
+    name: Deep-learning stages with real weights
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest
+
+      - name: Cache model weights
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.QSM_MODEL_CACHE }}
+          key: qsm-models-${{ hashFiles('Cargo.lock') }}
+          restore-keys: qsm-models-
+
+      - name: Download the weights
+        run: cargo test --bin qsmxt -- --ignored --exact commands::integration_tests::mask_tests::fetch_the_weights_tests_models
+
+      - name: Run the weights tests
+        env:
+          QSMXT_REQUIRE_WEIGHTS: '1'
+        run: |
+          FILTER=$(python3 .github/scripts/nextest_filter.py . --only weights:)
+          echo "Filter: $FILTER"
+          cargo nextest run --workspace --no-fail-fast --run-ignored only -E "$FILTER"

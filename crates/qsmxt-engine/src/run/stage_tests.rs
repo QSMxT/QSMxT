@@ -414,16 +414,28 @@ fn a_per_echo_qsm_runs_in_memory() {
     assert_eq!(off.computed, ["unwrap", "bgremove", "invert", "reference", "chi_separation"]);
 }
 
+/// Whether a test that runs these models has to stop: their weights are not downloaded here (or
+/// the build has no ONNX engine). It says so, or fails where `QSMXT_REQUIRE_WEIGHTS` is set (the
+/// nightly deep-learning workflow, which downloads them first), so a skip there is not a pass.
+fn without_weights(ids: &[&str]) -> bool {
+    let present = |id: &str| qsm_core::models::find_model(id)
+        .is_some_and(|m| m.files.iter().all(qsm_core::models::weight_file_present));
+    let missing: Vec<&str> = ids.iter().copied().filter(|id| !cfg!(feature = "onnx") || !present(id)).collect();
+    if missing.is_empty() {
+        return false;
+    }
+    assert!(std::env::var_os("QSMXT_REQUIRE_WEIGHTS").is_none(), "QSMXT_REQUIRE_WEIGHTS is set and {missing:?} are not available");
+    eprintln!("skipped: {missing:?} are not available here");
+    true
+}
+
 /// Without a MESE, R2′ is predicted by R2PRIMEnet (whose weights the plan lists), and a
 /// network separates the sources. Minutes in a debug build, so run with `--ignored`; skipped
 /// where the weights have not been downloaded.
 #[test]
-#[ignore]
+#[ignore = "weights: needs R2PRIMEnet and χ-sepnet's weights; the nightly DL workflow runs it"]
 fn r2primenet_and_a_separation_network_run_in_memory() {
-    let present = |id: &str| qsm_core::models::find_model(id)
-        .is_some_and(|m| m.files.iter().all(qsm_core::models::weight_file_present));
-    if !cfg!(feature = "onnx") || !present("r2primenet") || !present("chi-sepnet") {
-        eprintln!("skipped: R2PRIMEnet or χ-sepnet weights are not available here");
+    if without_weights(&["r2primenet", "chi-sepnet"]) {
         return;
     }
     let (facts, mut store) = phantom();
@@ -446,12 +458,9 @@ fn r2primenet_and_a_separation_network_run_in_memory() {
 /// not use it and the χ maps' say what it did. Run with `--ignored`; skipped where the weights
 /// have not been downloaded.
 #[test]
-#[ignore]
+#[ignore = "weights: needs R2PRIMEnet, χ-sepnet and QSMnetME's weights; the nightly DL workflow runs it"]
 fn the_toolbox_route_records_the_r2prime_it_used() {
-    let present = |id: &str| qsm_core::models::find_model(id)
-        .is_some_and(|m| m.files.iter().all(qsm_core::models::weight_file_present));
-    if !cfg!(feature = "onnx") || !["r2primenet", "chi-sepnet", "qsmnetme"].iter().all(|m| present(m)) {
-        eprintln!("skipped: χ-sepnet's route's weights are not available here");
+    if without_weights(&["r2primenet", "chi-sepnet", "qsmnetme"]) {
         return;
     }
     let (facts, mut store) = phantom();
@@ -550,12 +559,9 @@ fn qsmart_refuses_a_missing_echo_magnitude() {
 /// SynthSeg in memory. Minutes in a debug build, so run with `--ignored`; skipped where the
 /// weights have not been downloaded.
 #[test]
-#[ignore]
+#[ignore = "weights: needs SynthSeg's weights; the nightly DL workflow runs it"]
 fn synthseg_runs_in_memory() {
-    let present = qsm_core::models::find_model("synthseg")
-        .is_some_and(|m| m.files.iter().all(qsm_core::models::weight_file_present));
-    if !cfg!(feature = "onnx") || !present {
-        eprintln!("skipped: SynthSeg's weights are not available here");
+    if without_weights(&["synthseg"]) {
         return;
     }
     let (facts, mut store) = phantom();
