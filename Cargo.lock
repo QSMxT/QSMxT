@@ -2055,6 +2055,7 @@ name = "qsmxt-io"
 version = "0.0.0"
 dependencies = [
  "chrono",
+ "clap",
  "dicom",
  "dicom-object",
  "flate2",

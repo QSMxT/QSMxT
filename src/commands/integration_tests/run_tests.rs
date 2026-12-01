@@ -10,7 +10,7 @@ fn test_run_dry_single_echo() {
     testutils::create_single_echo_bids(&bids);
 
     let mut args = default_run_args(bids, out);
-    args.mem_limit_gb = Some(4.0);
+    args.local.mem_limit_gb = Some(4.0);
     super::run::execute(args).unwrap();
 }
 
@@ -23,7 +23,7 @@ fn test_run_dry_multi_echo() {
 
     let mut args = default_run_args(bids, out);
     args.pipeline.add(&["--qsm-algorithm", "tkd"]);
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     super::run::execute(args).unwrap();
 }
 
@@ -69,12 +69,14 @@ fn a_missing_bids_dir_is_an_error_everywhere() {
     expect(super::aggregate::execute(agg));
     expect(super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: missing.clone(), output_dir: None, config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
-        account: "a".to_string(),
-        partition: None,
-        time: "01:00:00".to_string(),
-        mem: None,
-        cpus_per_task: 1,
-        submit: false,
+        job: crate::cli::SlurmJobOptions {
+            account: "a".to_string(),
+            partition: None,
+            time: "01:00:00".to_string(),
+            mem: None,
+            cpus_per_task: 1,
+            submit: false,
+        },
         pipeline: Default::default(),
         exec: ExecArgs { force: false, clean_intermediates: false, debug: false },
         dicom: DicomExportArgs { source_dicom: None, dicom_outputs: None },
@@ -105,7 +107,7 @@ fn test_run_single_echo_tkd() {
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.pipeline.add(&["--masking-input", "magnitude-first"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     super::run::execute(args).unwrap();
 
     let deriv = out.join("derivatives/qsmxt");
@@ -163,7 +165,7 @@ fn test_run_caching() {
         args.pipeline.add(&["--bf-algorithm", "vsharp"]);
         args.pipeline.add(&["--masking-input", "magnitude-first"]);
         args.dry = false;
-        args.no_mem_limit = true;
+        args.local.no_mem_limit = true;
         args
     };
 
@@ -212,7 +214,7 @@ fn test_run_caching_survives_unrelated_config_change() {
         args.pipeline.add(&["--bf-algorithm", "vsharp"]);
         args.pipeline.add(&["--masking-input", "magnitude"]);
         args.dry = false;
-        args.no_mem_limit = true;
+        args.local.no_mem_limit = true;
         if do_t2star {
             args.pipeline.add(&["--do-t2starmap"]);
         }
@@ -275,7 +277,7 @@ fn test_run_computes_r2_from_a_mese_on_its_own_grid() {
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.pipeline.add(&["--masking-input", "magnitude"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--do-r2starmap"]);
     args.pipeline.add(&["--do-r2map"]);
     args.pipeline.add(&["--do-r2primemap"]);
@@ -317,7 +319,7 @@ fn tfi_inverts_the_total_field_with_no_background_removal() {
     args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
     args.pipeline.add(&["--masking-input", "magnitude"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     super::run::execute(args).unwrap();
     let deriv = out.join("derivatives/qsmxt");
     assert!(deriv.join("sub-1/anat/sub-1_Chimap.nii").exists());
@@ -358,7 +360,7 @@ fn test_run_multi_echo_with_extras() {
     args.pipeline.add(&["--masking-input", "magnitude"]);
     args.pipeline.add(&["--phase-offset-removal", "true"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--do-swi"]);
     args.pipeline.add(&["--do-t2starmap"]);
     args.pipeline.add(&["--do-r2starmap"]);
@@ -389,7 +391,7 @@ fn analysis_tabulates_every_map_per_structure() {
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.pipeline.add(&["--masking-input", "magnitude"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--do-t2starmap"]);
     args.pipeline.add(&["--do-r2starmap"]);
     args.pipeline.add(&["--do-analysis"]);
@@ -475,7 +477,7 @@ fn cleaning_intermediates_keeps_published_outputs_and_the_cache() {
     testutils::create_multi_coil_bids(&bids, 2);
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.exec.clean_intermediates = true;
     // What is cleaned does not depend on the algorithms; TKD and Laplacian are the cheapest.
     args.pipeline.add(&["--qsm-algorithm", "tkd"]);
@@ -498,7 +500,7 @@ fn cleaning_intermediates_keeps_published_outputs_and_the_cache() {
 
     let before = niftis_with_mtime(&deriv);
     rerun.dry = false;
-    rerun.no_mem_limit = true;
+    rerun.local.no_mem_limit = true;
     rerun.exec.clean_intermediates = true;
     super::run::execute(rerun).unwrap();
     assert_eq!(niftis_with_mtime(&deriv), before, "an immediate re-run recomputed something");
@@ -514,7 +516,7 @@ fn cleaning_intermediates_waits_for_the_multi_orientation_fan_in() {
     testutils::create_multi_orientation_bids(&bids);
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.exec.clean_intermediates = true;
     args.dataset.filter.include = Some(vec!["*acq-dir*".to_string()]);
     args.pipeline.add(&["--orientation-group", "acq"]);
@@ -536,7 +538,7 @@ fn the_orientation_reference_is_the_groups_frame() {
     testutils::create_multi_orientation_bids(&bids);
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.dataset.filter.include = Some(vec!["*acq-dir*".to_string()]);
     args.pipeline.add(&["--orientation-group", "acq"]);
     args.pipeline.add(&["--orientation-reference", "dir3"]);
@@ -572,7 +574,7 @@ fn a_group_that_never_formed_is_not_in_the_methods() {
     testutils::create_multi_orientation_bids(&bids);
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.dataset.filter.include = Some(vec!["*acq-highres*".to_string()]);
     args.pipeline.add(&["--orientation-group", "acq"]);
     args.pipeline.add(&["--qsm-algorithm", "tkd"]);
@@ -601,7 +603,7 @@ fn methods_say_dicom_export_only_when_series_were_written() {
     let args = |outputs: Option<Vec<String>>| {
         let mut args = default_run_args(bids.clone(), out.clone());
         args.dry = false;
-        args.no_mem_limit = true;
+        args.local.no_mem_limit = true;
         args.pipeline.add(&["--export-dicom"]);
         args.pipeline.add(&["--qsm-algorithm", "tkd"]);
         args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
@@ -637,7 +639,7 @@ fn an_unmatched_orientation_reference_refuses_the_run_up_front() {
     testutils::create_multi_orientation_bids(&bids);
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.dataset.filter.include = Some(vec!["*acq-dir*".to_string()]);
     args.pipeline.add(&["--orientation-group", "acq"]);
     args.pipeline.add(&["--orientation-reference", "Neutral"]);
@@ -660,7 +662,7 @@ fn analysis_works_without_qsm() {
 
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--no-qsm"]);
     args.pipeline.add(&["--do-r2starmap"]);
     args.pipeline.add(&["--do-analysis"]);
@@ -700,7 +702,7 @@ fn qsm_can_be_referenced_to_a_parcellation_region() {
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.pipeline.add(&["--masking-input", "magnitude"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     // Both thalami, supplied rather than segmented so the test needs no network weights.
     args.pipeline.add(&["--qsm-reference", "thalamus"]);
     args.pipeline.add(&["--do-analysis"]);
@@ -779,7 +781,7 @@ fn an_unknown_reference_region_fails_before_the_run() {
 
     let mut args = default_run_args(bids, out.clone());
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--qsm-reference", "thalmus"]); // typo
     let err = format!("{}", super::run::execute(args).unwrap_err());
     assert!(err.contains("unknown reference region"), "{err}");
@@ -804,7 +806,7 @@ fn test_run_single_echo_tgv() {
     args.pipeline.add(&["--tgv-iterations", "1"]);
     args.pipeline.add(&["--tgv-erosions", "0"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.pipeline.add(&["--inhomogeneity-correction"]);
     args.pipeline.add(&["--mask", "phase-quality,threshold:otsu"]);
     super::run::execute(args).unwrap();
@@ -824,7 +826,7 @@ fn test_run_with_mask_ops() {
     args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.dry = false;
-    args.no_mem_limit = true;
+    args.local.no_mem_limit = true;
     args.exec.clean_intermediates = true;
     args.pipeline.add(&["--mask", "phase-quality,threshold:otsu,dilate:1,erode:1"]);
     super::run::execute(args).unwrap();

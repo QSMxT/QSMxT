@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use qsmxt_engine::schema::cli_apply::Given;
 
 use qsmxt_engine::PipelineConfig;
+use qsmxt_io::run_options::{self as opts, ExecOptions, LocalRunOptions, SlurmJobOptions};
 use qsmxt_io::settings::RunSettings;
 use super::app::App;
 
@@ -18,15 +19,11 @@ pub struct RunOptions {
     pub include: Option<Vec<String>>,
     pub exclude: Option<Vec<String>>,
     pub num_echoes: Option<usize>,
-    pub n_procs: Option<usize>,
     pub source_dicom: Option<PathBuf>,
     pub dicom_outputs: Option<Vec<String>>,
     pub dry: bool,
-    pub debug: bool,
-    pub mem_limit_gb: Option<f64>,
-    pub no_mem_limit: bool,
-    pub force: bool,
-    pub clean_intermediates: bool,
+    pub local: LocalRunOptions,
+    pub exec: ExecOptions,
     pub no_dataset_steps: bool,
     pub pipeline: RunSettings,
 }
@@ -39,19 +36,12 @@ pub struct SlurmOptions {
     pub accept_reference_settings: bool,
     pub bids_dir: PathBuf,
     pub output_dir: Option<PathBuf>,
-    pub account: String,
-    pub partition: Option<String>,
     pub config: Option<PathBuf>,
-    pub time: String,
-    pub mem: Option<usize>,
-    pub cpus_per_task: usize,
-    pub submit: bool,
+    pub job: SlurmJobOptions,
     pub include: Option<Vec<String>>,
     pub exclude: Option<Vec<String>>,
     pub num_echoes: Option<usize>,
-    pub force: bool,
-    pub clean_intermediates: bool,
-    pub debug: bool,
+    pub exec: ExecOptions,
     pub source_dicom: Option<PathBuf>,
     pub dicom_outputs: Option<Vec<String>>,
     pub pipeline: RunSettings,
@@ -102,36 +92,36 @@ pub fn command_words(app: &App) -> Vec<String> {
     let changed = |current: &str, default: &str| current.trim() != default.trim();
     if is_slurm {
         let account = form.slurm_account.trim();
-        say(&["--account", if account.is_empty() { "<account>" } else { account }]);
+        say(&[&opts::ACCOUNT.flag(), if account.is_empty() { "<account>" } else { account }]);
         if !form.slurm_partition.trim().is_empty() {
-            say(&["--partition", form.slurm_partition.trim()]);
+            say(&[&opts::PARTITION.flag(), form.slurm_partition.trim()]);
         }
         if changed(&form.slurm_time, &defaults.slurm_time) {
-            say(&["--time", form.slurm_time.trim()]);
+            say(&[&opts::TIME.flag(), form.slurm_time.trim()]);
         }
         if !form.slurm_mem.trim().is_empty() {
-            say(&["--mem", form.slurm_mem.trim()]);
+            say(&[&opts::MEM.flag(), form.slurm_mem.trim()]);
         }
         if changed(&form.slurm_cpus, &defaults.slurm_cpus) {
-            say(&["--cpus-per-task", form.slurm_cpus.trim()]);
+            say(&[&opts::CPUS_PER_TASK.flag(), form.slurm_cpus.trim()]);
         }
-        if form.slurm_submit { say(&["--submit"]); }
-        if form.force { say(&["--force"]); }
-        if form.clean_intermediates { say(&["--clean-intermediates"]); }
-        if form.debug { say(&["--debug"]); }
+        if form.slurm_submit { say(&[&opts::SUBMIT.flag()]); }
+        if form.force { say(&[&opts::FORCE.flag()]); }
+        if form.clean_intermediates { say(&[&opts::CLEAN_INTERMEDIATES.flag()]); }
+        if form.debug { say(&[&opts::DEBUG.flag()]); }
     } else {
         if form.dry_run { say(&["--dry"]); }
-        if form.debug { say(&["--debug"]); }
+        if form.debug { say(&[&opts::DEBUG.flag()]); }
         if !form.n_procs.trim().is_empty() {
-            say(&["--n-procs", form.n_procs.trim()]);
+            say(&[&opts::N_PROCS.flag(), form.n_procs.trim()]);
         }
         match form.mem_limit() {
-            (Some(gb), _) => say(&["--mem-limit-gb", &gb.to_string()]),
-            (None, true) => say(&["--no-mem-limit"]),
+            (Some(gb), _) => say(&[&opts::MEM_LIMIT_GB.flag(), &gb.to_string()]),
+            (None, true) => say(&[&opts::NO_MEM_LIMIT.flag()]),
             (None, false) => {}
         }
-        if form.force { say(&["--force"]); }
-        if form.clean_intermediates { say(&["--clean-intermediates"]); }
+        if form.force { say(&[&opts::FORCE.flag()]); }
+        if form.clean_intermediates { say(&[&opts::CLEAN_INTERMEDIATES.flag()]); }
     }
     // DICOM export's run settings — the same in both modes (under SLURM each run's job exports).
     if form.export_dicom {
@@ -163,18 +153,18 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         include: app.filter_state.get_include_exclude().0,
         exclude: app.filter_state.get_include_exclude().1,
         num_echoes: typed("--num-echoes", &app.filter_state.num_echoes, "a whole number", count)?,
-        n_procs: typed("--n-procs", &form.n_procs, "a whole number", count)?,
         source_dicom: if form.export_dicom { parse_optional_path(&form.source_dicom) } else { None },
         dicom_outputs: if form.export_dicom { app.dicom_outputs() } else { None },
         dry: form.dry_run,
-        debug: form.debug,
-        // A number of GB, or `none` for no limit (blank: auto).
-        mem_limit_gb: typed("--mem-limit-gb", &form.mem_limit_gb, "a number of GB above 0, or none", |t| {
-            if t.eq_ignore_ascii_case("none") { Some(None) } else { number(t).filter(|g| *g > 0.0).map(Some) }
-        })?.flatten(),
-        no_mem_limit: form.mem_limit().1,
-        force: form.force,
-        clean_intermediates: form.clean_intermediates,
+        local: LocalRunOptions {
+            n_procs: typed(&opts::N_PROCS.flag(), &form.n_procs, "a whole number", count)?,
+            // A number of GB, or `none` for no limit (blank: auto).
+            mem_limit_gb: typed(&opts::MEM_LIMIT_GB.flag(), &form.mem_limit_gb, "a number of GB above 0, or none", |t| {
+                if t.eq_ignore_ascii_case("none") { Some(None) } else { number(t).filter(|g| *g > 0.0).map(Some) }
+            })?.flatten(),
+            no_mem_limit: form.mem_limit().1,
+        },
+        exec: exec_options(app),
         // The worker mode is what `qsmxt slurm` generates; the TUI's local run is a whole run.
         no_dataset_steps: false,
         pipeline: settings_args(app)?,
@@ -265,6 +255,12 @@ fn count(t: &str) -> Option<usize> {
     t.parse().ok()
 }
 
+/// The cache, log and clean-up options the form sets, the same in both modes.
+fn exec_options(app: &App) -> ExecOptions {
+    let form = &app.form;
+    ExecOptions { force: form.force, debug: form.debug, clean_intermediates: form.clean_intermediates }
+}
+
 pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
     let form = &app.form;
     if form.bids_dir.is_empty() {
@@ -285,20 +281,20 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
         accept_reference_settings: false,
         bids_dir: expand_tilde(&form.bids_dir),
         output_dir: if form.output_dir.is_empty() { None } else { Some(expand_tilde(&form.output_dir)) },
-        account: form.slurm_account.trim().to_string(),
-        partition: if form.slurm_partition.trim().is_empty() { None } else { Some(form.slurm_partition.trim().to_string()) },
         config: parse_optional_path(&form.config_file),
-        time: if form.slurm_time.trim().is_empty() { defaults.slurm_time.clone() } else { form.slurm_time.trim().to_string() },
-        mem: typed("--mem", &form.slurm_mem, "a whole number of GB", count)?,
-        // Blank is `qsmxt slurm`'s default.
-        cpus_per_task: typed("--cpus-per-task", &form.slurm_cpus, "a whole number", count)?.unwrap_or(4),
-        submit: form.slurm_submit,
+        job: SlurmJobOptions {
+            account: form.slurm_account.trim().to_string(),
+            partition: if form.slurm_partition.trim().is_empty() { None } else { Some(form.slurm_partition.trim().to_string()) },
+            time: if form.slurm_time.trim().is_empty() { defaults.slurm_time.clone() } else { form.slurm_time.trim().to_string() },
+            mem: typed(&opts::MEM.flag(), &form.slurm_mem, "a whole number of GB", count)?,
+            // Blank is `qsmxt slurm`'s default.
+            cpus_per_task: typed(&opts::CPUS_PER_TASK.flag(), &form.slurm_cpus, "a whole number", count)?.unwrap_or(qsmxt_io::executor::slurm::DEFAULT_CPUS),
+            submit: form.slurm_submit,
+        },
         include,
         exclude,
         num_echoes: typed("--num-echoes", &app.filter_state.num_echoes, "a whole number", count)?,
-        force: form.force,
-        clean_intermediates: form.clean_intermediates,
-        debug: form.debug,
+        exec: exec_options(app),
         source_dicom: if form.export_dicom { parse_optional_path(&form.source_dicom) } else { None },
         dicom_outputs: if form.export_dicom { app.dicom_outputs() } else { None },
         pipeline: settings_args(app)?,
@@ -1165,7 +1161,7 @@ mod tests {
         let args = build_run_args(&app).unwrap();
         let rts = config(&args).inversion.rts;
         assert_eq!((rts.delta, rts.mu, rts.tol), (0.2, 1e5, 1e-4));
-        assert_eq!(args.n_procs, Some(8));
+        assert_eq!(args.local.n_procs, Some(8));
         app.set_qsm_algorithm(4); // tgv
         *app.field_text_mut("inversion.tgv.iterations").unwrap() = "500".into();
         *app.field_text_mut("inversion.tgv.erosions").unwrap() = "2".into();
@@ -1198,7 +1194,7 @@ mod tests {
         app.form.settings.set("pipeline.do_swi", false);
         let off = config(&build_run_args(&app).unwrap());
         assert!(!off.swi.filtered_phase && !off.pipeline.do_swi);
-        assert!(args.debug);
+        assert!(args.exec.debug);
         assert!(config(&args).field_mapping.phase_offset_removal); // default mcpc3ds
     }
 
@@ -1388,7 +1384,7 @@ mod tests {
         app.form.mem_limit_gb = "0".into();
         assert!(build_run_args(&app).is_err(), "0 GB is no limit anyone means");
         app.form.mem_limit_gb = "none".into();
-        assert!(build_run_args(&app).unwrap().no_mem_limit);
+        assert!(build_run_args(&app).unwrap().local.no_mem_limit);
         app.filter_state.num_echoes = "two".into();
         assert!(err(build_run_args(&app)).contains("--num-echoes two: not a whole number"));
         app.filter_state.num_echoes = String::new();
@@ -1398,7 +1394,7 @@ mod tests {
         let e = build_slurm_args(&app).expect_err("refused").to_string();
         assert!(e.contains("--cpus-per-task eight: not a whole number"), "{e}");
         app.form.slurm_cpus = String::new();
-        assert_eq!(build_slurm_args(&app).unwrap().cpus_per_task, 4, "blank is the default");
+        assert_eq!(build_slurm_args(&app).unwrap().job.cpus_per_task, 4, "blank is the default");
         app.form.slurm_mem = "64G".into();
         let e = build_slurm_args(&app).expect_err("refused").to_string();
         assert!(e.contains("--mem 64G: not a whole number of GB"), "{e}");
@@ -1411,14 +1407,14 @@ mod tests {
         app.form.slurm_account = "acct".to_string();
         let args = build_slurm_args(&app).unwrap();
         assert_eq!(args.bids_dir, PathBuf::from("/bids"));
-        assert_eq!(args.account, "acct");
+        assert_eq!(args.job.account, "acct");
         assert_eq!(args.output_dir, None);
-        assert_eq!(args.partition, None);
-        assert_eq!(args.time, "02:00:00");
-        assert_eq!(args.mem, None, "empty: each job sized from the memory estimate");
-        assert_eq!(args.cpus_per_task, 4);
-        assert!(!args.submit);
-        assert!(!args.force && !args.clean_intermediates);
+        assert_eq!(args.job.partition, None);
+        assert_eq!(args.job.time, "02:00:00");
+        assert_eq!(args.job.mem, None, "empty: each job sized from the memory estimate");
+        assert_eq!(args.job.cpus_per_task, 4);
+        assert!(!args.job.submit);
+        assert!(!args.exec.force && !args.exec.clean_intermediates);
     }
 
     #[test]
@@ -1436,16 +1432,16 @@ mod tests {
         app.form.force = true;
         app.form.clean_intermediates = true;
         let args = build_slurm_args(&app).unwrap();
-        assert!(args.force && args.clean_intermediates, "force and clean-up reach the SLURM jobs");
+        assert!(args.exec.force && args.exec.clean_intermediates, "force and clean-up reach the SLURM jobs");
         app.form.execution_mode = 1;
         let shown = build_command_string(&app);
         assert!(shown.contains("--force") && shown.contains("--clean-intermediates") && shown.contains("--mem 64"), "{shown}");
         assert_eq!(args.output_dir, Some(PathBuf::from("/out")));
-        assert_eq!(args.partition, Some("gpu".to_string()));
-        assert_eq!(args.time, "04:00:00");
-        assert_eq!(args.mem, Some(64));
-        assert_eq!(args.cpus_per_task, 8);
-        assert!(args.submit);
+        assert_eq!(args.job.partition, Some("gpu".to_string()));
+        assert_eq!(args.job.time, "04:00:00");
+        assert_eq!(args.job.mem, Some(64));
+        assert_eq!(args.job.cpus_per_task, 8);
+        assert!(args.job.submit);
         assert_eq!(args.config, Some(PathBuf::from("config.toml")));
     }
 

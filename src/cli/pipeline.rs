@@ -56,24 +56,10 @@ impl DatasetArgs {
     }
 }
 
-/// How a pipeline command runs: the cache, the log and the intermediates.
-#[derive(Args, Debug, Default)]
-pub struct ExecArgs {
-    /// Force re-run, ignoring cached pipeline state
-    #[arg(long)]
-    pub force: bool,
-
-    /// Enable debug logging
-    #[arg(long)]
-    pub debug: bool,
-
-    /// Once every run (and any multi-orientation combination) is done, delete the intermediate
-    /// images under workflow/. Published outputs, per-step provenance and the cache state are
-    /// kept: a re-run with the same configuration recomputes nothing, one with a changed
-    /// configuration recomputes the intermediates it needs
-    #[arg(long)]
-    pub clean_intermediates: bool,
-}
+/// How a pipeline command runs: the cache, the log and the intermediates (described with the
+/// other run options, in [`qsmxt_io::run_options`]).
+pub use qsmxt_io::run_options::ExecOptions as ExecArgs;
+pub use qsmxt_io::run_options::{LocalRunOptions, SlurmJobOptions};
 
 /// DICOM export's run options (the export itself is `--export-dicom`, a setting).
 #[derive(Args, Debug, Default)]
@@ -118,10 +104,6 @@ pub struct RunArgs {
     #[command(flatten)]
     pub pipeline: crate::cli_settings::SettingsArgs,
 
-    /// Number of parallel threads (if omitted: the number of CPUs available)
-    #[arg(long)]
-    pub n_procs: Option<usize>,
-
     #[command(flatten)]
     pub dicom: DicomExportArgs,
 
@@ -139,14 +121,9 @@ pub struct RunArgs {
     #[command(flatten)]
     pub exec: ExecArgs,
 
-    /// Memory limit in GB for concurrent run scheduling (if omitted: the memory available,
-    /// within a Slurm job's or container's memory limit when there is one)
-    #[arg(long)]
-    pub mem_limit_gb: Option<f64>,
-
-    /// Disable memory-aware concurrency limiting
-    #[arg(long)]
-    pub no_mem_limit: bool,
+    /// Threads and memory (`--n-procs`, `--mem-limit-gb`, `--no-mem-limit`)
+    #[command(flatten)]
+    pub local: LocalRunOptions,
 
     /// Process each run and stop: skip the dataset-level steps (multi-orientation
     /// reconstruction, summary tables, cohort figures, provenance, dataset_description.json,
@@ -196,29 +173,10 @@ pub struct SlurmArgs {
     #[command(flatten)]
     pub dataset: DatasetArgs,
 
-    /// SLURM account name
-    #[arg(long)]
-    pub account: String,
-
-    /// SLURM partition (if omitted: the cluster's default)
-    #[arg(long)]
-    pub partition: Option<String>,
-
-    /// Wall time limit (e.g., 02:00:00)
-    #[arg(long, default_value = qsmxt_io::executor::slurm::DEFAULT_TIME)]
-    pub time: String,
-
-    /// Memory per job in GB [default: estimated per run from its size and the pipeline]
-    #[arg(long)]
-    pub mem: Option<usize>,
-
-    /// CPUs per task
-    #[arg(long, default_value_t = qsmxt_io::executor::slurm::DEFAULT_CPUS)]
-    pub cpus_per_task: usize,
-
-    /// Auto-submit scripts via sbatch
-    #[arg(long)]
-    pub submit: bool,
+    /// The jobs' account and resources (`--account`, `--partition`, `--time`, `--mem`,
+    /// `--cpus-per-task`, `--submit`)
+    #[command(flatten)]
+    pub job: SlurmJobOptions,
 
     /// Passed to every job; the intermediates are cleaned by the aggregation job
     #[command(flatten)]

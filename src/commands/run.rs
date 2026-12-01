@@ -5,7 +5,7 @@ use log::{error, info, warn};
 
 use qsmxt_io::bids::discovery;
 use qsmxt_io::bids::derivatives::DerivativeOutputs;
-use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, ExecArgs, RunArgs};
+use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, ExecArgs, LocalRunOptions, RunArgs};
 use qsmxt_io::executor;
 use qsmxt_engine::PipelineConfig;
 
@@ -173,8 +173,9 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, pipeline, n_procs, dicom, dry, accept, exec, mem_limit_gb, no_mem_limit, no_dataset_steps } = args;
+    let RunArgs { dataset, pipeline, dicom, dry, accept, exec, local, no_dataset_steps } = args;
     let ExecArgs { force, debug, clean_intermediates } = exec;
+    let LocalRunOptions { n_procs, mem_limit_gb, no_mem_limit } = local;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
 
     // Resolve output: <dir>/derivatives/qsmxt/. Both come from args alone, so this can happen
