@@ -16,9 +16,11 @@ use crate::scan::ScanFacts;
 
 mod check;
 mod outputs;
+mod settings_check;
 
 pub use check::*;
 pub use outputs::*;
+pub use settings_check::config_check;
 
 /// How far spin-echo spacings may deviate, in seconds, before the EPG dictionary's `TEₙ = n·ESP`
 /// train no longer describes the acquisition: QSM.rs's own tolerance (0.1 ms, the rounding of

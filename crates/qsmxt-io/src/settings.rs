@@ -27,10 +27,8 @@ pub const APPLIED_HERE: &[&str] = &[
 /// The configuration `settings` make of `config`, as `qsmxt run` takes it.
 pub fn build_config(mut config: PipelineConfig, settings: &RunSettings) -> crate::Result<PipelineConfig> {
     apply_normalised(&mut config, settings)?;
-    crate::pipeline::config::validate_reference_region(&config)?;
+    crate::pipeline::config::check_settings(&config)?;
     crate::pipeline::config::validate_segmentation(&config)?;
-    crate::pipeline::config::validate_multi_orientation(&config)?;
-    crate::pipeline::config::validate_inversion_input(&config)?;
     qsmxt_engine::schema::check_ranges(&config).map_err(|e| QsmxtError::Config(e.to_string()))?;
     Ok(config)
 }

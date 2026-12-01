@@ -54,7 +54,9 @@ pub enum Severity {
 /// runs are counted ([`Check::motion_runs`]), and [`Check::finish`] says how many it runs for
 /// and which it is skipped for ([`motion_correction_summary`]).
 pub fn check_scan(key: &str, f: &ScanFacts, config: &PipelineConfig, out: &mut Check) {
-    let Check { errors, warnings, problems, .. } = scan_check(f, config);
+    // Without the settings' own problems: `qsmxt` checks those once, before it looks at any data
+    // ([`config_check`]).
+    let Check { errors, warnings, problems, .. } = data_check(f, config);
     let motion = motion_correction_note(f, config);
     out.problems.extend(problems);
     out.errors.extend(errors.into_iter().map(|e| format!("{key}: {e}")));
@@ -64,8 +66,16 @@ pub fn check_scan(key: &str, f: &ScanFacts, config: &PipelineConfig, out: &mut C
     }
 }
 
-/// [`check_scan`] for a scan on its own: the same messages, without a key in front of them.
+/// [`check_scan`] for a scan on its own: the same messages, without a key in front of them, and
+/// the settings' own problems ([`config_check`]) with them.
 pub fn scan_check(f: &ScanFacts, config: &PipelineConfig) -> Check {
+    let mut out = data_check(f, config);
+    super::settings_check::config_problems_into(config, &mut out);
+    out
+}
+
+/// What the scan's data cannot do with these settings.
+fn data_check(f: &ScanFacts, config: &PipelineConfig) -> Check {
     let mut out = Check::default();
     input_problems_into(f, config, &mut out);
     // The reconstruction's own methods: what they need of the data.

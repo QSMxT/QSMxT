@@ -99,7 +99,7 @@ pub fn apply_qsmart_fit_threshold(
 ///
 /// `mean` and `none` are the two reserved words; everything else is a region, which is why they
 /// are matched case-insensitively and nothing else is guessed at here. Whether the region exists
-/// is [`validate_reference_region`]'s job — it needs the SynthSeg generation, which this function
+/// is [`check_settings`]'s job — it needs the SynthSeg generation, which this function
 /// is called too early to know.
 pub fn parse_reference_spec(spec: &str) -> (QsmReference, Option<String>) {
     match spec.trim().to_lowercase().as_str() {
@@ -140,20 +140,30 @@ pub fn validate_segmentation(config: &PipelineConfig) -> crate::Result<()> {
     Ok(())
 }
 
-pub fn validate_reference_region(config: &PipelineConfig) -> crate::Result<()> {
-    if config.qsm.reference != QsmReference::Region {
-        return Ok(());
+/// Refuse the settings' own problems ([`qsmxt_engine::requirements::config_check`]: a region
+/// reference naming no region, background removal the inversion never uses, an orientation group
+/// without local fields) before any data is touched, and log its warnings; then say which labels
+/// a region reference stands for.
+pub fn check_settings(config: &PipelineConfig) -> crate::Result<()> {
+    let check = qsmxt_engine::requirements::config_check(config);
+    for w in &check.warnings {
+        log::warn!(target: LOG_TARGET, "{w}");
     }
-    let spec = config.qsm.reference_region.as_deref().unwrap_or_default();
-    let ids = qsmxt_engine::regions::resolve(spec, config.segmentation.version)
-        .map_err(|e| QsmxtError::Config(format!("--qsm-reference: {e}")))?;
-    log::info!(
-        target: LOG_TARGET,
-        "Referencing χ to `{spec}` (SynthSeg {} label{} {})",
-        config.segmentation.version,
-        if ids.len() == 1 { "" } else { "s" },
-        ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", "),
-    );
+    if !check.errors.is_empty() {
+        return Err(QsmxtError::Config(check.errors.join("\n")));
+    }
+    if config.qsm.reference == QsmReference::Region {
+        let spec = config.qsm.reference_region.as_deref().unwrap_or_default();
+        if let Ok(ids) = qsmxt_engine::regions::resolve(spec, config.segmentation.version) {
+            log::info!(
+                target: LOG_TARGET,
+                "Referencing χ to `{spec}` (SynthSeg {} label{} {})",
+                config.segmentation.version,
+                if ids.len() == 1 { "" } else { "s" },
+                ids.iter().map(|i| i.to_string()).collect::<Vec<_>>().join(", "),
+            );
+        }
+    }
     Ok(())
 }
 
@@ -168,62 +178,6 @@ pub fn normalise_logged(config: &mut PipelineConfig) {
         log::info!(target: LOG_TARGET, "{}", a.message);
     }
     *config = normalised;
-}
-
-/// Refuse a background-removal choice the inversion would never use (#276).
-///
-/// Background removal, iQFM included, produces a local field, and only a local-field inversion
-/// reads one (QSM.rs `InversionInput`). With a total-field or wrapped-phase inversion iQFM has
-/// no effect, and used to leave field mapping off while the inversion read a total field that
-/// was never written (or a stale one from an earlier run). Asked-for iQFM there is an error;
-/// another non-default method is a warning, since nothing else depends on it.
-pub fn validate_inversion_input(config: &PipelineConfig) -> crate::Result<()> {
-    if !config.pipeline.do_qsm || !qsmxt_engine::bridge::skips_bgremove(config) {
-        return Ok(());
-    }
-    let alg = config.inversion.algorithm;
-    let what = format!("--qsm-algorithm {alg}");
-    let takes = if qsmxt_engine::bridge::inversion_input(config, 2).needs_field_mapping() {
-        "the total field and removes the background itself"
-    } else {
-        "the wrapped phase"
-    };
-    match config.bg_removal.algorithm {
-        BfAlgorithm::Iqfm => Err(QsmxtError::Config(format!(
-            "--bf-algorithm iqfm produces a local field, and {what} takes {takes}, so iQFM would \
-             have no effect. Choose another inversion, or drop --bf-algorithm iqfm."))),
-        b if b != qsmxt_engine::BgRemovalConfig::default().algorithm => {
-            log::warn!(target: LOG_TARGET, "--bf-algorithm {b} has no effect: {what} takes {takes}");
-            Ok(())
-        }
-        _ => Ok(()),
-    }
-}
-
-/// Refuse a multi-orientation configuration whose members cannot contribute (#270).
-///
-/// COSMOS and STI combine each orientation's *local* field, which only background-field removal
-/// writes. An inversion that skips that step (TFI, TGV, QSMART, the end-to-end networks), or a
-/// run with reconstruction off, leaves every member without one, so the group
-/// would fail after every member had been processed. Said before any processing instead.
-pub fn validate_multi_orientation(config: &PipelineConfig) -> crate::Result<()> {
-    if !config.multi_orientation.enabled() {
-        return Ok(());
-    }
-    if !config.pipeline.do_qsm {
-        return Err(QsmxtError::Config(
-            "--orientation-group combines each orientation's local field, which only the QSM \
-             reconstruction produces; it cannot be used with --no-qsm".into()));
-    }
-    if qsmxt_engine::bridge::skips_bgremove(config) {
-        return Err(QsmxtError::Config(format!(
-            "--orientation-group combines each orientation's local field, and --qsm-algorithm \
-             {} has no background-field removal step, so no orientation would have one. Use an \
-             inversion that takes a local field (e.g. rts, tv, tkd, nltv, ilsqr, medi).",
-            config.inversion.algorithm,
-        )));
-    }
-    Ok(())
 }
 
 /// Run `f(fractional_intensity, voxel_scale)` on every BET step in a masking recipe — the
