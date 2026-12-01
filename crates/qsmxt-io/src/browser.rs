@@ -64,3 +64,95 @@ pub fn unavailable_message(what: &str, why: &str) -> String {
          for it (https://qsmxt.github.io/)."
     )
 }
+
+/// Progress bars on the page's terminal ([`crate::pipeline::runner::MULTI_PROGRESS`]).
+///
+/// indicatif draws through `console`, which on WASI cannot read the terminal's size and assumes
+/// 80 columns. indicatif ends what it prints with spaces up to that width and relies on the
+/// terminal wrapping there to start the next line, so on a wider terminal every log line ran on
+/// into the next, and a resize mid-run broke it again. Here the width is the page's (asked on
+/// every draw), and the filler is dropped: the next text starts a new line itself, so line breaks
+/// no longer depend on the width at all.
+#[derive(Debug, Default)]
+pub struct Terminal {
+    state: std::sync::Mutex<TermState>,
+}
+
+#[derive(Debug, Default)]
+struct TermState {
+    pending: Vec<u8>,
+    /// The filler was dropped: the cursor is still at the end of the last line printed.
+    owes_newline: bool,
+}
+
+impl Terminal {
+    fn state(&self) -> std::sync::MutexGuard<'_, TermState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// A cursor movement or a clear: relative to the last line, where the cursor still is.
+    fn control(&self, s: &str) -> std::io::Result<()> {
+        if s.is_empty() {
+            return Ok(());
+        }
+        let mut state = self.state();
+        state.owes_newline = false;
+        state.pending.extend_from_slice(s.as_bytes());
+        Ok(())
+    }
+
+    fn text(&self, s: &str) -> std::io::Result<()> {
+        let mut state = self.state();
+        if !s.is_empty() && s.bytes().all(|b| b == b' ') {
+            // The filler after the last line (see above).
+            state.owes_newline = true;
+            return Ok(());
+        }
+        if std::mem::take(&mut state.owes_newline) && !s.is_empty() {
+            state.pending.extend_from_slice(b"\r\n");
+        }
+        state.pending.extend_from_slice(s.as_bytes());
+        Ok(())
+    }
+}
+
+impl indicatif::TermLike for Terminal {
+    fn width(&self) -> u16 {
+        host::terminal_size().0.max(20)
+    }
+    fn height(&self) -> u16 {
+        host::terminal_size().1.max(5)
+    }
+    fn move_cursor_up(&self, n: usize) -> std::io::Result<()> {
+        self.control(&if n > 0 { format!("\x1b[{n}A") } else { String::new() })
+    }
+    fn move_cursor_down(&self, n: usize) -> std::io::Result<()> {
+        self.control(&if n > 0 { format!("\x1b[{n}B") } else { String::new() })
+    }
+    fn move_cursor_right(&self, n: usize) -> std::io::Result<()> {
+        self.control(&if n > 0 { format!("\x1b[{n}C") } else { String::new() })
+    }
+    fn move_cursor_left(&self, n: usize) -> std::io::Result<()> {
+        self.control(&if n > 0 { format!("\x1b[{n}D") } else { String::new() })
+    }
+    fn write_line(&self, s: &str) -> std::io::Result<()> {
+        self.text(s)?;
+        self.control("\n")
+    }
+    fn write_str(&self, s: &str) -> std::io::Result<()> {
+        if s == "\r" {
+            return self.control(s);
+        }
+        self.text(s)
+    }
+    fn clear_line(&self) -> std::io::Result<()> {
+        self.control("\r\x1b[2K")
+    }
+    fn flush(&self) -> std::io::Result<()> {
+        use std::io::Write;
+        let bytes = std::mem::take(&mut self.state().pending);
+        let mut err = std::io::stderr().lock();
+        err.write_all(&bytes)?;
+        err.flush()
+    }
+}

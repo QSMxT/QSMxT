@@ -73,8 +73,15 @@ pub(crate) fn write_step_provenance(
 }
 
 /// Global multi-progress for coordinating parallel progress bars.
-pub static MULTI_PROGRESS: std::sync::LazyLock<MultiProgress> =
-    std::sync::LazyLock::new(MultiProgress::new);
+pub static MULTI_PROGRESS: std::sync::LazyLock<MultiProgress> = std::sync::LazyLock::new(|| {
+    // The browser build draws at the page terminal's real width (`crate::browser::Terminal`).
+    #[cfg(target_os = "wasi")]
+    return MultiProgress::with_draw_target(indicatif::ProgressDrawTarget::term_like_with_hz(
+        Box::new(crate::browser::Terminal::default()), 20,
+    ));
+    #[cfg(not(target_os = "wasi"))]
+    MultiProgress::new()
+});
 
 /// Create an indicatif progress bar for iterative algorithms.
 fn create_progress_bar(label: &str, total: u64) -> ProgressBar {

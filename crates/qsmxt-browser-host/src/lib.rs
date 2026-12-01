@@ -10,6 +10,8 @@ extern "C" {
     fn http_get(url: *const u8, url_len: usize, path: *const u8, path_len: usize, err: *mut u8, err_cap: usize) -> i32;
     fn dcm2niix(args: *const u8, args_len: usize, log: *const u8, log_len: usize) -> i32;
     fn open_file(path: *const u8, path_len: usize) -> i32;
+    #[link_name = "terminal_size"]
+    fn host_terminal_size() -> u32;
 }
 
 /// GET `url` into the file at `path` (the page's `fetch`). `Ok` with the HTTP status (the file is
@@ -39,4 +41,14 @@ pub fn run_dcm2niix(args_json: &str, log: &str) -> i32 {
 pub fn open(path: &str) {
     // SAFETY: as in `get_to_file`.
     unsafe { open_file(path.as_ptr(), path.len()) };
+}
+
+/// The page terminal's size now, `(columns, rows)`: it follows the browser window, which a WASI
+/// program cannot otherwise see (no ioctl, and a command-line program does not read the resize
+/// reports on stdin that the TUI reads).
+#[cfg(target_os = "wasi")]
+pub fn terminal_size() -> (u16, u16) {
+    // SAFETY: no arguments; the host returns columns << 16 | rows.
+    let size = unsafe { host_terminal_size() };
+    ((size >> 16) as u16, (size & 0xffff) as u16)
 }
