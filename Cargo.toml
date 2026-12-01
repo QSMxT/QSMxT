@@ -5,20 +5,46 @@ members = [".", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui"]
 # which qsmxt-io takes (its provenance and state files record it).
 [workspace.package]
 version = "0.0.0"  # set automatically by release CI from git tag
+# The oldest Rust that builds the workspace (tract, the ONNX engine, needs 1.91). CI and releases
+# build with the version in rust-toolchain.toml.
+rust-version = "1.91"
 
 [workspace.dependencies]
 # The one QSM.rs pin every crate uses: a QSM.rs release tag for a release, a QSM.rs main commit
 # (rev) between releases. qsmbly pins qsmxt-engine, so it resolves the same qsm-core.
 # tests/qsm_core_pin.rs checks it against Cargo.lock.
 qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "af31d3c8fa69df06472cdf94b43041fbd63ffda1" }
+# Versions more than one crate uses; each crate adds the features it needs.
+chrono = "0.4"
+env_logger = "0.11"
+flate2 = "1"
+fs-err = "3"
+glob = "0.3"
+indicatif = "0.17"
+log = "0.4"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+toml = "0.8"
+ureq = "2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
 
 [package]
 name = "qsmxt"
 version = "0.0.0"  # set automatically by release CI from git tag
 edition = "2021"
+rust-version.workspace = true
 description = "QSMxT: Quantitative Susceptibility Mapping processing tool"
 license = "GPL-3.0-only"
 repository = "https://github.com/QSMxT/QSMxT"
+
+[lints]
+workspace = true
 
 [[bin]]
 name = "qsmxt"
@@ -41,23 +67,23 @@ qsmxt-io = { path = "crates/qsmxt-io", features = ["clap"] }
 qsmxt-tui = { path = "crates/qsmxt-tui" }
 clap = { version = "4", features = ["derive"] }
 const_format = "0.2"
-serde = { version = "1", features = ["derive"] }
-serde_json = { version = "1", features = ["float_roundtrip"] }
-glob = "0.3"
+serde.workspace = true
+serde_json.workspace = true
+glob.workspace = true
 # std::fs with the path in every error (`--config typo.toml` names the file it could not read).
-fs-err = "3"
-log = "0.4"
-env_logger = "0.11"
-indicatif = "0.17"
-tempfile = "3"
-ureq = "2"
+fs-err.workspace = true
+log.workspace = true
+env_logger.workspace = true
+indicatif.workspace = true
+tempfile.workspace = true
+ureq.workspace = true
 
 [dev-dependencies]
 qsmxt-io = { path = "crates/qsmxt-io", features = ["testutils"] }
 qsmxt-tui = { path = "crates/qsmxt-tui", features = ["testutils"] }
-chrono = "0.4"
-sha2 = "0.10"
-toml = "0.8"
+chrono.workspace = true
+sha2.workspace = true
+toml.workspace = true
 
 # Tests that pass data through qsm-core run its numerical code, which is about ten times slower
 # unoptimised (qsmxt-engine's tests took 195 s at opt-level 0, 18 s at 3, under coverage), so

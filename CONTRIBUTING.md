@@ -86,6 +86,9 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
   `_hz`); when a unit or meaning changes, rename the setting.
 - **Errors** are complete sentences a front end shows as they are, naming the setting and what to
   do. Plan-time problems are `requirements::Problem` values. No panics on user input.
+- **Toolchain.** `rust-toolchain.toml` pins the Rust version CI and releases build with; move
+  it forward in its own PR. `rust-version` in `Cargo.toml` is the oldest Rust that builds the
+  workspace. `unsafe` code is forbidden (`[workspace.lints]`).
 - **Formatting.** The code is not rustfmt-clean: don't reformat code you are not changing.
   Clippy with `-D warnings` is a CI gate.
 - **Comments** say why, not what, and name the source of a reference value (toolbox, file,
