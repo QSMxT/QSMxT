@@ -3959,7 +3959,7 @@
   {
    "kind": "native",
    "name": "inv-qsmart-t8",
-   "source": "native, allocations counted per step (e3 driver on QSMxT e426923), example data",
+   "source": "native, allocations counted per step (e3 driver on QSMxT e426923), example data; qsmart re-measured on QSMxT 063fb1f (QSM.rs af31d3c)",
    "threads": 8,
    "echoes": 5,
    "browser_profile": true,
@@ -4000,7 +4000,7 @@
     ],
     [
      "qsmart",
-     1634637696
+     2116983368
     ],
     [
      "reference",
@@ -4011,7 +4011,7 @@
   {
    "kind": "native",
    "name": "inv-qsmart-defaults-t8",
-   "source": "native, allocations counted per step (e3 driver on QSMxT 96b3965), example data",
+   "source": "native, allocations counted per step (e3 driver on QSMxT 96b3965), example data; qsmart re-measured on QSMxT 063fb1f (QSM.rs af31d3c)",
    "threads": 8,
    "echoes": 5,
    "browser_profile": true,
@@ -4074,7 +4074,7 @@
     ],
     [
      "qsmart",
-     1573651000
+     1959527344
     ],
     [
      "reference",

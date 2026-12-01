@@ -25,9 +25,12 @@ use serde_json::Value;
 /// - `magnitude`: measured when that step also corrected the combined magnitude for
 ///   inhomogeneity; the correction is now a step of its own (`inhomog`, each echo in turn), and
 ///   neither step's figure has been measured since.
-/// - `qsmart`: measured when QSMART kept five intermediates; it keeps sixteen since QSMxT#628,
-///   and its estimate grew by the eleven maps rather than by a measurement.
-const STALE_STEPS: [&str; 2] = ["magnitude", "qsmart"];
+const STALE_STEPS: [&str; 1] = ["magnitude"];
+
+/// Steps whose browser figures are stale, their native ones measured again:
+/// - `qsmart`: the browser heap was measured when QSMART kept five intermediates; it keeps
+///   sixteen since QSMxT#628. The native records were measured again with all sixteen.
+const STALE_BROWSER_STEPS: [&str; 1] = ["qsmart"];
 
 const UNDER: f64 = 0.10;
 const OVER: f64 = 0.30;
@@ -109,7 +112,7 @@ fn the_estimate_is_within_the_margin_of_every_measurement() {
                 let mut high = 0.0f64;
                 for (i, s) in r["heap"].as_array().unwrap().iter().enumerate() {
                     let (step, heap) = (s[0].as_str().unwrap(), s[1].as_f64().unwrap());
-                    if STALE_STEPS.contains(&step) {
+                    if STALE_STEPS.contains(&step) || STALE_BROWSER_STEPS.contains(&step) {
                         high = high.max(heap);
                         continue;
                     }
