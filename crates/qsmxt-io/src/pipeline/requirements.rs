@@ -17,9 +17,16 @@ pub fn run_config(run: &QsmRun, config: &PipelineConfig) -> crate::Result<(Pipel
 }
 
 /// The config the runs will run, for text about them all (the dry run's methods, graph and
-/// settings): each run's [`run_config`] when they all agree, else `config` as given.
+/// settings): each run's [`run_config`] when they all agree, else `config` as given. A run whose
+/// config cannot be completed is logged here; the run itself reports the error when it starts.
 pub fn planned_config(config: &PipelineConfig, runs: &[QsmRun]) -> PipelineConfig {
-    let completed: Vec<PipelineConfig> = runs.iter().filter_map(|r| run_config(r, config).ok().map(|(c, _)| c)).collect();
+    let completed: Vec<PipelineConfig> = runs.iter().filter_map(|r| match run_config(r, config) {
+        Ok((c, _)) => Some(c),
+        Err(e) => {
+            log::warn!("{}: {e}", r.key);
+            None
+        }
+    }).collect();
     let same = |a: &PipelineConfig, b: &PipelineConfig| serde_json::to_value(a).ok() == serde_json::to_value(b).ok();
     match completed.first() {
         Some(first) if completed.len() == runs.len() && completed.iter().all(|c| same(c, first)) => first.clone(),

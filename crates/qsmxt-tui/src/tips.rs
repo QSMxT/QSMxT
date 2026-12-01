@@ -130,8 +130,7 @@ fn settings_path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QSMXT_TIPS_FILE") {
         return Some(PathBuf::from(p));
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".qsmxt").join("tips.json"))
+    qsmxt_io::home::qsmxt_dir().map(|d| d.join("tips.json"))
 }
 
 fn load() -> Settings {

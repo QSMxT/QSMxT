@@ -18,8 +18,7 @@ fn path() -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("QSMXT_TUI_FILE") {
         return Some(PathBuf::from(p));
     }
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    Some(PathBuf::from(home).join(".qsmxt").join("tui.json"))
+    qsmxt_io::home::qsmxt_dir().map(|d| d.join("tui.json"))
 }
 
 fn load() -> Prefs {

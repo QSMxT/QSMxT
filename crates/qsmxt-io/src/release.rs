@@ -286,8 +286,7 @@ pub mod check {
         if let Some(p) = std::env::var_os("QSMXT_UPDATE_CACHE") {
             return Some(PathBuf::from(p));
         }
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-        Some(PathBuf::from(home).join(".qsmxt").join("update-check.json"))
+        crate::home::qsmxt_dir().map(|d| d.join("update-check.json"))
     }
 
     fn load() -> Cache {

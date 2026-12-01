@@ -280,15 +280,7 @@ impl FilterTreeState {
     /// Scan BIDS directory if it changed since last scan.
     pub fn maybe_rescan(&mut self, bids_dir: &str) {
         let trimmed = bids_dir.trim();
-        let dir = if let Some(rest) = trimmed.strip_prefix("~/") {
-            if let Some(home) = std::env::var_os("HOME") {
-                format!("{}/{}", home.to_string_lossy(), rest)
-            } else {
-                trimmed.to_string()
-            }
-        } else {
-            trimmed.to_string()
-        };
+        let dir = qsmxt_io::home::expand_tilde(trimmed).to_string_lossy().into_owned();
         if dir.is_empty() {
             return;
         }

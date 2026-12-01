@@ -416,10 +416,7 @@ fn find_cargo() -> Option<std::path::PathBuf> {
     }
     let cargo_home = env::var_os("CARGO_HOME")
         .map(std::path::PathBuf::from)
-        .or_else(|| {
-            let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"))?;
-            Some(std::path::PathBuf::from(home).join(".cargo"))
-        })?;
+        .or_else(|| qsmxt_io::home::home_dir().map(|h| h.join(".cargo")))?;
     let rustup_cargo = cargo_home.join("bin").join(if cfg!(windows) { "cargo.exe" } else { "cargo" });
     works(&rustup_cargo).then_some(rustup_cargo)
 }
@@ -482,8 +479,7 @@ fn build_cache_dir() -> Option<std::path::PathBuf> {
     if let Some(p) = env::var_os("QSMXT_BUILD_CACHE") {
         return Some(p.into());
     }
-    let home = env::var_os("HOME").or_else(|| env::var_os("USERPROFILE"))?;
-    Some(std::path::PathBuf::from(home).join(".qsmxt").join("build"))
+    qsmxt_io::home::qsmxt_dir().map(|d| d.join("build"))
 }
 
 /// The build cache's size above which it is emptied before a build.
