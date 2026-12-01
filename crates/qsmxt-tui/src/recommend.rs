@@ -1151,7 +1151,7 @@ mod tests {
     #[test]
     fn apply_all_lets_a_recommendation_outrank_an_authors_setting() {
         let mut app = app();
-        select(&mut app, "inversion.algorithm", "fansi", QSM_ALGO_OPTIONS);
+        select(&mut app, "inversion.algorithm", "fansi", &QSM_ALGO_OPTIONS);
         let at = |o: &[&str], v: &str| o.iter().position(|x| *x == v).unwrap();
         app.set_field_select("field_mapping.b0_estimation", at(super::super::settings_rows::options("field_mapping.b0_estimation").0, "complex-fit"));
         app.set_field_select("field_mapping.unwrapping_algorithm", at(super::super::settings_rows::options("field_mapping.unwrapping_algorithm").0, "laplacian"));
