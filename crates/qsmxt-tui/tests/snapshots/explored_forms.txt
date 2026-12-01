@@ -80,7 +80,6 @@ select bg_removal.algorithm 9, select inversion.algorithm 27
 select bg_removal.algorithm 9, select inversion.algorithm 28
 select bg_removal.algorithm 9, select inversion.algorithm 29
 select bg_removal.algorithm 9, toggle pipeline.do_r2primemap
-select inversion.algorithm 4, select inversion.tgv.te 4
 select inversion.algorithm 6, select inversion.nltv.te 4
 select inversion.algorithm 7, toggle inversion.medi.msmv
 select inversion.algorithm 7, select inversion.medi.te 4
