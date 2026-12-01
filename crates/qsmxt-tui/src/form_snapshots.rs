@@ -14,7 +14,7 @@
 //!
 //! The forms are filed by their first change, so a new select option or checkbox changes the
 //! files it belongs to rather than shifting every one. Regenerate with
-//! `QSMXT_UPDATE_SNAPSHOTS=1 cargo test -p qsmxt-tui form_snapshots -- --ignored` only for an
+//! `QSMXT_UPDATE_SNAPSHOTS=1 cargo test -p qsmxt-tui form_snapshots` only for an
 //! intended change, and say why in the PR.
 
 use std::collections::BTreeMap;
@@ -116,7 +116,6 @@ fn methods_line(methods: &Result<String, String>) -> String {
 }
 
 #[test]
-#[ignore = "slow: builds every form the TUI can reach (about 40 s in a debug build)"]
 fn every_reachable_form_builds_what_it_built() {
     let fresh = built(&build(&[]));
     let base_config = fresh.config.as_ref().expect("a fresh form builds a config");
