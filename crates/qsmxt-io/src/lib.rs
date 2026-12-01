@@ -11,7 +11,6 @@ pub mod dicom;
 pub mod error;
 pub mod example;
 pub mod executor;
-pub mod multiorient;
 pub mod nifti;
 pub mod news;
 pub mod pipeline;

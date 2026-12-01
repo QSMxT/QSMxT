@@ -44,7 +44,7 @@ struct MultiOrientInputs {
     mask: Vec<u8>,
     grid: qsm_core::Grid,
     reference: qsm_core::io::NiftiData,
-    orientations: Vec<qsmxt_io::multiorient::Orientation>,
+    orientations: Vec<qsmxt_io::pipeline::multiorient::directions::Orientation>,
 }
 
 /// Load N field maps, resolve their B0 directions, and refuse a set that cannot support the
@@ -55,9 +55,9 @@ struct MultiOrientInputs {
 /// being silently treated as aligned when they are not.
 fn load_multiorient(
     c: crate::cli::MultiOrientCommonArgs,
-    kind: qsmxt_io::multiorient::MultiOrientKind,
+    kind: qsmxt_io::pipeline::multiorient::directions::MultiOrientKind,
 ) -> qsmxt_io::Result<MultiOrientInputs> {
-    use qsmxt_io::multiorient::{check_directions, direction_table, resolve_directions, DirectionSource};
+    use qsmxt_io::pipeline::multiorient::directions::{check_directions, direction_table, resolve_directions, DirectionSource};
 
     let n = c.inputs.len();
 
@@ -159,7 +159,7 @@ fn load_multiorient(
 }
 
 pub(super) fn run_cosmos(args: crate::cli::InvertCosmosArgs) -> qsmxt_io::Result<()> {
-    use qsmxt_io::multiorient::MultiOrientKind;
+    use qsmxt_io::pipeline::multiorient::directions::MultiOrientKind;
 
     let out = args.output.clone();
     let magnitudes = args.magnitudes.clone();
@@ -200,7 +200,7 @@ pub(super) fn run_cosmos(args: crate::cli::InvertCosmosArgs) -> qsmxt_io::Result
 }
 
 pub(super) fn run_sti(args: crate::cli::InvertStiArgs) -> qsmxt_io::Result<()> {
-    use qsmxt_io::multiorient::MultiOrientKind;
+    use qsmxt_io::pipeline::multiorient::directions::MultiOrientKind;
 
     let prefix = args.output.clone();
     let inputs = load_multiorient(args.common, MultiOrientKind::Sti)?;

@@ -16,7 +16,7 @@ use crate::bids::discovery::QsmRun;
 use crate::bids::entities::AcquisitionKey;
 use crate::bids::orientation::OrientationGroup;
 use crate::error::QsmxtError;
-use crate::multiorient::{
+use super::directions::{
     check_directions, direction_table, resolve_directions_registered, DirectionSource, MultiOrientKind,
     Orientation, OrientationCheck,
 };

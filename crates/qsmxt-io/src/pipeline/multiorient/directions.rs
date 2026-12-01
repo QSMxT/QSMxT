@@ -1,4 +1,4 @@
-//! Multi-orientation reconstruction: the shared parts of COSMOS and STI.
+//! The B0 directions of a multi-orientation group: the shared parts of COSMOS and STI.
 //!
 //! Both algorithms take N background-removed field maps that already sit on **one common
 //! grid**, plus one B0 direction per orientation expressed in that grid's voxel frame
