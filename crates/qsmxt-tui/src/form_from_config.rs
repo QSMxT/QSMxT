@@ -297,7 +297,6 @@ mod tests {
 
     /// Every form the TUI reaches builds a config that, set on a fresh form, builds itself again.
     #[test]
-    #[ignore = "slow: builds every form the TUI can reach (about 45 s in a debug build)"]
     fn every_explored_forms_config_round_trips() {
         let mut failures = Vec::new();
         for acts in explored() {
@@ -314,7 +313,6 @@ mod tests {
     /// Every text row, changed from its default on a form that shows it, round-trips: numbers,
     /// triples and lists are written back as the row reads them.
     #[test]
-    #[ignore = "slow: builds every form the TUI can reach (about 40 s in a debug build)"]
     fn every_text_rows_value_round_trips() {
         let mut done = std::collections::BTreeSet::new();
         let mut failures = Vec::new();
