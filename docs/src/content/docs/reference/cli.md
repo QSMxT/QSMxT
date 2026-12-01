@@ -233,10 +233,10 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--tsvd-pad <X> <Y> <Z>` | TSVD: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
 | `--tgv-iterations <TGV_ITERATIONS>` | TGV iterations (default: from the voxel size, as the reference does) |
 | `--tgv-erosions <TGV_EROSIONS>` | TGV: Mask erosions before TGV solve (default: 3) |
-| `--tgv-alpha1 <TGV_ALPHA1>` | TGV alpha1 (first-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00212; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003) |
-| `--tgv-alpha0 <TGV_ALPHA0>` | TGV alpha0 (second-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00636; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002) |
+| `--tgv-alpha1 <TGV_ALPHA1>` | TGV alpha1 (first-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.001 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003 at the first echo time) |
+| `--tgv-alpha0 <TGV_ALPHA0>` | TGV alpha0 (second-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.003 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002 at the first echo time) |
 | `--tgv-step-size <TGV_STEP_SIZE>` | TGV: Primal step-size multiplier (default: 3) |
-| `--tgv-te <TE>` | TGV: the echo time a field from several echoes is converted to phase at, and its weights are in radians at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: first). A single echo is at its own. |
+| `--tgv-te <TE>` | TGV: the echo time its weights are in radians at: a field from several echoes is converted to phase at it, and a single echo's weights are scaled by its echo time over it. first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: 5, the same strength on every scan). For a single echo, any choice but a time is its own echo time. |
 | `--tikhonov-lambda <TIKHONOV_LAMBDA>` | Tikhonov: L2 regularisation weight (default: 0.01) |
 | `--tikhonov-pad <X> <Y> <Z>` | Tikhonov: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
 | `--nltv-lambda <NLTV_LAMBDA>` | NLTV: Regularisation parameter (default: 0.001) |
@@ -1787,10 +1787,10 @@ qsmxt invert tgv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--reference-output-box` | Return χ over QuantitativeSusceptibilityMappingTGV.jl's whole output box, not only inside the eroded mask: adds the rim of up to two voxels just outside it, where no data constrain χ. |
 | `--tgv-iterations <TGV_ITERATIONS>` | TGV iterations (default: from the voxel size, as the reference does) |
 | `--tgv-erosions <TGV_EROSIONS>` | TGV: Mask erosions before TGV solve (default: 3) |
-| `--tgv-alpha1 <TGV_ALPHA1>` | TGV alpha1 (first-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00212; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003) |
-| `--tgv-alpha0 <TGV_ALPHA0>` | TGV alpha0 (second-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00636; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002) |
+| `--tgv-alpha1 <TGV_ALPHA1>` | TGV alpha1 (first-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.001 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003 at the first echo time) |
+| `--tgv-alpha0 <TGV_ALPHA0>` | TGV alpha0 (second-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.003 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002 at the first echo time) |
 | `--tgv-step-size <TGV_STEP_SIZE>` | TGV: Primal step-size multiplier (default: 3) |
-| `--tgv-te <TE>` | TGV: the echo time a field from several echoes is converted to phase at, and its weights are in radians at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: first). A single echo is at its own. |
+| `--tgv-te <TE>` | TGV: the echo time its weights are in radians at: a field from several echoes is converted to phase at it, and a single echo's weights are scaled by its echo time over it. first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: 5, the same strength on every scan). For a single echo, any choice but a time is its own echo time. |
 
 ### `qsmxt invert tikhonov`
 

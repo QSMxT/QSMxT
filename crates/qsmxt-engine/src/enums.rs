@@ -633,7 +633,8 @@ pub fn parse_r2prime_strategy(s: &str) -> Option<R2PrimeStrategy> {
 ///
 /// In the config it is `"first"`, `"last"`, `"spacing"`, `"sum"` or `{ seconds = … }`; on the
 /// command line it is one of those names or a time in milliseconds ([`EchoTimeChoice::parse`]).
-/// Each method that takes it has its own default, the one its reference code uses.
+/// Each method that takes it has its own default: the one its reference code uses, or QSM.rs's
+/// (TGV's weights act at a fixed 5 ms).
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "lowercase")]
 pub enum EchoTimeChoice {

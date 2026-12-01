@@ -549,15 +549,17 @@ threshold) is written to the log and recorded with the unwrap step's parameters
 in its provenance, as `qsmart_fit_threshold`.
 
 TGV replaces background removal and inversion. With one echo it also replaces unwrapping: it
-takes that echo's wrapped phase, at its own echo time. With several echoes the field-mapping
-stage runs as usual and TGV takes the combined B0 field map, expressed as phase at the echo
-time `--tgv-te` picks (the first by default). Its weights `--tgv-alpha0` / `--tgv-alpha1` are
-in the reference's units, radians at that echo time and the field strength, so the same values
-regularise differently at another echo time or field strength. The default weights, α0 = 0.00636
-and α1 = 0.00212, come from our evaluation on the 2016 QSM challenge and QSM Challenge 2.0 data
-(the ratio α0/α1 = 3 at 1.5 times the strength of QuantitativeSusceptibilityMappingTGV.jl's
-`regularization = 2`); `--tgv-alpha0 0.002 --tgv-alpha1 0.003` gives that package's weights.
-Every other TGV setting is the package's default.
+takes that echo's wrapped phase. With several echoes the field-mapping stage runs as usual and
+TGV takes the combined B0 field map. Its weights `--tgv-alpha0` / `--tgv-alpha1` are in the
+reference's units, radians of phase at the echo time `--tgv-te` gives and the field strength, so
+their strength on χ scales with 1/TE. By default that echo time is a fixed 5 ms, whatever the
+scan's echo times: the field map is expressed as phase at 5 ms, and a single echo's weights are
+scaled by its echo time over 5 ms, so the same weights regularise every scan equally (at a given
+field strength). The default weights, α0 = 0.003 and α1 = 0.001, come from our evaluation on
+QSM Challenge 2.0 and the 2016 QSM challenge data (QSM.rs's TGV module documents it).
+`--tgv-te first --tgv-alpha0 0.002 --tgv-alpha1 0.003` gives QuantitativeSusceptibilityMappingTGV.jl's
+weights at the first echo time, as that package applies them. Every other TGV setting is the
+package's default.
 
 MEDI takes the local field from background removal (the authors' pipeline uses PDF), and with `--medi-smv` (the default) high-passes it with a spherical
 mean value filter of radius `--medi-smv-radius` (5 mm). With SMV, the mask is shrunk to

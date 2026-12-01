@@ -78,8 +78,8 @@ pub(super) const ECHO_TIME_MS: &[(&str, MsDefault)] = &[
     ("inversion.whqsm.te", || { let p = qsm_core::inversion::WhQsmParams::default(); ms_default(p.te, &p.echo_times) }),
     ("inversion.heidi.te", || { let p = qsm_core::inversion::HeidiParams::default(); ms_default(p.te, &p.echo_times) }),
     ("inversion.star.te", || { let p = qsm_core::inversion::StarParams::default(); ms_default(p.te, &p.echo_times) }),
-    // TGV's parameters carry no echo times: the ones qsm-core's NDI (also at the first echo by
-    // default) starts from.
+    // TGV's parameters carry no echo times (its default is a fixed time): the ones qsm-core's NDI
+    // starts from, for a choice that picks one.
     ("inversion.tgv.te", || ms_default(qsm_core::inversion::TgvParams::default().te, &qsm_core::inversion::NdiParams::default().echo_times)),
 ];
 

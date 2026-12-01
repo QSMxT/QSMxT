@@ -11,10 +11,11 @@ use qsmxt_engine::schema::{self, Setting, ValueType, ViewFacts, NOT_IN_SCHEMA};
 use qsmxt_engine::PipelineConfig;
 use serde_json::{json, Value};
 
-/// Every leaf path of a config: values that are not objects (arrays count as one value).
+/// Every leaf path of a config: values that are not objects (arrays count as one value, and so
+/// does an echo time given as `{ seconds = … }`, such as TGV's default).
 fn leaves(v: &Value, prefix: &str, out: &mut Vec<String>) {
     match v {
-        Value::Object(m) if !m.is_empty() => {
+        Value::Object(m) if !m.is_empty() && !(m.len() == 1 && m.contains_key("seconds")) => {
             for (k, x) in m {
                 leaves(x, &if prefix.is_empty() { k.clone() } else { format!("{prefix}.{k}") }, out);
             }
@@ -454,12 +455,16 @@ fn labels_are_unique_within_a_section_after_their_context() {
 #[test]
 fn each_methods_echo_time_and_pdf_padding_are_checked() {
     let defaults = [("nltv", "first"), ("medi", "spacing"), ("tfi", "spacing"), ("ndi", "first"),
-                    ("fansi", "spacing"), ("l1qsm", "first"), ("whqsm", "first"), ("heidi", "last"), ("tgv", "first")];
+                    ("fansi", "spacing"), ("l1qsm", "first"), ("whqsm", "first"), ("heidi", "last")];
     for (m, d) in defaults {
         let s = schema::setting(&format!("inversion.{m}.te")).unwrap_or_else(|| panic!("{m}"));
         assert!(matches!(s.value_type, ValueType::EchoTime { .. }), "{m}");
         assert_eq!(s.default, json!(d), "{m}");
     }
+    // TGV's weights act at a fixed reference echo time, QSM.rs's 5 ms.
+    let s = schema::setting("inversion.tgv.te").unwrap();
+    assert!(matches!(s.value_type, ValueType::EchoTime { .. }));
+    assert_eq!(s.default, json!({"seconds": 0.005}));
     let mut c = PipelineConfig::default();
     c.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Medi;
     c.inversion.medi.te = qsmxt_engine::EchoTimeChoice::Seconds(0.0);

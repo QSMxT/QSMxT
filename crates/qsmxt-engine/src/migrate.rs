@@ -598,10 +598,9 @@ fn what_changed(changed: Changed, kind: Kind) -> String {
 fn consequence(changed: Changed) -> &'static str {
     match changed {
         Changed::TgvAlpha =>
-            "They are now in radians at the scan's echo time and field strength, as \
-             QuantitativeSusceptibilityMappingTGV.jl defines them (a multi-echo field map is \
-             expressed as phase at the echo time inversion.tgv.te picks, the first by default), so \
-             the same number regularises differently.",
+            "They are now in radians of phase at the echo time inversion.tgv.te gives (a fixed \
+             5 ms by default) and the scan's field strength, as QuantitativeSusceptibilityMappingTGV.jl \
+             defines them at its echo time, so the same number regularises differently.",
         Changed::MediLambda =>
             "MEDI is now MEDI_L1, whose λ weights the data term on the field in radians over the echo \
              spacing, weighted by the noise map, so the same number is a much weaker fit.",
@@ -877,7 +876,7 @@ mod tests {
         assert!(
             e.contains("inversion.tgv.alpha1 = 0.0008")
                 && e.contains("QSMxT 9 applied")
-                && e.contains("radians at the scan's echo time")
+                && e.contains("radians of phase at the echo time inversion.tgv.te gives")
                 && e.contains("schema_version = 2")
                 && !e.contains("were in ppm"),
             "{e}"
