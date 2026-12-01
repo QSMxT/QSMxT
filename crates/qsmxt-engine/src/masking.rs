@@ -72,6 +72,20 @@ pub enum MaskThresholdMethod {
     StiGui,
 }
 
+impl MaskThresholdMethod {
+    pub fn to_core(self) -> qsm_core::pipeline::MaskThresholdMethod {
+        use qsm_core::pipeline::MaskThresholdMethod as P;
+        match self {
+            Self::Otsu => P::Otsu,
+            Self::Fixed => P::Fixed,
+            Self::Percentile => P::Percentile,
+            Self::StiGui => P::StiGui,
+        }
+    }
+    /// The value qsm-core uses for a threshold given none (`None` for a method that takes none).
+    pub fn default_value(self) -> Option<f64> { self.to_core().default_value() }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "op", rename_all = "kebab-case")]
 pub enum MaskOp {
@@ -146,6 +160,8 @@ fn se_global_erosions() -> usize { se_default().global_erosions }
 fn se_bias_sigma() -> f64 { se_default().bias_sigma }
 fn se_min_component() -> usize { se_default().min_component }
 fn bet_voxel_scale() -> f64 { bet_default_voxel_scale() }
+/// qsm-core's default BET fractional intensity: FSL BET's `-f` default, 0.5.
+pub fn bet_default_fractional_intensity() -> f64 { qsm_core::bet::BetParams::default().fractional_intensity }
 /// qsm-core's default BET voxel scaling — 1.0, the acquisition's own geometry.
 pub fn bet_default_voxel_scale() -> f64 { qsm_core::bet::BetParams::default().voxel_scale }
 fn rs2_net_tile_step() -> f64 { rs2_net_default_tile_step() }
@@ -178,6 +194,8 @@ impl MaskOp {
     pub fn bet(fractional_intensity: f64) -> Self {
         Self::Bet { fractional_intensity, voxel_scale: bet_voxel_scale() }
     }
+    /// BET with qsm-core's default fractional intensity.
+    pub fn bet_default() -> Self { Self::bet(bet_default_fractional_intensity()) }
     /// RS2-Net with qsm-core's defaults and no test-time augmentation.
     pub fn rs2_net_default() -> Self {
         Self::Rs2Net { tta: false, tile_step: rs2_net_tile_step() }
@@ -284,8 +302,8 @@ impl fmt::Display for MaskOp {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Threshold { method: MaskThresholdMethod::Otsu, .. } => write!(f, "threshold:otsu"),
-            Self::Threshold { method: MaskThresholdMethod::Fixed, value } => write!(f, "threshold:fixed:{:.4}", value.unwrap_or(0.5)),
-            Self::Threshold { method: MaskThresholdMethod::Percentile, value } => write!(f, "threshold:percentile:{:.1}", value.unwrap_or(75.0)),
+            Self::Threshold { method: m @ MaskThresholdMethod::Fixed, value } => write!(f, "threshold:fixed:{:.4}", value.or(m.default_value()).unwrap_or_default()),
+            Self::Threshold { method: m @ MaskThresholdMethod::Percentile, value } => write!(f, "threshold:percentile:{:.1}", value.or(m.default_value()).unwrap_or_default()),
             Self::Threshold { method: MaskThresholdMethod::StiGui, .. } => write!(f, "threshold:sti-gui"),
             Self::Bet { fractional_intensity, voxel_scale } =>
                 write!(f, "bet:{:.2}:scale={}", fractional_intensity, voxel_scale),
@@ -446,7 +464,7 @@ pub fn bet_and_phase_mask_recipe() -> MaskRecipe {
         sections: vec![
             MaskSection {
                 input: MaskingInput::MagnitudeFirst,
-                generator: MaskOp::bet(0.5),
+                generator: MaskOp::bet_default(),
                 refinements: vec![],
             },
             MaskSection {
@@ -477,7 +495,7 @@ pub fn mask_presets() -> Vec<(&'static str, MaskRecipe)> {
         ("robust-threshold", MaskRecipe::from_sections(default_mask_sections())),
         ("bet", MaskRecipe::from_sections(vec![MaskSection {
             input: MaskingInput::Magnitude,
-            generator: MaskOp::bet(0.5),
+            generator: MaskOp::bet_default(),
             refinements: vec![MaskOp::Erode { iterations: 2 }],
         }])),
         ("hd-bet", MaskRecipe::from_sections(hd_bet_mask_sections())),
@@ -539,8 +557,11 @@ pub fn parse_mask_op(s: &str) -> crate::Result<MaskOp> {
                 arg::<f64>(&parts, 2, 1, 0.0)?;
                 Ok(MaskOp::Threshold { method: MaskThresholdMethod::Otsu, value: None })
             }
-            Some("fixed") => Ok(MaskOp::Threshold { method: MaskThresholdMethod::Fixed, value: Some(arg(&parts, 2, 2, 0.5)?) }),
-            Some("percentile") => Ok(MaskOp::Threshold { method: MaskThresholdMethod::Percentile, value: Some(arg(&parts, 2, 2, 75.0)?) }),
+            Some(name @ ("fixed" | "percentile")) => {
+                let method = if name == "fixed" { MaskThresholdMethod::Fixed } else { MaskThresholdMethod::Percentile };
+                let default = method.default_value().unwrap_or_default();
+                Ok(MaskOp::Threshold { method, value: Some(arg(&parts, 2, 2, default)?) })
+            }
             Some("sti-gui") => {
                 arg::<f64>(&parts, 2, 1, 0.0)?;
                 Ok(MaskOp::Threshold { method: MaskThresholdMethod::StiGui, value: None })
@@ -551,7 +572,7 @@ pub fn parse_mask_op(s: &str) -> crate::Result<MaskOp> {
         // every command line has it there); the preclinical scaling is named, like hd-bet's
         // `step=`, so it reads as what it is wherever it turns up.
         "bet" => {
-            let mut fractional_intensity = 0.5;
+            let mut fractional_intensity = bet_default_fractional_intensity();
             let mut voxel_scale = bet_voxel_scale();
             for part in parts.iter().skip(1).filter(|p| !p.is_empty()) {
                 match *part {

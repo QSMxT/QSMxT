@@ -80,11 +80,11 @@ pub(super) fn describe_generator(
             doc.cite_method(MethodStage::MaskThreshold, "otsu");
             format!("Otsu thresholding (Otsu, 1979) of {}", input_desc)
         }
-        MaskOp::Threshold { method: MaskThresholdMethod::Fixed, value } => {
-            format!("fixed thresholding (value={:.4}) of {}", value.unwrap_or(0.5), input_desc)
+        MaskOp::Threshold { method: m @ MaskThresholdMethod::Fixed, value } => {
+            format!("fixed thresholding (value={:.4}) of {}", value.or(m.default_value()).unwrap_or_default(), input_desc)
         }
-        MaskOp::Threshold { method: MaskThresholdMethod::Percentile, value } => {
-            format!("percentile thresholding ({}th percentile) of {}", value.unwrap_or(75.0), input_desc)
+        MaskOp::Threshold { method: m @ MaskThresholdMethod::Percentile, value } => {
+            format!("percentile thresholding ({}th percentile) of {}", value.or(m.default_value()).unwrap_or_default(), input_desc)
         }
         MaskOp::Threshold { method: MaskThresholdMethod::StiGui, .. } => {
             doc.cite_method(MethodStage::MaskThreshold, "otsu");

@@ -14,7 +14,6 @@ use qsm_core::pipeline::{
     MaskSection as PMaskSection,
     MaskingInput as PMaskingInput,
     MaskOp as PMaskOp,
-    MaskThresholdMethod as PMaskThresholdMethod,
 };
 
 use crate::config::PipelineConfig;
@@ -321,12 +320,7 @@ pub fn to_mask_ops(ops: &[crate::masking::MaskOp], bet: &crate::config::BetConfi
 fn convert_mask_op(op: &crate::masking::MaskOp, bet: &crate::config::BetConfig) -> PMaskOp {
     match op {
         crate::masking::MaskOp::Threshold { method, value } => PMaskOp::Threshold {
-            method: match method {
-                crate::masking::MaskThresholdMethod::Otsu => PMaskThresholdMethod::Otsu,
-                crate::masking::MaskThresholdMethod::Fixed => PMaskThresholdMethod::Fixed,
-                crate::masking::MaskThresholdMethod::Percentile => PMaskThresholdMethod::Percentile,
-                crate::masking::MaskThresholdMethod::StiGui => PMaskThresholdMethod::StiGui,
-            },
+            method: method.to_core(),
             value: *value,
         },
         crate::masking::MaskOp::Bet { fractional_intensity, voxel_scale } =>
