@@ -7,6 +7,8 @@
 //! its run options ([`run_options`]) are flags the binary flattens into its own.
 
 pub mod bids;
+#[cfg(target_os = "wasi")]
+pub mod browser;
 pub mod dataset;
 pub mod dicom;
 pub mod error;

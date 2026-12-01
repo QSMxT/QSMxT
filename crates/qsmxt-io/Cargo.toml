@@ -47,6 +47,10 @@ png = "0.17"
 # The run options' flags (`run_options`), for the binary (`clap`).
 clap = { version = "4", features = ["derive"], optional = true }
 
+# The browser build's host imports (fetch, dcm2niix, opening a file in the page).
+[target.'cfg(target_os = "wasi")'.dependencies]
+qsmxt-browser-host = { path = "../qsmxt-browser-host" }
+
 [features]
 # Deep-learning weight download and inference (the binary's `dl`). Off here, so this crate's own
 # tests build without the ONNX engine; the binary turns it on.

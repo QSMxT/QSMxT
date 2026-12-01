@@ -2024,6 +2024,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "qsmxt-browser-host"
+version = "0.0.0"
+
+[[package]]
 name = "qsmxt-engine"
 version = "0.0.0"
 dependencies = [
@@ -2057,6 +2061,7 @@ dependencies = [
  "nifti",
  "png",
  "qsm-core",
+ "qsmxt-browser-host",
  "qsmxt-engine",
  "rayon",
  "regex",

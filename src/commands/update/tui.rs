@@ -18,6 +18,10 @@ impl qsmxt_tui::Installer for TuiInstaller {
     }
 
     fn install(&self, tag: &str, verified: bool, report: &mut dyn FnMut(InstallEvent)) -> Result<(), String> {
+        #[cfg(target_os = "wasi")]
+        if !tag.is_empty() {
+            return Err(qsmxt_io::browser::unavailable_message("Installing a release", "the page always runs the version it serves"));
+        }
         // Without write access the installer falls back to sudo, whose password prompt the TUI
         // cannot show.
         let dir = install_dir().map_err(|e| e.to_string())?;

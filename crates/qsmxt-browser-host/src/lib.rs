@@ -1,0 +1,42 @@
+//! The `qsmxt` host imports of the browser build, behind safe functions. The QSMxT web page's
+//! WASI host provides them; `qsmxt_io::browser` is what the rest of QSMxT calls.
+//!
+//! Every import takes `(pointer, length)` pairs of UTF-8 strings in this module's memory, which
+//! the host reads (and, for the error buffer, writes) before it returns.
+
+#[cfg(target_os = "wasi")]
+#[link(wasm_import_module = "qsmxt")]
+extern "C" {
+    fn http_get(url: *const u8, url_len: usize, path: *const u8, path_len: usize, err: *mut u8, err_cap: usize) -> i32;
+    fn dcm2niix(args: *const u8, args_len: usize, log: *const u8, log_len: usize) -> i32;
+    fn open_file(path: *const u8, path_len: usize) -> i32;
+}
+
+/// GET `url` into the file at `path` (the page's `fetch`). `Ok` with the HTTP status (the file is
+/// written only for a 2xx), or `Err` with why the request failed.
+#[cfg(target_os = "wasi")]
+pub fn get_to_file(url: &str, path: &str) -> Result<i32, String> {
+    let mut err = vec![0u8; 2048];
+    // SAFETY: the pointers and lengths describe live buffers for the duration of the call.
+    let status = unsafe { http_get(url.as_ptr(), url.len(), path.as_ptr(), path.len(), err.as_mut_ptr(), err.len()) };
+    if status < 0 {
+        let n = status.unsigned_abs() as usize;
+        return Err(String::from_utf8_lossy(&err[..n.min(err.len())]).into_owned());
+    }
+    Ok(status)
+}
+
+/// Run the page's dcm2niix with `args_json` (a JSON array of strings), writing what it printed to
+/// the file at `log`. Its exit code, or a negative number when it could not start.
+#[cfg(target_os = "wasi")]
+pub fn run_dcm2niix(args_json: &str, log: &str) -> i32 {
+    // SAFETY: as in `get_to_file`.
+    unsafe { dcm2niix(args_json.as_ptr(), args_json.len(), log.as_ptr(), log.len()) }
+}
+
+/// Show the file at `path` in a tab of the page.
+#[cfg(target_os = "wasi")]
+pub fn open(path: &str) {
+    // SAFETY: as in `get_to_file`.
+    unsafe { open_file(path.as_ptr(), path.len()) };
+}

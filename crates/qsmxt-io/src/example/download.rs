@@ -5,7 +5,9 @@
 //! and hashed as it arrives rather than buffered in memory.
 
 use fs_err as fs;
-use std::io::{Read, Write};
+use std::io::Read;
+#[cfg(not(target_os = "wasi"))]
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
@@ -183,11 +185,41 @@ fn download_to(
     }
 }
 
+/// The browser build: the page fetches the whole file, then it is hashed here. Progress is shown
+/// by the page while it downloads.
+#[cfg(target_os = "wasi")]
+fn try_download(
+    url: &str,
+    expected_total: u64,
+    dest: &Path,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> std::result::Result<String, Attempt> {
+    on_progress(0, expected_total);
+    crate::browser::download(url, dest).map_err(|e| Attempt {
+        message: format!("{e} (the browser can only download from sites that allow it; \
+                          use the page's Example data button instead)"),
+        retryable: false,
+    })?;
+    let bytes = fs::read(dest).map_err(|e| Attempt { message: format!("reading {}: {e}", dest.display()), retryable: false })?;
+    let downloaded = bytes.len() as u64;
+    on_progress(downloaded, expected_total.max(downloaded));
+    if expected_total > 0 && downloaded != expected_total {
+        return Err(Attempt { message: format!("expected {expected_total} bytes, received {downloaded}"), retryable: true });
+    }
+    let mut out = String::with_capacity(64);
+    for b in Sha256::digest(&bytes) {
+        use std::fmt::Write as _;
+        let _ = write!(out, "{b:02x}");
+    }
+    Ok(out)
+}
+
 struct Attempt {
     message: String,
     retryable: bool,
 }
 
+#[cfg(not(target_os = "wasi"))]
 fn try_download(
     url: &str,
     expected_total: u64,

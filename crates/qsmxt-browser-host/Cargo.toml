@@ -1,0 +1,13 @@
+[package]
+name = "qsmxt-browser-host"
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+description = "The host imports of QSMxT's browser build (wasm32-wasip1-threads): fetch, dcm2niix and opening a file, done by the web page"
+license = "GPL-3.0-only"
+
+# Not the workspace's lints: calling a host import is `unsafe`, which the workspace forbids. This
+# crate is the only place that does it, behind safe functions.
+
+[lints.rust]
+unsafe_code = "allow"

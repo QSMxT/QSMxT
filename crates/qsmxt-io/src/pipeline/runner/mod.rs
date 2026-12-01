@@ -164,12 +164,35 @@ pub fn prefetch_weights(model_id: &str, label: &str) -> crate::Result<()> {
                 bar.finish_and_clear();
             }
         };
+        #[cfg(target_os = "wasi")]
+        if let Err(e) = browser_fetch_weights(model_id, label) {
+            return Err(QsmxtError::Config(format!("weight download ({model_id}): {e}")));
+        }
         qsm_core::models::prefetch_with_progress(model_id, &mut cb)
     };
     for (_, bar) in bars.into_inner() {
         bar.finish_and_clear();
     }
     res.map_err(|e| QsmxtError::Config(format!("weight download ({}): {}", model_id, e)))
+}
+
+/// The browser build: fetch a model's missing weight files through the page into the cache
+/// (`$QSM_MODEL_CACHE`), where qsm-core then finds and checks them.
+#[cfg(all(feature = "dl", target_os = "wasi"))]
+fn browser_fetch_weights(model_id: &str, label: &str) -> std::result::Result<(), String> {
+    let Some(spec) = qsm_core::models::find_model(model_id) else { return Ok(()) };
+    for file in spec.files {
+        let dest = qsm_core::models::cache_path(file);
+        if qsm_core::models::resolve_local(file).is_some() || file.url.is_empty() {
+            continue;
+        }
+        if let Some(dir) = dest.parent() {
+            fs_err::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        eprintln!("{label}: downloading {} ({:.0} MB)…", file.name, file.bytes as f64 / 1e6);
+        crate::browser::download(file.url, &dest)?;
+    }
+    Ok(())
 }
 
 /// Build without the `dl` feature (e.g. the Windows/ARM64 binary): there is no ONNX
