@@ -1,0 +1,6 @@
+# The Rust that CI, releases and local builds use, so a new stable release (and its new clippy
+# lints) cannot break an unrelated PR. Move it forward in its own PR. The oldest Rust that builds
+# the workspace is `rust-version` in Cargo.toml.
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt"]

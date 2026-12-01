@@ -44,9 +44,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: llvm-tools-preview
+      # The toolchain rust-toolchain.toml pins.
+      - name: Install Rust
+        run: rustup toolchain install && rustup component add llvm-tools-preview
 
       - uses: Swatinem/rust-cache@v2
 
@@ -108,9 +108,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.target }}
+      # The toolchain rust-toolchain.toml pins.
+      - name: Install Rust
+        shell: bash
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
 
       - name: Set version from release tag
         shell: bash

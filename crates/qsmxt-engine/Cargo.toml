@@ -2,6 +2,7 @@
 name = "qsmxt-engine"
 version = "0.0.0"  # set automatically by release CI from git tag
 edition = "2021"
+rust-version.workspace = true
 description = "QSMxT's run engine: pipeline configuration, command generation and methods text, without file I/O"
 license = "GPL-3.0-only"
 
@@ -11,13 +12,13 @@ qsm-core = { workspace = true }
 # The NIfTI header type qsm-core reads ITK's image geometry from (N4); same version as qsm-core's.
 nifti = { version = "0.17", default-features = false }
 # Reads a gzipped NIfTI header's orientation fields ([`scan::HeaderOrientation::read`]); qsm-core's version.
-flate2 = "1"
-serde = { version = "1", features = ["derive"] }
+flate2.workspace = true
+serde.workspace = true
 # preserve_order: the methods text lists changed settings in struct order.
-serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
-toml = "0.8"
-thiserror = "2"
-log = "0.4"
+serde_json = { workspace = true, features = ["preserve_order"] }
+toml.workspace = true
+thiserror.workspace = true
+log.workspace = true
 
 # qsm-core's `onnx` (tract) pulls in getrandom 0.4, which needs its `wasm_js` backend to compile
 # for wasm32-unknown-unknown. Enabled with our `onnx` feature, so a WASM consumer needs nothing else.
@@ -36,7 +37,10 @@ parallel = ["qsm-core/parallel"]
 introspection = ["qsm-core/introspection"]
 
 [dev-dependencies]
-regex = "1"
+regex.workspace = true
 # The tests run as the qsmxt binary builds the engine, with deep learning: a pipeline that runs a
 # model (UK Biobank's HD-BET mask, χ-sepnet) is refused without it (`pipelines::unavailable`).
 qsmxt-engine = { path = ".", features = ["onnx"] }
+
+[lints]
+workspace = true
