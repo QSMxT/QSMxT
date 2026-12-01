@@ -21,7 +21,12 @@ log = "0.4"
 thiserror = "2"
 indicatif = "0.17"
 chrono = "0.4"
-dicom = "0.9"
+# Headers and raw pixel bytes only: no pixel-data decoding (dicom-pixeldata and its image codecs)
+# and no networking (dicom-ul).
+dicom = { version = "0.9", default-features = false, features = ["inventory-registry"] }
+# Deflated Explicit VR Little Endian files stay readable; dicom's default features enabled this
+# through dicom-pixeldata.
+dicom-object = { version = "0.9", default-features = false, features = ["deflate"] }
 nifti = "0.17"
 # Copies a gzipped NIfTI to an uncompressed name (and back) as the name says (pipeline::runner).
 flate2 = "1"
