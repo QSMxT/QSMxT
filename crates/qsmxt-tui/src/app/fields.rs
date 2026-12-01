@@ -5,8 +5,9 @@ use super::*;
 /// The supplied segmentation's tool: whether one is named is the segmentation's source.
 const DSEG: &str = "segmentation.custom_dseg_tool";
 
-pub const QSM_ALGO_OPTIONS: &[&str] = &["rts", "tv", "tkd", "tsvd", "tgv", "tikhonov", "nltv", "medi", "tfi", "ilsqr", "star", "lsqr", "qsmart", "ndi", "fansi", "fansi-tgv", "l1qsm", "whqsm", "hdqsm", "amp-pe", "xqsm", "qsmnet", "qsmnet-plus", "qsmnetme", "autoqsm", "qsmgan", "ir2qsm", "lpcnn", "modl-qsm", "nextqsm", "iqsm", "iqsm-plus"];
-// QSMART's inner dipole inversion (excludes the two end-to-end algorithms tgv/qsmart).
+/// Every inversion, in [`qsmxt_engine::QsmAlgorithm::ALL`]'s order.
+pub static QSM_ALGO_OPTIONS: std::sync::LazyLock<Vec<&'static str>> =
+    std::sync::LazyLock::new(|| qsmxt_engine::QsmAlgorithm::ALL.iter().map(|a| a.as_str()).collect());
 /// The inversion picker's alias for LSQR with the HEIDI box ticked. The form never holds it: it
 /// keeps `inversion.algorithm` on `lsqr`, and `inversion.heidi.enabled` on.
 pub const LSQR_HEIDI: &str = qsmxt_engine::schema::aliases::LSQR_HEIDI.name;
@@ -22,7 +23,7 @@ fn with_lsqr_heidi<T: Copy>(list: &[T], alias: T) -> Vec<T> {
 
 /// The inversion row's options: [`QSM_ALGO_OPTIONS`] and the LSQR+HEIDI alias. The row's selection
 /// is an index into these.
-pub static QSM_PICKER_OPTIONS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| with_lsqr_heidi(QSM_ALGO_OPTIONS, LSQR_HEIDI));
+pub static QSM_PICKER_OPTIONS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| with_lsqr_heidi(&QSM_ALGO_OPTIONS, LSQR_HEIDI));
 
 /// The background-removal select's options, in its order: the tests' names for its indices
 /// (`bf_options_are_the_selects` holds them to it).

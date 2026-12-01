@@ -7,6 +7,18 @@ use super::*;
 use medi::medi;
 use qsmart::qsmart;
 
+/// `--qsm-algorithm`'s and `--qsmart-inversion`'s values: every inversion in
+/// [`crate::QsmAlgorithm::ALL`]'s order, with `heidi` (LSQR+HEIDI) after LSQR.
+fn inversion_cli_values() -> &'static [&'static str] {
+    use crate::QsmAlgorithm;
+    static VALUES: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
+        QsmAlgorithm::ALL.iter()
+            .flat_map(|&a| std::iter::once(a.as_str()).chain((a == QsmAlgorithm::Lsqr).then_some("heidi")))
+            .collect()
+    });
+    &VALUES
+}
+
 pub(super) fn defs() -> Vec<Def> {
     [
         algorithm(),
@@ -90,7 +102,7 @@ fn algorithm() -> Vec<Def> {
         .gui_option("iqsm", "End-to-end reconstruction from wrapped phase")
         .gui_option("iqsm-plus", "Orientation-adaptive end-to-end reconstruction")
         .cli("QSM dipole inversion algorithm")
-        .cli_values(&["rts", "tv", "tkd", "tsvd", "tgv", "tikhonov", "nltv", "medi", "tfi", "ilsqr", "star", "lsqr", "heidi", "qsmart", "ndi", "fansi", "fansi-tgv", "l1qsm", "whqsm", "hdqsm", "amp-pe", "xqsm", "qsmnet", "qsmnet-plus", "qsmnetme", "autoqsm", "qsmgan", "ir2qsm", "lpcnn", "modl-qsm", "nextqsm", "iqsm", "iqsm-plus"])
+        .cli_values(inversion_cli_values())
         .value_help("heidi", "LSQR+HEIDI, HEIDI as published: LSQR with HEIDI after it (`--qsm-algorithm lsqr --heidi`)"),
     ]
 }

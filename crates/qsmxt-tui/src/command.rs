@@ -862,7 +862,7 @@ mod tests {
     fn background_removal_is_hidden_and_not_sent_for_total_field_inversions() {
         use crate::app::{PipelineRow, QSM_ALGO_OPTIONS};
         // Every option parses as a config algorithm, or the check would silently say "needs BFR".
-        for name in QSM_ALGO_OPTIONS {
+        for &name in QSM_ALGO_OPTIONS.iter() {
             assert!(serde_json::from_value::<qsmxt_engine::QsmAlgorithm>(serde_json::json!(name)).is_ok(), "{name}");
         }
         let mut app = default_app();
