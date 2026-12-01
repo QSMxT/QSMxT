@@ -53,6 +53,8 @@ fn forced_output(field: &str) -> Option<qsmxt_engine::requirements::Output> {
 impl App {
     // --- Field value accessors ---
 
+    /// The text of the focused input row (read by the tests only).
+    #[cfg(test)]
     pub fn text_value(&self) -> &str {
         match (self.active_tab, self.active_field) {
             (0, 1) => match self.input_mode {

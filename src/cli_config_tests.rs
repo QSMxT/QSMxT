@@ -1037,18 +1037,20 @@ fn browser_r2primenet_patch_is_qsm_cores_wasm_patch() {
 /// refused before processing rather than after every member has run (#270).
 #[test]
 fn an_inversion_without_background_removal_is_refused_for_a_group() {
-    use qsmxt_io::pipeline::config::validate_multi_orientation;
+    use qsmxt_io::pipeline::config::check_settings;
     use qsmxt_engine::QsmAlgorithm;
     let mut config = PipelineConfig::default();
     config.multi_orientation.group_by = "acq".into();
-    assert!(validate_multi_orientation(&config).is_ok());
+    assert!(check_settings(&config).is_ok());
     // MEDI takes the local field with every SMV option.
     config.inversion.algorithm = QsmAlgorithm::Medi;
     config.inversion.medi.smv = true;
-    assert!(validate_multi_orientation(&config).is_ok());
+    assert!(check_settings(&config).is_ok());
     config.inversion.algorithm = QsmAlgorithm::Tgv;
-    assert!(validate_multi_orientation(&config).unwrap_err().to_string().contains("tgv"));
+    assert!(check_settings(&config).unwrap_err().to_string().contains("TGV"));
     config.inversion.algorithm = QsmAlgorithm::Rts;
     config.pipeline.do_qsm = false;
-    assert!(validate_multi_orientation(&config).unwrap_err().to_string().contains("--no-qsm"));
+    let e = check_settings(&config).unwrap_err().to_string();
+    let qsm = qsmxt_engine::schema::setting("pipeline.do_qsm").unwrap().full_label;
+    assert!(e.contains(qsm), "{e}");
 }
