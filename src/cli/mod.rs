@@ -111,7 +111,8 @@ pub enum Command {
     Example(ExampleArgs),
     /// Launch interactive TUI for pipeline configuration
     Tui,
-    /// Check for updates and optionally install the latest version
+    /// Check for updates and optionally install the latest version, or install a particular
+    /// release
     Update(UpdateArgs),
     /// Show the announcements from the QSMxT team, newest first
     News,
@@ -153,6 +154,21 @@ pub struct UpdateArgs {
     /// goes back to the latest release
     #[arg(long)]
     pub main: bool,
+
+    /// Install this release (such as 12.2.0 or v12.2.0), older or newer than the one running,
+    /// instead of the latest. Releases from v9.0.0 on can be installed. If omitted, the latest
+    /// release is installed
+    #[arg(long, value_name = "VERSION", conflicts_with_all = ["main", "list"])]
+    pub version: Option<String>,
+
+    /// List the releases that --version can install, newest first, and exit
+    #[arg(long, conflicts_with = "main")]
+    pub list: bool,
+
+    /// With --version, install a release that was published without a SHA256SUMS file, so its
+    /// download cannot be checked
+    #[arg(long, requires = "version")]
+    pub allow_unverified: bool,
 }
 
 #[derive(Parser, Debug)]

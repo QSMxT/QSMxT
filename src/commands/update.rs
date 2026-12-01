@@ -6,11 +6,15 @@ use qsmxt_io::version::{strip_v, unreleased};
 pub use qsmxt_io::release::{current_version, fetch_latest_release, is_newer, Release, DEV_VERSION, REPO, USER_AGENT};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::env;
-use std::io::{self, Read, Write};
+use std::io::{self, Write};
 use std::process::Command;
 
-/// Read granularity while streaming a release archive.
-const CHUNK: usize = 256 * 1024;
+mod download;
+mod version;
+pub use download::CHECKSUMS_ASSET;
+#[cfg(test)]
+use download::expected_sha256;
+use download::{download_to, download_verified};
 
 /// The main-branch commit this binary was built from by `qsmxt update --main`; empty for
 /// release and local builds.
@@ -28,63 +32,6 @@ pub const BUILD_COMMIT_SUFFIX: &str = if !BUILD_COMMIT.is_empty() {
 
 /// The repository `qsmxt update --main` builds from.
 const GIT_URL: &str = "https://github.com/QSMxT/QSMxT";
-
-/// Streams `url` into `dest`, reporting `(downloaded, total)` as bytes arrive.
-///
-/// Mirrors the example-dataset downloader: `total` is 0 when the server sends no
-/// Content-Length, which callers render as an unbounded spinner rather than a bar.
-fn download_to(
-    url: &str,
-    dest: &std::path::Path,
-    on_progress: &mut dyn FnMut(u64, u64),
-) -> qsmxt_io::Result<()> {
-    let response = ureq::get(url)
-        .set("User-Agent", USER_AGENT)
-        .call()
-        .map_err(|e| QsmxtError::Update(format!("Failed to download {}: {}", url, e)))?;
-
-    let total = response
-        .header("Content-Length")
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(0);
-
-    let mut file = fs_err::File::create(dest).map_err(|e| {
-        QsmxtError::Update(format!("Failed to create {}: {}", dest.display(), e))
-    })?;
-    let mut reader = response.into_reader();
-    let mut buf = vec![0u8; CHUNK];
-    let mut downloaded = 0u64;
-
-    on_progress(0, total);
-    loop {
-        let n = reader.read(&mut buf).map_err(|e| {
-            QsmxtError::Update(format!("Download interrupted after {} bytes: {}", downloaded, e))
-        })?;
-        if n == 0 {
-            break;
-        }
-        file.write_all(&buf[..n]).map_err(|e| {
-            QsmxtError::Update(format!("Failed writing {}: {}", dest.display(), e))
-        })?;
-        downloaded += n as u64;
-        on_progress(downloaded, total);
-    }
-    file.sync_all().map_err(|e| {
-        QsmxtError::Update(format!("Failed writing {}: {}", dest.display(), e))
-    })?;
-
-    // A short body means the connection dropped cleanly mid-transfer. ureq normally
-    // catches that while reading, so this is a backstop for a response whose length we
-    // learn only at the end; either way it beats unpacking a truncated archive over
-    // the running binary.
-    if total > 0 && downloaded != total {
-        return Err(QsmxtError::Update(format!(
-            "Incomplete download: expected {} bytes, received {}",
-            total, downloaded
-        )));
-    }
-    Ok(())
-}
 
 /// Detects the install directory (directory containing the current executable).
 fn install_dir() -> qsmxt_io::Result<std::path::PathBuf> {
@@ -117,9 +64,6 @@ fn detect_target() -> qsmxt_io::Result<&'static str> {
     )))
 }
 
-/// Name of the checksum manifest the release workflow attaches to every release.
-/// One `<sha256>  <asset>` line per archive, in `sha256sum` format.
-pub const CHECKSUMS_ASSET: &str = "SHA256SUMS";
 
 /// Where a release's assets are downloaded from.
 fn release_download_base(tag: &str) -> String {
@@ -131,111 +75,15 @@ fn archive_name(tag: &str, target: &str, ext: &str) -> String {
     format!("qsmxt-{}-{}.{}", tag, target, ext)
 }
 
-/// Looks up `asset` in a `SHA256SUMS` manifest and returns its lowercase hex digest.
-///
-/// Accepts the `sha256sum` text (`<hex>  <name>`) and binary (`<hex> *<name>`) forms and
-/// ignores blank lines. A malformed line is an error rather than something to skip: a
-/// manifest we cannot read is not one we can trust. So is an asset listed twice with
-/// different digests.
-pub fn expected_sha256(manifest: &str, asset: &str) -> qsmxt_io::Result<String> {
-    let mut found: Option<String> = None;
-    for (i, line) in manifest.lines().enumerate() {
-        let line = line.trim_end_matches('\r');
-        if line.trim().is_empty() {
-            continue;
-        }
-        let malformed = || {
-            QsmxtError::Update(format!(
-                "{} line {} is malformed (expected '<sha256>  <file>'): {:?}",
-                CHECKSUMS_ASSET,
-                i + 1,
-                line
-            ))
-        };
-        let (hex, rest) = line.split_once(' ').ok_or_else(malformed)?;
-        let name = rest.strip_prefix(' ').or_else(|| rest.strip_prefix('*')).ok_or_else(malformed)?;
-        if hex.len() != 64 || !hex.bytes().all(|b| b.is_ascii_hexdigit()) || name.is_empty() {
-            return Err(malformed());
-        }
-        if name == asset {
-            let hex = hex.to_ascii_lowercase();
-            if let Some(prev) = &found {
-                if *prev != hex {
-                    return Err(QsmxtError::Update(format!(
-                        "{} lists {} twice with different checksums; refusing to install",
-                        CHECKSUMS_ASSET, asset
-                    )));
-                }
-            }
-            found = Some(hex);
-        }
-    }
-    found.ok_or_else(|| {
-        QsmxtError::Update(format!(
-            "{} for this release has no entry for {}; refusing to install an unverified binary",
-            CHECKSUMS_ASSET, asset
-        ))
-    })
-}
 
-/// Fetches the release's `SHA256SUMS` manifest as text.
-fn fetch_checksums(url: &str) -> qsmxt_io::Result<String> {
-    let response = ureq::get(url).set("User-Agent", USER_AGENT).call().map_err(|e| {
-        QsmxtError::Update(format!(
-            "Could not download {} ({}): {}. Refusing to install an unverified binary",
-            CHECKSUMS_ASSET, url, e
-        ))
-    })?;
-    // The manifest is a few hundred bytes; cap the read so a hostile server can't make
-    // us buffer an unbounded body.
-    let mut text = String::new();
-    response
-        .into_reader()
-        .take(1024 * 1024)
-        .read_to_string(&mut text)
-        .map_err(|e| QsmxtError::Update(format!("Failed to read {}: {}", CHECKSUMS_ASSET, e)))?;
-    Ok(text)
-}
+/// The archive format releases use on this platform.
+const ARCHIVE_EXT: &str = if cfg!(target_os = "windows") { "zip" } else { "tar.gz" };
 
-/// Downloads `asset` from `base` into `dest` and verifies it against the release's
-/// `SHA256SUMS` before returning.
-///
-/// The manifest is fetched first, so a release without one (or without an entry for this
-/// archive) is refused before the archive is downloaded at all. On a checksum mismatch the
-/// archive is deleted and an error returned; nothing has been extracted at that point.
-fn download_verified(
-    base: &str,
-    asset: &str,
-    dest: &std::path::Path,
-    on_progress: &mut dyn FnMut(u64, u64),
-) -> qsmxt_io::Result<()> {
-    let manifest = fetch_checksums(&format!("{}/{}", base, CHECKSUMS_ASSET))?;
-    let expected = expected_sha256(&manifest, asset)?;
-
-    download_to(&format!("{}/{}", base, asset), dest, on_progress)?;
-
-    let actual = qsmxt_io::example::download::sha256_file(dest).map_err(|e| {
-        QsmxtError::Update(format!("Failed to checksum {}: {}", dest.display(), e))
-    })?;
-    if actual != expected {
-        let _ = fs_err::remove_file(dest);
-        return Err(QsmxtError::Update(format!(
-            "Checksum mismatch for {}: {} says {}, the download is {}. \
-             The archive was discarded and nothing was installed",
-            asset, CHECKSUMS_ASSET, expected, actual
-        )));
-    }
-    Ok(())
-}
-
-/// Downloads and installs the release for the given tag.
-fn install_release(tag: &str) -> qsmxt_io::Result<()> {
+/// Downloads and installs the release for the given tag. With `verify` off (only for a release
+/// published without a `SHA256SUMS`, and only when asked) the archive is not checked.
+fn install_release(tag: &str, verify: bool) -> qsmxt_io::Result<()> {
     let target = detect_target()?;
-
-    #[cfg(target_os = "windows")]
-    let archive_ext = "zip";
-    #[cfg(not(target_os = "windows"))]
-    let archive_ext = "tar.gz";
+    let archive_ext = ARCHIVE_EXT;
 
     let asset = archive_name(tag, target, archive_ext);
 
@@ -259,17 +107,27 @@ fn install_release(tag: &str) -> qsmxt_io::Result<()> {
     bar.set_message(format!("qsmxt {}", tag));
 
     println!("Downloading qsmxt {}...", tag);
-    let downloaded = download_verified(&release_download_base(tag), &asset, &archive_path, &mut |done, total| {
+    let mut progress = |done, total| {
         // A server that sends no Content-Length leaves the length at 0, which
         // indicatif renders as a spinner-style bar rather than a misleading 100%.
         if total > 0 && bar.length() != Some(total) {
             bar.set_length(total);
         }
         bar.set_position(done);
-    });
+    };
+    let base = release_download_base(tag);
+    let downloaded = if verify {
+        download_verified(&base, &asset, &archive_path, &mut progress)
+    } else {
+        download_to(&format!("{}/{}", base, asset), &archive_path, &mut progress)
+    };
     bar.finish_and_clear();
     downloaded?;
-    println!("Verified {} against the release's {}.", asset, CHECKSUMS_ASSET);
+    if verify {
+        println!("Verified {} against the release's {}.", asset, CHECKSUMS_ASSET);
+    } else {
+        println!("Downloaded {} without checking it: the release has no {}.", asset, CHECKSUMS_ASSET);
+    }
 
     // Extract
     #[cfg(not(target_os = "windows"))]
@@ -508,12 +366,18 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path) {
 }
 
 pub fn execute(args: UpdateArgs) -> qsmxt_io::Result<()> {
+    if args.list {
+        return version::list(current_version(), detect_target()?);
+    }
+    if let Some(requested) = &args.version {
+        return version::install(requested, &args, current_version(), detect_target()?);
+    }
     if args.main {
         return execute_main_with(args.yes, BUILD_COMMIT, find_cargo, fetch_main_commit, build_main, |built| {
             install_binary(built).map(|_| ())
         });
     }
-    execute_with(args, current_version(), fetch_latest_release, install_release)
+    execute_with(args, current_version(), fetch_latest_release, |tag| install_release(tag, true))
 }
 
 /// Finds `cargo`: on `PATH`, or where rustup puts it (`~/.cargo/bin`), which a shell
@@ -1061,7 +925,7 @@ mod tests {
     #[test]
     fn a_dev_build_refuses_to_update_without_touching_the_network() {
         let err = execute_with(
-            crate::cli::UpdateArgs { yes: true, force: false, main: false },
+            crate::cli::UpdateArgs { yes: true, force: false, main: false, version: None, list: false, allow_unverified: false },
             "0.0.0",
             || panic!("a dev build must not look up the latest release"),
             |_| panic!("a dev build must not install anything"),
@@ -1075,7 +939,7 @@ mod tests {
     fn a_forced_dev_build_installs_the_latest_release() {
         let mut installed = None;
         execute_with(
-            crate::cli::UpdateArgs { yes: true, force: true, main: false },
+            crate::cli::UpdateArgs { yes: true, force: true, main: false, version: None, list: false, allow_unverified: false },
             "0.0.0",
             || Ok(Release { tag: "v9.23.0".into(), notes: String::new(), html_url: String::new() }),
             |tag| {
@@ -1090,7 +954,7 @@ mod tests {
     #[test]
     fn a_release_build_is_not_offered_an_older_or_equal_release() {
         execute_with(
-            crate::cli::UpdateArgs { yes: true, force: false, main: false },
+            crate::cli::UpdateArgs { yes: true, force: false, main: false, version: None, list: false, allow_unverified: false },
             "9.23.0",
             || Ok(Release { tag: "v9.23.0".into(), notes: String::new(), html_url: String::new() }),
             |_| panic!("already up to date"),

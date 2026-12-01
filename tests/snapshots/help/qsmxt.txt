@@ -28,7 +28,7 @@ Commands:
   quality-map    Compute ROMEO phase quality map
   example        Download an example BIDS dataset to try the pipeline on
   tui            Launch interactive TUI for pipeline configuration
-  update         Check for updates and optionally install the latest version
+  update         Check for updates and optionally install the latest version, or install a particular release
   news           Show the announcements from the QSMxT team, newest first
   help           Print this message or the help of the given subcommand(s)
 

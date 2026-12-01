@@ -1,4 +1,4 @@
-Check for updates and optionally install the latest version
+Check for updates and optionally install the latest version, or install a particular release
 
 Usage: qsmxt update [OPTIONS]
 
@@ -11,6 +11,15 @@ Options:
 
       --main
           Build the latest commit on the main branch from source and install it in place of this qsmxt. Needs the Rust toolchain (https://rustup.rs). The build is kept in ~/.qsmxt/build, so the next update rebuilds only what changed. `qsmxt update --force` goes back to the latest release
+
+      --version <VERSION>
+          Install this release (such as 12.2.0 or v12.2.0), older or newer than the one running, instead of the latest. Releases from v9.0.0 on can be installed. If omitted, the latest release is installed
+
+      --list
+          List the releases that --version can install, newest first, and exit
+
+      --allow-unverified
+          With --version, install a release that was published without a SHA256SUMS file, so its download cannot be checked
 
   -h, --help
           Print help

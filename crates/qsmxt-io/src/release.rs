@@ -5,6 +5,8 @@ use crate::error::QsmxtError;
 use crate::version::strip_v;
 use std::env;
 
+pub mod versions;
+
 /// The log target these messages have always had (they were the binary's `commands::update::check`).
 const LOG_TARGET: &str = "qsmxt::commands::update::check";
 
@@ -39,9 +41,9 @@ pub fn fetch_latest_release() -> crate::Result<Release> {
     fetch_latest_release_with(&ureq::agent())
 }
 
-/// [`fetch_latest_release`] through `agent`.
-pub fn fetch_latest_release_with(agent: &ureq::Agent) -> crate::Result<Release> {
-    let url = format!("https://api.github.com/repos/{}/releases/latest", REPO);
+/// GETs `path` from the GitHub API for [`REPO`] as JSON; `None` when GitHub answers 404.
+fn get_json(agent: &ureq::Agent, path: &str) -> crate::Result<Option<serde_json::Value>> {
+    let url = format!("https://api.github.com/repos/{}/{}", REPO, path);
 
     let mut req = agent.get(&url)
         .set("Accept", "application/vnd.github+json")
@@ -50,19 +52,25 @@ pub fn fetch_latest_release_with(agent: &ureq::Agent) -> crate::Result<Release> 
         req = req.set("Authorization", &format!("token {}", token));
     }
 
-    let body = req
-        .call()
-        .map_err(|e| {
-            QsmxtError::Update(format!("Failed to fetch release info from GitHub: {}", e))
-        })?
-        .into_string()
-        .map_err(|e| {
+    let body = match req.call() {
+        Ok(response) => response.into_string().map_err(|e| {
             QsmxtError::Update(format!("Failed to read GitHub API response: {}", e))
-        })?;
+        })?,
+        Err(ureq::Error::Status(404, _)) => return Ok(None),
+        Err(e) => {
+            return Err(QsmxtError::Update(format!("Failed to fetch release info from GitHub: {}", e)))
+        }
+    };
 
-    let json: serde_json::Value = serde_json::from_str(&body).map_err(|e| {
+    serde_json::from_str(&body).map(Some).map_err(|e| {
         QsmxtError::Update(format!("Failed to parse GitHub API response: {}", e))
-    })?;
+    })
+}
+
+/// [`fetch_latest_release`] through `agent`.
+pub fn fetch_latest_release_with(agent: &ureq::Agent) -> crate::Result<Release> {
+    let json = get_json(agent, "releases/latest")?
+        .ok_or_else(|| QsmxtError::Update("GitHub reports no QSMxT release".to_string()))?;
 
     let tag = json["tag_name"]
         .as_str()
@@ -74,6 +82,71 @@ pub fn fetch_latest_release_with(agent: &ureq::Agent) -> crate::Result<Release> 
         notes: json["body"].as_str().unwrap_or("").to_string(),
         html_url: json["html_url"].as_str().unwrap_or("").to_string(),
     })
+}
+
+/// A published release and the names of the files attached to it, as `qsmxt update --version`
+/// and `--list` need them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublishedRelease {
+    pub tag: String,
+    pub assets: Vec<String>,
+    pub prerelease: bool,
+    /// The release notes (Markdown), empty when there are none.
+    pub notes: String,
+}
+
+impl PublishedRelease {
+    /// One release object from the GitHub releases API; `None` for a draft or one without a tag.
+    pub fn from_json(json: &serde_json::Value) -> Option<Self> {
+        if json["draft"].as_bool().unwrap_or(false) {
+            return None;
+        }
+        let assets = json["assets"].as_array().map(|a| {
+            a.iter().filter_map(|asset| asset["name"].as_str().map(str::to_string)).collect()
+        });
+        Some(Self {
+            tag: json["tag_name"].as_str()?.to_string(),
+            assets: assets.unwrap_or_default(),
+            prerelease: json["prerelease"].as_bool().unwrap_or(false),
+            notes: json["body"].as_str().unwrap_or("").to_string(),
+        })
+    }
+
+    pub fn has_asset(&self, name: &str) -> bool {
+        self.assets.iter().any(|a| a == name)
+    }
+}
+
+/// The release tagged `tag`, or `None` when there is none.
+pub fn fetch_release_by_tag(tag: &str) -> crate::Result<Option<PublishedRelease>> {
+    Ok(get_json(&ureq::agent(), &format!("releases/tags/{}", tag))?
+        .as_ref()
+        .and_then(PublishedRelease::from_json))
+}
+
+/// Every published release, newest version first. GitHub lists them by date, 100 to a page.
+pub fn fetch_all_releases() -> crate::Result<Vec<PublishedRelease>> {
+    const PER_PAGE: usize = 100;
+    let agent = ureq::agent();
+    let mut all = Vec::new();
+    for page in 1.. {
+        let json = get_json(&agent, &format!("releases?per_page={}&page={}", PER_PAGE, page))?;
+        let items = json.as_ref().and_then(|j| j.as_array()).cloned().unwrap_or_default();
+        all.extend(items.iter().filter_map(PublishedRelease::from_json));
+        if items.len() < PER_PAGE {
+            break;
+        }
+    }
+    sort_newest_first(&mut all);
+    Ok(all)
+}
+
+/// Sorts by version, newest first; tags that are not versions go last.
+pub fn sort_newest_first(releases: &mut [PublishedRelease]) {
+    releases.sort_by(|a, b| match compare_versions(&b.tag, &a.tag) {
+        Some(order) => order,
+        None => parse_version(&a.tag).is_none().cmp(&parse_version(&b.tag).is_none()),
+    });
 }
 
 /// The version this binary was built as. Release CI stamps it from the git tag;
@@ -472,6 +545,35 @@ mod tests {
         assert_eq!(compare_versions("11.0.1-rc1", "11.0.1"), Some(Less));
         assert_eq!(compare_versions("11.0.1-rc1", "11.0.1-rc2"), Some(Equal));
         assert_eq!(compare_versions("soon", "11.0.1"), None);
+    }
+
+    /// Drafts are skipped and asset names kept, as GitHub's release objects give them.
+    #[test]
+    fn a_release_object_reads_its_tag_and_asset_names() {
+        let json: serde_json::Value = serde_json::from_str(
+            r#"[{"tag_name":"v9.1.0","draft":false,"prerelease":false,
+                 "assets":[{"name":"qsmxt-v9.1.0-x86_64-apple-darwin.tar.gz"},{"name":"SHA256SUMS"}]},
+                {"tag_name":"v9.2.0","draft":true,"assets":[]},
+                {"tag_name":"v9.3.0-rc1","prerelease":true}]"#,
+        )
+        .unwrap();
+        let got: Vec<_> = json.as_array().unwrap().iter().filter_map(PublishedRelease::from_json).collect();
+        assert_eq!(got.len(), 2, "the draft is skipped");
+        assert_eq!(got[0].tag, "v9.1.0");
+        assert!(got[0].has_asset("SHA256SUMS") && !got[0].prerelease);
+        assert!(got[1].assets.is_empty() && got[1].prerelease);
+    }
+
+    /// GitHub lists releases by date; a late 8.x release must not sort above v9.
+    #[test]
+    fn releases_sort_by_version_newest_first() {
+        let mut releases: Vec<_> = ["v9.0.0", "v8.3.4", "v12.2.0", "nightly", "v9.10.0"]
+            .iter()
+            .map(|t| PublishedRelease { tag: t.to_string(), assets: vec![], prerelease: false, notes: String::new() })
+            .collect();
+        sort_newest_first(&mut releases);
+        let tags: Vec<_> = releases.iter().map(|r| r.tag.as_str()).collect();
+        assert_eq!(tags, ["v12.2.0", "v9.10.0", "v9.0.0", "v8.3.4", "nightly"]);
     }
 
     #[test]

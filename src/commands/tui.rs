@@ -9,7 +9,7 @@ pub fn execute() -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_tui()? {
         Outcome::Quit => Ok(()),
         Outcome::Update => {
-            let result = super::update::execute(UpdateArgs { yes: true, force: false, main: false });
+            let result = super::update::execute(UpdateArgs { yes: true, force: false, main: false, version: None, list: false, allow_unverified: false });
             if result.is_ok() {
                 println!("\nRestart qsmxt to use the new version.");
             }

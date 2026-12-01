@@ -1,6 +1,6 @@
 ---
 title: Update QSMxT
-description: "Install the latest release of QSMxT, and read the team's announcements."
+description: "Install the latest release of QSMxT or a particular one, and read the team's announcements."
 ---
 
 **Goal:** run the latest release of QSMxT.
@@ -50,8 +50,13 @@ qsmxt news
   updates reuse the build in `~/.qsmxt/build` (emptied when it passes 10 GB). `main` may hold
   changes that are not yet released or documented. `qsmxt update --force` goes back to the
   latest release.
-- **A particular release:** reinstall with `QSMXT_VERSION` set; see
-  [Install](/QSMxT/start/install/#linux--macos).
+- **A particular release:** `qsmxt update --list` lists the releases, newest first, and
+  `qsmxt update --version 12.2.0` installs one, older or newer than yours. It asks first; add
+  `--yes` to skip the question, which is needed when there is no terminal to ask on. Older
+  versions may not read settings files written by newer ones; `qsmxt update` returns to the
+  latest release. Releases from v9.0.0 on can be installed this way; for 8.x, see its
+  [installation page](https://qsmxt.github.io/QSMxT/v8/installation). A release published
+  without a `SHA256SUMS` file is installed only with `--allow-unverified`.
 - **No update check:** set `QSMXT_NO_UPDATE_CHECK=1`. This also turns off announcements. The
   check is skipped when `CI` is set.
 

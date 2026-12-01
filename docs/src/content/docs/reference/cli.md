@@ -43,7 +43,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt quality-map`](#qsmxt-quality-map) | Compute ROMEO phase quality map |
 | [`qsmxt example`](#qsmxt-example) | Download an example BIDS dataset to try the pipeline on |
 | [`qsmxt tui`](#qsmxt-tui) | Launch interactive TUI for pipeline configuration |
-| [`qsmxt update`](#qsmxt-update) | Check for updates and optionally install the latest version |
+| [`qsmxt update`](#qsmxt-update) | Check for updates and optionally install the latest version, or install a particular release |
 | [`qsmxt news`](#qsmxt-news) | Show the announcements from the QSMxT team, newest first |
 
 <!-- generated:cli-commands end -->
@@ -3091,7 +3091,7 @@ qsmxt tui
 
 <!-- generated:cli-update start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
 
-Check for updates and optionally install the latest version
+Check for updates and optionally install the latest version, or install a particular release
 
 ```sh
 qsmxt update [OPTIONS]
@@ -3102,6 +3102,8 @@ qsmxt update [OPTIONS]
 | `-y, --yes` | Update without prompting for confirmation. |
 | `--force` | Replace a development build (version 0.0.0) with the latest release. Without it, `qsmxt update` refuses on a dev build, since every release would look newer. |
 | `--main` | Build the latest commit on the main branch from source and install it in place of this qsmxt. Needs the Rust toolchain (https://rustup.rs). The build is kept in ~/.qsmxt/build, so the next update rebuilds only what changed. `qsmxt update --force` goes back to the latest release. |
+| `--list` | List the releases that --version can install, newest first, and exit. |
+| `--allow-unverified` | With --version, install a release that was published without a SHA256SUMS file, so its download cannot be checked. |
 
 <!-- generated:cli-update end -->
 
