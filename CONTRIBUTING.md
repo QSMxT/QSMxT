@@ -132,7 +132,10 @@ Tests check wiring, not algorithms; QSM.rs's CI guarantees algorithm correctness
 - A test too slow to wait for locally (over about 2 minutes) gets
   `#[ignore = "slow: ..."]`: a local `cargo test` skips it and CI runs it with the rest of the
   suite (`--run-ignored all`, see `.github/scripts/nextest_filter.py`). Other `#[ignore]`d tests
-  (fixtures, tools, tests needing model weights) stay out of the main CI run.
+  stay out of the main CI run, and say why: `fixture:` (another CI job runs it), `tool:`,
+  `timing:`, or `weights:` (needs downloaded model weights; `nightly-dl.yml` runs these every
+  night with the weights cached, and a missing weight fails there rather than skipping). A bare
+  `#[ignore]` fails CI.
 
 ## Change surfaces
 

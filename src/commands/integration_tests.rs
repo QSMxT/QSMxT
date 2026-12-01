@@ -83,7 +83,7 @@ fn aggregate_args(bids: PathBuf, out: PathBuf, include: Vec<String>) -> Aggregat
 /// set and validates each `<case>/derivatives/qsmxt` it leaves there, with only the
 /// documented `.bidsignore` entries.
 #[test]
-#[ignore]
+#[ignore = "fixture: CI's bids-validator job runs it with QSMXT_BIDS_FIXTURE_OUT set"]
 fn bids_validator_fixture() {
     let root = PathBuf::from(std::env::var("QSMXT_BIDS_FIXTURE_OUT")
         .expect("set QSMXT_BIDS_FIXTURE_OUT to the directory to write the derivatives to"));

@@ -223,7 +223,7 @@ fn a_run_without_a_mask_has_no_preview() {
 /// Threshold and morphology previews of a 6 M voxel volume, timed: `cargo test --release --
 /// --ignored --nocapture preview_speed`. The first preview builds the inputs; the rest reuse them.
 #[test]
-#[ignore]
+#[ignore = "timing: a benchmark to run by hand in a release build, not a check"]
 fn preview_speed() {
     let dims = (176usize, 240, 150);
     let n = dims.0 * dims.1 * dims.2;

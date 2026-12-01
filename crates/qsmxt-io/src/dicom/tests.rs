@@ -406,7 +406,7 @@ fn a_name_two_series_would_share_is_an_error_and_neither_is_written() {
 /// Writes the BIDS `qsmxt dicom-convert` makes from every fixture into
 /// `$QSMXT_DICOM_FIXTURE_OUT/<fixture>/`, for CI's BIDS validator job.
 #[test]
-#[ignore]
+#[ignore = "fixture: CI's bids-validator job runs it with QSMXT_DICOM_FIXTURE_OUT set"]
 fn dicom_bids_validator_fixture() {
     let root = std::path::PathBuf::from(std::env::var("QSMXT_DICOM_FIXTURE_OUT").expect("set QSMXT_DICOM_FIXTURE_OUT"));
     for name in synth::FIXTURES {
