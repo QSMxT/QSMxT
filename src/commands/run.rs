@@ -658,7 +658,7 @@ fn print_orientation_groups(
             RegistrationPlan::NotNeeded => "REFUSED",
         };
         println!("  {} ({} orientations) [{mark}]", group.label, members.len());
-        for row in qsmxt_io::multiorient::direction_table(&orientations) {
+        for row in qsmxt_io::pipeline::multiorient::directions::direction_table(&orientations) {
             println!("      {row}");
         }
         match plan {

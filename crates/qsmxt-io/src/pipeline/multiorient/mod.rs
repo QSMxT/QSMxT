@@ -31,10 +31,10 @@
 //!   `B0_dir`s, there is nothing to find and an interpolation would only blur; the group is
 //!   passed through untouched. It runs when the members disagree on dimensions or affine, or
 //!   when the only directions available came from affines that cannot tell the orientations
-//!   apart — the case [`crate::multiorient`] documents at length and used to have to refuse.
+//!   apart — the case [`directions`] documents at length and used to have to refuse.
 //!
 //! The recovered rotation is also where the B0 direction comes from, because the object rotated
-//! and B0 did not — see [`crate::multiorient::resolve_directions_registered`]. The degeneracy
+//! and B0 did not — see [`directions::resolve_directions_registered`]. The degeneracy
 //! check still runs afterwards, on the recovered directions: if registration finds that the
 //! orientations really are the same, the group is still refused.
 //!
@@ -50,12 +50,13 @@ use crate::bids::derivatives::DerivativeOutputs;
 use crate::bids::discovery::QsmRun;
 use crate::bids::entities::AcquisitionKey;
 use crate::error::QsmxtError;
-use crate::multiorient::{
+use directions::{
     check_directions, DirectionSource, MultiOrientKind, Orientation, MIN_SPREAD_DEG,
 };
 use qsm_core::registration::{register_rigid, RigidParams, RigidTransform};
 use qsmxt_engine::PipelineConfig;
 
+pub mod directions;
 mod reconstruct;
 pub use reconstruct::reconstruct_group;
 
@@ -110,7 +111,7 @@ fn member_labels(members: &[&QsmRun]) -> Vec<String> {
 fn orientations_for(members: &[&QsmRun], affines: &[[f64; 16]]) -> Vec<Orientation> {
     let labels = member_labels(members);
     let declared: Vec<Option<(f64, f64, f64)>> = members.iter().map(|m| m.b0_dir).collect();
-    crate::multiorient::resolve_directions(&labels, &declared, affines, DirectionSource::Sidecar)
+    directions::resolve_directions(&labels, &declared, affines, DirectionSource::Sidecar)
 }
 
 /// Why a group has to be co-registered, or `None` if it does not.
@@ -122,13 +123,13 @@ fn orientations_for(members: &[&QsmRun], affines: &[[f64; 16]]) -> Vec<Orientati
 /// Registration can rescue a direction set only when **every** entry came off an affine. If the
 /// directions were declared and still do not differ, the dataset is stating that the
 /// orientations are the same, and contradicting that from the images would be guessing — which
-/// is the thing [`crate::multiorient`] exists to not do. The other two ways a check can fail —
+/// is the thing [`directions`] exists to not do. The other two ways a check can fail —
 /// too few orientations, or coplanar ones — are properties of the acquisition that no amount of
 /// registration changes.
 fn registration_reason(
     grids_agree: bool,
     orientations: &[Orientation],
-    check: &crate::multiorient::OrientationCheck,
+    check: &directions::OrientationCheck,
 ) -> Option<&'static str> {
     if !grids_agree {
         return Some("the members are not on a common grid");
@@ -171,7 +172,7 @@ pub fn preview_group(
     members: &[&QsmRun],
     kind: MultiOrientKind,
     register_allowed: bool,
-) -> (Vec<Orientation>, crate::multiorient::OrientationCheck, RegistrationPlan) {
+) -> (Vec<Orientation>, directions::OrientationCheck, RegistrationPlan) {
     let affines: Vec<[f64; 16]> = members
         .iter()
         .map(|m| {
@@ -1023,7 +1024,7 @@ mod tests {
 
     #[test]
     fn registration_reason_only_fires_where_registration_can_help() {
-        use crate::multiorient::check_directions;
+        use super::directions::check_directions;
         let o = |s: DirectionSource, b: (f64, f64, f64)| Orientation {
             label: "x".into(),
             b0: b,
