@@ -85,7 +85,7 @@ pub struct PipelineView {
 
 impl Default for PipelineView {
     fn default() -> Self {
-        PipelineView { scroll: 0, run: None, svg_dir: std::env::temp_dir(), opener: open }
+        PipelineView { scroll: 0, run: None, svg_dir: qsmxt_io::temp_dir(), opener: open }
     }
 }
 

@@ -41,6 +41,11 @@ fn qsm_core_from_lock(lock: &str) -> Option<QsmCore> {
 }
 
 fn main() {
+    // WASI (feasibility): wasm32's full 4 GiB. wasip1-threads otherwise links a shared memory
+    // capped at rustc's default, and a 3D volume's working set overflows it.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("wasi") && std::env::var("CARGO_PKG_NAME").as_deref() == Ok("qsmxt") {
+        println!("cargo:rustc-link-arg-bins=--max-memory=4294967296");
+    }
     // The workspace's lockfile: this script builds both the binary and crates/qsmxt-io.
     let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("build.rs: CARGO_MANIFEST_DIR"));
     let lock_path = manifest_dir.ancestors().map(|d| d.join("Cargo.lock")).find(|p| p.is_file())

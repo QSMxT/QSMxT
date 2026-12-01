@@ -99,3 +99,7 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# WASI feasibility: crossterm with a wasi backend (stdin parser + host resize reports).
+[patch.crates-io]
+crossterm = { path = "vendor/crossterm" }

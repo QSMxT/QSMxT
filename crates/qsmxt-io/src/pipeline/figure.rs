@@ -681,7 +681,7 @@ mod tests {
                 });
             }
         }
-        let dir = std::env::temp_dir().join("qsmxt-figure-preview");
+        let dir = crate::temp_dir().join("qsmxt-figure-preview");
         for f in render_all(&rows, "sub-01",
                             "Mean per structure; whiskers ±1 SD over the structure's voxels",
                             "Volume from the SynthSeg posteriors").unwrap() {

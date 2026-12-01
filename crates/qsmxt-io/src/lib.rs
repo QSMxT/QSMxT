@@ -24,3 +24,15 @@ pub mod testutils;
 pub mod version;
 
 pub use error::Result;
+
+/// `std::env::temp_dir`, except on WASI, where std panics: `$TMPDIR`, else `/tmp`.
+pub fn temp_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "wasi")]
+    {
+        std::env::var_os("TMPDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "/tmp".into())
+    }
+    #[cfg(not(target_os = "wasi"))]
+    {
+        std::env::temp_dir()
+    }
+}

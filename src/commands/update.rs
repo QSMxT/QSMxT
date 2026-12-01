@@ -291,7 +291,7 @@ fn install_binary(extracted: &std::path::Path) -> qsmxt_io::Result<std::path::Pa
     }
 
     // Ensure executable on Unix
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(meta) = fs_err::metadata(&dest) {
@@ -371,7 +371,7 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path, report: &mut dyn FnMu
         return;
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(meta) = fs_err::metadata(&dest) {
