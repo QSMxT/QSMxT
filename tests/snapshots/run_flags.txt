@@ -638,13 +638,13 @@
 --tgv-erosions 2
     /inversion/tgv/erosions: 3 -> 2
 --tgv-alpha1 2
-    /inversion/tgv/alpha1: 0.00212 -> 2.0
+    /inversion/tgv/alpha1: 0.001 -> 2.0
 --tgv-alpha0 2
-    /inversion/tgv/alpha0: 0.00636 -> 2.0
+    /inversion/tgv/alpha0: 0.003 -> 2.0
 --tgv-step-size 2
     /inversion/tgv/step_size: 3.0 -> 2.0
 --tgv-te 2
-    /inversion/tgv/te: "first" -> {"seconds":0.002}
+    /inversion/tgv/te/seconds: 0.005 -> 0.002
 --tikhonov-lambda 2
     /inversion/tikhonov/lambda: 0.01 -> 2.0
 --tikhonov-pad 2 2 2

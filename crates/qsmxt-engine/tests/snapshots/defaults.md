@@ -4,7 +4,7 @@ qsmxt run <bids_dir>
 
 ## Config hash
 
-296c61fcdd42e592
+6ead34efb1c190c2
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -16,7 +16,7 @@ mask                     will_run   489f108399b10fb1
 motion                   skipped    -
 unwrap                   will_run   867e114aaee73e0e
 bgremove                 will_run   dd1cecf888d2fbe4
-invert                   will_run   44bb0e4c1c060d8d
+invert                   will_run   a3fb6224cfa637f9
 reference                will_run   ab537061af419c5e
 output_space             skipped    -
 

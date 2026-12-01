@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --qsm-algorithm rts
 
 ## Config hash
 
-8f0a757dcbfe77d9
+10aae0a24941587d
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -16,7 +16,7 @@ mask                     will_run   489f108399b10fb1
 motion                   skipped    -
 unwrap                   will_run   867e114aaee73e0e
 bgremove                 will_run   daf5694346fbfa58
-invert                   will_run   41f1bc062f6846f2
+invert                   will_run   17dcf11edb22bf32
 reference                will_run   ab537061af419c5e
 output_space             skipped    -
 
