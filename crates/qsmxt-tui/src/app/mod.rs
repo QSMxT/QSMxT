@@ -14,6 +14,7 @@ mod page;
 mod rows;
 mod tabs;
 mod tasks;
+mod update_window;
 #[cfg(test)]
 mod tests;
 
@@ -27,6 +28,7 @@ pub use modals::*;
 pub use page::*;
 pub use rows::*;
 pub use tasks::*;
+pub use update_window::*;
 use line_edit::{char_len, edit_line};
 
 use std::collections::HashSet;
@@ -47,16 +49,24 @@ use super::settings_rows::{stored_path, stored_placeholder};
 /// The settings Basic mode shows, by path ([`App::basic_paths`]).
 type BasicPaths = std::rc::Rc<std::collections::BTreeSet<&'static str>>;
 
-/// The release check started at launch, and the pop-up it leads to.
+/// The release check started at launch, and the update window.
 #[derive(Debug)]
 pub struct UpdateCheck {
-    /// The "a new version is available" pop-up, once the background check has found one.
+    /// The update window ([`UpdateModal`]), opened by the launch check or `u` on the tab bar.
     pub modal: Option<UpdateModal>,
     /// Background release check started at launch.
     pub state: UpdateState,
     /// A newer release the check found, waiting for its turn among the pop-ups
     /// ([`App::show_next_pop_up`]).
-    pub pending: Option<UpdateModal>,
+    pub pending: Option<String>,
+    /// The releases, once fetched (or why they could not be).
+    pub releases: Option<ReleaseList>,
+    /// Background fetch of the releases, started when the window first opens.
+    pub list: ReleaseListState,
+    /// The binary's installer; `None` in tests.
+    pub installer: Option<InstallerHandle>,
+    /// Progress from an install running in the background.
+    pub install: Option<mpsc::Receiver<InstallMessage>>,
 }
 
 /// The announcements fetched at launch, and their pop-up.
@@ -94,9 +104,9 @@ pub struct App {
     pub pipeline_state: PipelineFormState,
     pub should_quit: bool,
     pub should_run: bool,
-    /// Set when the user accepts the update prompt: the main loop tears the TUI down
-    /// and hands over to `qsmxt update`.
-    pub should_update: bool,
+    /// Set when the user confirms building main in the update window: the main loop tears the
+    /// TUI down and hands over to `qsmxt update --main`.
+    pub should_build_main: bool,
     pub form_scroll_offset: usize,
     pub methods_scroll_offset: usize,
     /// The Pipeline tab: its scroll, the scan it plans on, where its SVG goes.
@@ -187,7 +197,7 @@ impl App {
             pipeline_state: PipelineFormState::default(),
             should_quit: false,
             should_run: false,
-            should_update: false,
+            should_build_main: false,
             form_scroll_offset: 0,
             methods_scroll_offset: 0,
             pipeline_view: Default::default(),
@@ -195,7 +205,10 @@ impl App {
             status_message: None,
             clipboard: None,
             algo_modal: None,
-            update: UpdateCheck { modal: None, state: update_state, pending: None },
+            update: UpdateCheck {
+                modal: None, state: update_state, pending: None, releases: None,
+                list: ReleaseListState::disabled(), installer: None, install: None,
+            },
             announcements: Announcements { modal: None, state: news_state, loaded: None, queue: Vec::new() },
             tip_modal: None,
             input_mode: InputMode::Bids,

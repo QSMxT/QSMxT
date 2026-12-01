@@ -31,10 +31,7 @@ impl App {
         // The pop-up on top has the keys (`top_modal`). The pipeline preview takes them on the
         // Pipeline tab, below.
         match self.top_modal() {
-            Some(ModalKind::Update) => {
-                self.handle_update_modal_key(key);
-                return;
-            }
+            Some(ModalKind::Update) => return self.handle_update_modal_key(key),
             Some(ModalKind::News) => return self.handle_news_modal_key(key),
             Some(ModalKind::Tip) => return self.handle_tip_modal_key(key),
             Some(ModalKind::Recommendations) => return self.handle_rec_modal_key(key),
@@ -177,6 +174,7 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
             KeyCode::F(5) => self.try_run(),
             KeyCode::Char('n') => self.open_news_history(),
+            KeyCode::Char('u') => self.open_update_window(None),
             _ => {
                 self.switch_tab(key);
             }

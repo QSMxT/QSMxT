@@ -6,10 +6,11 @@ use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, ExecArgs, RunArgs, Ru
 use qsmxt_tui::{Outcome, RunOptions, SlurmOptions};
 
 pub fn execute() -> qsmxt_io::Result<()> {
-    match qsmxt_tui::run_tui()? {
+    match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller))? {
         Outcome::Quit => Ok(()),
-        Outcome::Update => {
-            let result = super::update::execute(UpdateArgs { yes: true, force: false, main: false, version: None, list: false, allow_unverified: false });
+        // Confirmed in the TUI's update window, so not asked again.
+        Outcome::BuildMain => {
+            let result = super::update::execute(UpdateArgs { yes: true, force: false, main: true, version: None, list: false, allow_unverified: false });
             if result.is_ok() {
                 println!("\nRestart qsmxt to use the new version.");
             }

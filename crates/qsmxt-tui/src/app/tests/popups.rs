@@ -2,63 +2,6 @@
 
 use super::*;
 
-fn update_app() -> App {
-    let mut app = App::new();
-    app.update.state = UpdateState::disabled();
-    app.update.modal = Some(UpdateModal {
-        tag: "v9.23.0".into(),
-        html_url: "https://example.com/r".into(),
-    });
-    app
-}
-
-#[test]
-fn update_prompt_enter_hands_over_to_the_installer() {
-    let mut app = update_app();
-    assert_eq!(app.handle_update_modal_key(key(KeyCode::Enter)), UpdateChoice::Update);
-    assert!(app.should_update, "the main loop needs this to run the update");
-    assert!(app.update.modal.is_none(), "the prompt should close");
-}
-
-#[test]
-fn update_prompt_esc_defers_to_the_next_start() {
-    let mut app = update_app();
-    assert_eq!(app.handle_update_modal_key(key(KeyCode::Esc)), UpdateChoice::Later);
-    assert!(!app.should_update);
-    assert!(app.update.modal.is_none());
-}
-
-/// There is no way to skip a release: the prompt comes back at every start until the
-/// user updates, so `d` does nothing.
-#[test]
-fn update_prompt_has_no_skip() {
-    let mut app = update_app();
-    assert_eq!(app.handle_update_modal_key(key(KeyCode::Char('d'))), UpdateChoice::Ignored);
-    assert!(app.update.modal.is_some());
-}
-
-/// An unrelated keystroke must not dismiss the prompt by accident — it is modal,
-/// and a stray arrow key should leave it exactly as it was.
-#[test]
-fn update_prompt_ignores_keys_it_does_not_bind() {
-    let mut app = update_app();
-    assert_eq!(app.handle_update_modal_key(key(KeyCode::Down)), UpdateChoice::Ignored);
-    assert!(app.update.modal.is_some());
-    assert!(!app.should_update);
-}
-
-/// While the prompt is up it owns the keyboard: keys must not also reach the form
-/// underneath, or answering it would edit whatever field happened to be focused.
-#[test]
-fn update_prompt_captures_input_from_the_form() {
-    let mut app = update_app();
-    app.active_tab = TAB_EXECUTION;
-    let before = app.active_field;
-    app.handle_key(key(KeyCode::Down));
-    assert_eq!(app.active_field, before, "the form must not move behind the prompt");
-    assert!(app.update.modal.is_some());
-}
-
 /// A dev build must not spawn a network check just by opening the TUI.
 #[test]
 fn a_dev_build_starts_no_background_check() {

@@ -57,6 +57,14 @@ fn get_json(agent: &ureq::Agent, path: &str) -> crate::Result<Option<serde_json:
             QsmxtError::Update(format!("Failed to read GitHub API response: {}", e))
         })?,
         Err(ureq::Error::Status(404, _)) => return Ok(None),
+        // GitHub answers 403 (or 429) once an address has used up its hourly allowance.
+        Err(ureq::Error::Status(403 | 429, _)) => {
+            return Err(QsmxtError::Update(
+                "GitHub's limit on requests from this address is used up for now. Try again in an \
+                 hour, or set GITHUB_TOKEN to a GitHub token."
+                    .to_string(),
+            ))
+        }
         Err(e) => {
             return Err(QsmxtError::Update(format!("Failed to fetch release info from GitHub: {}", e)))
         }

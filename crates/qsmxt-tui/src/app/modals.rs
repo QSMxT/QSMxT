@@ -6,7 +6,7 @@ use super::*;
 /// [`App::open_modals`] the order they are drawn in, so the two cannot disagree.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ModalKind {
-    /// The new-version prompt, above everything.
+    /// The update window, above everything.
     Update,
     /// The announcements.
     News,
@@ -75,28 +75,6 @@ impl TipModal {
     pub fn buttons(&self) -> [&'static str; 2] {
         ["OK", if self.tips_enabled { "Don't show tips" } else { "Show tips at startup" }]
     }
-}
-
-/// The "new version available" pop-up shown once the background check finds a release
-/// newer than the running binary.
-#[derive(Debug, Clone)]
-pub struct UpdateModal {
-    /// Tag of the newer release, e.g. `v9.23.0`.
-    pub tag: String,
-    /// Release page, shown so the user can read the notes before updating.
-    pub html_url: String,
-}
-
-/// What the user chose at the update prompt. Returned by [`App::handle_update_modal_key`]
-/// so the decision can be asserted in tests without reaching for the side effects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UpdateChoice {
-    /// Key was not one of the prompt's bindings; the prompt stays open.
-    Ignored,
-    /// Update now: tear down the TUI and run the installer.
-    Update,
-    /// Not now — ask again next launch.
-    Later,
 }
 
 /// An announcement pop-up ([`crate::commands::news`]), or the history of all of them.
@@ -213,22 +191,6 @@ impl App {
                 }
             }
             _ => {}
-        }
-    }
-
-    /// Handle a key while the update prompt is open. Returns what the user chose.
-    pub fn handle_update_modal_key(&mut self, key: KeyEvent) -> UpdateChoice {
-        match key.code {
-            KeyCode::Enter | KeyCode::Char('u') | KeyCode::Char('U') => {
-                self.update.modal = None;
-                self.should_update = true;
-                UpdateChoice::Update
-            }
-            KeyCode::Esc | KeyCode::Char('l') | KeyCode::Char('L') => {
-                self.update.modal = None;
-                UpdateChoice::Later
-            }
-            _ => UpdateChoice::Ignored,
         }
     }
 

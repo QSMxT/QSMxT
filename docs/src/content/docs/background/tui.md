@@ -112,6 +112,7 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 | `F5` | anywhere | run |
 | `?` | anywhere | show a tip (and turn startup tips on or off) |
 | `n` | tab bar | read the announcements |
+| `u` | tab bar | update QSMxT, or install another release |
 | `q`, `Esc` | anywhere | quit |
 
 Copying goes through the terminal (the OSC 52 escape sequence), so it reaches the clipboard of
