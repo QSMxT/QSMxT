@@ -174,7 +174,7 @@ pub fn heidi_cone_fill(
 
 /// What TGV reconstructs from: the combined field map of a multi-echo run, or the first echo's
 /// wrapped phase of a single-echo one (which TGV unwraps itself and converts to ppm with TE1 and
-/// B0).
+/// B0). Either way its weights act at the echo time `te` gives ([`tgv_te`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TgvSource {
     /// The total field in ppm.
@@ -188,8 +188,8 @@ pub fn tgv_source(meta: &RunMetadata) -> TgvSource {
     if meta.n_echoes > 1 { TgvSource::FieldPpm } else { TgvSource::WrappedPhase }
 }
 
-/// The TGV step's parameters. α are in the reference's units, radians at the echo time the input
-/// is phase at (the one `te` picks for a field, a wrapped echo's own) and the field strength.
+/// The TGV step's parameters. α are in the reference's units, radians at the echo time `te` gives
+/// ([`tgv_te`]) and the field strength.
 pub fn tgv_params(config: &PipelineConfig, meta: &RunMetadata) -> serde_json::Value {
     let tgv = &config.inversion.tgv;
     let wrapped = tgv_source(meta) == TgvSource::WrappedPhase;
@@ -205,13 +205,16 @@ pub fn tgv_params(config: &PipelineConfig, meta: &RunMetadata) -> serde_json::Va
     })
 }
 
-/// The echo time TGV's input is phase at, in seconds: for a field, the one `te` picks from the
-/// scan's echo times; for a single echo's wrapped phase, that echo's.
+/// The echo time TGV's weights act at, in seconds: the time `te` gives (5 ms by default), or the
+/// one it picks from the scan's echo times; for a single echo, from that echo's (QSM.rs
+/// `TgvInput::alpha_te`). A field is converted to phase at it; a single echo's weights are scaled
+/// by its TE over it.
 pub fn tgv_te(config: &PipelineConfig, meta: &RunMetadata) -> Result<f64, String> {
-    match tgv_source(meta) {
-        TgvSource::FieldPpm => qsm_core::EchoTime::from(config.inversion.tgv.te).resolve(&meta.echo_times),
-        TgvSource::WrappedPhase => Ok(meta.echo_times[0]),
-    }
+    let echo_times = match tgv_source(meta) {
+        TgvSource::FieldPpm => &meta.echo_times[..],
+        TgvSource::WrappedPhase => &meta.echo_times[..1],
+    };
+    qsm_core::EchoTime::from(config.inversion.tgv.te).resolve(echo_times)
 }
 
 /// The echo time the configured inversion converts the field from ppm to radians at, in seconds,
@@ -262,8 +265,8 @@ pub fn tgv_params_from_config(c: &TgvConfig) -> qsm_core::inversion::TgvParams {
 }
 
 /// TGV-QSM inside the brain `mask`, from `data`: what [`tgv_source`] says for this run (the total
-/// field in ppm, which TGV expresses as phase at the echo time `te` picks, or echo 1's wrapped
-/// phase).
+/// field in ppm, which TGV expresses as phase at the echo time `te` gives, or echo 1's wrapped
+/// phase, whose weights TGV scales to that echo time).
 /// Returns the raw susceptibility map in ppm.
 pub fn tgv(
     data: &[f64], mask: &[u8], meta: &RunMetadata, config: &PipelineConfig,
@@ -273,9 +276,11 @@ pub fn tgv(
     let b0_t = meta.field_strength;
     let iterations = tgv.iterations.map_or_else(|| "from the voxel size".to_string(), |n| n.to_string());
     let te_s = tgv_te(config, meta).map_err(|e| EngineError::Config(format!("TGV: {e}")))?;
-    if !(te_s.is_finite() && te_s > 0.0 && b0_t.is_finite() && b0_t > 0.0) {
+    // A single echo's own TE scales the weights, so it must be usable too.
+    let echo_s = if tgv_source(meta) == TgvSource::WrappedPhase { te1_s } else { te_s };
+    if !(te_s.is_finite() && te_s > 0.0 && echo_s.is_finite() && echo_s > 0.0 && b0_t.is_finite() && b0_t > 0.0) {
         return Err(EngineError::Config(format!(
-            "TGV needs a positive echo time and field strength (TE = {te_s} s, B0 = {b0_t} T)"
+            "TGV needs a positive echo time and field strength (TE = {echo_s} s, B0 = {b0_t} T)"
         )));
     }
     let input = match tgv_source(meta) {
@@ -288,8 +293,8 @@ pub fn tgv(
         }
         TgvSource::WrappedPhase => {
             log::info!(
-                "TGV-QSM on wrapped echo-1 phase (iterations {iterations}, alphas [{}, {}] rad, erosions {}, TE={:.3}ms, B0={:.1}T)",
-                tgv.alpha1, tgv.alpha0, tgv.erosions, te1_s * 1000.0, b0_t,
+                "TGV-QSM on wrapped echo-1 phase (iterations {iterations}, alphas [{}, {}] rad at TE = {:.3}ms, erosions {}, echo TE={:.3}ms, B0={:.1}T)",
+                tgv.alpha1, tgv.alpha0, te_s * 1000.0, tgv.erosions, te1_s * 1000.0, b0_t,
             );
             qsm_core::inversion::TgvInput::WrappedPhase { phase: data, te_s: te1_s, b0_t }
         }
@@ -502,9 +507,18 @@ mod tests {
         meta.n_echoes = 3;
         meta.echo_times = vec![0.004, 0.008, 0.012];
         assert_eq!(tgv_source(&meta), TgvSource::FieldPpm);
-        // α are in radians at TE1 and B0 either way, so both are in the key.
-        assert!((tgv_params(&config, &meta)["te_ms"].as_f64().unwrap() - 4.0).abs() < 1e-9);
+        // α are in radians at the 5 ms reference echo time and B0 either way, so both are in the
+        // key; `first` picks TE1 for a field and the single echo's own TE for one echo.
+        assert!((tgv_params(&config, &meta)["te_ms"].as_f64().unwrap() - 5.0).abs() < 1e-9);
         assert_eq!(tgv_params(&config, &meta)["input"], "field_ppm");
+        let mut first = config.clone();
+        first.inversion.tgv.te = crate::EchoTimeChoice::First;
+        assert!((tgv_params(&first, &meta)["te_ms"].as_f64().unwrap() - 4.0).abs() < 1e-9);
+        let one = RunMetadata { n_echoes: 1, echo_times: vec![0.025], ..meta.clone() };
+        assert_eq!(tgv_te(&config, &one), Ok(0.005));
+        assert_eq!(tgv_te(&first, &one), Ok(0.025));
+        first.inversion.tgv.te = crate::EchoTimeChoice::Last;
+        assert_eq!(tgv_te(&first, &one), Ok(0.025), "one echo: every choice but a time is its own");
 
         // An echo time or field strength TGV cannot use is refused, not divided by.
         meta.n_echoes = 1;

@@ -31,7 +31,7 @@ config:
   /inversion/algorithm: "ilsqr" -> "tgv"
 command:
   + --qsm-algorithm tgv
-methods: b43eeb88a9d6d65b (12 lines)
+methods: 13b22a1d666ff83d (12 lines)
 
 ## inversion.algorithm = tikhonov
 config:
@@ -209,15 +209,6 @@ config:
 command:
   + --qsm-algorithm iqsm-plus
 methods: 78757ed82a46de85 (17 lines)
-
-## inversion.algorithm = tgv, inversion.tgv.te = ms
-config:
-  /inversion/algorithm: "ilsqr" -> "tgv"
-  /inversion/tgv/te: "first" -> {"seconds":0.02}
-command:
-  + --qsm-algorithm tgv
-  + --tgv-te 20
-methods: 87ec3035012d69e0 (12 lines)
 
 ## inversion.algorithm = nltv, inversion.nltv.te = ms
 config:
