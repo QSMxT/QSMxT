@@ -22,6 +22,12 @@ use clap::Parser;
 use cli::{Cli, Command};
 
 fn main() {
+    // The browser build: WASI has no working directory of its own, so the page passes its
+    // terminal's in PWD, and relative paths resolve against it.
+    #[cfg(target_os = "wasi")]
+    if let Some(pwd) = std::env::var_os("PWD") {
+        let _ = std::env::set_current_dir(pwd);
+    }
     let cli = Cli::parse();
 
     // Run, aggregate and TUI init their own loggers (to write to log files).
