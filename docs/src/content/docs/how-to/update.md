@@ -22,8 +22,12 @@ description: "Install the latest release of QSMxT or a particular one, and read 
    qsmxt --version
    ```
 
-In the TUI, a pop-up says when a new release is out: `Enter` updates, `Esc` closes it until
-the next start.
+In the TUI, the update window opens when a new release is out, or with `u` on the tab bar. It
+lists the releases, newest first, beside the selected release's notes: `↑`/`↓` choose,
+`PgUp`/`PgDn` scroll the notes, `Enter` installs the selected release after asking, `!` shows
+its details and `Esc` closes the window until the next start. `←`/`→` switch to
+**Main (for testers)**, which builds the latest `main` as `qsmxt update --main` does. Restart
+QSMxT after an install to use the new version.
 
 ## Check it worked
 

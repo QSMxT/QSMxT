@@ -1,4 +1,4 @@
-//! Pop-ups: tips, the advice checklist, announcements, the update prompt, the option picker.
+//! Pop-ups: tips, the advice checklist, announcements, the option picker.
 
 use super::*;
 
@@ -368,53 +368,6 @@ pub(super) fn draw_news_modal(f: &mut Frame, modal: &mut NewsModal, area: Rect, 
         (false, false) => "Enter close",
     };
     draw_advice_modal(f, area, popup_w, title, color, lines, Vec::new(), hint, "\u{2191}\u{2193} scroll", &mut modal.scroll, hits);
-}
-
-/// "A new version is available" pop-up, raised by the launch-time release check.
-pub(super) fn draw_update_modal(f: &mut Frame, modal: &UpdateModal, area: Rect, hits: &crate::mouse::Hits) {
-    let running = qsmxt_io::release::current_version();
-    let lines = vec![
-        Line::from(vec![
-            Span::raw("  You are running "),
-            Span::styled(format!("v{running}"), Style::default().fg(Color::Yellow)),
-            Span::raw("  →  "),
-            Span::styled(
-                modal.tag.clone(),
-                Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
-            ),
-        ]),
-        Line::from(""),
-        Line::from(Span::styled(
-            format!("  {}", modal.html_url),
-            Style::default().fg(Color::DarkGray),
-        )),
-        Line::from(""),
-        Line::from(vec![
-            Span::raw("  "),
-            Span::styled("Enter", Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)),
-            Span::raw(" update now   "),
-            Span::styled("Esc", Style::default().add_modifier(Modifier::BOLD)),
-            Span::raw(" later"),
-        ]),
-    ];
-
-    // Wide enough for the release URL, which is the longest line.
-    let content_w = lines
-        .iter()
-        .map(|l| l.width())
-        .max()
-        .unwrap_or(40) as u16;
-    let popup = centered_rect(content_w + 4, lines.len() as u16 + 2, area);
-    hits.add(popup, crate::mouse::Hit::Popup);
-
-    f.render_widget(Clear, popup);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(Style::default().fg(Color::Green))
-        .title(" Update available ");
-    let inner = block.inner(popup);
-    f.render_widget(block, popup);
-    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
 }
 
 /// Pop-up list to choose one algorithm option, showing every option at once (scrolls if needed)

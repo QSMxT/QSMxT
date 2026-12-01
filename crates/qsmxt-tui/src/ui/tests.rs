@@ -323,27 +323,56 @@ fn example_mode_renders_an_error_from_the_worker() {
     assert!(text.contains("Error: checksum mismatch"), "error text missing:\n{text}");
 }
 
-/// The prompt has to name both versions and every key it accepts, or it is just an
-/// interruption the user cannot act on.
-#[test]
-fn update_modal_shows_both_versions_and_its_choices() {
-    use crate::app::UpdateModal;
+/// The update window open on fake releases: the newest is v12.2.0, which the launch check found.
+fn update_window_app() -> App {
+    use qsmxt_io::release::PublishedRelease;
     let mut app = App::new();
-    app.update.modal = Some(UpdateModal {
-        tag: "v9.23.0".into(),
-        html_url: "https://github.com/QSMxT/QSMxT/releases/tag/v9.23.0".into(),
-    });
+    let rel = |tag: &str, notes: &str| PublishedRelease {
+        tag: tag.into(),
+        assets: vec!["SHA256SUMS".into()],
+        prerelease: false,
+        notes: notes.into(),
+    };
+    app.update.releases = Some(Ok(vec![
+        rel("v12.2.0", "## Highlights\n- **Faster** unwrapping"),
+        rel("v12.1.0", ""),
+        rel("v8.3.4", ""),
+    ]));
+    app.open_update_window(Some("v12.2.0".into()));
+    app
+}
 
+/// The window lists the releases beside the selected one's notes (as plain text), marks the
+/// latest, and says which keys do what.
+#[test]
+fn update_window_shows_the_releases_and_the_selected_notes() {
+    let mut app = update_window_app();
     let text = screen_text(&render_app(&mut app));
-    assert!(text.contains("Update available"), "missing title:\n{text}");
-    assert!(text.contains("v9.23.0"), "missing the new version:\n{text}");
-    assert!(
-        text.contains(qsmxt_io::release::current_version()),
-        "missing the running version:\n{text}"
-    );
-    assert!(text.contains("update now"), "missing the accept hint:\n{text}");
-    assert!(text.contains("later"), "missing the defer hint:\n{text}");
-    assert!(!text.contains("skip"), "a release cannot be skipped:\n{text}");
+    for want in ["Update available: v12.2.0", "Releases", "Main (for testers)", "v12.2.0", "latest", "v12.1.0",
+                 "8.x and earlier", "Highlights", "\u{2022} Faster unwrapping", "Enter install", "! details"] {
+        assert!(text.contains(want), "missing {want:?}:\n{text}");
+    }
+    assert!(!text.contains("**"), "Markdown is shown as plain text:\n{text}");
+    assert!(!text.contains("v8.3.4"), "8.x is one row:\n{text}");
+}
+
+#[test]
+fn update_window_shows_progress_and_problems() {
+    use crate::app::UpdateStep;
+    let mut app = update_window_app();
+    app.update.modal.as_mut().unwrap().step =
+        UpdateStep::Installing { tag: "v12.1.0".into(), done: 1_048_576, total: 2_097_152, notes: vec!["Verified it.".into()] };
+    let text = screen_text(&render_app(&mut app));
+    assert!(text.contains("Installing qsmxt v12.1.0") && text.contains("1.0 / 2.0 MB") && text.contains("Verified it."), "{text}");
+
+    app.update.modal.as_mut().unwrap().step = UpdateStep::Problem("QSMxT v9.18.0 is not available for here.".into());
+    let text = screen_text(&render_app(&mut app));
+    assert!(text.contains("not available for here") && text.contains("Esc back"), "{text}");
+
+    app.update.releases = Some(Err("GitHub's limit on requests is used up.".into()));
+    app.update.modal.as_mut().unwrap().step = UpdateStep::Browse;
+    let text = screen_text(&render_app(&mut app));
+    assert!(text.contains("Could not fetch the releases.") && text.contains("r try again"), "{text}");
 }
 
 /// An announcement pop-up shows its date, title, wrapped body, range and link; a critical
@@ -398,8 +427,8 @@ fn the_tab_bar_key_bar_offers_the_news() {
 /// handler routes to it unconditionally, so it must not render underneath.
 #[test]
 fn update_modal_draws_on_top_of_an_algorithm_modal() {
-    use crate::app::{AlgoModalTarget, UpdateModal};
-    let mut app = App::new();
+    use crate::app::AlgoModalTarget;
+    let mut app = update_window_app();
     app.algo_modal = Some(AlgoModal {
         target: AlgoModalTarget::Select("inversion.algorithm".into()),
         title: "QSM inversion".into(),
@@ -408,24 +437,15 @@ fn update_modal_draws_on_top_of_an_algorithm_modal() {
         cursor: 0,
         offset: Default::default(),
     });
-    app.update.modal = Some(UpdateModal {
-        tag: "v9.23.0".into(),
-        html_url: "https://example.com/r".into(),
-    });
 
     let text = screen_text(&render_app(&mut app));
-    assert!(text.contains("Update available"), "the update prompt must win:\n{text}");
+    assert!(text.contains("Update available"), "the update window must win:\n{text}");
 }
 
 /// A narrow terminal must not panic or clip the prompt out of existence.
 #[test]
 fn update_modal_survives_a_small_terminal() {
-    use crate::app::UpdateModal;
-    let mut app = App::new();
-    app.update.modal = Some(UpdateModal {
-        tag: "v9.23.0".into(),
-        html_url: "https://github.com/QSMxT/QSMxT/releases/tag/v9.23.0".into(),
-    });
+    let mut app = update_window_app();
     let text = screen_text(&render_app_sized(&mut app, 40, 12));
     assert!(text.contains("Update"), "prompt vanished on a narrow screen:\n{text}");
 }

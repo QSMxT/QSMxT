@@ -2,6 +2,7 @@
 
 mod input;
 mod popups;
+mod update_window;
 mod keys;
 mod navigation;
 mod pipeline;

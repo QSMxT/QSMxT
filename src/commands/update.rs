@@ -3,6 +3,7 @@ use qsmxt_io::error::QsmxtError;
 pub use qsmxt_io::version::{describe_version, SOURCE_COMMIT};
 use qsmxt_io::version::{strip_v, unreleased};
 // The release lookup and the TUI's check live in qsmxt-io; under the same paths here.
+use qsmxt_io::release::versions::InstallEvent;
 pub use qsmxt_io::release::{current_version, fetch_latest_release, is_newer, Release, DEV_VERSION, REPO, USER_AGENT};
 use indicatif::{ProgressBar, ProgressStyle};
 use std::env;
@@ -10,7 +11,9 @@ use std::io::{self, Write};
 use std::process::Command;
 
 mod download;
+mod tui;
 mod version;
+pub use tui::TuiInstaller;
 pub use download::CHECKSUMS_ASSET;
 #[cfg(test)]
 use download::expected_sha256;
@@ -75,13 +78,51 @@ fn archive_name(tag: &str, target: &str, ext: &str) -> String {
     format!("qsmxt-{}-{}.{}", tag, target, ext)
 }
 
-
 /// The archive format releases use on this platform.
 const ARCHIVE_EXT: &str = if cfg!(target_os = "windows") { "zip" } else { "tar.gz" };
 
-/// Downloads and installs the release for the given tag. With `verify` off (only for a release
-/// published without a `SHA256SUMS`, and only when asked) the archive is not checked.
+/// Downloads and installs the release for the given tag, drawing a progress bar. With `verify`
+/// off (only for a release published without a `SHA256SUMS`, and only when asked) the archive
+/// is not checked.
 fn install_release(tag: &str, verify: bool) -> qsmxt_io::Result<()> {
+    // The release archive is tens of MB, so a silent download looks like a hang on a slow
+    // connection.
+    let bar = ProgressBar::new(0);
+    bar.set_style(
+        ProgressStyle::with_template(
+            "  {msg} [{bar:30}] {bytes}/{total_bytes} ({bytes_per_sec}, {eta})",
+        )
+        .unwrap_or_else(|_| ProgressStyle::default_bar())
+        .progress_chars("=> "),
+    );
+    bar.set_message(format!("qsmxt {}", tag));
+    println!("Downloading qsmxt {}...", tag);
+    install_release_reporting(tag, verify, &mut |event| match event {
+        // A server that sends no Content-Length leaves the length at 0, which
+        // indicatif renders as a spinner-style bar rather than a misleading 100%.
+        InstallEvent::Progress { done, total } => {
+            if total > 0 && bar.length() != Some(total) {
+                bar.set_length(total);
+            }
+            bar.set_position(done);
+            if total > 0 && done >= total {
+                bar.finish_and_clear();
+            }
+        }
+        InstallEvent::Note(note) => {
+            bar.finish_and_clear();
+            println!("{}", note);
+        }
+    })
+    .inspect_err(|_| bar.finish_and_clear())
+}
+
+/// [`install_release`], reporting through `report` instead of the terminal (the TUI shows it).
+fn install_release_reporting(
+    tag: &str,
+    verify: bool,
+    report: &mut dyn FnMut(InstallEvent),
+) -> qsmxt_io::Result<()> {
     let target = detect_target()?;
     let archive_ext = ARCHIVE_EXT;
 
@@ -94,39 +135,17 @@ fn install_release(tag: &str, verify: bool) -> qsmxt_io::Result<()> {
 
     let archive_path = tmp.path().join(format!("qsmxt.{}", archive_ext));
 
-    // Download, drawing a progress bar. The release archive is tens of MB, so a
-    // silent download looks like a hang on a slow connection.
-    let bar = ProgressBar::new(0);
-    bar.set_style(
-        ProgressStyle::with_template(
-            "  {msg} [{bar:30}] {bytes}/{total_bytes} ({bytes_per_sec}, {eta})",
-        )
-        .unwrap_or_else(|_| ProgressStyle::default_bar())
-        .progress_chars("=> "),
-    );
-    bar.set_message(format!("qsmxt {}", tag));
-
-    println!("Downloading qsmxt {}...", tag);
-    let mut progress = |done, total| {
-        // A server that sends no Content-Length leaves the length at 0, which
-        // indicatif renders as a spinner-style bar rather than a misleading 100%.
-        if total > 0 && bar.length() != Some(total) {
-            bar.set_length(total);
-        }
-        bar.set_position(done);
-    };
+    let mut progress = |done, total| report(InstallEvent::Progress { done, total });
     let base = release_download_base(tag);
-    let downloaded = if verify {
-        download_verified(&base, &asset, &archive_path, &mut progress)
-    } else {
-        download_to(&format!("{}/{}", base, asset), &archive_path, &mut progress)
-    };
-    bar.finish_and_clear();
-    downloaded?;
     if verify {
-        println!("Verified {} against the release's {}.", asset, CHECKSUMS_ASSET);
+        download_verified(&base, &asset, &archive_path, &mut progress)?;
+        report(InstallEvent::Note(format!("Verified {} against the release's {}.", asset, CHECKSUMS_ASSET)));
     } else {
-        println!("Downloaded {} without checking it: the release has no {}.", asset, CHECKSUMS_ASSET);
+        download_to(&format!("{}/{}", base, asset), &archive_path, &mut progress)?;
+        report(InstallEvent::Note(format!(
+            "Downloaded {} without checking it: the release has no {}.",
+            asset, CHECKSUMS_ASSET
+        )));
     }
 
     // Extract
@@ -183,9 +202,9 @@ fn install_release(tag: &str, verify: bool) -> qsmxt_io::Result<()> {
 
     // Install the bundled dcm2niix (if present in the archive) into ~/.qsmxt/bin,
     // mirroring the install scripts so `find_dcm2niix()` picks it up.
-    install_bundled_dcm2niix(tmp.path());
+    install_bundled_dcm2niix(tmp.path(), report);
 
-    println!("Updated qsmxt to {} at {}", tag, dest.display());
+    report(InstallEvent::Note(format!("Updated qsmxt to {} at {}", tag, dest.display())));
     Ok(())
 }
 
@@ -325,7 +344,7 @@ fn stage_binary(
 /// Copies the extracted dcm2niix (if any) into the qsmxt bin dir (`~/.qsmxt/bin`).
 /// Best-effort: a missing dcm2niix (e.g. on ARM targets) or copy failure only
 /// produces a warning, since the binary update itself already succeeded.
-fn install_bundled_dcm2niix(extract_dir: &std::path::Path) {
+fn install_bundled_dcm2niix(extract_dir: &std::path::Path, report: &mut dyn FnMut(InstallEvent)) {
     #[cfg(target_os = "windows")]
     let dcm_name = "dcm2niix.exe";
     #[cfg(not(target_os = "windows"))]
@@ -337,18 +356,18 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path) {
     }
 
     let Some(bin_dir) = qsmxt_io::dicom::convert::qsmxt_bin_dir() else {
-        eprintln!("Warning: could not determine ~/.qsmxt/bin; skipping bundled dcm2niix install");
+        report(InstallEvent::Note("Warning: could not determine ~/.qsmxt/bin; skipping bundled dcm2niix install".into()));
         return;
     };
 
     if let Err(e) = fs_err::create_dir_all(&bin_dir) {
-        eprintln!("Warning: failed to create {}: {}", bin_dir.display(), e);
+        report(InstallEvent::Note(format!("Warning: failed to create {}: {}", bin_dir.display(), e)));
         return;
     }
 
     let dest = bin_dir.join(dcm_name);
     if let Err(e) = fs_err::copy(&src, &dest) {
-        eprintln!("Warning: failed to install bundled dcm2niix to {}: {}", dest.display(), e);
+        report(InstallEvent::Note(format!("Warning: failed to install bundled dcm2niix to {}: {}", dest.display(), e)));
         return;
     }
 
@@ -362,7 +381,7 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path) {
         }
     }
 
-    println!("Installed bundled dcm2niix to {}", dest.display());
+    report(InstallEvent::Note(format!("Installed bundled dcm2niix to {}", dest.display())));
 }
 
 pub fn execute(args: UpdateArgs) -> qsmxt_io::Result<()> {

@@ -30,13 +30,27 @@ pub fn is_installable_version(tag: &str) -> bool {
     strip_v(tag).contains('.') && compare_versions(tag, OLDEST_INSTALLABLE).is_some_and(|o| o != Ordering::Less)
 }
 
-/// Why a version older than [`OLDEST_INSTALLABLE`] cannot be installed, and where to go instead.
-pub fn below_floor_message(tag: &str) -> String {
+/// Why versions older than [`OLDEST_INSTALLABLE`] cannot be installed, and where to go instead.
+pub fn container_versions_message() -> String {
     format!(
-        "`qsmxt update` installs {} or newer. QSMxT {} is from the 8.x line or earlier, which runs \
-         from container images (Neurodesk, Docker or Apptainer): see {}",
-        OLDEST_INSTALLABLE, tag, V8_INSTALL_DOCS
+        "`qsmxt update` installs {} or newer. QSMxT 8.x and earlier run from container images \
+         (Neurodesk, Docker or Apptainer): see {}",
+        OLDEST_INSTALLABLE, V8_INSTALL_DOCS
     )
+}
+
+/// [`container_versions_message`] for a requested `tag`.
+pub fn below_floor_message(tag: &str) -> String {
+    format!("QSMxT {} cannot be installed this way. {}", tag, container_versions_message())
+}
+
+/// What an installer reports while it works, for a front end to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum InstallEvent {
+    /// Bytes of the archive downloaded so far, and its size (0 when not known).
+    Progress { done: u64, total: u64 },
+    /// A step done or a warning, as a sentence.
+    Note(String),
 }
 
 /// Is installing `tag` over `current` a downgrade? Never for a development build, which has no

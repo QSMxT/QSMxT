@@ -92,11 +92,12 @@ impl App {
     /// that is due ([`Self::show_next_pop_up`]). Called once per frame from the main loop.
     pub fn poll_launch_checks(&mut self) {
         if let Some(Some(info)) = self.update.state.poll() {
-            self.update.pending = Some(UpdateModal { tag: info.tag, html_url: info.html_url });
+            self.update.pending = Some(info.tag);
         }
         if let Some(loaded) = self.announcements.state.poll() {
             self.receive_news(loaded);
         }
+        self.poll_update_window();
         self.show_next_pop_up();
     }
 
@@ -130,7 +131,8 @@ impl App {
         }
         if self.update.pending.is_some() {
             if self.announcements.state.finished() {
-                self.update.modal = self.update.pending.take();
+                let newer = self.update.pending.take();
+                self.open_update_window(newer);
             }
             return;
         }

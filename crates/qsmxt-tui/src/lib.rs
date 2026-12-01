@@ -68,20 +68,22 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) {
     let _ = terminal.show_cursor();
 }
 
-/// What the TUI was left to do: nothing, install the latest release, or start the run the form
-/// built. The binary does it, as the `qsmxt update`, `qsmxt run` or `qsmxt slurm` it stands for.
+/// What the TUI was left to do: nothing, build main, or start the run the form built. The binary
+/// does it, as the `qsmxt update --main`, `qsmxt run` or `qsmxt slurm` it stands for.
 #[derive(Debug)]
 pub enum Outcome {
     Quit,
-    Update,
+    BuildMain,
     Run(command::RunOptions),
     Slurm(command::SlurmOptions),
 }
 
 pub use command::{RunOptions, SlurmOptions};
+pub use app::Installer;
 
-/// Run the TUI until it is quit, and say what is left to do ([`Outcome`]).
-pub fn run_tui() -> qsmxt_io::Result<Outcome> {
+/// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
+/// installs releases with `installer`.
+pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Outcome> {
     // Install panic hook to restore terminal on panic
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
@@ -102,6 +104,7 @@ pub fn run_tui() -> qsmxt_io::Result<Outcome> {
     let mut terminal = new_terminal(CrosstermBackend::new(stdout))?;
 
     let mut app = App::new();
+    app.update.installer = Some(app::InstallerHandle(installer));
     app.advanced = prefs::advanced();
     app.tip_modal = prefs::basic_tip()
         .map(|tip| app::TipModal::new(tip, tips::enabled()))
@@ -142,9 +145,9 @@ pub fn run_tui() -> qsmxt_io::Result<Outcome> {
             return Ok(Outcome::Quit);
         }
 
-        if app.should_update {
-            // Leave the alternate screen first so the installer's progress bar and any
-            // sudo prompt are visible on the real terminal.
+        if app.should_build_main {
+            // Leave the alternate screen first so the build's output and any sudo prompt are
+            // visible on the real terminal.
             restore_terminal(&mut terminal);
             env_logger::Builder::new()
                 .filter_level(log::LevelFilter::Info)
@@ -152,7 +155,7 @@ pub fn run_tui() -> qsmxt_io::Result<Outcome> {
                 .try_init()
                 .ok();
             println!();
-            return Ok(Outcome::Update);
+            return Ok(Outcome::BuildMain);
         }
 
         if app.should_run {
