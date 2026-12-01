@@ -424,7 +424,6 @@
 --do-analysis value=DO_ANALYSIS num_args=0 action=SetTrue default=false
 --export-dicom value=EXPORT_DICOM num_args=0 action=SetTrue default=false
 --dismiss-recommendation value=RULE=VALUE num_args=1 action=Append
---n-procs value=N_PROCS num_args=1 action=Set
 --source-dicom value=SOURCE_DICOM num_args=1 action=Set
 --dicom-outputs value=DICOM_OUTPUTS num_args=1 action=Append delimiter=',' values=magnitude,chimap,swi,minip,desc-swi_phase,desc-paramagnetic_smwi,desc-diamagnetic_smwi,desc-paramagneticsmwi_minip,desc-diamagneticsmwi_minip,t2starmap,r2starmap,r2map,r2primemap,desc-paramagnetic_chimap,desc-diamagnetic_chimap,desc-total_chimap,dseg ignore_case
 --dry value=DRY num_args=0 action=SetTrue default=false
@@ -433,6 +432,7 @@
 --force value=FORCE num_args=0 action=SetTrue default=false
 --debug value=DEBUG num_args=0 action=SetTrue default=false
 --clean-intermediates value=CLEAN_INTERMEDIATES num_args=0 action=SetTrue default=false
+--n-procs value=N_PROCS num_args=1 action=Set
 --mem-limit-gb value=MEM_LIMIT_GB num_args=1 action=Set
 --no-mem-limit value=NO_MEM_LIMIT num_args=0 action=SetTrue default=false
 --no-dataset-steps value=NO_DATASET_STEPS num_args=0 action=SetTrue default=false
