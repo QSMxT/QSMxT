@@ -4,6 +4,7 @@
 //! the settings mean is the engine's, and the files are qsmxt-io's. It has no command-line parsing.
 
 mod app;
+mod browser;
 mod clipboard;
 mod command;
 mod form_from_config;
@@ -115,9 +116,13 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         .map(|tip| app::TipModal::new(tip, tips::enabled()))
         .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
 
+    // The page of the browser build, which can change the form ([`browser`]).
+    let mut page = browser::PageLink::default();
+
     // Main loop
     loop {
         poll_background(&mut app);
+        page.poll(&mut app);
 
         // A change that creates a recommendation opens its pop-up (`recommend`).
         app.check_recommendations();
@@ -125,6 +130,7 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         // frame only draws it.
         app.prepare_frame();
         terminal.draw(|f| ui::draw(f, &mut app))?;
+        page.sync(&app);
 
         // Use poll with timeout so the UI refreshes during background scans
         if crossterm::event::poll(std::time::Duration::from_millis(100))? {
@@ -168,6 +174,7 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
 
             let cmd_string = command::build_command_string(&app);
             println!("\n  Running: {}\n", cmd_string);
+            page.run_started(&app, &cmd_string);
 
             if app.form.execution_mode == 1 {
                 // SLURM mode — init a simple logger for slurm output

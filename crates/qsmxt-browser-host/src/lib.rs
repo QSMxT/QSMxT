@@ -14,6 +14,8 @@ extern "C" {
     fn host_event(json: *const u8, json_len: usize) -> i32;
     #[link_name = "terminal_size"]
     fn host_terminal_size() -> u32;
+    #[link_name = "page_command"]
+    fn host_page_command(buf: *mut u8, cap: usize) -> i32;
 }
 
 /// GET `url` into the file at `path` (the page's `fetch`). `Ok` with the HTTP status (the file is
@@ -60,4 +62,26 @@ pub fn terminal_size() -> (u16, u16) {
 pub fn event(json: &str) {
     // SAFETY: as in `get_to_file`. A page without the import answers ENOSYS, which is ignored.
     unsafe { host_event(json.as_ptr(), json.len()) };
+}
+
+/// The next message the page queued for the running TUI (a JSON object), without waiting:
+/// `None` when there is none. The host answers with the message's length once it is written into
+/// the buffer, 0 for none, or minus the length when the buffer is too small (the message stays
+/// queued, and is asked for again with a buffer that fits).
+#[cfg(target_os = "wasi")]
+pub fn page_command() -> Option<Vec<u8>> {
+    let mut buf = vec![0u8; 4096];
+    loop {
+        // SAFETY: the pointer and length describe a live buffer for the duration of the call.
+        let n = unsafe { host_page_command(buf.as_mut_ptr(), buf.len()) };
+        if n == 0 {
+            return None;
+        }
+        if n < 0 {
+            buf = vec![0u8; n.unsigned_abs() as usize];
+            continue;
+        }
+        buf.truncate((n as usize).min(buf.len()));
+        return Some(buf);
+    }
 }

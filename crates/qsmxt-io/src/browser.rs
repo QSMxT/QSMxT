@@ -7,6 +7,8 @@
 //! - [`dcm2niix`]: dcm2niix compiled to WebAssembly (`@niivue/dcm2niix`), run by the page on the
 //!   same files.
 //! - [`open`]: hand a file to the page to show in a tab (the pipeline SVG).
+//! - [`page_command`] / [`send_event`]: the running TUI's link to the page, which can change its
+//!   settings (`qsmxt-tui`'s `browser` module has the protocol).
 //!
 //! Paths are as this process sees them; the page resolves relative ones against its working
 //! directory, as the WASI file system does.
@@ -50,6 +52,17 @@ pub fn dcm2niix(args: &[String], log: &Path) -> Result<(i32, String), String> {
 /// Show `path` in a tab of the page.
 pub fn open(path: &Path) {
     host::open(&path.to_string_lossy());
+}
+
+/// The next message the page queued for the running TUI, if any (it does not wait).
+pub fn page_command() -> Option<Vec<u8>> {
+    host::page_command()
+}
+
+/// Hand the page an event (a JSON object with `event`), as `qsmxt run`'s events are
+/// ([`crate::events`]), whether or not a run is going.
+pub fn send_event(json: &str) {
+    host::event(json);
 }
 
 /// The error for a command the browser build does not have.

@@ -1,0 +1,501 @@
+//! The browser build's link between the running TUI and its page: the page changes the open TUI's
+//! settings, and the TUI tells the page what it has chosen. Native builds have no page: nothing
+//! arrives and nothing is sent.
+//!
+//! **Page → TUI.** The page queues messages, each a JSON object; the TUI takes them without
+//! waiting, every pass of its event loop (`qsmxt.page_command`, `qsmxt-browser-host`), and applies
+//! each to the form as if the user had made the change there: what follows from it (the BIDS
+//! filters of a new BIDS directory, the recommendation pop-ups) follows the same way. A message may
+//! hold several of these keys; they are applied in this order, whatever order they are written in:
+//!
+//! - `"set": {"bids_dir": …, "output_dir": …, "config_file": …}`: the Input tab's fields (`null`
+//!   clears one). Setting the BIDS directory switches the input to BIDS, as a finished download or
+//!   conversion does.
+//! - `"input_mode": "bids" | "nifti" | "dicom" | "example"`.
+//! - `"load_config": "<path>"`: the settings of that TOML file, set on the form's rows.
+//! - `"flags": ["--qsm-algorithm", "rts", "--do-r2starmap"]`: `qsmxt run`'s settings flags, as
+//!   the command line applies them (`--flag=value` works too), set on the form's rows.
+//! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
+//!   "and", "refine": [...]}`: the mask recipe, in `--mask`, `--mask-combine` and `--mask-refine`'s
+//!   grammar (`phase-quality,threshold:otsu,erode:1`).
+//! - `"tab": "input" | "pipeline" | "reconstruction" | "execution" | "methods"`.
+//! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
+//!
+//! The footer says what the page changed; an unknown key is ignored with a note there, and a value
+//! that cannot be applied is an error there, the rest of the message still applied.
+//!
+//! **TUI → page.** Events through `qsmxt.event`, as `qsmxt run`'s are ([`qsmxt_io::events`]):
+//! - `tui_state`, when any of these change (and once at the start): `tab`, `input_mode`,
+//!   `bids_dir`, `output_dir`, `config_file`, in the names above.
+//! - `tui_run_started`, when the TUI hands over to the run: `bids_dir`, `output_dir`, `command`.
+
+use std::path::Path;
+
+use serde_json::{json, Map, Value};
+
+use crate::app::{App, InputMode, TAB_NAMES};
+
+/// One change a message asks for, in the order they are applied.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Change {
+    Set(Field, String),
+    InputMode(InputMode),
+    LoadConfig(String),
+    Flags(Vec<String>),
+    SetMask(MaskSpec),
+    Tab(usize),
+    Run,
+}
+
+/// A text field of the Input tab that the page can set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Field {
+    BidsDir,
+    OutputDir,
+    ConfigFile,
+}
+
+impl Field {
+    const ALL: [(&'static str, Field, &'static str); 3] = [
+        ("bids_dir", Field::BidsDir, "BIDS directory"),
+        ("output_dir", Field::OutputDir, "output directory"),
+        ("config_file", Field::ConfigFile, "config file"),
+    ];
+
+    fn label(self) -> &'static str {
+        Self::ALL.iter().find(|(_, f, _)| *f == self).map_or("", |(_, _, l)| l)
+    }
+}
+
+/// A mask recipe from the page: the `--mask` sections, and `--mask-combine` and `--mask-refine`.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct MaskSpec {
+    pub sections: Vec<String>,
+    pub combine: Option<String>,
+    pub refine: Option<Vec<String>>,
+}
+
+/// A message read: its changes in order, the keys not known, and the values that were not usable.
+#[derive(Debug, Default, PartialEq)]
+pub(crate) struct Message {
+    pub changes: Vec<Change>,
+    pub unknown: Vec<String>,
+    pub errors: Vec<String>,
+}
+
+const INPUT_MODES: [(&str, InputMode); 4] =
+    [("bids", InputMode::Bids), ("nifti", InputMode::NIfTI), ("dicom", InputMode::DicomToBids), ("example", InputMode::Example)];
+
+fn mode_name(mode: InputMode) -> &'static str {
+    INPUT_MODES.iter().find(|(_, m)| *m == mode).map_or("bids", |(n, _)| n)
+}
+
+fn strings(v: &Value) -> Option<Vec<String>> {
+    match v {
+        Value::String(s) => Some(vec![s.clone()]),
+        Value::Array(xs) => xs.iter().map(|x| x.as_str().map(str::to_string)).collect(),
+        _ => None,
+    }
+}
+
+fn mask_spec(v: &Value) -> Result<MaskSpec, String> {
+    let bad = || "set_mask: give a section, a list of them, or {\"sections\", \"combine\", \"refine\"}".to_string();
+    if let Some(sections) = strings(v) {
+        return Ok(MaskSpec { sections, ..Default::default() });
+    }
+    let o = v.as_object().ok_or_else(bad)?;
+    if let Some(k) = o.keys().find(|k| !["sections", "combine", "refine"].contains(&k.as_str())) {
+        return Err(format!("set_mask: unknown key {k}"));
+    }
+    Ok(MaskSpec {
+        sections: o.get("sections").map(|s| strings(s).ok_or_else(bad)).transpose()?.unwrap_or_default(),
+        combine: o.get("combine").map(|c| c.as_str().map(str::to_string).ok_or_else(bad)).transpose()?,
+        refine: o.get("refine").map(|r| strings(r).ok_or_else(bad)).transpose()?,
+    })
+}
+
+/// Read a message from the page.
+pub(crate) fn parse(text: &str) -> Result<Message, String> {
+    let value: Value = serde_json::from_str(text).map_err(|e| format!("unreadable message from the page: {e}"))?;
+    let Value::Object(o) = value else { return Err("a message from the page is a JSON object".into()) };
+    let mut m = Message::default();
+    const KNOWN: [&str; 7] = ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "run"];
+    m.unknown = o.keys().filter(|k| !KNOWN.contains(&k.as_str())).cloned().collect();
+    if let Some(set) = o.get("set") {
+        match set.as_object() {
+            Some(fields) => {
+                for (key, v) in fields {
+                    let Some((_, field, label)) = Field::ALL.iter().find(|(k, _, _)| k == key) else {
+                        m.unknown.push(format!("set.{key}"));
+                        continue;
+                    };
+                    match v {
+                        Value::String(s) => m.changes.push(Change::Set(*field, s.clone())),
+                        Value::Null => m.changes.push(Change::Set(*field, String::new())),
+                        _ => m.errors.push(format!("set.{key}: the {label} is a string")),
+                    }
+                }
+            }
+            None => m.errors.push("set: give an object of fields".into()),
+        }
+    }
+    if let Some(v) = o.get("input_mode") {
+        match INPUT_MODES.iter().find(|(n, _)| v.as_str() == Some(n)) {
+            Some((_, mode)) => m.changes.push(Change::InputMode(*mode)),
+            None => m.errors.push(format!("input_mode {v}: not one of bids, nifti, dicom, example")),
+        }
+    }
+    if let Some(v) = o.get("load_config") {
+        match v.as_str() {
+            Some(path) => m.changes.push(Change::LoadConfig(path.to_string())),
+            None => m.errors.push("load_config: give the settings file's path".into()),
+        }
+    }
+    if let Some(v) = o.get("flags") {
+        match strings(v) {
+            Some(words) => m.changes.push(Change::Flags(words)),
+            None => m.errors.push("flags: give a list of qsmxt run's flags and their values".into()),
+        }
+    }
+    if let Some(v) = o.get("set_mask") {
+        match mask_spec(v) {
+            Ok(spec) => m.changes.push(Change::SetMask(spec)),
+            Err(e) => m.errors.push(e),
+        }
+    }
+    if let Some(v) = o.get("tab") {
+        match TAB_NAMES.iter().position(|t| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(t))) {
+            Some(i) => m.changes.push(Change::Tab(i)),
+            None => m.errors.push(format!("tab {v}: not one of {}", TAB_NAMES.join(", ").to_lowercase())),
+        }
+    }
+    if o.get("run") == Some(&Value::Bool(true)) {
+        m.changes.push(Change::Run);
+    }
+    Ok(m)
+}
+
+impl App {
+    /// Apply a message from the page, as the user's own edits, and say what it did in the footer.
+    pub(crate) fn apply_page_message(&mut self, message: Message) {
+        let mut done = Vec::new();
+        let mut errors = message.errors;
+        for change in message.changes {
+            match self.apply_page_change(change) {
+                Ok(what) => done.push(what),
+                Err(e) => errors.push(e),
+            }
+        }
+        if !done.is_empty() {
+            // The user is choosing on the page: the "Did you know?" pop-up is out of the way.
+            self.tip_modal = None;
+        }
+        let mut status = Vec::new();
+        if !done.is_empty() {
+            status.push(format!("From the page: {}", done.join(", ")));
+        }
+        if !message.unknown.is_empty() {
+            status.push(format!("ignored what this TUI does not know: {}", message.unknown.join(", ")));
+        }
+        if !status.is_empty() {
+            self.status_message = Some(status.join("; "));
+        }
+        if !errors.is_empty() {
+            self.error_message = Some(format!("From the page: {}", errors.join("; ")));
+        }
+    }
+
+    fn apply_page_change(&mut self, change: Change) -> Result<String, String> {
+        match change {
+            Change::Set(field, value) => {
+                if self.active_tab == 0 {
+                    self.editing = false;
+                }
+                let what = format!("{} {}", field.label(), if value.is_empty() { "cleared" } else { &value });
+                match field {
+                    Field::BidsDir => {
+                        self.form.bids_dir = value;
+                        self.set_page_input_mode(InputMode::Bids);
+                        self.filter_state.scanned_bids_dir = None;
+                        let dir = self.form.bids_dir.clone();
+                        self.filter_state.maybe_rescan(&dir);
+                    }
+                    Field::OutputDir => self.form.output_dir = value,
+                    Field::ConfigFile => self.form.config_file = value,
+                }
+                Ok(what)
+            }
+            Change::InputMode(mode) => {
+                self.set_page_input_mode(mode);
+                Ok(format!("{} input", mode_name(mode)))
+            }
+            Change::LoadConfig(path) => {
+                let config = qsmxt_io::pipeline::config::load_config(Path::new(&path)).map_err(|e| e.to_string())?;
+                self.set_form_from_config(&config);
+                Ok(format!("settings from {path}"))
+            }
+            Change::Flags(words) => self.set_page_flags(&words).map(|()| words.join(" ")),
+            Change::SetMask(spec) => self.set_page_mask(&spec).map(|()| "mask recipe".to_string()),
+            Change::Tab(i) => {
+                self.active_tab = i;
+                self.tab_focus = false;
+                self.reset_view();
+                self.sync_pipeline_mode();
+                Ok(format!("{} tab", TAB_NAMES[i]))
+            }
+            Change::Run => {
+                self.try_run();
+                match self.error_message.take() {
+                    Some(e) => Err(e),
+                    None => Ok("run".into()),
+                }
+            }
+        }
+    }
+
+    fn set_page_input_mode(&mut self, mode: InputMode) {
+        if self.input_mode != mode {
+            self.input_mode = mode;
+            if self.active_tab == 0 {
+                self.active_field = 0;
+            }
+            self.form_scroll_offset = 0;
+        }
+    }
+
+    /// Apply `qsmxt run`'s settings flags to the form's config, and set the form to the result.
+    fn set_page_flags(&mut self, words: &[String]) -> Result<(), String> {
+        let given = flags_given(words)?;
+        let mut config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
+        qsmxt_io::settings::apply(&mut config, &given).map_err(|e| e.to_string())?;
+        self.hold(&config, "those settings")
+    }
+
+    /// Set the form to `config`, and refuse (leaving the form as close as it could get) when the
+    /// form cannot hold it: nothing the page asked for is changed silently into something else.
+    fn hold(&mut self, config: &qsmxt_engine::PipelineConfig, what: &str) -> Result<(), String> {
+        let want = serde_json::to_value(config).unwrap_or_default();
+        self.set_form_from_config(config);
+        let got = crate::command::config_from_app(self).ok().and_then(|c| serde_json::to_value(c).ok());
+        if got.as_ref() != Some(&want) {
+            return Err(format!("the form cannot hold {what} as given"));
+        }
+        Ok(())
+    }
+
+    /// Set the mask recipe through the form's config, refusing one the mask editor cannot hold.
+    fn set_page_mask(&mut self, spec: &MaskSpec) -> Result<(), String> {
+        let mut config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
+        if !spec.sections.is_empty() {
+            config.masking.sections =
+                qsmxt_io::pipeline::config::parse_mask_sections(&spec.sections, "set_mask").map_err(|e| e.to_string())?;
+        }
+        if let Some(c) = &spec.combine {
+            qsmxt_engine::schema::set(&mut config, "masking.combine", Value::String(c.clone()))
+                .map_err(|e| format!("set_mask combine {c}: {e}"))?;
+        }
+        if let Some(refine) = &spec.refine {
+            let mut ops = Vec::new();
+            for s in refine {
+                let op = qsmxt_engine::masking::parse_mask_op(s).map_err(|e| format!("set_mask refine {s}: {e}"))?;
+                if op.is_generator() {
+                    return Err(format!("set_mask refine {s}: it creates a mask rather than refining one; put it in a section"));
+                }
+                ops.push(op);
+            }
+            config.masking.refinements = ops;
+        }
+        self.hold(&config, "that mask recipe")
+    }
+}
+
+/// `qsmxt run`'s settings flags in `words`: each `--flag` (or `--flag=value`) with the words after
+/// it that are not flags as its values.
+fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::Given>, String> {
+    use qsmxt_engine::schema::cli_apply::Given;
+    let mut given: Vec<Given> = Vec::new();
+    for word in words {
+        if let Some(flag) = word.strip_prefix("--") {
+            let (long, value) = flag.split_once('=').map_or((flag, None), |(l, v)| (l, Some(v.to_string())));
+            let g = Given::new(long, value.into_iter().collect()).ok_or_else(|| format!("--{long} is not one of qsmxt run's settings"))?;
+            given.push(g);
+        } else {
+            given.last_mut().ok_or_else(|| format!("{word}: a value before any flag"))?.values.push(word.clone());
+        }
+    }
+    Ok(given)
+}
+
+/// What the page is told the TUI has chosen (`tui_state`).
+pub(crate) fn state(app: &App) -> Value {
+    json!({
+        "event": "tui_state",
+        "tab": TAB_NAMES[app.active_tab].to_lowercase(),
+        "input_mode": mode_name(app.input_mode),
+        "bids_dir": app.form.bids_dir,
+        "output_dir": app.form.output_dir,
+        "config_file": app.form.config_file,
+    })
+}
+
+/// The link to the page for one TUI session.
+#[derive(Debug, Default)]
+pub(crate) struct PageLink {
+    /// The `tui_state` last sent.
+    sent: Option<Value>,
+    /// The page answered with something that is not a message (a page without the import): it is
+    /// not asked again.
+    off: bool,
+}
+
+impl PageLink {
+    /// Apply the messages the page has queued since the last pass.
+    pub(crate) fn poll(&mut self, app: &mut App) {
+        while !self.off {
+            let Some(bytes) = next_message() else { break };
+            if bytes.first() != Some(&b'{') {
+                self.off = true;
+                break;
+            }
+            match parse(&String::from_utf8_lossy(&bytes)) {
+                Ok(message) => app.apply_page_message(message),
+                Err(e) => app.error_message = Some(e),
+            }
+        }
+    }
+
+    /// Tell the page what the TUI has chosen, when it has changed.
+    pub(crate) fn sync(&mut self, app: &App) {
+        let now = state(app);
+        if self.sent.as_ref() != Some(&now) {
+            send(&now);
+            self.sent = Some(now);
+        }
+    }
+
+    /// Tell the page the TUI is handing over to the run `command`.
+    pub(crate) fn run_started(&self, app: &App, command: &str) {
+        let mut fields = Map::new();
+        fields.insert("event".into(), "tui_run_started".into());
+        fields.insert("bids_dir".into(), app.form.bids_dir.clone().into());
+        fields.insert("output_dir".into(), app.form.output_dir.clone().into());
+        fields.insert("command".into(), command.into());
+        send(&Value::Object(fields));
+    }
+}
+
+#[cfg(target_os = "wasi")]
+fn next_message() -> Option<Vec<u8>> {
+    qsmxt_io::browser::page_command()
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn next_message() -> Option<Vec<u8>> {
+    None
+}
+
+#[cfg(target_os = "wasi")]
+fn send(event: &Value) {
+    qsmxt_io::browser::send_event(&event.to_string());
+}
+
+#[cfg(not(target_os = "wasi"))]
+fn send(_event: &Value) {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn app() -> App {
+        App::new_for_trial()
+    }
+
+    #[test]
+    fn a_message_is_read_in_a_fixed_order_with_unknown_keys_noted() {
+        let m = parse(r#"{"tab": "Pipeline", "run": true, "set": {"bids_dir": "/data/x", "colour": "red"}, "input_mode": "bids", "zoom": 2}"#).unwrap();
+        assert_eq!(m.changes, vec![
+            Change::Set(Field::BidsDir, "/data/x".into()),
+            Change::InputMode(InputMode::Bids),
+            Change::Tab(1),
+            Change::Run,
+        ]);
+        assert_eq!(m.unknown, vec!["zoom".to_string(), "set.colour".to_string()]);
+        assert!(m.errors.is_empty());
+        assert!(parse("[1]").is_err());
+        assert!(parse("{").is_err());
+        let bad = parse(r#"{"tab": "nowhere", "input_mode": 3, "set": {"output_dir": 1}}"#).unwrap();
+        assert!(bad.changes.is_empty());
+        assert_eq!(bad.errors.len(), 3, "{:?}", bad.errors);
+    }
+
+    #[test]
+    fn a_mask_recipe_is_read_in_each_form() {
+        let one = parse(r#"{"set_mask": "phase-quality,threshold:otsu"}"#).unwrap();
+        assert_eq!(one.changes, vec![Change::SetMask(MaskSpec { sections: vec!["phase-quality,threshold:otsu".into()], ..Default::default() })]);
+        let full = parse(r#"{"set_mask": {"sections": ["a", "b"], "combine": "and", "refine": "erode:1"}}"#).unwrap();
+        assert_eq!(full.changes, vec![Change::SetMask(MaskSpec {
+            sections: vec!["a".into(), "b".into()], combine: Some("and".into()), refine: Some(vec!["erode:1".into()]),
+        })]);
+        assert_eq!(parse(r#"{"set_mask": {"shape": 1}}"#).unwrap().errors.len(), 1);
+    }
+
+    #[test]
+    fn setting_the_bids_directory_and_tab_is_as_if_typed() {
+        let mut a = app();
+        a.input_mode = InputMode::DicomToBids;
+        a.active_tab = 3;
+        a.apply_page_message(parse(r#"{"set": {"bids_dir": "/data/qsm-example", "output_dir": "/data/out"}, "tab": "input"}"#).unwrap());
+        assert_eq!(a.form.bids_dir, "/data/qsm-example");
+        assert_eq!(a.form.output_dir, "/data/out");
+        assert_eq!(a.input_mode, InputMode::Bids);
+        assert_eq!(a.active_tab, 0);
+        assert!(a.error_message.is_none(), "{:?}", a.error_message);
+        assert!(a.status_message.as_deref().unwrap().contains("BIDS directory /data/qsm-example"));
+        let s = state(&a);
+        assert_eq!((s["event"].as_str(), s["tab"].as_str(), s["input_mode"].as_str(), s["bids_dir"].as_str()),
+                   (Some("tui_state"), Some("input"), Some("bids"), Some("/data/qsm-example")));
+    }
+
+    #[test]
+    fn unknown_keys_and_failed_changes_are_noted_and_the_rest_applied() {
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"zoom": 2, "tab": "methods", "load_config": "/no/such.toml"}"#).unwrap());
+        assert_eq!(a.active_tab, 4);
+        assert!(a.status_message.as_deref().unwrap().contains("zoom"));
+        assert!(a.error_message.as_deref().unwrap().contains("such.toml"));
+    }
+
+    #[test]
+    fn flags_are_set_as_the_command_line_sets_them() {
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"flags": ["--qsm-algorithm", "rts"]}"#).unwrap());
+        assert!(a.error_message.is_none(), "{:?}", a.error_message);
+        let c = serde_json::to_value(crate::command::config_from_app(&a).unwrap()).unwrap();
+        assert_eq!(c["inversion"]["algorithm"], "rts");
+        a.apply_page_message(parse(r#"{"flags": ["--no-such-flag"]}"#).unwrap());
+        assert!(a.error_message.as_deref().unwrap().contains("--no-such-flag"));
+    }
+
+    #[test]
+    fn run_is_refused_as_f5_is() {
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"run": true}"#).unwrap());
+        assert!(!a.should_run);
+        assert!(a.error_message.as_deref().unwrap().contains("BIDS directory is required"));
+        a.error_message = None;
+        a.apply_page_message(parse(r#"{"set": {"bids_dir": "/data/x"}, "run": true}"#).unwrap());
+        assert!(a.should_run);
+    }
+
+    #[test]
+    fn a_mask_recipe_is_set_on_the_form() {
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"set_mask": "magnitude,threshold:otsu,erode:2"}"#).unwrap());
+        assert!(a.error_message.is_none(), "{:?}", a.error_message);
+        let c = crate::command::config_from_app(&a).unwrap();
+        assert_eq!(c.masking.sections.len(), 1);
+        assert_eq!(c.masking.sections[0].refinements.len(), 1);
+        a.apply_page_message(parse(r#"{"set_mask": "nonsense"}"#).unwrap());
+        assert!(a.error_message.is_some());
+    }
+}
