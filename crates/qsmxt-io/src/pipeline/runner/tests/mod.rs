@@ -786,3 +786,60 @@ fn geometry_classical_algorithm_needs_no_resampling() {
     assert!(qsmxt_engine::bridge::axial_only_algorithms(&cfg, Default::default()).is_empty(),
             "the default pipeline takes B0 as a parameter throughout");
 }
+
+/// A terminal that records what is drawn on it, cursor moves as `<up n>`/`<down n>` and line
+/// clears as `<clear>`, in one transcript with what the logger writes.
+#[derive(Debug, Clone, Default)]
+struct Transcript(std::sync::Arc<std::sync::Mutex<String>>);
+
+impl Transcript {
+    fn push(&self, s: &str) -> std::io::Result<()> {
+        self.0.lock().unwrap().push_str(s);
+        Ok(())
+    }
+}
+
+impl indicatif::TermLike for Transcript {
+    fn width(&self) -> u16 { 40 }
+    fn height(&self) -> u16 { 20 }
+    fn move_cursor_up(&self, n: usize) -> std::io::Result<()> { if n > 0 { self.push(&format!("<up {n}>")) } else { Ok(()) } }
+    fn move_cursor_down(&self, n: usize) -> std::io::Result<()> { if n > 0 { self.push(&format!("<down {n}>")) } else { Ok(()) } }
+    fn move_cursor_right(&self, _: usize) -> std::io::Result<()> { Ok(()) }
+    fn move_cursor_left(&self, _: usize) -> std::io::Result<()> { Ok(()) }
+    fn write_line(&self, s: &str) -> std::io::Result<()> { self.push(&format!("{s}\n")) }
+    fn write_str(&self, s: &str) -> std::io::Result<()> { self.push(s) }
+    fn clear_line(&self) -> std::io::Result<()> { self.push("<clear>") }
+    fn flush(&self) -> std::io::Result<()> { Ok(()) }
+}
+
+impl std::io::Write for Transcript {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.push(&String::from_utf8_lossy(buf))?;
+        Ok(buf.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+}
+
+/// Each log line ends in a newline, with or without a progress bar under it, never in spaces
+/// to the terminal's edge: a terminal joins lines that end that way into one, and reflows the
+/// whole log into a staircase when it is resized.
+#[test]
+fn a_log_line_ends_in_a_newline_not_padding() {
+    let term = Transcript::default();
+    let bars = indicatif::MultiProgress::with_draw_target(indicatif::ProgressDrawTarget::term_like(Box::new(term.clone())));
+    let mut out = term.clone();
+    super::print_above(&bars, &mut out, "[INFO  a] first");
+    let bar = bars.add(indicatif::ProgressBar::new(10));
+    bar.set_position(3);
+    super::print_above(&bars, &mut out, "[INFO  a] second");
+    bar.finish_and_clear();
+    super::print_above(&bars, &mut out, "[INFO  a] third");
+    let text = term.0.lock().unwrap().clone();
+    for line in ["first", "second", "third"] {
+        assert!(text.contains(&format!("{line}\n")), "{line} is not ended by a newline in {text:?}");
+        assert!(!text.contains(&format!("{line} ")), "{line} is padded in {text:?}");
+    }
+    // What `MultiProgress::println` does instead.
+    bars.println("[INFO  a] padded").unwrap();
+    assert!(term.0.lock().unwrap().contains("padded "), "println no longer pads: print_above may not be needed");
+}
