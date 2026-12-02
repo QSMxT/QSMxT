@@ -272,6 +272,15 @@ pub struct DicomStudy {
 pub struct DicomSubject {
     pub patient_id: String,
     pub studies: Vec<DicomStudy>,
+    /// The BIDS subject label given instead of the patient ID (`--subject`, the TUI).
+    pub label: Option<String>,
+}
+
+impl DicomSubject {
+    /// The BIDS subject label: the one given, else the (cleaned) patient ID.
+    pub fn label(&self) -> &str {
+        self.label.as_deref().unwrap_or(&self.patient_id)
+    }
 }
 
 /// What a scan found besides the series: problems to warn about, and what it left out.
@@ -297,6 +306,28 @@ pub struct DicomSession {
 }
 
 impl DicomSession {
+    /// Gives patient `patient_id` the subject label `label` (`None`: its patient ID again).
+    /// Refused, changing nothing, for an unknown patient, a label that is not letters and digits,
+    /// or one another patient already has (their scans would be filed as one subject).
+    pub fn set_subject_label(&mut self, patient_id: &str, label: Option<&str>) -> Result<(), String> {
+        let i = self.subjects.iter().position(|s| s.patient_id == patient_id).ok_or_else(|| {
+            let known: Vec<&str> = self.subjects.iter().map(|s| s.patient_id.as_str()).collect();
+            format!("no patient {patient_id} in these DICOM files (patients: {})", known.join(", "))
+        })?;
+        let label = label.map(str::trim).filter(|l| !l.is_empty() && *l != patient_id);
+        if let Some(l) = label {
+            if !l.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return Err(format!("subject label {l:?}: letters and digits only"));
+            }
+        }
+        let wanted = label.unwrap_or(patient_id);
+        if let Some(other) = self.subjects.iter().enumerate().find(|(j, s)| *j != i && s.label() == wanted) {
+            return Err(format!("patient {} is already sub-{wanted}", other.1.patient_id));
+        }
+        self.subjects[i].label = label.map(str::to_string);
+        Ok(())
+    }
+
     /// Total number of series across all subjects/studies/acquisitions.
     pub fn total_series(&self) -> usize {
         self.subjects.iter().flat_map(|s| &s.studies)

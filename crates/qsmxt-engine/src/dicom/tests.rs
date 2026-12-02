@@ -489,3 +489,22 @@ fn several_series_at_one_time_do_not_send_a_map_to_extra_data() {
     assert_eq!(by_number(&s, 6).series_type, SeriesType::Extra);
     assert_eq!(by_number(&s, 7).series_type, SeriesType::T2starMap);
 }
+
+#[test]
+fn a_patient_can_be_given_another_subject_label() {
+    let mut files = series("a", 4, "QSM", "QSM", M, &[20.0], 100.0, 4);
+    let mut other = series("b", 5, "QSM", "QSM", M, &[20.0], 100.0, 4);
+    for f in &mut other {
+        f.patient_id = "p2".into();
+    }
+    files.extend(other);
+    let mut s = build_session(files, never_identical);
+    assert_eq!(s.subjects.len(), 2);
+    s.set_subject_label("p1", Some("01")).unwrap();
+    assert!(names(&s).iter().any(|n| n.2.starts_with("sub-01_ses-20240101")), "{:?}", names(&s));
+    assert!(s.set_subject_label("p2", Some("01")).is_err(), "two patients as one subject");
+    assert!(s.set_subject_label("p2", Some("a-b")).is_err());
+    assert!(s.set_subject_label("nobody", Some("x")).is_err());
+    s.set_subject_label("p1", None).unwrap();
+    assert!(names(&s).iter().any(|n| n.2.starts_with("sub-p1_")));
+}

@@ -202,6 +202,12 @@ pub struct DicomConvertArgs {
     /// share such a dataset outside your site
     #[arg(long)]
     pub keep_dicom_uids: bool,
+
+    /// A patient's BIDS subject label, as PATIENT=LABEL (repeatable): PATIENT is the patient ID
+    /// the classification shows (sub-PATIENT), LABEL letters and digits. If omitted for a
+    /// patient, its patient ID is its label
+    #[arg(long = "subject", value_name = "PATIENT=LABEL")]
+    pub subjects: Vec<String>,
 }
 
 /// `qsmxt nifti-convert`: guesses where each image goes, from sidecars, names, folders, headers
