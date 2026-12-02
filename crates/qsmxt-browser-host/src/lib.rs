@@ -26,8 +26,13 @@ pub fn get_to_file(url: &str, path: &str) -> Result<i32, String> {
     // SAFETY: the pointers and lengths describe live buffers for the duration of the call.
     let status = unsafe { http_get(url.as_ptr(), url.len(), path.as_ptr(), path.len(), err.as_mut_ptr(), err.len()) };
     if status < 0 {
+        // Minus the error's length, written into `err`; a length past the buffer is not one of
+        // those (a host error code), and says only that the request failed.
         let n = status.unsigned_abs() as usize;
-        return Err(String::from_utf8_lossy(&err[..n.min(err.len())]).into_owned());
+        if n > err.len() {
+            return Err(format!("the page's fetch failed (code {status})"));
+        }
+        return Err(String::from_utf8_lossy(&err[..n]).into_owned());
     }
     Ok(status)
 }
@@ -67,7 +72,9 @@ pub fn event(json: &str) {
 /// The next message the page queued for the running TUI (a JSON object), without waiting:
 /// `None` when there is none. The host answers with the message's length once it is written into
 /// the buffer, 0 for none, or minus the length when the buffer is too small (the message stays
-/// queued, and is asked for again with a buffer that fits).
+/// queued, and is asked for again with a buffer that fits). A negative answer that would fit the
+/// buffer is not that: it is an error (a page without the import answers -ENOSYS), and is `None`
+/// rather than asking again for ever.
 #[cfg(target_os = "wasi")]
 pub fn page_command() -> Option<Vec<u8>> {
     let mut buf = vec![0u8; 4096];
@@ -78,7 +85,11 @@ pub fn page_command() -> Option<Vec<u8>> {
             return None;
         }
         if n < 0 {
-            buf = vec![0u8; n.unsigned_abs() as usize];
+            let need = n.unsigned_abs() as usize;
+            if need <= buf.len() {
+                return None;
+            }
+            buf = vec![0u8; need];
             continue;
         }
         buf.truncate((n as usize).min(buf.len()));

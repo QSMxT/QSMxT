@@ -174,9 +174,16 @@ pub fn convert_to_bids(params: &NiftiToBidsParams) -> crate::Result<PathBuf> {
             }
         }
     }
+    // A B0 direction is three numbers (none: from the images): anything else is refused, not dropped.
+    let b0_dir: Option<[f64; 3]> = match params.b0_dir.len() {
+        0 => None,
+        _ => Some(params.b0_dir.clone().try_into().map_err(|given: Vec<f64>| {
+            crate::error::QsmxtError::Config(format!("the B0 direction needs 3 numbers (x, y, z), not {}", given.len()))
+        })?),
+    };
     let mapping = Mapping {
         field_strength_t: Some(params.field_strength),
-        b0_dir: params.b0_dir.clone().try_into().ok(),
+        b0_dir,
         files,
         sources: Default::default(),
     };

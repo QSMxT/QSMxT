@@ -30,7 +30,10 @@ pub fn download(url: &str, dest: &Path) -> Result<(), String> {
 pub fn get(url: &str) -> Result<Vec<u8>, String> {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let tmp = crate::temp_dir().join(format!("qsmxt-fetch-{n}"));
+    // Other qsmxt processes on the page (the TUI, the mask preview) share the temporary folder and
+    // count from 0 too: the time this process asked makes the name its own.
+    let nonce = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let tmp = crate::temp_dir().join(format!("qsmxt-fetch-{nonce:x}-{n}"));
     download(url, &tmp)?;
     let bytes = std::fs::read(&tmp).map_err(|e| format!("{}: {e}", tmp.display()));
     let _ = std::fs::remove_file(&tmp);
@@ -81,11 +84,9 @@ pub fn unavailable_message(what: &str, why: &str) -> String {
 /// Progress bars on the page's terminal ([`crate::pipeline::runner::MULTI_PROGRESS`]).
 ///
 /// indicatif draws through `console`, which on WASI cannot read the terminal's size and assumes
-/// 80 columns. indicatif ends what it prints with spaces up to that width and relies on the
-/// terminal wrapping there to start the next line, so on a wider terminal every log line ran on
-/// into the next, and a resize mid-run broke it again. Here the width is the page's (asked on
-/// every draw), and the filler is dropped: the next text starts a new line itself, so line breaks
-/// no longer depend on the width at all.
+/// 80 columns, and it pads what it prints with spaces to that width, relying on the terminal to
+/// wrap there. Here the width is the page's (asked on every draw), and the padding is left out:
+/// the next text starts a new line itself, so line breaks do not depend on the width.
 #[derive(Debug, Default)]
 pub struct Terminal {
     state: std::sync::Mutex<TermState>,

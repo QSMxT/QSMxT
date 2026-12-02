@@ -71,7 +71,7 @@ pub struct FormSnapshot {
 }
 
 impl FormSnapshot {
-    fn of(app: &App) -> Self {
+    pub(crate) fn of(app: &App) -> Self {
         let f = &app.filter_state;
         FormSnapshot {
             form: app.form.clone(), pipeline_state: app.pipeline_state.clone(),
@@ -80,7 +80,7 @@ impl FormSnapshot {
         }
     }
 
-    fn restore(self, app: &mut App) {
+    pub(crate) fn restore(self, app: &mut App) {
         app.form = self.form;
         app.pipeline_state = self.pipeline_state;
         let f = &mut app.filter_state;

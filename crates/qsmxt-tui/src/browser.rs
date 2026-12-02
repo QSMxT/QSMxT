@@ -356,13 +356,15 @@ impl App {
         self.hold(&config, "those settings")
     }
 
-    /// Set the form to `config`, and refuse (leaving the form as close as it could get) when the
-    /// form cannot hold it: nothing the page asked for is changed silently into something else.
+    /// Set the form to `config`, and refuse when the form cannot hold it, leaving the form as it
+    /// was: nothing the page asked for is changed silently into something else, nor half-made.
     fn hold(&mut self, config: &qsmxt_engine::PipelineConfig, what: &str) -> Result<(), String> {
         let want = serde_json::to_value(config).unwrap_or_default();
+        let before = crate::recommend::FormSnapshot::of(self);
         self.set_form_from_config(config);
         let got = crate::command::config_from_app(self).ok().and_then(|c| serde_json::to_value(c).ok());
         if got.as_ref() != Some(&want) {
+            before.restore(self);
             return Err(format!("the form cannot hold {what} as given"));
         }
         Ok(())
@@ -411,11 +413,11 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
     Ok(given)
 }
 
-/// What the page is told the TUI has chosen (`tui_state`).
 /// The page's messages this TUI takes, said in `tui_state`.
 pub(crate) const CAPABILITIES: [&str; 12] =
     ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats", "mask_error"];
 
+/// What the page is told the TUI has chosen (`tui_state`).
 pub(crate) fn state(app: &App) -> Value {
     json!({
         "event": "tui_state",
@@ -428,13 +430,18 @@ pub(crate) fn state(app: &App) -> Value {
     })
 }
 
+/// What a `tui_mask` is made from besides the configuration: focus, live, request, BIDS dir, config file.
+type MaskInputs = (bool, bool, u64, String, String);
+
 /// The link to the page for one TUI session.
 #[derive(Debug, Default)]
 pub(crate) struct PageLink {
     /// The `tui_state` last sent.
     sent: Option<Value>,
-    /// The `tui_mask` last sent.
+    /// The `tui_mask` last sent, and what it was made from: it is made again only when that
+    /// changes (the form's configuration, the viewer's state), not on every pass of the loop.
     sent_mask: Option<Value>,
+    mask_made_from: Option<(qsmxt_engine::PipelineConfig, MaskInputs)>,
     /// The pointer last asked for (`tui_cursor`).
     sent_cursor: &'static str,
     /// The page answered with something that is not a message (a page without the import): it is
@@ -447,11 +454,13 @@ impl PageLink {
     pub(crate) fn poll(&mut self, app: &mut App) {
         while !self.off {
             let Some(bytes) = next_message() else { break };
-            if bytes.first() != Some(&b'{') {
+            let text = String::from_utf8_lossy(&bytes);
+            let text = text.trim();
+            if !text.starts_with('{') {
                 self.off = true;
                 break;
             }
-            match parse(&String::from_utf8_lossy(&bytes)) {
+            match parse(text) {
                 Ok(message) => app.apply_page_message(message),
                 Err(e) => app.error_message = Some(e),
             }
@@ -467,13 +476,22 @@ impl PageLink {
         }
         if app.viewer.linked {
             let config = app.config.clone().unwrap_or_else(|| crate::command::config_from_app(app).map_err(|e| e.to_string()));
-            let mask = crate::mask_viewer::event(app, &config);
-            if self.sent_mask.as_ref() != Some(&mask) {
-                send(&mask);
-                self.sent_mask = Some(mask);
+            let inputs = (app.mask_in_focus(), app.viewer.live, app.viewer.request, app.form.bids_dir.clone(), app.form.config_file.clone());
+            let same = match (&config, &self.mask_made_from) {
+                (Ok(c), Some((was, was_inputs))) => c == was && inputs == *was_inputs,
+                _ => false,
+            };
+            if !same || self.sent_mask.is_none() {
+                let mask = crate::mask_viewer::event(app, &config);
+                self.mask_made_from = config.as_ref().ok().map(|c| (c.clone(), inputs));
+                if self.sent_mask.as_ref() != Some(&mask) {
+                    send(&mask);
+                    self.sent_mask = Some(mask);
+                }
             }
         } else {
             self.sent_mask = None;
+            self.mask_made_from = None;
         }
         // The pointer over what the mouse is on, once the page has sent its look.
         if app.look.theme.is_some() {

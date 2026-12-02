@@ -89,6 +89,10 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
 - **Toolchain.** `rust-toolchain.toml` pins the Rust version CI and releases build with; move
   it forward in its own PR. `rust-version` in `Cargo.toml` is the oldest Rust that builds the
   workspace. `unsafe` code is forbidden (`[workspace.lints]`).
+- **Browser build.** `cargo build --release --target wasm32-wasip1-threads --features
+  qsm-core/simd` builds the `qsmxt.wasm` the web page runs (`.cargo/config.toml` adds the
+  target's `+simd128`); the page's host imports are `crates/qsmxt-browser-host`, the only crate
+  allowed `unsafe` (calling an import is unsafe).
 - **Formatting.** The code is not rustfmt-clean: don't reformat code you are not changing.
   Clippy with `-D warnings` is a CI gate.
 - **Comments** say why, not what, and name the source of a reference value (toolbox, file,

@@ -126,7 +126,7 @@ struct DatasetReport {
     subjects: Vec<String>,
     sessions: Vec<String>,
     runs: Vec<RunReport>,
-    /// What stops or limits processing, in words, dataset first, then per run.
+    /// What stops or limits processing, in words, per run (each prefixed with its run's key).
     problems: Vec<String>,
 }
 
@@ -139,7 +139,9 @@ impl DatasetReport {
         sessions.sort();
         sessions.dedup();
         let problems = runs.iter().flat_map(|r| r.problems.iter().map(move |p| format!("{}: {p}", r.key))).collect();
-        DatasetReport { bids_dir: bids_dir.display().to_string(), qsm_ready: !runs.is_empty(), subjects, sessions, runs, problems }
+        // Ready when some run can reconstruct QSM, not merely when runs were found.
+        let qsm_ready = runs.iter().any(|r| r.capabilities.qsm.ok);
+        DatasetReport { bids_dir: bids_dir.display().to_string(), qsm_ready, subjects, sessions, runs, problems }
     }
 
     fn failed(bids_dir: &Path, why: String) -> Self {

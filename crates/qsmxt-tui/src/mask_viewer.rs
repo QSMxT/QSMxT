@@ -132,8 +132,29 @@ impl App {
 
 /// The mask's settings as one value: what a preview depends on (`masking`, BET's surface).
 fn mask_settings(config: &qsmxt_engine::PipelineConfig) -> Value {
-    let c = serde_json::to_value(config).unwrap_or_default();
-    json!({ "masking": c["masking"], "bet": c["bet"] })
+    json!({ "masking": config.masking, "bet": config.bet })
+}
+
+/// What a key was last worked out for, and the key: drawing asks for it every frame, and the
+/// settings seldom change between frames (a comparison instead of serialising and hashing).
+type KeyCache = Option<(String, qsmxt_engine::config::MaskingConfig, qsmxt_engine::config::BetConfig, String)>;
+thread_local! {
+    static KEY_CACHE: std::cell::RefCell<KeyCache> = const { std::cell::RefCell::new(None) };
+}
+
+/// The fingerprint of `config`'s mask settings on `bids_dir`, from the cache when they are the same.
+fn cached_key(bids_dir: &str, config: &qsmxt_engine::PipelineConfig) -> String {
+    KEY_CACHE.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some((dir, masking, bet, key)) = cache.as_ref() {
+            if dir == bids_dir && *masking == config.masking && *bet == config.bet {
+                return key.clone();
+            }
+        }
+        let key = key_of(bids_dir, &mask_settings(config));
+        *cache = Some((bids_dir.to_string(), config.masking.clone(), config.bet.clone(), key.clone()));
+        key
+    })
 }
 
 /// A short fingerprint of the mask's settings and dataset, which the page echoes in `mask_stats`.
@@ -145,8 +166,9 @@ fn key_of(bids_dir: &str, settings: &Value) -> String {
 
 /// The fingerprint of the mask the form holds now.
 pub fn current_key(app: &App) -> Option<String> {
-    let config = app.current_config().into_owned().ok()?;
-    Some(key_of(&app.form.bids_dir, &mask_settings(&config)))
+    let config = app.current_config();
+    let config = config.as_ref().as_ref().ok()?;
+    Some(cached_key(&app.form.bids_dir, config))
 }
 
 /// The `tui_mask` event: the recipe as `--mask` sections (and `--mask-combine`, `--mask-refine`),
@@ -166,7 +188,7 @@ pub fn event(app: &App, config: &Result<qsmxt_engine::PipelineConfig, String>) -
             e["mask"] = m.sections.iter().map(|s| s.compact_spec()).collect();
             e["combine"] = m.combine.to_string().into();
             e["refine"] = m.refinements.iter().map(|op| op.compact_spec()).collect();
-            e["key"] = key_of(&app.form.bids_dir, &mask_settings(c)).into();
+            e["key"] = cached_key(&app.form.bids_dir, c).into();
             e["config"] = serde_json::to_value(c).unwrap_or_default();
         }
         Err(why) => e["error"] = why.clone().into(),

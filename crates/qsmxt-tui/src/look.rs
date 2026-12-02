@@ -173,7 +173,8 @@ pub fn cursor(app: &App) -> &'static str {
         return "default";
     }
     match hit {
-        Hit::Input(InputTarget::Io(1..=3)) => "text",
+        // The Input page's fields after its mode picker (field 0): the folders and config to type.
+        Hit::Input(InputTarget::Io(field)) if field > 0 && field < App::INPUT_IO_FIELDS => "text",
         Hit::Page | Hit::Popup => "default",
         _ => "pointer",
     }

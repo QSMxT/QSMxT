@@ -5,3 +5,8 @@ nt-engine = "nextest run -p qsmxt-engine"
 nt-io = "nextest run -p qsmxt-io"
 nt-tui = "nextest run -p qsmxt-tui"
 nt-bin = "nextest run -p qsmxt"
+
+# The browser build (qsmxt.wasm, which the web page runs): WebAssembly SIMD, as the page requires.
+#   cargo build --release --target wasm32-wasip1-threads --features qsm-core/simd
+[target.wasm32-wasip1-threads]
+rustflags = ["-C", "target-feature=+simd128"]

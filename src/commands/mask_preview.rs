@@ -83,8 +83,9 @@ struct Previewer {
     runs: Vec<QsmRun>,
     work_dir: PathBuf,
     session: MaskPreviewSession,
-    /// The image last written and summarised, by its address in the session's kept inputs.
-    summarised: Option<(usize, Arc<ImageSummary>)>,
+    /// The image last written and summarised, held (so it is compared as the same allocation,
+    /// never another one that happens to reuse its address), and its summary.
+    summarised: Option<(Arc<Vec<f64>>, Arc<ImageSummary>)>,
 }
 
 pub fn execute(args: MaskPreviewArgs) -> qsmxt_io::Result<()> {
@@ -205,10 +206,9 @@ impl Previewer {
             write_file(path, toml.as_bytes())?;
         }
         let (preview, meta) = self.session.preview(&config, request.upto)?;
-        let at = Arc::as_ptr(&preview.image) as usize;
-        let image_changed = self.summarised.as_ref().is_none_or(|(a, _)| *a != at);
+        let image_changed = self.summarised.as_ref().is_none_or(|(held, _)| !Arc::ptr_eq(held, &preview.image));
         if image_changed {
-            self.summarised = Some((at, Arc::new(image_summary(&preview.image))));
+            self.summarised = Some((preview.image.clone(), Arc::new(image_summary(&preview.image))));
             if let Some(path) = &request.image {
                 qsmxt_io::nifti::write::write_volume(path, &preview.image, meta.dims, meta.voxel_size, &meta.affine)?;
             }
