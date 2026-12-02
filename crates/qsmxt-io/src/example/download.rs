@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+use super::mirror::{self, EchoMirror, Source};
 use super::Example;
 use crate::error::QsmxtError;
 
@@ -80,13 +81,14 @@ pub fn sha256_file(path: &Path) -> std::io::Result<String> {
     Ok(out)
 }
 
-/// Ensure `example`'s archive is present locally, downloading it if needed, and return
-/// its path. `on_progress(downloaded, total)` is called as bytes arrive; it is not
-/// called at all on a cache hit.
+/// Ensure `example`'s data is present locally, downloading it if needed, and return its path:
+/// the archive, or the directory of a per-echo copy ([`super::materialize`] reads either).
+/// `on_progress(downloaded, total)` is called as bytes arrive; it is not called at all on a
+/// cache hit.
 ///
-/// A cached file whose checksum does not match the registry is treated as stale and
-/// re-fetched — that covers a half-written file left by a killed process as well as an
-/// archive replaced upstream.
+/// Sources are tried in [`mirror::sources_here`] order until one succeeds. A cached file whose
+/// checksum does not match the registry is treated as stale and re-fetched — that covers a
+/// half-written file left by a killed process as well as an archive replaced upstream.
 pub fn ensure(
     example: &Example,
     on_progress: &mut dyn FnMut(u64, u64),
@@ -95,24 +97,104 @@ pub fn ensure(
         log::debug!("using cached {}", path.display());
         return Ok(path);
     }
-
-    let dir = cache_dir();
-    fs::create_dir_all(&dir)?;
-    let part = part_path(example);
-
-    let got = download_to(&example.url(), example.bytes, &part, on_progress).inspect_err(|_| {
-        let _ = fs::remove_file(&part);
-    })?;
-
-    install_verified(example, &part, &got)
+    let sources = mirror::sources_here(example);
+    if sources.is_empty() {
+        return Err(QsmxtError::Example(mirror::no_browser_source(example)));
+    }
+    fs::create_dir_all(cache_dir())?;
+    let mut failures = Vec::new();
+    for (i, source) in sources.iter().enumerate() {
+        match fetch(example, source, on_progress) {
+            Ok(path) => return Ok(path),
+            Err(e) => {
+                let msg = match e {
+                    QsmxtError::Example(m) => m,
+                    other => other.to_string(),
+                };
+                if i + 1 < sources.len() {
+                    log::warn!("{msg} — trying {}", sources[i + 1].describe());
+                }
+                failures.push(msg);
+            }
+        }
+    }
+    Err(QsmxtError::Example(failures.join("; then ")))
 }
 
-/// The already-downloaded archive for `example`, if one is present and intact.
+/// Download `example` from one source into the cache.
+fn fetch(
+    example: &Example,
+    source: &Source,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> crate::Result<PathBuf> {
+    match source {
+        Source::Site(url) | Source::Osf(url) => {
+            let part = part_path(example);
+            let got = download_to(url, example.bytes, &part, on_progress).inspect_err(|_| {
+                let _ = fs::remove_file(&part);
+            })?;
+            install_verified(example, &part, &got)
+        }
+        Source::Echoes(m) => fetch_echoes(example, m, on_progress),
+    }
+}
+
+/// Download every file of a per-echo copy into `<cache>/<id>/`, checking each against its
+/// SHA-256. Files already there and intact are kept, so an interrupted download resumes.
+fn fetch_echoes(
+    example: &Example,
+    m: &EchoMirror,
+    on_progress: &mut dyn FnMut(u64, u64),
+) -> crate::Result<PathBuf> {
+    let dir = echo_dir(example);
+    fs::create_dir_all(&dir)?;
+    let total = m.bytes();
+    let mut done = 0u64;
+    on_progress(0, total);
+    for file in m.files {
+        let dest = dir.join(file.name);
+        if sha256_file(&dest).ok().as_deref() != Some(file.sha256) {
+            let part = dir.join(format!("{}.part", file.name));
+            let got = download_to(&m.url(file), file.bytes, &part, &mut |d, _| on_progress(done + d, total))
+                .inspect_err(|_| {
+                    let _ = fs::remove_file(&part);
+                })?;
+            if got != file.sha256 {
+                let _ = fs::remove_file(&part);
+                return Err(QsmxtError::Example(format!(
+                    "checksum mismatch for {} from {}: expected {}, got {}.",
+                    file.name, m.host, file.sha256, got
+                )));
+            }
+            fs::rename(&part, &dest)?;
+        }
+        done += file.bytes;
+        on_progress(done, total);
+    }
+    Ok(dir)
+}
+
+/// Where a per-echo copy of `example` is kept.
+fn echo_dir(example: &Example) -> PathBuf {
+    cache_dir().join(example.id)
+}
+
+/// The already-downloaded data for `example`, if present and intact: the archive, or else the
+/// directory of a complete per-echo copy.
 ///
 /// A cached file whose checksum does not match the registry is reported as absent, so the
 /// caller re-fetches it — that covers a half-written file left by a killed process as well
 /// as an archive replaced upstream.
 pub fn cached(example: &Example) -> Option<PathBuf> {
+    cached_archive(example).or_else(|| {
+        let dir = echo_dir(example);
+        mirror::echo_mirrors(example)
+            .find(|m| m.files.iter().all(|f| sha256_file(&dir.join(f.name)).ok().as_deref() == Some(f.sha256)))
+            .map(|_| dir)
+    })
+}
+
+fn cached_archive(example: &Example) -> Option<PathBuf> {
     let dest = cache_path(example);
     if !dest.is_file() {
         return None;
@@ -197,7 +279,7 @@ fn try_download(
     on_progress(0, expected_total);
     crate::browser::download(url, dest).map_err(|e| Attempt {
         message: format!("{e} (the browser can only download from sites that allow it; \
-                          use the page's Example data button instead)"),
+                          use the page's Get example data button instead)"),
         retryable: false,
     })?;
     let bytes = fs::read(dest).map_err(|e| Attempt { message: format!("reading {}: {e}", dest.display()), retryable: false })?;
