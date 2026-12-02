@@ -86,15 +86,33 @@ fn describe_qsm_inversion(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
             // unwraps it itself), several are field-mapped first and go in as the total field.
             // Neither route runs a separate background-removal stage.
             doc.cite_method(MethodStage::Inversion, "tgv");
+            let tgv = &config.inversion.tgv;
+            let default = crate::config::TgvConfig::default();
+            // The default weights' source; a user's own weights are listed below instead.
+            let weights = if (tgv.alpha0, tgv.alpha1) == (default.alpha0, default.alpha1) {
+                "QSMxT's default regularisation weights (chosen from an evaluation on the QSM \
+                 Challenge 2.0 simulations)"
+            } else {
+                "The regularisation weights"
+            };
+            let at = match tgv.te {
+                // A fixed time: the field is converted at it, a single echo's weights scaled to it.
+                crate::EchoTimeChoice::Seconds(_) => format!(
+                    "{weights} were applied to phase in radians at a fixed reference echo time of \
+                     {} ms and the field strength, so that the regularisation does not depend on the \
+                     acquisition's echo times: the field map was expressed as phase at that echo \
+                     time, and for single-echo data the weights were scaled by the ratio of its echo \
+                     time to it.", tgv.te),
+                te => format!(
+                    "{weights} were applied to phase in radians at {} (for single-echo data, at its \
+                     echo time) and the field strength.", echo_time_prose(te)),
+            };
             doc.say(&both(Stage::Tgv), format!(
                 "QSM was computed using the Total Generalized Variation (TGV) algorithm \
                  (Langkammer et al., 2015), with background field removal and dipole inversion \
                  performed jointly. For single-echo data TGV was applied to the wrapped phase of \
                  the echo and also performed the phase unwrapping; for multi-echo data TGV was \
-                 applied to the B0 field map, computed as described below, expressed as phase at \
-                 {}. The regularisation weights are in radians at that echo time \
-                 and the field strength, and the susceptibility was converted to ppm with them.",
-                echo_time_prose(config.inversion.tgv.te)));
+                 applied to the B0 field map, computed as described below. {at}"));
             let changed = inversion_changes(config, QsmAlgorithm::Tgv);
             if !changed.is_empty() {
                 doc.say(&both(Stage::Tgv), format!("TGV was run{}.", changed.with()));

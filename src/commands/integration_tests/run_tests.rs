@@ -900,8 +900,13 @@ fn tgv_gets_the_field_in_ppm_or_echo_1_phase_with_te_in_s_and_b0_in_t() {
     assert_eq!((meta.echo_times[0], meta.field_strength), (0.010, 7.0));
     let p = tgv_params(&config, &meta);
     assert_eq!(p["input"], "wrapped_phase", "{p}");
-    assert_eq!((p["te_ms"].as_f64(), p["field_strength"].as_f64()), (Some(10.0), Some(7.0)), "{p}");
+    // The weights act at the 5 ms reference echo time (qsm-core scales them by TE/5 ms); with
+    // `first` (or any choice but a time) a single echo's own TE.
+    assert_eq!((p["te_ms"].as_f64(), p["field_strength"].as_f64()), (Some(5.0), Some(7.0)), "{p}");
     assert_eq!(p["alphas_rad"], serde_json::json!([0.0021, 0.0037]), "{p}");
+    let mut first = config.clone();
+    first.inversion.tgv.te = qsmxt_engine::EchoTimeChoice::First;
+    assert_eq!(tgv_params(&first, &meta)["te_ms"].as_f64(), Some(10.0));
 }
 
 /// A requested output the data cannot produce stops the command before any run starts,

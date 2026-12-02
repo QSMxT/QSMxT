@@ -3,6 +3,9 @@
 
 use super::*;
 
+/// The Field map page's note while the echo count is unknown and TGV is chosen.
+pub(crate) const FIELD_MAP_SINGLE_ECHO_NOTE: &str = "Not used for single-echo TGV";
+
 /// Rows a page puts before a setting's row, from the form and the rows' context: a note, a
 /// separator, or a choice the TUI offers that is no setting of its own.
 pub(super) type Before = fn(&App, &RowContext) -> Vec<PipelineRow>;
@@ -152,8 +155,11 @@ pub(super) const LAYOUTS: &[PageLayout] = &[
         // A QSM per echo comes first: it decides whether anything that combines echoes applies.
         first: &["qsm.per_echo"],
         before: &[
-            ("qsm.per_echo", |app, ctx| (!app.field_mapping_runs_for(ctx.num_echoes).1)
-                .then(|| PipelineRow::Note { text: "Applies to multi-echo data only: TGV reconstructs a single echo from its wrapped phase".into() })
+            // With the echo count unknown, TGV maps the field of multi-echo data only. A known
+            // single echo skips the page instead ([`App::page_notes`]). The note heads the
+            // unwrapping, the first row TGV shows (it has no per-echo QSM).
+            ("field_mapping.unwrapping_algorithm", |app, ctx| (!app.field_mapping_runs_for(ctx.num_echoes).1)
+                .then(|| PipelineRow::Note { text: FIELD_MAP_SINGLE_ECHO_NOTE.into() })
                 .into_iter().collect()),
         ],
         // The template echo reads as one of ROMEO's settings, not as one under Individual mode.

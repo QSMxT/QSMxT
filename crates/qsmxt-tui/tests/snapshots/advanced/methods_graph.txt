@@ -5,7 +5,7 @@
 │ ▸ Graph             │                                                                                                │
 │                     │  Scan     a typical scan: 5 echoes, 3 T, 256 × 256 × 176 voxels (choose a run on the Input tab │
 │                     │           to plan for it)                                                                      │
-│                     │  Memory   peak about 5.4 GB (<memory> available here) │
+│                     │  Memory   peak about 3.2 GB (<memory> available here) │
 │                     │  Models   none                                                                                 │
 │                     │                                                                                                │
 │                     │  Steps, in run order                                                                           │

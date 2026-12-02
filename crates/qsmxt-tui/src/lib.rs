@@ -123,10 +123,58 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
     // The page of the browser build, which can change the form ([`browser`]).
     let mut page = browser::PageLink::default();
 
-    // Main loop
+    // The terminal is given back however the loop ends, an error included, before anything
+    // else is printed: the run's log is written to the ordinary screen, not in raw mode.
+    let left = event_loop(&mut terminal, &mut app, &mut page);
+    restore_terminal(&mut terminal);
+    let left = left?;
+    if left == Left::Quit {
+        return Ok(Outcome::Quit);
+    }
+    if left == Left::BuildMain {
+        env_logger::Builder::new()
+            .filter_level(log::LevelFilter::Info)
+            .format_timestamp(None)
+            .try_init()
+            .ok();
+        println!();
+        return Ok(Outcome::BuildMain);
+    }
+    let cmd_string = command::build_command_string(&app);
+    page.run_started(&app, &cmd_string);
+    // The browser build's page runs it (a process per run, each with its own memory): the TUI
+    // leaves.
+    if app.page_runs && app.form.execution_mode == 0 {
+        println!("\n  The page runs: {}\n", cmd_string);
+        return Ok(Outcome::Quit);
+    }
+    println!("\n  Running: {}\n", cmd_string);
+    if app.form.execution_mode == 1 {
+        // SLURM mode — init a simple logger for slurm output
+        env_logger::Builder::new()
+            .filter_level(log::LevelFilter::Info)
+            .format_timestamp(None)
+            .init();
+        Ok(Outcome::Slurm(command::build_slurm_args(&app)?))
+    } else {
+        // Local mode — run::execute sets up its own tee logger
+        Ok(Outcome::Run(command::build_run_args(&app)?))
+    }
+}
+
+/// Why the TUI's loop ended.
+#[derive(Debug, PartialEq)]
+enum Left {
+    Quit,
+    BuildMain,
+    Run,
+}
+
+/// Draw the form and handle events until it is quit, main is to be built or a run started.
+fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App, page: &mut browser::PageLink) -> io::Result<Left> {
     loop {
-        poll_background(&mut app);
-        page.poll(&mut app);
+        poll_background(app);
+        page.poll(app);
 
         // A change that creates a recommendation opens its pop-up (`recommend`).
         app.check_recommendations();
@@ -134,11 +182,11 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         // frame only draws it.
         app.prepare_frame();
         terminal.draw(|f| {
-            ui::draw(f, &mut app);
+            ui::draw(f, app);
             // The page's look, in the browser build once the page has sent its colours.
-            look::finish(f.buffer_mut(), &app);
+            look::finish(f.buffer_mut(), app);
         })?;
-        page.sync(&app);
+        page.sync(app);
 
         // Use poll with timeout so the UI refreshes during background scans
         if crossterm::event::poll(std::time::Duration::from_millis(100))? {
@@ -160,47 +208,15 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         }
 
         if app.should_quit {
-            restore_terminal(&mut terminal);
-            return Ok(Outcome::Quit);
+            return Ok(Left::Quit);
         }
-
+        // Main is built, and a run started, on the real terminal, where their output and any
+        // sudo prompt are seen.
         if app.should_build_main {
-            // Leave the alternate screen first so the build's output and any sudo prompt are
-            // visible on the real terminal.
-            restore_terminal(&mut terminal);
-            env_logger::Builder::new()
-                .filter_level(log::LevelFilter::Info)
-                .format_timestamp(None)
-                .try_init()
-                .ok();
-            println!();
-            return Ok(Outcome::BuildMain);
+            return Ok(Left::BuildMain);
         }
-
         if app.should_run {
-            restore_terminal(&mut terminal);
-
-            let cmd_string = command::build_command_string(&app);
-            page.run_started(&app, &cmd_string);
-            // The browser build's page runs it (a process per run, each with its own memory):
-            // the TUI leaves.
-            if app.page_runs && app.form.execution_mode == 0 {
-                println!("\n  The page runs: {}\n", cmd_string);
-                return Ok(Outcome::Quit);
-            }
-            println!("\n  Running: {}\n", cmd_string);
-
-            if app.form.execution_mode == 1 {
-                // SLURM mode — init a simple logger for slurm output
-                env_logger::Builder::new()
-                    .filter_level(log::LevelFilter::Info)
-                    .format_timestamp(None)
-                    .init();
-                return Ok(Outcome::Slurm(command::build_slurm_args(&app)?));
-            } else {
-                // Local mode — run::execute sets up its own tee logger
-                return Ok(Outcome::Run(command::build_run_args(&app)?));
-            }
+            return Ok(Left::Run);
         }
     }
 }

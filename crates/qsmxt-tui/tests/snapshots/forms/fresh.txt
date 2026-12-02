@@ -320,10 +320,12 @@ config:
     "tgv": {
       "iterations": null,
       "erosions": 3,
-      "alpha0": 0.00636,
-      "alpha1": 0.00212,
+      "alpha0": 0.003,
+      "alpha1": 0.001,
       "step_size": 3.0,
-      "te": "first"
+      "te": {
+        "seconds": 0.005
+      }
     },
     "qsmart": {
       "ilsqr_max_iter": 50,

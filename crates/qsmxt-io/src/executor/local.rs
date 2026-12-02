@@ -29,25 +29,24 @@ pub struct ExecutionConfig {
 
 /// Execute pipeline runs in parallel using Rayon.
 ///
-/// When `mem_limit_bytes` is set, estimates per-run memory usage from
-/// volume dimensions and limits concurrency to avoid exceeding the limit.
+/// The thread pool has `n_procs` threads; how many runs go at once on it is set by the memory
+/// limit, from each run's estimated peak ([`compute_concurrency`]).
 pub fn execute_local(
     runs: &[QsmRun],
     config: &PipelineConfig,
     output: &DerivativeOutputs,
     exec_config: &ExecutionConfig,
 ) -> Vec<crate::Result<()>> {
-    let n_threads = compute_concurrency(runs, config, exec_config);
+    let Concurrency { runs: in_flight, threads } = compute_concurrency(runs, config, exec_config);
 
     rayon::ThreadPoolBuilder::new()
-        .num_threads(n_threads)
+        .num_threads(threads)
         .build_global()
         .ok();
 
     let total_start = std::time::Instant::now();
 
-    let results: Vec<crate::Result<()>> = runs.par_iter()
-        .map(|run| {
+    let results = in_parallel(runs, in_flight, |run| {
             info!("Processing {}", run.key);
             let run_start = std::time::Instant::now();
 
@@ -129,8 +128,7 @@ pub fn execute_local(
             }));
 
             result
-        })
-        .collect();
+        });
 
     let total_elapsed = total_start.elapsed();
     let n_ok = results.iter().filter(|r| r.is_ok()).count();
@@ -168,53 +166,92 @@ fn segmentation_export(config: &PipelineConfig, supplied: bool) -> Option<crate:
     })
 }
 
-fn compute_concurrency(
-    runs: &[QsmRun],
-    config: &PipelineConfig,
-    exec_config: &ExecutionConfig,
-) -> usize {
-    let Some(mem_limit) = exec_config.mem_limit_bytes else {
-        return exec_config.n_procs;
-    };
+/// How a set of runs is processed: `runs` at once, on a pool of `threads` threads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Concurrency {
+    pub runs: usize,
+    pub threads: usize,
+}
 
-    if runs.is_empty() {
-        return exec_config.n_procs;
+/// Up to `in_flight` calls of `f` at once, one per run, on the global pool; the results in the
+/// runs' order. Each call runs on a pool thread, and its algorithms' parallel work spreads over
+/// the whole pool, so fewer runs at once leaves more threads to each.
+fn in_parallel<T: Send>(runs: &[QsmRun], in_flight: usize, f: impl Fn(&QsmRun) -> T + Sync) -> Vec<T> {
+    if in_flight >= runs.len() {
+        return runs.par_iter().map(&f).collect();
     }
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let slots: Vec<std::sync::Mutex<Option<T>>> = runs.iter().map(|_| std::sync::Mutex::new(None)).collect();
+    rayon::scope(|s| {
+        for _ in 0..in_flight.max(1) {
+            s.spawn(|_| loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(run) = runs.get(i) else { break };
+                let result = f(run);
+                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
+            });
+        }
+    });
+    slots.into_iter().map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).expect("every run ran")).collect()
+}
 
-    // Use the maximum estimate across all runs to handle heterogeneous dimensions
-    let per_run = runs
-        .iter()
-        .map(|run| {
-            let (nx, ny, nz) = run.dims;
-            memory::estimate_peak_memory_bytes(
-                nx,
-                ny,
-                nz,
-                run.echoes.len(),
-                run.coils.as_ref().map_or(1, |c| c.len()),
-                run.has_magnitude,
-                config,
-            )
-        })
-        .max()
-        .unwrap_or(0);
+/// The threads and the runs at once for `runs` on `n_procs` threads within `mem_limit` bytes
+/// (none: no limit), and the per-run estimate it was sized from (0 without a limit).
+///
+/// The pool always has `n_procs` threads unless a run's estimate grows with its threads (tiled
+/// deep-learning inference holds a tile per thread) and the run would not fit on all of them:
+/// then the most threads it fits on. Memory limits how many runs go at once, not the threads
+/// each gets, since runs at once share the one pool.
+pub fn plan_concurrency(runs: &[QsmRun], config: &PipelineConfig, n_procs: usize, mem_limit: Option<u64>) -> (Concurrency, u64) {
+    let n_procs = n_procs.max(1);
+    let all = Concurrency { runs: n_procs, threads: n_procs };
+    let Some(mem_limit) = mem_limit else { return (all, 0) };
+    if runs.is_empty() {
+        return (all, 0);
+    }
+    // The largest run's peak on `t` threads, each run estimated as if it had the whole pool.
+    let mut scans: Vec<memory::RunScan> = runs.iter().map(|run| memory::RunScan {
+        dims: run.dims, n_echoes: run.echoes.len(),
+        n_coils: run.coils.as_ref().map_or(1, |c| c.len()), has_magnitude: run.has_magnitude,
+    }).collect();
+    scans.sort_by_key(|s| (s.dims, s.n_echoes, s.n_coils, s.has_magnitude));
+    scans.dedup();
+    let per_run = |t: usize| scans.iter()
+        .map(|scan| memory::run_peak_bytes(scan, config, &memory::MemoryProfile::this_build(t)))
+        .max().unwrap_or(0);
+    let at_most = per_run(n_procs);
+    let threads = if at_most <= mem_limit {
+        n_procs
+    } else {
+        // Fewer threads only where that lowers the estimate: the most that fit, or, when none
+        // does, the most at the lowest estimate (a run that cannot fit is not slowed for nothing).
+        let lowest = per_run(1);
+        let budget = mem_limit.max(lowest);
+        (1..=n_procs).rev().find(|&t| per_run(t) <= budget).unwrap_or(1)
+    };
+    let per = per_run(threads);
+    let runs_at_once = mem_limit.checked_div(per).map_or(n_procs, |v| (v as usize).clamp(1, n_procs));
+    (Concurrency { runs: runs_at_once, threads }, per)
+}
 
-    let max_by_memory = (mem_limit.checked_div(per_run))
-        .map(|v| v.max(1) as usize)
-        .unwrap_or(exec_config.n_procs);
-
-    let effective = exec_config.n_procs.min(max_by_memory);
-
-    info!(
-        "Memory: {} per run (est.), {} available{} — {} concurrent run(s) (requested {})",
-        memory::format_bytes(per_run),
-        memory::format_bytes(mem_limit),
-        exec_config.mem_limit_source,
-        effective,
-        exec_config.n_procs,
-    );
-
-    effective
+fn compute_concurrency(runs: &[QsmRun], config: &PipelineConfig, exec_config: &ExecutionConfig) -> Concurrency {
+    let (c, per_run) = plan_concurrency(runs, config, exec_config.n_procs, exec_config.mem_limit_bytes);
+    if let Some(mem_limit) = exec_config.mem_limit_bytes.filter(|_| !runs.is_empty()) {
+        if per_run > mem_limit {
+            warn!("Memory: a run is estimated to need {}, more than the {} available{}; it may run out of memory",
+                  memory::format_bytes(per_run), memory::format_bytes(mem_limit), exec_config.mem_limit_source);
+        }
+        info!(
+            "Memory: {} per run (est.), {} available{} — {} concurrent run(s) on {} thread(s) (requested {})",
+            memory::format_bytes(per_run),
+            memory::format_bytes(mem_limit),
+            exec_config.mem_limit_source,
+            c.runs.min(runs.len()),
+            c.threads,
+            exec_config.n_procs,
+        );
+    }
+    c
 }
 
 #[cfg(test)]
@@ -284,7 +321,7 @@ mod tests {
             dicom_outputs: None,
             applied: Default::default(),
         };
-        assert_eq!(compute_concurrency(&runs, &config, &exec), 8);
+        assert_eq!(compute_concurrency(&runs, &config, &exec), Concurrency { runs: 8, threads: 8 });
     }
 
     #[test]
@@ -299,16 +336,15 @@ mod tests {
             dicom_outputs: None,
             applied: Default::default(),
         };
-        assert_eq!(compute_concurrency(&[], &config, &exec), 8);
+        assert_eq!(compute_concurrency(&[], &config, &exec), Concurrency { runs: 8, threads: 8 });
     }
 
     #[test]
     fn test_compute_concurrency_memory_limited() {
         let runs = vec![dummy_run((256, 256, 256), 4)];
         let config = PipelineConfig::default();
-        // Get the per-run estimate
-        let per_run = memory::estimate_peak_memory_bytes(256, 256, 256, 4, 1, true, &config);
-        // Allow exactly 2 runs
+        let per_run = peak(&runs[0], &config, 16);
+        // Allow exactly 2 runs: two at once, each on the whole pool
         let exec = ExecutionConfig {
             n_procs: 16,
             mem_limit_bytes: Some(per_run * 2),
@@ -318,15 +354,15 @@ mod tests {
             dicom_outputs: None,
             applied: Default::default(),
         };
-        assert_eq!(compute_concurrency(&runs, &config, &exec), 2);
+        assert_eq!(compute_concurrency(&runs, &config, &exec), Concurrency { runs: 2, threads: 16 });
     }
 
     #[test]
     fn test_compute_concurrency_memory_caps_below_nprocs() {
         let runs = vec![dummy_run((256, 256, 256), 4)];
         let config = PipelineConfig::default();
-        let per_run = memory::estimate_peak_memory_bytes(256, 256, 256, 4, 1, true, &config);
-        // Allow only 1 run worth of memory, but request 16 procs
+        let per_run = peak(&runs[0], &config, 16);
+        // Allow only 1 run worth of memory, but request 16 procs: one run, on all 16 threads
         let exec = ExecutionConfig {
             n_procs: 16,
             mem_limit_bytes: Some(per_run),
@@ -336,6 +372,52 @@ mod tests {
             dicom_outputs: None,
             applied: Default::default(),
         };
-        assert_eq!(compute_concurrency(&runs, &config, &exec), 1);
+        assert_eq!(compute_concurrency(&runs, &config, &exec), Concurrency { runs: 1, threads: 16 });
+    }
+
+    fn peak(run: &QsmRun, config: &PipelineConfig, threads: usize) -> u64 {
+        let scan = memory::RunScan { dims: run.dims, n_echoes: run.echoes.len(), n_coils: 1, has_magnitude: true };
+        memory::run_peak_bytes(&scan, config, &memory::MemoryProfile::this_build(threads))
+    }
+
+    /// Threads are given up only where a run's estimate grows with them (tiled deep-learning
+    /// inference holds a tile per thread), and then only as far as the memory needs.
+    #[test]
+    fn threads_are_limited_by_memory_only_where_they_need_memory() {
+        let runs = vec![dummy_run((256, 256, 256), 4)];
+        let mut tiled = PipelineConfig::default();
+        tiled.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Xqsm;
+        tiled.inversion.tile_size = Some(56);
+        let (one, sixteen) = (peak(&runs[0], &tiled, 1), peak(&runs[0], &tiled, 16));
+        assert!(sixteen > one, "a tile per thread");
+        let fits = (1..=16).rev().find(|&t| peak(&runs[0], &tiled, t) <= (one + sixteen) / 2).unwrap();
+        assert!(fits > 1 && fits < 16);
+        let (c, per) = plan_concurrency(&runs, &tiled, 16, Some((one + sixteen) / 2));
+        assert_eq!((c, per), (Concurrency { runs: 1, threads: fits }, peak(&runs[0], &tiled, fits)));
+        // Too little for even one thread: the most threads at the lowest estimate (another step
+        // sets the peak up to a few threads).
+        let lowest = (1..=16).rev().find(|&t| peak(&runs[0], &tiled, t) == one).unwrap();
+        assert_eq!(plan_concurrency(&runs, &tiled, 16, Some(one / 2)).0, Concurrency { runs: 1, threads: lowest });
+        // The defaults' estimate does not depend on threads: all 16, whatever the memory.
+        let config = PipelineConfig::default();
+        assert_eq!(plan_concurrency(&runs, &config, 16, Some(1)).0, Concurrency { runs: 1, threads: 16 });
+    }
+
+    /// Fewer runs at once than runs: each runs once, at most `in_flight` at a time, the results
+    /// in the runs' order.
+    #[test]
+    fn runs_at_once_are_limited_and_results_keep_their_order() {
+        let runs: Vec<QsmRun> = (0..6).map(|i| dummy_run((8, 8, 8 + i), 1)).collect();
+        let (now, most) = (std::sync::atomic::AtomicUsize::new(0), std::sync::atomic::AtomicUsize::new(0));
+        let pool = rayon::ThreadPoolBuilder::new().num_threads(4).build().unwrap();
+        let out = pool.install(|| in_parallel(&runs, 2, |run| {
+            let n = now.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1;
+            most.fetch_max(n, std::sync::atomic::Ordering::SeqCst);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            now.fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+            run.dims.2
+        }));
+        assert_eq!(out, vec![8, 9, 10, 11, 12, 13]);
+        assert!(most.load(std::sync::atomic::Ordering::SeqCst) <= 2);
     }
 }

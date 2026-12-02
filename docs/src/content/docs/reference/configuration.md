@@ -189,7 +189,7 @@ A file without it is read as follows, and what changed is logged:
   chose, so nothing is reset.
 - **Settings whose meaning changed** are refused when they hold anything but today's
   default and their method runs: TGV's `alpha0`/`alpha1` (now in radians at the echo time
-  `inversion.tgv.te` picks, the first by default, and the field strength), MEDI's and TFI's `lambda` (now MEDI_L1's data
+  `inversion.tgv.te` gives, a fixed 5 ms by default, and the field strength), MEDI's and TFI's `lambda` (now MEDI_L1's data
   weight), and `field_mapping.phase_offset_sigma` (now `phase_offset_sigma_mm`, in mm).
   The message says what changed. Give the value in the new terms and add `schema_version`
   with the current version at the top, or remove the setting to use the default. When the
@@ -412,10 +412,10 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.tsvd.pad` | three whole numbers, voxels, at least -1 | `[0, 0, 0]` | `--tsvd-pad` | Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded. |
 | `inversion.tgv.iterations` | whole number, at least 1 | unset | `--tgv-iterations` | Primal-dual iterations. Blank = from the voxel size, as the reference does. May be left unset. |
 | `inversion.tgv.erosions` | whole number | `3` | `--tgv-erosions` | Mask erosions before TGV solve. |
-| `inversion.tgv.alpha1` | number, rad, at least 0 | `0.00212` | `--tgv-alpha1` | First-order TGV weight (gradient term), at the echo time and field strength. |
-| `inversion.tgv.alpha0` | number, rad, at least 0 | `0.00636` | `--tgv-alpha0` | Second-order TGV weight (symmetric gradient term), at the echo time and field strength. |
+| `inversion.tgv.alpha1` | number, rad, at least 0 | `0.001` | `--tgv-alpha1` | First-order TGV weight (gradient term), in radians of phase at the echo time setting and the field strength: its strength scales with 1/TE. |
+| `inversion.tgv.alpha0` | number, rad, at least 0 | `0.003` | `--tgv-alpha0` | Second-order TGV weight (symmetric gradient term), in radians of phase at the echo time setting and the field strength: its strength scales with 1/TE. |
 | `inversion.tgv.step_size` | number | `3.0` | `--tgv-step-size` | Primal step-size multiplier. |
-| `inversion.tgv.te` | echo time | `"first"` | `--tgv-te` | The echo time the field is converted to phase at (several echoes; a single echo is at its own); the weights are in radians at it. Values: `first`, `last`, `spacing`, `sum`, a time in seconds, `{ seconds = … }`. |
+| `inversion.tgv.te` | echo time | `{ seconds = 0.005 }` | `--tgv-te` | The echo time the weights act at: the field from several echoes is converted to phase at it, and a single echo's weights are scaled by its echo time over it. A fixed time regularises every scan equally. Values: `first`, `last`, `spacing`, `sum`, a time in seconds, `{ seconds = … }`. |
 | `inversion.tikhonov.lambda` | number | `0.01` | `--tikhonov-lambda` | L2 regularisation weight. |
 | `inversion.tikhonov.pad` | three whole numbers, voxels, at least -1 | `[0, 0, 0]` | `--tikhonov-pad` | Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded. |
 | `inversion.nltv.lambda` | number | `0.001` | `--nltv-lambda` | Regularisation parameter. |

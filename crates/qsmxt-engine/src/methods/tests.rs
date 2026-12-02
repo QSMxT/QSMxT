@@ -423,10 +423,19 @@ fn test_tgv_methods() {
     assert!(out.contains("Total Generalized Variation (TGV)"));
     assert!(!out.contains("α0"), "default weights are not stated: {out}");
     assert!(!out.contains("TGV was run with"), "{out}");
+    assert!(out.contains("QSMxT's default regularisation weights (chosen from an evaluation"), "{out}");
+    assert!(out.contains("at a fixed reference echo time of 5 ms and the field strength"), "{out}");
+    let mut first = config.clone();
+    first.inversion.tgv.te = crate::EchoTimeChoice::First;
+    let out = generate_methods(&first);
+    assert!(out.contains("weights (chosen from an evaluation on the QSM Challenge 2.0 simulations) were \
+                          applied to phase in radians at the first echo time (for single-echo data, at its \
+                          echo time)"), "{out}");
     config.inversion.tgv.alpha0 = 0.123;
     config.inversion.tgv.erosions = 7;
     let out = generate_methods(&config);
     assert!(out.contains("TGV was run with 7 mask erosions and α0 = 0.123."), "{out}");
+    assert!(out.contains("The regularisation weights were applied") && !out.contains("chosen from"), "{out}");
     // Multi-echo TGV is fed the field map, so field mapping is described (#282); background
     // removal never runs in front of it.
     assert!(out.contains("for multi-echo data TGV was applied to the B0 field map"), "{out}");

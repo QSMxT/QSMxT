@@ -305,8 +305,8 @@ impl Default for TikhonovConfig {
 
 // TGV needs special handling (f32→f64 conversion)
 /// TGV-QSM (QuantitativeSusceptibilityMappingTGV.jl). `alpha0` and `alpha1` are in the
-/// reference's units: radians, at the echo time `te` picks (the first by default) and the scan's
-/// field strength.
+/// reference's units: radians of phase at the echo time `te` gives (QSM.rs's fixed 5 ms by
+/// default) and the scan's field strength, so their strength scales with 1/TE.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct TgvConfig {
@@ -316,8 +316,8 @@ pub struct TgvConfig {
     pub alpha0: f64,
     pub alpha1: f64,
     pub step_size: f64,
-    /// Which echo time a field combined over several echoes is converted to phase at; a single
-    /// echo's wrapped phase is at its own.
+    /// The echo time the weights act at: a field combined over several echoes is converted to
+    /// phase at it, and a single echo's weights are scaled by its own TE over it.
     pub te: EchoTimeChoice,
 }
 impl Default for TgvConfig {

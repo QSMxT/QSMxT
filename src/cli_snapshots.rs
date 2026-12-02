@@ -268,7 +268,9 @@ fn commands_after_a_pipeline_leave_out_settings_that_do_not_apply() {
         ("--pipeline sti-suite-ilsqr --unwrapping-algorithm romeo", "--pipeline sti-suite-ilsqr --unwrapping-algorithm romeo"),
         ("--pipeline sti-suite-ilsqr --no-qsm", "--pipeline sti-suite-ilsqr --no-qsm --qsm-reference mean"),
         ("--pipeline chi-sep-ilsqr --mask-preset robust-threshold", "--pipeline chi-sep-ilsqr --mask-preset robust-threshold"),
-        ("--pipeline qsmart --qsm-per-echo true", "--pipeline qsmart --qsm-per-echo true"),
+        // QSMART has no per-echo form: the tick does not apply.
+        ("--pipeline qsmart --qsm-per-echo true", "--pipeline qsmart"),
+        ("--pipeline sti-suite-ilsqr --qsm-per-echo true", "--pipeline sti-suite-ilsqr --qsm-per-echo true"),
     ] {
         let config = run(given);
         let command = qsmxt_engine::generate_command(&config);

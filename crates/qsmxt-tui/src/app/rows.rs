@@ -146,7 +146,7 @@ impl App {
     ///
     /// The runner's own rule ([`qsmxt_io::pipeline::runner::field_mapping_runs`]), asked for the
     /// echo count the run is limited to, or for one and for several echoes when that is unknown —
-    /// TGV maps the field of multi-echo data but reconstructs a single echo from its wrapped phase.
+    /// TGV uses the field map of multi-echo data, and a single echo's wrapped phase.
     pub fn field_mapping_runs_for(&self, num_echoes: Option<usize>) -> (bool, bool) {
         let config = self.stage_config();
         let counts = match num_echoes {

@@ -179,22 +179,22 @@ fn tgv() -> Vec<Def> {
         d("inversion.tgv.erosions", Inversion, "Erosions", "Mask erosions before TGV solve", Int).flag("--tgv-erosions")
         .of(Of::Inversion),
         // QSM.rs inversion/tgv.rs project_linf3: a negative weight divides by a zero norm (NaN).
-        d("inversion.tgv.alpha1", Inversion, "Alpha1", "First-order TGV weight (gradient term), in radians at the echo time and field strength", Float).min(0.0).units("rad").flag("--tgv-alpha1")
+        d("inversion.tgv.alpha1", Inversion, "Alpha1", "First-order TGV weight (gradient term), in radians of phase at the echo time and field strength, so its strength scales with 1/TE", Float).min(0.0).units("rad").flag("--tgv-alpha1")
         .of(Of::Inversion)
-        .gui("First-order TGV weight (gradient term), at the echo time and field strength")
-        .cli("TGV alpha1 (first-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00212; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003)"),
+        .gui("First-order TGV weight (gradient term), in radians of phase at the echo time setting and the field strength: its strength scales with 1/TE")
+        .cli("TGV alpha1 (first-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.001 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.003 at the first echo time)"),
         // QSM.rs inversion/tgv.rs project_linf6: a negative weight divides by a zero norm (NaN).
-        d("inversion.tgv.alpha0", Inversion, "Alpha0", "Second-order TGV weight (symmetric gradient term), in radians at the echo time and field strength", Float).min(0.0).units("rad").flag("--tgv-alpha0")
+        d("inversion.tgv.alpha0", Inversion, "Alpha0", "Second-order TGV weight (symmetric gradient term), in radians of phase at the echo time and field strength, so its strength scales with 1/TE", Float).min(0.0).units("rad").flag("--tgv-alpha0")
         .of(Of::Inversion)
-        .gui("Second-order TGV weight (symmetric gradient term), at the echo time and field strength")
-        .cli("TGV alpha0 (second-order weight), in radians at the echo time (--tgv-te) and field strength (the reference's units) (default: 0.00636; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002)"),
+        .gui("Second-order TGV weight (symmetric gradient term), in radians of phase at the echo time setting and the field strength: its strength scales with 1/TE")
+        .cli("TGV alpha0 (second-order weight), in radians of phase at the echo time --tgv-te gives and the field strength (the reference's units), so its strength scales with 1/TE (default: 0.003 at 5 ms; QuantitativeSusceptibilityMappingTGV.jl's regularization 2 is 0.002 at the first echo time)"),
         d("inversion.tgv.step_size", Inversion, "Step size", "Primal step-size multiplier", Float).flag("--tgv-step-size")
         .of(Of::Inversion),
         d("inversion.tgv.te", Inversion, "Echo time", "", EchoTime)
-        .value("Echo time (ms)", "Echo time the field is converted to phase at, ms").flag("--tgv-te")
+        .value("Echo time (ms)", "Echo time the weights act at, ms").flag("--tgv-te")
         .of(Of::Inversion)
-        .gui("The echo time the field is converted to phase at (several echoes; a single echo is at its own); the weights are in radians at it").gui_value("Echo time", "The echo time the field is converted to phase at, in ms")
-        .cli("TGV: the echo time a field from several echoes is converted to phase at, and its weights are in radians at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: first). A single echo is at its own"),
+        .gui("The echo time the weights act at: the field from several echoes is converted to phase at it, and a single echo's weights are scaled by its echo time over it. A fixed time regularises every scan equally").gui_value("Echo time", "The echo time the weights act at, in ms")
+        .cli("TGV: the echo time its weights are in radians at: a field from several echoes is converted to phase at it, and a single echo's weights are scaled by its echo time over it. first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: 5, the same strength on every scan). For a single echo, any choice but a time is its own echo time"),
     ]
 }
 
