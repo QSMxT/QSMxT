@@ -6970,6 +6970,837 @@
      108537968
     ]
    ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults-t1",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 1,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     130433024
+    ],
+    [
+     "scale_phase",
+     326221824
+    ],
+    [
+     "inhomog",
+     279392256
+    ],
+    [
+     "magnitude",
+     380260352
+    ],
+    [
+     "mask",
+     923078656
+    ],
+    [
+     "unwrap",
+     1415110656
+    ],
+    [
+     "bgremove",
+     871907328
+    ],
+    [
+     "invert",
+     1279377408
+    ],
+    [
+     "reference",
+     219824128
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults-t2",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 2,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     130392064
+    ],
+    [
+     "scale_phase",
+     322519040
+    ],
+    [
+     "inhomog",
+     278917120
+    ],
+    [
+     "magnitude",
+     378740736
+    ],
+    [
+     "mask",
+     922091520
+    ],
+    [
+     "unwrap",
+     1414004736
+    ],
+    [
+     "bgremove",
+     871550976
+    ],
+    [
+     "invert",
+     1279365120
+    ],
+    [
+     "reference",
+     219942912
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     128520192
+    ],
+    [
+     "scale_phase",
+     322678784
+    ],
+    [
+     "inhomog",
+     278568960
+    ],
+    [
+     "magnitude",
+     384671744
+    ],
+    [
+     "mask",
+     922849280
+    ],
+    [
+     "unwrap",
+     1413083136
+    ],
+    [
+     "bgremove",
+     871432192
+    ],
+    [
+     "invert",
+     1279229952
+    ],
+    [
+     "reference",
+     219951104
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults-t8",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 8,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     129073152
+    ],
+    [
+     "scale_phase",
+     321904640
+    ],
+    [
+     "inhomog",
+     277757952
+    ],
+    [
+     "magnitude",
+     384557056
+    ],
+    [
+     "mask",
+     921915392
+    ],
+    [
+     "unwrap",
+     1412276224
+    ],
+    [
+     "bgremove",
+     871288832
+    ],
+    [
+     "invert",
+     1278623744
+    ],
+    [
+     "reference",
+     219209728
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults2x-t1",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 1,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    0.7937,
+    0.7937,
+    0.7937
+   ],
+   "dims": [
+    232,
+    323,
+    161
+   ],
+   "rss": [
+    [
+     "load",
+     257744896
+    ],
+    [
+     "scale_phase",
+     639975424
+    ],
+    [
+     "inhomog",
+     492290048
+    ],
+    [
+     "magnitude",
+     706387968
+    ],
+    [
+     "mask",
+     1821425664
+    ],
+    [
+     "unwrap",
+     2848739328
+    ],
+    [
+     "bgremove",
+     1093238784
+    ],
+    [
+     "invert",
+     2368020480
+    ],
+    [
+     "reference",
+     387616768
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "defaults2x-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [],
+   "voxel_size": [
+    0.7937,
+    0.7937,
+    0.7937
+   ],
+   "dims": [
+    232,
+    323,
+    161
+   ],
+   "rss": [
+    [
+     "load",
+     257179648
+    ],
+    [
+     "scale_phase",
+     644943872
+    ],
+    [
+     "inhomog",
+     492064768
+    ],
+    [
+     "magnitude",
+     712511488
+    ],
+    [
+     "mask",
+     1815568384
+    ],
+    [
+     "unwrap",
+     2848538624
+    ],
+    [
+     "bgremove",
+     1092571136
+    ],
+    [
+     "invert",
+     2368126976
+    ],
+    [
+     "reference",
+     385388544
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "mindgrab-t1",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 1,
+   "echoes": 5,
+   "settings": [
+    [
+     "masking.sections",
+     [
+      {
+       "input": "magnitude",
+       "generator": {
+        "op": "mindgrab"
+       },
+       "refinements": []
+      }
+     ]
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     131162112
+    ],
+    [
+     "scale_phase",
+     325611520
+    ],
+    [
+     "inhomog",
+     278216704
+    ],
+    [
+     "magnitude",
+     376832000
+    ],
+    [
+     "mask",
+     7506747392
+    ],
+    [
+     "unwrap",
+     1397936128
+    ],
+    [
+     "bgremove",
+     683094016
+    ],
+    [
+     "invert",
+     997519360
+    ],
+    [
+     "reference",
+     224272384
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "mindgrab-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [
+    [
+     "masking.sections",
+     [
+      {
+       "input": "magnitude",
+       "generator": {
+        "op": "mindgrab"
+       },
+       "refinements": []
+      }
+     ]
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     125198336
+    ],
+    [
+     "scale_phase",
+     322486272
+    ],
+    [
+     "inhomog",
+     278228992
+    ],
+    [
+     "magnitude",
+     379285504
+    ],
+    [
+     "mask",
+     7509704704
+    ],
+    [
+     "unwrap",
+     1400463360
+    ],
+    [
+     "bgremove",
+     685658112
+    ],
+    [
+     "invert",
+     1000321024
+    ],
+    [
+     "reference",
+     227057664
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "mindgrab-t8",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 8,
+   "echoes": 5,
+   "settings": [
+    [
+     "masking.sections",
+     [
+      {
+       "input": "magnitude",
+       "generator": {
+        "op": "mindgrab"
+       },
+       "refinements": []
+      }
+     ]
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     130449408
+    ],
+    [
+     "scale_phase",
+     324472832
+    ],
+    [
+     "inhomog",
+     278605824
+    ],
+    [
+     "magnitude",
+     384679936
+    ],
+    [
+     "mask",
+     7509405696
+    ],
+    [
+     "unwrap",
+     1398263808
+    ],
+    [
+     "bgremove",
+     684007424
+    ],
+    [
+     "invert",
+     998670336
+    ],
+    [
+     "reference",
+     225312768
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "rts-t1",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 1,
+   "echoes": 5,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "rts"
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     129576960
+    ],
+    [
+     "scale_phase",
+     318611456
+    ],
+    [
+     "inhomog",
+     278286336
+    ],
+    [
+     "magnitude",
+     377294848
+    ],
+    [
+     "mask",
+     921657344
+    ],
+    [
+     "unwrap",
+     1413201920
+    ],
+    [
+     "bgremove",
+     871063552
+    ],
+    [
+     "invert",
+     1304223744
+    ],
+    [
+     "reference",
+     218775552
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "rts-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "rts"
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     126480384
+    ],
+    [
+     "scale_phase",
+     325189632
+    ],
+    [
+     "inhomog",
+     278130688
+    ],
+    [
+     "magnitude",
+     379375616
+    ],
+    [
+     "mask",
+     916733952
+    ],
+    [
+     "unwrap",
+     1413337088
+    ],
+    [
+     "bgremove",
+     870817792
+    ],
+    [
+     "invert",
+     1303789568
+    ],
+    [
+     "reference",
+     218439680
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "rts2x-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "rts"
+    ]
+   ],
+   "voxel_size": [
+    0.7937,
+    0.7937,
+    0.7937
+   ],
+   "dims": [
+    232,
+    323,
+    161
+   ],
+   "rss": [
+    [
+     "load",
+     251850752
+    ],
+    [
+     "scale_phase",
+     639389696
+    ],
+    [
+     "inhomog",
+     492339200
+    ],
+    [
+     "magnitude",
+     709754880
+    ],
+    [
+     "mask",
+     1813417984
+    ],
+    [
+     "unwrap",
+     2847682560
+    ],
+    [
+     "bgremove",
+     1092206592
+    ],
+    [
+     "invert",
+     2572640256
+    ],
+    [
+     "reference",
+     398209024
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "tgv-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "tgv"
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     131407872
+    ],
+    [
+     "scale_phase",
+     322220032
+    ],
+    [
+     "inhomog",
+     278859776
+    ],
+    [
+     "magnitude",
+     385220608
+    ],
+    [
+     "mask",
+     921325568
+    ],
+    [
+     "unwrap",
+     1413627904
+    ],
+    [
+     "tgv",
+     801792000
+    ],
+    [
+     "reference",
+     236240896
+    ]
+   ]
+  },
+  {
+   "kind": "rss",
+   "name": "tkd-t4",
+   "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
+   "threads": 4,
+   "echoes": 5,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "tkd"
+    ]
+   ],
+   "voxel_size": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "rss": [
+    [
+     "load",
+     127848448
+    ],
+    [
+     "scale_phase",
+     323088384
+    ],
+    [
+     "inhomog",
+     278659072
+    ],
+    [
+     "magnitude",
+     384749568
+    ],
+    [
+     "mask",
+     920367104
+    ],
+    [
+     "unwrap",
+     1413443584
+    ],
+    [
+     "bgremove",
+     871198720
+    ],
+    [
+     "invert",
+     497934336
+    ],
+    [
+     "reference",
+     219172864
+    ]
+   ]
+  },
+  {
+   "kind": "wasi",
+   "name": "defaults-t1",
+   "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
+   "threads": 1,
+   "settings": [],
+   "peak": 1371537408
+  },
+  {
+   "kind": "wasi",
+   "name": "defaults-t4",
+   "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
+   "threads": 4,
+   "settings": [],
+   "peak": 1377828864
+  },
+  {
+   "kind": "wasi",
+   "name": "rts-t4",
+   "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
+   "threads": 4,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "rts"
+    ]
+   ],
+   "peak": 1377828864
+  },
+  {
+   "kind": "wasi",
+   "name": "tgv-t4",
+   "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
+   "threads": 4,
+   "settings": [
+    [
+     "inversion.algorithm",
+     "tgv"
+    ]
+   ],
+   "peak": 1377828864
   }
  ]
 }
