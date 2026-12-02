@@ -282,6 +282,15 @@ mod tests {
             a.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
         }
         assert_eq!((a.viewer.request, a.viewer.live), (1, true), "p and l are not keys of the viewer");
+        // One click presses it, wherever focus was (another row, or the sections).
+        a.set_focus(3);
+        a.subtab_focus = true;
+        a.hits.add(ratatui::layout::Rect::new(0, 5, 40, 10), crate::mouse::Hit::Rows { scroll: 0 });
+        a.handle_mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left), column: 4, row: 5,
+            modifiers: KeyModifiers::NONE,
+        });
+        assert_eq!(a.viewer.request, 2, "the first click previews");
     }
 
     #[test]
