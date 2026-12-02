@@ -141,3 +141,27 @@ fn a_4d_image_is_split_into_one_echo_per_volume() {
         assert!(out.join(format!("sub-01/anat/sub-01_echo-{echo}_part-phase_MEGRE.nii.gz")).exists());
     }
 }
+
+#[test]
+fn echo_times_are_set_per_scan_or_for_all() {
+    let mut files = Vec::new();
+    for sub in ["1", "2"] {
+        for (echo, role) in [(1, Role::Magnitude), (2, Role::Magnitude), (1, Role::Phase), (2, Role::Phase)] {
+            let mut f = MappedFile::new(PathBuf::from(format!("/x/{sub}_{echo}_{role:?}.nii")), None, role);
+            f.sub = sub.into();
+            f.echo = Some(echo);
+            files.push(f);
+        }
+    }
+    let mut m = Mapping { field_strength_t: None, b0_dir: None, files, sources: BTreeMap::new() };
+    let acqs = m.acquisitions();
+    assert_eq!(acqs.len(), 2);
+    assert!(same_echo_times(&acqs));
+    m.set_echo_times(Some("sub-2"), &[5.0, 10.0]).unwrap();
+    assert!(!same_echo_times(&m.acquisitions()));
+    assert_eq!(m.acquisitions()[1].echo_times_ms, [Some(5.0), Some(10.0)]);
+    assert!(m.set_echo_times(None, &[4.0]).is_err());
+    m.set_echo_times(None, &[4.0, 8.0]).unwrap();
+    assert!(same_echo_times(&m.acquisitions()));
+    assert!(m.files.iter().all(|f| f.echo_time_ms == Some(4.0 * f.echo.unwrap() as f64)));
+}

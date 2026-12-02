@@ -305,6 +305,7 @@ pub fn propose(inputs: &[PathBuf]) -> crate::Result<Proposal> {
     }
     let mut mapping = Mapping { field_strength_t: None, b0_dir: None, files, sources: BTreeMap::new() };
     subjects_from_folders(&mut mapping);
+    subjects_from_prefixes(&mut mapping);
     echoes_from_order(&mut mapping, &mut ambiguous);
     echo_times_from_partner(&mut mapping);
     shared_acquisition(&mut mapping, &mut ambiguous);
@@ -346,6 +347,40 @@ fn subjects_from_folders(m: &mut Mapping) {
         if !label.is_empty() {
             f.sub = label;
             f.sources.insert("sub".into(), Source::new("folder", Medium));
+        }
+    }
+}
+
+/// Images that only their names tell apart: when nothing gives any image its subject, and the
+/// first word of the names (before `_` or `-`) splits the images into two or more groups that each
+/// have phase, each word is a subject (`p01_mag.nii`, `p01_phase.nii`, `p02_mag.nii`, …). A word
+/// that says what an image is (`mag`, `phase`, `e1`) is not a subject.
+fn subjects_from_prefixes(m: &mut Mapping) {
+    let defaulted = |f: &MappedFile| f.sources.get("sub").is_some_and(|s| s.from == "default");
+    if m.files.iter().any(|f| f.role != Role::Other && !defaulted(f)) {
+        return;
+    }
+    let prefix = |f: &MappedFile| -> Option<String> {
+        let name = stem(&f.path);
+        let word = name.split(['_', '-', '.', ' ']).next().unwrap_or("");
+        let label: String = word.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        let lower = label.to_ascii_lowercase();
+        let says_what = name_role(&lower).is_some() || OTHER.is_match(&lower) || ECHO.is_match(&lower) || TE.is_match(&lower)
+            || PART_ECHO.is_match(&lower);
+        (!label.is_empty() && !says_what).then_some(label)
+    };
+    let mut groups: BTreeMap<String, bool> = BTreeMap::new();
+    for f in m.files.iter().filter(|f| f.role != Role::Other) {
+        let Some(p) = prefix(f) else { return };
+        *groups.entry(p).or_default() |= f.role == Role::Phase;
+    }
+    if groups.len() < 2 || groups.values().any(|has_phase| !has_phase) {
+        return;
+    }
+    for f in m.files.iter_mut().filter(|f| defaulted(f)) {
+        if let Some(p) = prefix(f) {
+            f.sub = p;
+            f.sources.insert("sub".into(), Source::new("name", Medium));
         }
     }
 }

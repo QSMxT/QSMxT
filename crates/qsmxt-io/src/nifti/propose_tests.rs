@@ -82,3 +82,29 @@ fn no_nifti_is_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(propose(&[dir.path().to_path_buf()]).is_err());
 }
+
+#[test]
+fn each_name_prefix_is_a_subject_when_nothing_else_names_one() {
+    let dir = tempfile::tempdir().unwrap();
+    for sub in ["p01", "p02"] {
+        for e in 1..=2 {
+            write_magnitude(&dir.path().join(format!("{sub}_mag_e{e}.nii")));
+            write_phase(&dir.path().join(format!("{sub}_phase_e{e}.nii")));
+        }
+    }
+    let p = propose(&[dir.path().to_path_buf()]).unwrap();
+    let subs: std::collections::BTreeSet<&str> = p.mapping.files.iter().map(|f| f.sub.as_str()).collect();
+    assert_eq!(subs, ["p01", "p02"].into());
+    assert_eq!(p.mapping.files[0].sources["sub"], Source::new("name", Confidence::Medium));
+    assert!(crate::nifti::mapping::check(&p.mapping).iter().all(|i| i.what != "duplicate"));
+
+    // One scan whose names start with what they are: no subjects from that.
+    let one = tempfile::tempdir().unwrap();
+    for e in 1..=2 {
+        write_magnitude(&one.path().join(format!("mag_e{e}.nii")));
+        write_phase(&one.path().join(format!("phase_e{e}.nii")));
+    }
+    let p = propose(&[one.path().to_path_buf()]).unwrap();
+    assert!(p.mapping.files.iter().all(|f| f.sub == "01"));
+    assert_eq!(p.mapping.files[0].target.as_deref(), Some("sub-01/anat/sub-01_acq-nifti_echo-1_part-mag_MEGRE.nii"));
+}

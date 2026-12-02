@@ -169,6 +169,21 @@ fn bids_stem(sub: &str, ses: Option<&str>, acq: Option<&str>, run: Option<&str>)
     s
 }
 
+/// One scan of a mapping: its key (`sub-01_acq-nifti`), its echo numbers in order, and each
+/// echo's time in ms where known.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Acquisition {
+    pub key: String,
+    pub echoes: Vec<u32>,
+    pub echo_times_ms: Vec<Option<f64>>,
+}
+
+/// Whether every scan has the same echoes at the same times (then one set of echo times can be
+/// given for all).
+pub fn same_echo_times(acquisitions: &[Acquisition]) -> bool {
+    acquisitions.windows(2).all(|w| w[0].echoes == w[1].echoes && w[0].echo_times_ms == w[1].echo_times_ms)
+}
+
 /// Something still missing, contradictory or uncertain, with the files it is about (indices into
 /// [`Mapping::files`]).
 #[derive(Debug, Clone, Serialize)]
@@ -202,6 +217,47 @@ impl Mapping {
             f.part = f.role.part().map(str::to_string);
             f.target = f.target_path();
         }
+    }
+
+    /// The scans of a mapping (its acquisitions): each one's echoes and their echo times.
+    pub fn acquisitions(&self) -> Vec<Acquisition> {
+        let mut by_key: BTreeMap<String, BTreeMap<u32, Option<f64>>> = BTreeMap::new();
+        for (_, f) in self.included() {
+            let Some(echo) = f.echo else { continue };
+            let te = by_key.entry(f.scan_key()).or_default().entry(echo).or_insert(None);
+            if te.is_none() {
+                *te = f.echo_time_ms;
+            }
+        }
+        by_key.into_iter().map(|(key, echoes)| Acquisition {
+            key, echoes: echoes.keys().copied().collect(), echo_times_ms: echoes.values().copied().collect(),
+        }).collect()
+    }
+
+    /// Sets the echo times of one scan (`key`), or of every scan (`None`), in its echoes' order:
+    /// one time per echo, in ms.
+    pub fn set_echo_times(&mut self, key: Option<&str>, tes_ms: &[f64]) -> Result<(), String> {
+        let acquisitions = self.acquisitions();
+        let chosen: Vec<&Acquisition> = acquisitions.iter().filter(|a| key.is_none_or(|k| a.key == k)).collect();
+        if chosen.is_empty() {
+            return Err("no scan with echoes to set".into());
+        }
+        for a in &chosen {
+            if a.echoes.len() != tes_ms.len() {
+                return Err(format!("{} has {} echoes: give {} echo times", a.key, a.echoes.len(), a.echoes.len()));
+            }
+        }
+        for f in &mut self.files {
+            let Some(a) = chosen.iter().find(|a| a.key == f.scan_key()) else { continue };
+            if f.role == Role::Other {
+                continue;
+            }
+            if let Some(i) = f.echo.and_then(|e| a.echoes.iter().position(|&x| x == e)) {
+                f.echo_time_ms = Some(tes_ms[i]);
+                f.sources.insert("echo_time_ms".into(), Source::new("user", Confidence::High));
+            }
+        }
+        Ok(())
     }
 
     fn included(&self) -> impl Iterator<Item = (usize, &MappedFile)> {
