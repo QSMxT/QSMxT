@@ -13,5 +13,8 @@ Options:
       --exclude <EXCLUDE>...
           Exclude runs matching these glob patterns (e.g. "*mygrea*") (if omitted: none)
 
+      --json
+          Print the report as one JSON object (subjects, runs, echoes, field strength, what each run can make, the pipelines that run on it, problems), for scripts and front ends
+
   -h, --help
           Print help

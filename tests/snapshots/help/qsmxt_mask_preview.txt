@@ -1,0 +1,23 @@
+Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed
+
+Usage: qsmxt mask preview [OPTIONS] <BIDS_DIR>
+
+Arguments:
+  <BIDS_DIR>
+          Input BIDS directory
+
+Options:
+      --config <CONFIG>
+          Pipeline configuration file (TOML) the requests start from (if omitted: QSMxT's defaults)
+
+      --include <INCLUDE>...
+          Include only runs matching these glob patterns (e.g. "sub-1*" "*ses-pre*") (if omitted: every run)
+
+      --exclude <EXCLUDE>...
+          Exclude runs matching these glob patterns (e.g. "*mygrea*") (if omitted: none)
+
+      --work-dir <WORK_DIR>
+          Directory for the preview's working files (if omitted: qsmxt-mask-preview in the temporary directory)
+
+  -h, --help
+          Print help
