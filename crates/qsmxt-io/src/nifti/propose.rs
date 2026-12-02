@@ -216,6 +216,9 @@ fn describe(path: &Path, volume: Option<usize>, facts: &Facts) -> MappedFile {
     f.b0_dir = facts.sidecar.as_ref().and_then(|s| s.get("B0_dir")?.as_array()?.iter().map(|v| v.as_f64()).collect::<Option<Vec<f64>>>()?.try_into().ok());
     f.sidecar = facts.sidecar.as_ref().map(|_| nii_to_json_path(path));
     f.dims = Some(facts.dims.iter().take(3).copied().collect()).filter(|d: &Vec<usize>| !d.is_empty());
+    f.protocol = facts.sidecar.as_ref()
+        .and_then(|s| ["ProtocolName", "SeriesDescription"].iter().find_map(|k| s.get(*k).and_then(|v| v.as_str())))
+        .map(str::to_string).filter(|p| !p.is_empty());
     f
 }
 

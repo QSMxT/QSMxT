@@ -109,6 +109,10 @@ pub struct MappedFile {
     pub value_range: Option<[f64; 2]>,
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub phase_units: Option<PhaseUnits>,
+    /// The sidecar's protocol (ProtocolName, else SeriesDescription), which tells acquisitions
+    /// apart.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub protocol: Option<String>,
     /// Where `role`, `sub`, `ses`, `run`, `echo` and `echo_time_ms` came from.
     #[serde(default, skip_deserializing)]
     pub sources: BTreeMap<String, Source>,
@@ -124,7 +128,7 @@ impl MappedFile {
         Self {
             path, volume, role, sub: default_subject(), ses: None, acq: None, run: None, echo: None,
             echo_time_ms: None, field_strength_t: None, b0_dir: None, part: None, target: None,
-            sidecar: None, dims: None, value_range: None, phase_units: None, sources: BTreeMap::new(),
+            sidecar: None, dims: None, value_range: None, phase_units: None, protocol: None, sources: BTreeMap::new(),
         }
     }
 
