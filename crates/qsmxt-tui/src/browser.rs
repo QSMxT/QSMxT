@@ -13,6 +13,8 @@
 //!   conversion does.
 //! - `"input_mode": "bids" | "nifti" | "dicom" | "example"`.
 //! - `"load_config": "<path>"`: the settings of that TOML file, set on the form's rows.
+//! - `"save_config": "<path>"`: the form's settings written to that TOML file (as `--config`
+//!   reads it).
 //! - `"flags": ["--qsm-algorithm", "rts", "--do-r2starmap"]`: `qsmxt run`'s settings flags, as
 //!   the command line applies them (`--flag=value` works too), set on the form's rows.
 //! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
@@ -77,6 +79,7 @@ pub(crate) enum Change {
     Set(Field, String),
     InputMode(InputMode),
     LoadConfig(String),
+    SaveConfig(String),
     Flags(Vec<String>),
     SetMask(MaskSpec),
     Tab(usize),
@@ -206,6 +209,12 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             None => m.errors.push("load_config: give the settings file's path".into()),
         }
     }
+    if let Some(v) = o.get("save_config") {
+        match v.as_str() {
+            Some(path) => m.changes.push(Change::SaveConfig(path.to_string())),
+            None => m.errors.push("save_config: give the path to write the settings to".into()),
+        }
+    }
     if let Some(v) = o.get("flags") {
         match strings(v) {
             Some(words) => m.changes.push(Change::Flags(words)),
@@ -318,6 +327,12 @@ impl App {
                 self.set_form_from_config(&config);
                 Ok(format!("settings from {path}"))
             }
+            Change::SaveConfig(path) => {
+                let config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
+                let toml = config.to_toml().map_err(|e| e.to_string())?;
+                std::fs::write(&path, toml).map_err(|e| format!("{path}: {e}"))?;
+                Ok(format!("settings written to {path}"))
+            }
             Change::Flags(words) => self.set_page_flags(&words).map(|()| words.join(" ")),
             Change::SetMask(spec) => self.set_page_mask(&spec).map(|()| "mask recipe".to_string()),
             Change::Tab(i) => {
@@ -426,8 +441,10 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 13] =
-    ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats", "mask_error", "page_runs"];
+pub(crate) const CAPABILITIES: [&str; 14] = [
+    "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
+    "mask_error", "page_runs",
+];
 
 /// What the page is told the TUI has chosen (`tui_state`).
 pub(crate) fn state(app: &App) -> Value {
@@ -660,5 +677,19 @@ mod tests {
         a.apply_page_message(parse(r#"{"mask_stats": {"voxels": 4, "volume_ml": 0.1}}"#).unwrap());
         assert!(a.status_message.is_none(), "stats are not echoed in the footer");
         assert!(parse(r#"{"section": "nowhere"}"#).unwrap().errors[0].contains("nowhere"));
+    }
+
+    #[test]
+    fn the_settings_are_saved_where_the_page_asks_and_load_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("pipeline_config.toml");
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"flags": ["--qsm-algorithm", "rts"]}"#).unwrap());
+        a.apply_page_message(parse(&format!(r#"{{"save_config": "{}"}}"#, path.display())).unwrap());
+        assert!(a.error_message.is_none(), "{:?}", a.error_message);
+        let mut b = app();
+        b.apply_page_message(parse(&format!(r#"{{"load_config": "{}"}}"#, path.display())).unwrap());
+        let c = serde_json::to_value(crate::command::config_from_app(&b).unwrap()).unwrap();
+        assert_eq!(c["inversion"]["algorithm"], "rts");
     }
 }
