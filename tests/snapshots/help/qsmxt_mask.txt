@@ -23,6 +23,7 @@ Commands:
   smooth             Gaussian smooth a binary mask (re-thresholds at 0.5)
   and                Intersect binary masks: keep voxels every input keeps (the `run --mask-combine and`)
   or                 Union binary masks: keep voxels any input keeps (the `run --mask-combine or`)
+  preview            Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed
   help               Print this message or the help of the given subcommand(s)
 
 Options:

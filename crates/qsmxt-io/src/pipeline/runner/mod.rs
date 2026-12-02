@@ -23,7 +23,9 @@ use crate::pipeline::requirements;
 use crate::nifti::write::write_volume;
 use crate::error::QsmxtError;
 
+mod preview;
 mod store;
+pub use preview::MaskPreviewSession;
 #[cfg(test)]
 use store::copy_nifti;
 use store::FileStore;

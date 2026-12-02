@@ -1,6 +1,10 @@
 Launch interactive TUI for pipeline configuration
 
-Usage: qsmxt tui
+Usage: qsmxt tui [BIDS_DIR]
+
+Arguments:
+  [BIDS_DIR]
+          A BIDS directory to start with: the Input tab opens on it, its runs scanned
 
 Options:
   -h, --help

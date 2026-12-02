@@ -492,6 +492,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--mem-limit-gb <MEM_LIMIT_GB>` | Memory limit in GB for concurrent run scheduling (if omitted: the memory available, within a Slurm job's or container's memory limit when there is one) |
 | `--no-mem-limit` | Disable memory-aware concurrency limiting. |
 | `--no-dataset-steps` | Process each run and stop: skip the dataset-level steps (multi-orientation reconstruction, summary tables, cohort figures, provenance, dataset_description.json, pipeline_config.toml, methods.md, the pipeline graph, changes/) and log to logs/&lt;run&gt;.log instead of qsmxt.log. `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair. |
+| `--events <FILE>` | Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. |
 
 <!-- generated:cli-run end -->
 
@@ -528,6 +529,7 @@ qsmxt validate [OPTIONS] <BIDS_DIR>
 | `<BIDS_DIR>` | Input BIDS directory. Required. |
 | `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
 | `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
+| `--json` | Print the report as one JSON object (subjects, runs, echoes, field strength, what each run can make, the pipelines that run on it, problems), for scripts and front ends. |
 
 <!-- generated:cli-validate end -->
 
@@ -546,6 +548,7 @@ qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
 | `<DICOM_DIR>` | Input DICOM directory (searched recursively) Required. |
 | `<OUTPUT_DIR>` | Output BIDS directory. Required. |
 | `--dry-run` | Print the auto-detected series classification and exit without converting. |
+| `--json` | With --dry-run: print the classification as one JSON object (each series' type, echoes, echo times, field strength and BIDS name, and the scan's warnings), for scripts and front ends. |
 | `--keep-dicom-uids` | Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to the original study: don't share such a dataset outside your site. |
 
 <!-- generated:cli-dicom-convert end -->
@@ -562,7 +565,7 @@ Generate SLURM job scripts for HPC execution: one job per run, then an aggregati
 qsmxt slurm [OPTIONS] --account <ACCOUNT> <BIDS_DIR> [OUTPUT_DIR]
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--dry`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--dry`, `--events`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -589,7 +592,7 @@ Run the dataset-level steps over runs already processed with `qsmxt run --no-dat
 qsmxt aggregate [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--source-dicom`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--events`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--source-dicom`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -628,6 +631,7 @@ Masking operations
 | [`smooth`](#qsmxt-mask-smooth) | Gaussian smooth a binary mask (re-thresholds at 0.5) |
 | [`and`](#qsmxt-mask-and) | Intersect binary masks: keep voxels every input keeps (the `run --mask-combine and`) |
 | [`or`](#qsmxt-mask-or) | Union binary masks: keep voxels any input keeps (the `run --mask-combine or`) |
+| [`preview`](#qsmxt-mask-preview) | Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed |
 
 <!-- generated:cli-mask end -->
 
@@ -982,6 +986,22 @@ qsmxt mask or [OPTIONS] --output <OUTPUT> [INPUTS] [INPUTS]...
 | `-o, --output <OUTPUT>` | Output mask NIfTI file. Required. |
 | `--op <OPS>` | Refinement operation applied to the combined mask (repeatable, applied in order) — the `run --mask-refine` of this command. Examples: fill-holes:0, erode:1, close:1. |
 | `--magnitude <MAGNITUDE>` | Magnitude image, needed only by `--op signal-erode`. |
+
+### `qsmxt mask preview`
+
+Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed
+
+```sh
+qsmxt mask preview [OPTIONS] <BIDS_DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<BIDS_DIR>` | Input BIDS directory. Required. |
+| `--config <CONFIG>` | Pipeline configuration file (TOML) the requests start from (if omitted: QSMxT's defaults) |
+| `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
+| `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
+| `--work-dir <WORK_DIR>` | Directory for the preview's working files (if omitted: qsmxt-mask-preview in the temporary directory) |
 
 <!-- generated:cli-mask-subcommands end -->
 
@@ -3082,8 +3102,12 @@ them. In the TUI: **Input mode → Example dataset**.
 Launch interactive TUI for pipeline configuration
 
 ```sh
-qsmxt tui
+qsmxt tui [BIDS_DIR]
 ```
+
+| Argument | Description |
+| --- | --- |
+| `<BIDS_DIR>` | A BIDS directory to start with: the Input tab opens on it, its runs scanned. |
 
 <!-- generated:cli-tui end -->
 
