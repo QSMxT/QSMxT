@@ -6,7 +6,12 @@
 //! One JSON object per line, each with `event` (its type) and `time` (seconds since the run
 //! started):
 //!
-//! - `run_started`: `bids_dir`, `output_dir`, `runs` (keys), `subjects`.
+//! - `run_plan` (a dry run with `--events` only): `bids_dir`, `output_dir`, `derivatives_dir`,
+//!   `runs` (`key`, `memory_bytes`), `memory_limit_bytes`, `config_toml`, and the flags a run of
+//!   one run each (`--include <key> --no-dataset-steps`) and `qsmxt aggregate` need: `num_echoes`,
+//!   `force`, `debug`, `clean_intermediates`, `source_dicom`, `dicom_outputs`, `accepts`.
+//! - `run_started`: `bids_dir`, `output_dir`, `runs` (keys), `subjects`, `memory_bytes` (each
+//!   run's estimated peak, by run).
 //! - `step_started`: `run`, `step`, `label`, `algorithm`, `what` (the status line).
 //! - `step_cached`: `run`, `step`, `label` (done in an earlier invocation with the same settings).
 //! - `step_finished`: `run`, `step`, `label`, `seconds`.

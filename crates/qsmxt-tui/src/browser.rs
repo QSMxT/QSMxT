@@ -28,6 +28,9 @@
 //!
 //! - `"theme": {"background", "surface", "border", "text", "muted", "accent", "success",
 //!   "warning", "danger"}`: the page's colour tokens, each `#rrggbb`; the TUI is drawn in them.
+//! - `"page_runs": true`: the page runs what the TUI starts (Run, F5): the TUI sends
+//!   `tui_run_started` with `in_page` and the command's `args`, and leaves, rather than running
+//!   it in its own process.
 //! - `"viewer": true | false | {"live": bool, "busy": bool, "preview": true}`: the page has (or no
 //!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as the Preview mask button).
 //! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited",
@@ -69,6 +72,7 @@ pub(crate) const LAUNCH_POP_UPS: bool = !cfg!(target_os = "wasi");
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Change {
     Theme(crate::look::Theme),
+    PageRuns(bool),
     Viewer(ViewerSet),
     Set(Field, String),
     InputMode(InputMode),
@@ -158,6 +162,12 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
         match crate::look::theme(v) {
             Ok(t) => m.changes.push(Change::Theme(t)),
             Err(e) => m.errors.push(e),
+        }
+    }
+    if let Some(v) = o.get("page_runs") {
+        match v.as_bool() {
+            Some(b) => m.changes.push(Change::PageRuns(b)),
+            None => m.errors.push("page_runs: true or false".into()),
         }
     }
     if let Some(v) = o.get("viewer") {
@@ -270,6 +280,7 @@ impl App {
     fn apply_page_change(&mut self, change: Change) -> Result<Option<String>, String> {
         match change {
             Change::Theme(t) => self.look.theme = Some(t),
+            Change::PageRuns(b) => self.page_runs = b,
             Change::Viewer(set) => self.set_viewer(set),
             Change::MaskStats(stats) => self.set_mask_stats(stats),
             Change::MaskError(e) => self.set_mask_error(e),
@@ -331,7 +342,7 @@ impl App {
                     None => Ok("run".into()),
                 }
             }
-            Change::Theme(_) | Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
+            Change::Theme(_) | Change::PageRuns(_) | Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
         }
     }
 
@@ -415,8 +426,8 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 12] =
-    ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats", "mask_error"];
+pub(crate) const CAPABILITIES: [&str; 13] =
+    ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats", "mask_error", "page_runs"];
 
 /// What the page is told the TUI has chosen (`tui_state`).
 pub(crate) fn state(app: &App) -> Value {
@@ -513,6 +524,9 @@ impl PageLink {
         fields.insert("bids_dir".into(), app.form.bids_dir.clone().into());
         fields.insert("output_dir".into(), app.form.output_dir.clone().into());
         fields.insert("command".into(), command.into());
+        // The command's words, unquoted; and whether the page runs it (the TUI then leaves).
+        fields.insert("args".into(), crate::command::command_words(app).into());
+        fields.insert("in_page".into(), app.page_runs.into());
         send(&Value::Object(fields));
     }
 }

@@ -251,6 +251,14 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     let (n_procs, mem_limit_bytes, mem_limit_source) = execution_parameters(n_procs, mem_limit_gb, no_mem_limit);
 
     if dry {
+        // With --events, the plan as data too: what a front end needs to run each run as a
+        // process of its own and aggregate them (as `qsmxt slurm` does), and how much memory each
+        // run is estimated to take.
+        if events.is_some() {
+            qsmxt_io::events::start(events.as_deref())?;
+            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes };
+            run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
+        }
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
         print_planned(&derivatives_dir, &config, &runs);
         super::recommend::print_dry(&as_configured, &runs, which);
@@ -274,12 +282,57 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         "output_dir": qsmxt_io::events::absolute(&derivatives_dir),
         "runs": runs.iter().map(|r| r.key.to_string()).collect::<Vec<_>>(),
         "subjects": subjects,
+        // Each run's estimated peak memory, by run.
+        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, &config)))).collect::<serde_json::Map<_, _>>(),
     }));
     let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates };
     let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
     let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
     run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys);
     result
+}
+
+/// What [`run_plan_event`] describes.
+struct Plan<'a> {
+    dataset: &'a DatasetArgs,
+    derivatives_dir: &'a std::path::Path,
+    runs: &'a [qsmxt_io::bids::discovery::QsmRun],
+    config: &'a qsmxt_engine::PipelineConfig,
+    mem_limit_bytes: Option<u64>,
+}
+
+/// `--force`, `--debug` and `--clean-intermediates`, as the plan reports them.
+fn exec_flags(force: bool, debug: bool, clean_intermediates: bool) -> serde_json::Value {
+    serde_json::json!({ "force": force, "debug": debug, "clean_intermediates": clean_intermediates })
+}
+
+/// The `run_plan` event of a dry run with `--events` ([`qsmxt_io::events`]).
+fn run_plan_event(
+    p: &Plan<'_>, exec: &serde_json::Value, source_dicom: Option<&std::path::Path>, dicom_outputs: Option<&[String]>, accept: &AcceptArgs,
+) -> qsmxt_io::Result<()> {
+    let mut event = serde_json::json!({
+        "bids_dir": qsmxt_io::events::absolute(&p.dataset.bids_dir),
+        "output_dir": p.dataset.output_dir.as_deref().map(qsmxt_io::events::absolute),
+        "derivatives_dir": qsmxt_io::events::absolute(p.derivatives_dir),
+        "runs": p.runs.iter().map(|r| serde_json::json!({ "key": r.key.to_string(), "memory_bytes": run_memory(r, p.config) })).collect::<Vec<_>>(),
+        "memory_limit_bytes": p.mem_limit_bytes,
+        "config_toml": p.config.to_toml().map_err(|e| qsmxt_io::error::QsmxtError::Config(e.to_string()))?,
+        "num_echoes": p.dataset.num_echoes,
+        "source_dicom": source_dicom.map(qsmxt_io::events::absolute),
+        "dicom_outputs": dicom_outputs,
+        "accepts": accept.accept_recommendations || accept.accept_reference_settings,
+    });
+    if let (Some(e), Some(x)) = (event.as_object_mut(), exec.as_object()) {
+        e.extend(x.clone());
+    }
+    qsmxt_io::events::emit("run_plan", event);
+    Ok(())
+}
+
+/// A run's estimated peak memory, as `qsmxt slurm` sizes its jobs.
+fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::PipelineConfig) -> u64 {
+    let (nx, ny, nz) = run.dims;
+    qsmxt_engine::memory::estimate_peak_memory_bytes(nx, ny, nz, run.echoes.len(), run.coils.as_ref().map_or(1, |c| c.len()), run.has_magnitude, config)
 }
 
 /// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.

@@ -170,6 +170,8 @@ pub struct App {
     pub viewer: super::mask_viewer::MaskViewer,
     /// The page's colours and where the mouse is, in the browser build ([`super::look`]).
     pub look: super::look::Look,
+    /// The browser build's page runs what the TUI starts (`page_runs`, [`super::browser`]).
+    pub page_runs: bool,
 }
 
 impl App {
@@ -233,6 +235,7 @@ impl App {
             in_frame: false,
             viewer: Default::default(),
             look: Default::default(),
+            page_runs: false,
         }
     }
 

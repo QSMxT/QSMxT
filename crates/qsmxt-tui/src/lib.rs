@@ -181,8 +181,14 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
             restore_terminal(&mut terminal);
 
             let cmd_string = command::build_command_string(&app);
-            println!("\n  Running: {}\n", cmd_string);
             page.run_started(&app, &cmd_string);
+            // The browser build's page runs it (a process per run, each with its own memory):
+            // the TUI leaves.
+            if app.page_runs && app.form.execution_mode == 0 {
+                println!("\n  The page runs: {}\n", cmd_string);
+                return Ok(Outcome::Quit);
+            }
+            println!("\n  Running: {}\n", cmd_string);
 
             if app.form.execution_mode == 1 {
                 // SLURM mode — init a simple logger for slurm output
