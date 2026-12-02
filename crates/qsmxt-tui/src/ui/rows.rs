@@ -140,7 +140,7 @@ pub(super) fn draw_rows_tab(f: &mut Frame, app: &mut App, area: ratatui::layout:
     if bar > 0 {
         crate::tabs::draw_subtabs(f, app, chunks[0]);
     }
-    let form_area = chunks[1];
+    let form_area = mask_viewer::draw_viewer_lines(f, app, chunks[1]);
     help_divider(f, chunks[2]);
     let help_area = chunks[3];
 

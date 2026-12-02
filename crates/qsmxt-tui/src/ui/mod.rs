@@ -3,6 +3,7 @@
 
 mod help_bar;
 mod input;
+mod mask_viewer;
 mod methods;
 mod modals;
 mod update_window;

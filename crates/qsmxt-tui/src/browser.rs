@@ -19,7 +19,18 @@
 //!   "and", "refine": [...]}`: the mask recipe, in `--mask`, `--mask-combine` and `--mask-refine`'s
 //!   grammar (`phase-quality,threshold:otsu,erode:1`).
 //! - `"tab": "input" | "pipeline" | "reconstruction" | "execution" | "methods"`.
+//! - `"section": "masking"`: a Reconstruction section (its name in the sidebar), opened with focus
+//!   on its settings.
 //! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
+//!
+//! The page's mask viewer ([`crate::mask_viewer`]) has three more, applied first (`viewer`) and
+//! last, and not echoed in the footer:
+//!
+//! - `"viewer": true | false | {"live": bool, "busy": bool, "preview": true}`: the page has (or no
+//!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as `p`).
+//! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited"}`: what
+//!   the last preview found, shown on the Masking section.
+//! - `"mask_error": "…"`: why the last preview failed, shown in the footer.
 //!
 //! The footer says what the page changed; an unknown key is ignored with a note there, and a value
 //! that cannot be applied is an error there, the rest of the message still applied.
@@ -28,23 +39,33 @@
 //! - `tui_state`, when any of these change (and once at the start): `tab`, `input_mode`,
 //!   `bids_dir`, `output_dir`, `config_file`, in the names above.
 //! - `tui_run_started`, when the TUI hands over to the run: `bids_dir`, `output_dir`, `command`.
+//! - `tui_mask`, once the page has a viewer, when the mask's settings, the Masking section's focus
+//!   or the viewer's state change ([`crate::mask_viewer::event`]): `focus`, `live`, `request`
+//!   (bumped by `p`), `bids_dir`, `config_file`, `mask`, `combine`, `refine` (the recipe in
+//!   `--mask`, `--mask-combine` and `--mask-refine`'s grammar), `key` (a fingerprint of the mask's
+//!   settings, echoed in `mask_stats`) and `config` (the whole configuration), or `error`.
 
 use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use crate::app::{App, InputMode, TAB_NAMES};
+use crate::app::{App, InputMode, Page, TAB_NAMES, TAB_RECONSTRUCTION};
+use crate::mask_viewer::{MaskStats, ViewerSet};
 
 /// One change a message asks for, in the order they are applied.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Change {
+    Viewer(ViewerSet),
     Set(Field, String),
     InputMode(InputMode),
     LoadConfig(String),
     Flags(Vec<String>),
     SetMask(MaskSpec),
     Tab(usize),
+    Section(Page),
     Run,
+    MaskStats(MaskStats),
+    MaskError(String),
 }
 
 /// A text field of the Input tab that the page can set.
@@ -119,8 +140,15 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
     let value: Value = serde_json::from_str(text).map_err(|e| format!("unreadable message from the page: {e}"))?;
     let Value::Object(o) = value else { return Err("a message from the page is a JSON object".into()) };
     let mut m = Message::default();
-    const KNOWN: [&str; 7] = ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "run"];
+    const KNOWN: [&str; 11] =
+        ["viewer", "set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "mask_stats", "mask_error"];
     m.unknown = o.keys().filter(|k| !KNOWN.contains(&k.as_str())).cloned().collect();
+    if let Some(v) = o.get("viewer") {
+        match crate::mask_viewer::viewer_set(v) {
+            Ok(set) => m.changes.push(Change::Viewer(set)),
+            Err(e) => m.errors.push(e),
+        }
+    }
     if let Some(set) = o.get("set") {
         match set.as_object() {
             Some(fields) => {
@@ -169,8 +197,23 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             None => m.errors.push(format!("tab {v}: not one of {}", TAB_NAMES.join(", ").to_lowercase())),
         }
     }
+    if let Some(v) = o.get("section") {
+        match Page::RECONSTRUCTION.iter().find(|p| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(p.label()))) {
+            Some(p) => m.changes.push(Change::Section(*p)),
+            None => m.errors.push(format!("section {v}: not a Reconstruction section")),
+        }
+    }
     if o.get("run") == Some(&Value::Bool(true)) {
         m.changes.push(Change::Run);
+    }
+    if let Some(v) = o.get("mask_stats") {
+        match serde_json::from_value::<MaskStats>(v.clone()) {
+            Ok(stats) => m.changes.push(Change::MaskStats(stats)),
+            Err(e) => m.errors.push(format!("mask_stats: {e}")),
+        }
+    }
+    if let Some(v) = o.get("mask_error") {
+        m.changes.push(Change::MaskError(v.as_str().map_or_else(|| v.to_string(), str::to_string)));
     }
     Ok(m)
 }
@@ -182,7 +225,8 @@ impl App {
         let mut errors = message.errors;
         for change in message.changes {
             match self.apply_page_change(change) {
-                Ok(what) => done.push(what),
+                Ok(Some(what)) => done.push(what),
+                Ok(None) => {}
                 Err(e) => errors.push(e),
             }
         }
@@ -205,7 +249,18 @@ impl App {
         }
     }
 
-    fn apply_page_change(&mut self, change: Change) -> Result<String, String> {
+    /// Applies one change: what to say it did in the footer (nothing for the viewer's own).
+    fn apply_page_change(&mut self, change: Change) -> Result<Option<String>, String> {
+        match change {
+            Change::Viewer(set) => self.set_viewer(set),
+            Change::MaskStats(stats) => self.set_mask_stats(stats),
+            Change::MaskError(e) => self.set_mask_error(e),
+            change => return self.apply_form_change(change).map(Some),
+        }
+        Ok(None)
+    }
+
+    fn apply_form_change(&mut self, change: Change) -> Result<String, String> {
         match change {
             Change::Set(field, value) => {
                 if self.active_tab == 0 {
@@ -243,6 +298,14 @@ impl App {
                 self.sync_pipeline_mode();
                 Ok(format!("{} tab", TAB_NAMES[i]))
             }
+            Change::Section(page) => {
+                self.active_tab = TAB_RECONSTRUCTION;
+                self.tab_focus = false;
+                self.sub_page[TAB_RECONSTRUCTION] = Some(page);
+                self.reset_view();
+                self.sync_pipeline_mode();
+                Ok(format!("{} section", page.label()))
+            }
             Change::Run => {
                 self.try_run();
                 match self.error_message.take() {
@@ -250,6 +313,7 @@ impl App {
                     None => Ok("run".into()),
                 }
             }
+            Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
         }
     }
 
@@ -268,6 +332,10 @@ impl App {
         let given = flags_given(words)?;
         let mut config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
         qsmxt_io::settings::apply(&mut config, &given).map_err(|e| e.to_string())?;
+        // `--use-custom-masks=` is off, as the setting says ("empty=off"), and as the form holds it.
+        if config.masking.custom_mask_tool.as_deref() == Some("") {
+            config.masking.custom_mask_tool = None;
+        }
         self.hold(&config, "those settings")
     }
 
@@ -343,6 +411,8 @@ pub(crate) fn state(app: &App) -> Value {
 pub(crate) struct PageLink {
     /// The `tui_state` last sent.
     sent: Option<Value>,
+    /// The `tui_mask` last sent.
+    sent_mask: Option<Value>,
     /// The page answered with something that is not a message (a page without the import): it is
     /// not asked again.
     off: bool,
@@ -370,6 +440,16 @@ impl PageLink {
         if self.sent.as_ref() != Some(&now) {
             send(&now);
             self.sent = Some(now);
+        }
+        if app.viewer.linked {
+            let config = app.config.clone().unwrap_or_else(|| crate::command::config_from_app(app).map_err(|e| e.to_string()));
+            let mask = crate::mask_viewer::event(app, &config);
+            if self.sent_mask.as_ref() != Some(&mask) {
+                send(&mask);
+                self.sent_mask = Some(mask);
+            }
+        } else {
+            self.sent_mask = None;
         }
     }
 
@@ -497,5 +577,21 @@ mod tests {
         assert_eq!(c.masking.sections[0].refinements.len(), 1);
         a.apply_page_message(parse(r#"{"set_mask": "nonsense"}"#).unwrap());
         assert!(a.error_message.is_some());
+    }
+
+    #[test]
+    fn the_viewer_and_a_section_are_set_quietly_and_in_order() {
+        let mut a = app();
+        let m = parse(r#"{"mask_stats": {"voxels": 3, "volume_ml": 0.1}, "section": "Masking", "viewer": {"live": true}}"#).unwrap();
+        assert!(matches!(m.changes[0], Change::Viewer(_)) && matches!(m.changes[2], Change::MaskStats(_)), "{:?}", m.changes);
+        a.apply_page_message(m);
+        assert!(a.viewer.linked && a.viewer.live);
+        assert_eq!((a.active_tab, a.page()), (TAB_RECONSTRUCTION, Some(Page::Masking)));
+        assert!(a.status_message.as_deref().unwrap().contains("Masking section"));
+        assert_eq!(a.viewer.stats.as_ref().map(|s| s.voxels), Some(3));
+        a.status_message = None;
+        a.apply_page_message(parse(r#"{"mask_stats": {"voxels": 4, "volume_ml": 0.1}}"#).unwrap());
+        assert!(a.status_message.is_none(), "stats are not echoed in the footer");
+        assert!(parse(r#"{"section": "nowhere"}"#).unwrap().errors[0].contains("nowhere"));
     }
 }

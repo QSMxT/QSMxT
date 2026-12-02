@@ -166,6 +166,8 @@ pub struct App {
     /// changes the form then. At any other time the form may have changed since, so the config
     /// is built afresh.
     pub in_frame: bool,
+    /// The page's mask viewer, in the browser build ([`super::mask_viewer`]).
+    pub viewer: super::mask_viewer::MaskViewer,
 }
 
 impl App {
@@ -227,6 +229,7 @@ impl App {
             visible_cache: Default::default(),
             config: None,
             in_frame: false,
+            viewer: Default::default(),
         }
     }
 

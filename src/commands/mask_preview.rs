@@ -8,7 +8,9 @@
 //! {"event":"ready","runs":["sub-1_..."],"run":"sub-1_...","schema":{…},"masking":{…},"command":"qsmxt run …"}
 //! ```
 //!
-//! A request gives what to preview: `qsmxt run` flags (`flags`), the recipe in the
+//! A request gives what to preview: the whole configuration (`settings`, a configuration in its
+//! own form, as the TUI sends it in its `tui_mask` event; in place of the base), `qsmxt run` flags
+//! on top (`flags`), the recipe in the
 //! configuration's own form (`masking`: `sections`, `combine`, `refinements`; overrides the
 //! flags'), how much of it (`upto`: `"recipe"` or `{"section":{"index":0,"ops":2}}`), and where to
 //! write the mask (`mask`, uint8 NIfTI) and, when it changed, the image the shown section
@@ -54,6 +56,8 @@ struct Request {
     id: Value,
     #[serde(default)]
     run: Option<String>,
+    #[serde(default)]
+    settings: Option<Box<PipelineConfig>>,
     #[serde(default)]
     flags: Vec<String>,
     #[serde(default)]
@@ -150,13 +154,15 @@ impl Previewer {
         qsmxt_engine::command::to_shell(&self.args(config))
     }
 
-    /// The configuration a request asks for: the base, its flags, then its recipe.
+    /// The configuration a request asks for: its settings (else the base), its flags, then its
+    /// recipe.
     fn config(&self, request: &Request) -> qsmxt_io::Result<PipelineConfig> {
         let matches = crate::cli_settings::augment(clap::Command::new("qsmxt run").no_binary_name(true))
             .try_get_matches_from(&request.flags)
             .map_err(|e| QsmxtError::Config(e.to_string()))?;
         let settings = qsmxt_io::settings::RunSettings { given: crate::cli_settings::given(&matches), values: Vec::new() };
-        let mut config = qsmxt_io::settings::build_config(self.base.clone(), &settings)?;
+        let base = request.settings.as_deref().cloned().unwrap_or_else(|| self.base.clone());
+        let mut config = qsmxt_io::settings::build_config(base, &settings)?;
         if let Some(recipe) = &request.masking {
             config.masking.sections = recipe.sections.clone();
             config.masking.combine = recipe.combine;
