@@ -148,8 +148,7 @@ fn mask_spec(v: &Value) -> Result<MaskSpec, String> {
 pub(crate) fn parse(text: &str) -> Result<Message, String> {
     let value: Value = serde_json::from_str(text).map_err(|e| format!("unreadable message from the page: {e}"))?;
     let Value::Object(o) = value else { return Err("a message from the page is a JSON object".into()) };
-    let mut m = Message::default();
-    m.unknown = o.keys().filter(|k| !CAPABILITIES.contains(&k.as_str())).cloned().collect();
+    let mut m = Message { unknown: o.keys().filter(|k| !CAPABILITIES.contains(&k.as_str())).cloned().collect(), ..Default::default() };
     if let Some(v) = o.get("theme") {
         match crate::look::theme(v) {
             Ok(t) => m.changes.push(Change::Theme(t)),
