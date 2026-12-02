@@ -23,22 +23,30 @@
 //!   on its settings.
 //! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
 //!
-//! The page's mask viewer ([`crate::mask_viewer`]) has three more, applied first (`viewer`) and
-//! last, and not echoed in the footer:
+//! The page's look and mask viewer ([`crate::look`], [`crate::mask_viewer`]) have four more,
+//! applied first (`theme`, `viewer`) and last, and not echoed in the footer:
 //!
+//! - `"theme": {"background", "surface", "border", "text", "muted", "accent", "success",
+//!   "warning", "danger"}`: the page's colour tokens, each `#rrggbb`; the TUI is drawn in them.
 //! - `"viewer": true | false | {"live": bool, "busy": bool, "preview": true}`: the page has (or no
 //!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as `p`).
 //! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited"}`: what
 //!   the last preview found, shown on the Masking section.
 //! - `"mask_error": "…"`: why the last preview failed, shown in the footer.
 //!
-//! The footer says what the page changed; an unknown key is ignored with a note there, and a value
-//! that cannot be applied is an error there, the rest of the message still applied.
+//! The footer says what the page changed, and a value that cannot be applied is an error there,
+//! the rest of the message still applied. A key this TUI does not know (from a newer page) is
+//! ignored quietly, logged at debug level: the footer is for what the user did. The page sends
+//! only what `tui_state`'s `capabilities` lists.
 //!
 //! **TUI → page.** Events through `qsmxt.event`, as `qsmxt run`'s are ([`qsmxt_io::events`]):
 //! - `tui_state`, when any of these change (and once at the start): `tab`, `input_mode`,
-//!   `bids_dir`, `output_dir`, `config_file`, in the names above.
+//!   `bids_dir`, `output_dir`, `config_file`, in the names above, and `capabilities`: the
+//!   messages this TUI takes ([`CAPABILITIES`]), so a page sends a newer one only to a TUI that
+//!   knows it.
 //! - `tui_run_started`, when the TUI hands over to the run: `bids_dir`, `output_dir`, `command`.
+//! - `tui_cursor`, once the page has sent its look, when the pointer over the TUI should change:
+//!   `cursor` is `pointer` (a click acts there), `text` (a field to type in) or `default`.
 //! - `tui_mask`, once the page has a viewer, when the mask's settings, the Masking section's focus
 //!   or the viewer's state change ([`crate::mask_viewer::event`]): `focus`, `live`, `request`
 //!   (bumped by `p`), `bids_dir`, `config_file`, `mask`, `combine`, `refine` (the recipe in
@@ -55,6 +63,7 @@ use crate::mask_viewer::{MaskStats, ViewerSet};
 /// One change a message asks for, in the order they are applied.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Change {
+    Theme(crate::look::Theme),
     Viewer(ViewerSet),
     Set(Field, String),
     InputMode(InputMode),
@@ -140,9 +149,13 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
     let value: Value = serde_json::from_str(text).map_err(|e| format!("unreadable message from the page: {e}"))?;
     let Value::Object(o) = value else { return Err("a message from the page is a JSON object".into()) };
     let mut m = Message::default();
-    const KNOWN: [&str; 11] =
-        ["viewer", "set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "mask_stats", "mask_error"];
-    m.unknown = o.keys().filter(|k| !KNOWN.contains(&k.as_str())).cloned().collect();
+    m.unknown = o.keys().filter(|k| !CAPABILITIES.contains(&k.as_str())).cloned().collect();
+    if let Some(v) = o.get("theme") {
+        match crate::look::theme(v) {
+            Ok(t) => m.changes.push(Change::Theme(t)),
+            Err(e) => m.errors.push(e),
+        }
+    }
     if let Some(v) = o.get("viewer") {
         match crate::mask_viewer::viewer_set(v) {
             Ok(set) => m.changes.push(Change::Viewer(set)),
@@ -239,7 +252,7 @@ impl App {
             status.push(format!("From the page: {}", done.join(", ")));
         }
         if !message.unknown.is_empty() {
-            status.push(format!("ignored what this TUI does not know: {}", message.unknown.join(", ")));
+            log::debug!("page message: ignored what this TUI does not know: {}", message.unknown.join(", "));
         }
         if !status.is_empty() {
             self.status_message = Some(status.join("; "));
@@ -252,6 +265,7 @@ impl App {
     /// Applies one change: what to say it did in the footer (nothing for the viewer's own).
     fn apply_page_change(&mut self, change: Change) -> Result<Option<String>, String> {
         match change {
+            Change::Theme(t) => self.look.theme = Some(t),
             Change::Viewer(set) => self.set_viewer(set),
             Change::MaskStats(stats) => self.set_mask_stats(stats),
             Change::MaskError(e) => self.set_mask_error(e),
@@ -313,7 +327,7 @@ impl App {
                     None => Ok("run".into()),
                 }
             }
-            Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
+            Change::Theme(_) | Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
         }
     }
 
@@ -395,9 +409,14 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// What the page is told the TUI has chosen (`tui_state`).
+/// The page's messages this TUI takes, said in `tui_state`.
+pub(crate) const CAPABILITIES: [&str; 12] =
+    ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats", "mask_error"];
+
 pub(crate) fn state(app: &App) -> Value {
     json!({
         "event": "tui_state",
+        "capabilities": CAPABILITIES,
         "tab": TAB_NAMES[app.active_tab].to_lowercase(),
         "input_mode": mode_name(app.input_mode),
         "bids_dir": app.form.bids_dir,
@@ -413,6 +432,8 @@ pub(crate) struct PageLink {
     sent: Option<Value>,
     /// The `tui_mask` last sent.
     sent_mask: Option<Value>,
+    /// The pointer last asked for (`tui_cursor`).
+    sent_cursor: &'static str,
     /// The page answered with something that is not a message (a page without the import): it is
     /// not asked again.
     off: bool,
@@ -450,6 +471,14 @@ impl PageLink {
             }
         } else {
             self.sent_mask = None;
+        }
+        // The pointer over what the mouse is on, once the page has sent its look.
+        if app.look.theme.is_some() {
+            let cursor = crate::look::cursor(app);
+            if cursor != self.sent_cursor {
+                send(&json!({ "event": "tui_cursor", "cursor": cursor }));
+                self.sent_cursor = cursor;
+            }
         }
     }
 
@@ -537,11 +566,11 @@ mod tests {
     }
 
     #[test]
-    fn unknown_keys_and_failed_changes_are_noted_and_the_rest_applied() {
+    fn unknown_keys_are_ignored_quietly_failed_changes_noted_and_the_rest_applied() {
         let mut a = app();
         a.apply_page_message(parse(r#"{"zoom": 2, "tab": "methods", "load_config": "/no/such.toml"}"#).unwrap());
         assert_eq!(a.active_tab, 4);
-        assert!(a.status_message.as_deref().unwrap().contains("zoom"));
+        assert!(!a.status_message.as_deref().unwrap().contains("zoom"), "an unknown key is not in the footer");
         assert!(a.error_message.as_deref().unwrap().contains("such.toml"));
     }
 

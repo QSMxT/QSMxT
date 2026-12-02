@@ -8,6 +8,7 @@ mod browser;
 mod clipboard;
 mod command;
 mod form_from_config;
+mod look;
 mod mask_builder;
 mod mask_viewer;
 mod mouse;
@@ -130,7 +131,11 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         // The state is brought up to date here, after the event and the background polls; the
         // frame only draws it.
         app.prepare_frame();
-        terminal.draw(|f| ui::draw(f, &mut app))?;
+        terminal.draw(|f| {
+            ui::draw(f, &mut app);
+            // The page's look, in the browser build once the page has sent its colours.
+            look::finish(f.buffer_mut(), &app);
+        })?;
         page.sync(&app);
 
         // Use poll with timeout so the UI refreshes during background scans

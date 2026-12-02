@@ -168,6 +168,8 @@ pub struct App {
     pub in_frame: bool,
     /// The page's mask viewer, in the browser build ([`super::mask_viewer`]).
     pub viewer: super::mask_viewer::MaskViewer,
+    /// The page's colours and where the mouse is, in the browser build ([`super::look`]).
+    pub look: super::look::Look,
 }
 
 impl App {
@@ -230,6 +232,7 @@ impl App {
             config: None,
             in_frame: false,
             viewer: Default::default(),
+            look: Default::default(),
         }
     }
 

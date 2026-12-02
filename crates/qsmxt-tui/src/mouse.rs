@@ -82,7 +82,7 @@ pub enum InputTarget {
 
 impl Hit {
     /// Whether it belongs to a pop-up (and so answers while one is open).
-    fn in_popup(self) -> bool {
+    pub(crate) fn in_popup(self) -> bool {
         matches!(self, Hit::Picker { .. } | Hit::Button(_) | Hit::AdviceRow(_) | Hit::Popup)
     }
 }
@@ -128,7 +128,7 @@ impl Hits {
     }
 
     /// The last area under (`x`, `y`), and where in it.
-    fn at(&self, x: u16, y: u16) -> Option<(Rect, Hit)> {
+    pub(crate) fn at(&self, x: u16, y: u16) -> Option<(Rect, Hit)> {
         self.0.borrow().iter().rev().find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()).copied()
     }
 }
@@ -148,6 +148,8 @@ impl App {
             MouseEventKind::Down(MouseButton::Left) => self.click(ev.column, ev.row),
             MouseEventKind::ScrollUp => self.wheel(KeyCode::Up, ev.column, ev.row),
             MouseEventKind::ScrollDown => self.wheel(KeyCode::Down, ev.column, ev.row),
+            // Where the mouse is: the browser build shades it and sets the pointer ([`crate::look`]).
+            MouseEventKind::Moved | MouseEventKind::Drag(_) => self.look.hover = Some((ev.column, ev.row)),
             _ => {}
         }
     }
