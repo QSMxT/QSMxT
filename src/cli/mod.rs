@@ -230,16 +230,17 @@ pub struct NiftiConvertArgs {
     #[arg(long)]
     pub mapping: Option<PathBuf>,
 
-    /// Echo times in seconds, by echo number (comma-separated), for every image
+    /// Echo times in seconds, by echo number (comma-separated), for every image. If omitted, each
+    /// image's sidecar gives its echo time
     #[arg(long, value_delimiter = ',')]
     pub echo_times: Vec<f64>,
 
-    /// Field strength (T)
+    /// Field strength (T). If omitted, each image's sidecar gives it
     #[arg(long)]
     pub field_strength: Option<f64>,
 
-    /// B0 direction in the images' voxel axes (3 values). Without it, and without B0_dir in the
-    /// sidecars, QSMxT takes it from each image's orientation
+    /// B0 direction in the images' voxel axes (3 values). If omitted (and no sidecar has B0_dir),
+    /// QSMxT takes it from each image's orientation
     #[arg(long, num_args = 3, allow_negative_numbers = true)]
     pub b0_direction: Option<Vec<f64>>,
 }

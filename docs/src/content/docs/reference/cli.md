@@ -572,9 +572,9 @@ qsmxt nifti-convert [OPTIONS] <INPUTS... BIDS_DIR>...
 | `--dry-run` | Print where each image would go, and what is missing, without writing anything. |
 | `--json` | With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities, target, echo time, and where each came from; the field strength and B0 direction; what is missing or ambiguous). Edited, it is what --mapping reads. |
 | `--mapping <MAPPING>` | Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir) |
-| `--echo-times <ECHO_TIMES>` | Echo times in seconds, by echo number (comma-separated), for every image. |
-| `--field-strength <FIELD_STRENGTH>` | Field strength (T) |
-| `--b0-direction <B0_DIRECTION>` | B0 direction in the images' voxel axes (3 values). Without it, and without B0_dir in the sidecars, QSMxT takes it from each image's orientation. |
+| `--echo-times <ECHO_TIMES>` | Echo times in seconds, by echo number (comma-separated), for every image. If omitted, each image's sidecar gives its echo time. |
+| `--field-strength <FIELD_STRENGTH>` | Field strength (T). If omitted, each image's sidecar gives it. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction in the images' voxel axes (3 values). If omitted (and no sidecar has B0_dir), QSMxT takes it from each image's orientation. |
 
 <!-- generated:cli-nifti-convert end -->
 
