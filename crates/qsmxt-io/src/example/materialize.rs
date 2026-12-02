@@ -67,9 +67,12 @@ pub enum Outcome {
 /// `on_step` receives short human-readable progress lines. Returns [`Outcome::Skipped`]
 /// without touching anything if this acquisition is already in the dataset and `force`
 /// is false.
+///
+/// `bundle` is what [`super::download::ensure`] returned: the archive, or the directory of a
+/// per-echo copy ([`super::mirror`]). Both give the same tree.
 pub fn materialize(
     example: &Example,
-    zip_path: &Path,
+    bundle: &Path,
     bids_dir: &Path,
     force: bool,
     on_step: &mut dyn FnMut(String),
@@ -85,6 +88,10 @@ pub fn materialize(
         return Ok(Outcome::Skipped);
     }
 
+    if bundle.is_dir() {
+        return materialize_echoes(example, bundle, bids_dir, &anat_dir, on_step);
+    }
+    let zip_path = bundle;
     let file = fs::File::open(zip_path)?;
     let mut archive = zip::ZipArchive::new(file)
         .map_err(|e| QsmxtError::Example(format!("{}: not a readable zip: {e}", zip_path.display())))?;
@@ -137,6 +144,77 @@ pub fn materialize(
     }
 
     Ok(Outcome::Written(echoes))
+}
+
+/// The sidecar fields of a per-echo copy that [`Params`] is built from.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct EchoSidecar {
+    echo_time: f64,
+    magnetic_field_strength: f64,
+    #[serde(rename = "B0_dir", default)]
+    b0_dir: Vec<f64>,
+    repetition_time: Option<f64>,
+    flip_angle: Option<f64>,
+    imaging_frequency: Option<f64>,
+    manufacturers_model_name: Option<String>,
+    pulse_sequence_details: Option<String>,
+}
+
+/// [`materialize`] from a per-echo copy: the acquisition parameters come from its phase
+/// sidecars, and each echo's volume is rewritten exactly as a slice of the archive would be.
+fn materialize_echoes(
+    example: &Example,
+    dir: &Path,
+    bids_dir: &Path,
+    anat_dir: &Path,
+    on_step: &mut dyn FnMut(String),
+) -> crate::Result<Outcome> {
+    let m = super::mirror::echo_mirrors(example)
+        .find(|m| m.files.iter().all(|f| dir.join(f.name).is_file()))
+        .ok_or_else(|| QsmxtError::Example(format!("{}: not a complete copy of '{}'", dir.display(), example.id)))?;
+    let mut params: Option<Params> = None;
+    for echo in 1..=m.echoes {
+        let path = dir.join(m.file_name(echo, "phase", "json"));
+        let car: EchoSidecar = serde_json::from_slice(&fs::read(&path)?)
+            .map_err(|e| QsmxtError::Example(format!("{}: bad sidecar: {e}", path.display())))?;
+        match &mut params {
+            Some(p) => p.te.push(car.echo_time),
+            None => params = Some(Params {
+                te: vec![car.echo_time],
+                b0: car.magnetic_field_strength,
+                b0_dir: car.b0_dir,
+                tr: car.repetition_time,
+                flip_angle: car.flip_angle,
+                f0_mhz: car.imaging_frequency,
+                scanner: car.manufacturers_model_name,
+                sequence: car.pulse_sequence_details,
+            }),
+        }
+    }
+    let params = params.ok_or_else(|| QsmxtError::Example(format!("'{}': the copy has no echoes", example.id)))?;
+
+    fs::create_dir_all(anat_dir)?;
+    write_dataset_files(bids_dir)?;
+    for part in ["mag", "phase"] {
+        on_step(format!("extracting {} {}", example.id, part));
+        for echo in 0..m.echoes {
+            let bytes = fs::read(dir.join(m.file_name(echo + 1, part, "nii.gz")))?;
+            let (data, (nx, ny, nz, _), voxel_size, affine) =
+                qsm_core::io::load_nifti_4d(&bytes).map_err(QsmxtError::NiftiIo)?;
+            let name = format!("{}_echo-{}_part-{}_MEGRE", prefix(example), echo + 1, part);
+            crate::nifti::write::write_volume(
+                &anat_dir.join(format!("{name}.nii.gz")),
+                &data[..nx * ny * nz],
+                (nx, ny, nz),
+                voxel_size,
+                &affine,
+            )?;
+            write_sidecar(&anat_dir.join(format!("{name}.json")), example, &params, echo, part)?;
+        }
+        on_step(format!("wrote {} {part} echoes", m.echoes));
+    }
+    Ok(Outcome::Written(m.echoes))
 }
 
 /// The BIDS filename prefix for an acquisition, up to (not including) the `echo-` entity.
