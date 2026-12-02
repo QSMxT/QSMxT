@@ -607,8 +607,15 @@ pub(crate) fn find_custom_derivative(
                 })
                 .collect();
             // A file named for this run comes first (each run of a subject can have its own,
-            // `qsmxt_engine::supplied::supplied_mask_path`), then the rest in name order.
+            // `qsmxt_engine::supplied::supplied_mask_path`), then the rest in name order. A file
+            // named for another acquisition or run (`_acq-`/`_run-`) is that one's, never this
+            // run's: only a file without those entities stands in for every run of the subject.
             let own = format!("{}_", run.key.basename());
+            let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            hits.retain(|p| {
+                let name = name_of(p);
+                name.starts_with(&own) || !(name.contains("_acq-") || name.contains("_run-"))
+            });
             hits.sort_by_key(|p| {
                 let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
                 (!name.starts_with(&own), p.clone())
