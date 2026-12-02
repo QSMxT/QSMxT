@@ -458,6 +458,16 @@
 --keep-dicom-uids value=KEEP_DICOM_UIDS num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt nifti-convert
+<paths> value=INPUTS... BIDS_DIR num_args=1.. action=Append required
+--dry-run value=DRY_RUN num_args=0 action=SetTrue default=false
+--json value=JSON num_args=0 action=SetTrue default=false
+--mapping value=MAPPING num_args=1 action=Set
+--echo-times value=ECHO_TIMES num_args=1 action=Append delimiter=','
+--field-strength value=FIELD_STRENGTH num_args=1 action=Set
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
+--help -h num_args=0 action=Help
+
 ## qsmxt slurm
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 <output_dir> value=OUTPUT_DIR num_args=1 action=Set

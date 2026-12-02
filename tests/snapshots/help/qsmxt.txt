@@ -7,6 +7,7 @@ Commands:
   init           Generate a pipeline configuration file
   validate       Validate BIDS dataset structure for QSM processing
   dicom-convert  Convert a DICOM directory to BIDS using automatic series classification
+  nifti-convert  Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset
   slurm          Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job
   aggregate      Run the dataset-level steps over runs already processed with `qsmxt run --no-dataset-steps` (multi-orientation, summary tables, provenance, clean-up)
   mask           Masking operations

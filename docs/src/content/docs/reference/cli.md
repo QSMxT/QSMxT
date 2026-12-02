@@ -22,6 +22,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt init`](#qsmxt-init) | Generate a pipeline configuration file |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
+| [`qsmxt nifti-convert`](#qsmxt-nifti-convert) | Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset |
 | [`qsmxt slurm`](#qsmxt-slurm) | Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job |
 | [`qsmxt aggregate`](#qsmxt-aggregate) | Run the dataset-level steps over runs already processed with `qsmxt run --no-dataset-steps` (multi-orientation, summary tables, provenance, clean-up) |
 | [`qsmxt mask`](#qsmxt-mask) | Masking operations |
@@ -554,6 +555,30 @@ qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
 <!-- generated:cli-dicom-convert end -->
 
 The steps are in [Convert DICOM to BIDS](/QSMxT/how-to/convert-dicom/); the names it writes are in [Input data layout](/QSMxT/reference/inputs/#what-qsmxt-dicom-convert-writes).
+
+## `qsmxt nifti-convert`
+
+<!-- generated:cli-nifti-convert start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset
+
+```sh
+qsmxt nifti-convert [OPTIONS] <INPUTS... BIDS_DIR>...
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INPUTS... BIDS_DIR>` | NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory. Required. |
+| `--dry-run` | Print where each image would go, and what is missing, without writing anything. |
+| `--json` | With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities, target, echo time, and where each came from; the field strength and B0 direction; what is missing or ambiguous). Edited, it is what --mapping reads. |
+| `--mapping <MAPPING>` | Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir) |
+| `--echo-times <ECHO_TIMES>` | Echo times in seconds, by echo number (comma-separated), for every image. |
+| `--field-strength <FIELD_STRENGTH>` | Field strength (T) |
+| `--b0-direction <B0_DIRECTION>` | B0 direction in the images' voxel axes (3 values). Without it, and without B0_dir in the sidecars, QSMxT takes it from each image's orientation. |
+
+<!-- generated:cli-nifti-convert end -->
+
+`--dry-run --json` prints the mapping QSMxT proposes; edit it and pass it back with `--mapping` to write the dataset.
 
 ## `qsmxt slurm`
 
