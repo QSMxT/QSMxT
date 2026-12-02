@@ -66,6 +66,44 @@ pub fn write_volume_f64(
     Ok(())
 }
 
+/// Write a 0/1 mask as an uncompressed NIfTI of bytes (datatype UINT8), creating the output
+/// directory if it does not exist: a quarter of the float32 file, for a front end that reads a
+/// mask back after every change ([`write_volume`]'s header otherwise).
+pub fn write_mask_u8(
+    path: &Path,
+    mask: &[u8],
+    dims: (usize, usize, usize),
+    voxel_size: (f64, f64, f64),
+    affine: &[f64; 16],
+) -> crate::Result<()> {
+    const DIM: usize = 40;
+    const DATATYPE: usize = 70;
+    const BITPIX: usize = 72;
+    const VOX_OFFSET: usize = 108;
+    if mask.len() != dims.0 * dims.1 * dims.2 {
+        return Err(QsmxtError::NiftiIo(format!(
+            "{}: {} mask voxels for a {}x{}x{} grid", path.display(), mask.len(), dims.0, dims.1, dims.2)));
+    }
+    match path.parent() {
+        Some(parent) if !parent.as_os_str().is_empty() => fs_err::create_dir_all(parent)?,
+        _ => {}
+    }
+    let fail = |e: String| QsmxtError::NiftiIo(format!("{}: {e}", path.display()));
+    // qsm-core's header for one voxel, given the grid's dimensions.
+    let mut bytes = qsm_core::io::save_nifti(&[0.0], (1, 1, 1), voxel_size, affine).map_err(fail)?;
+    let offset = f32::from_le_bytes(bytes[VOX_OFFSET..VOX_OFFSET + 4].try_into().expect("4 bytes")) as usize;
+    bytes.truncate(offset);
+    for (i, n) in [dims.0, dims.1, dims.2].into_iter().enumerate() {
+        let n = i16::try_from(n).map_err(|_| fail(format!("dimension {n} is too large for NIfTI-1")))?;
+        bytes[DIM + 2 * (i + 1)..DIM + 2 * (i + 2)].copy_from_slice(&n.to_le_bytes());
+    }
+    bytes[DATATYPE..DATATYPE + 2].copy_from_slice(&2i16.to_le_bytes());
+    bytes[BITPIX..BITPIX + 2].copy_from_slice(&8i16.to_le_bytes());
+    bytes.extend(mask.iter().map(|&m| u8::from(m != 0)));
+    fs_err::write(path, &bytes)?;
+    Ok(())
+}
+
 /// Write several volumes on one grid as a single 4D NIfTI, the volumes along the fourth axis in
 /// the order given, creating the output directory if it does not exist.
 ///
@@ -111,6 +149,19 @@ mod tests {
         assert_eq!(data[24], 2.0);
         assert_eq!(data[71], 3.0);
         assert!(write_volumes_4d(&path, &[&a, &[1.0; 5]], (2, 3, 4), (1.0, 1.0, 1.0), &AFFINE).is_err());
+    }
+
+    #[test]
+    fn a_mask_written_as_bytes_reads_back_on_its_grid() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sub/m.nii");
+        let mask: Vec<u8> = (0..24).map(|i| u8::from(i % 3 == 0)).collect();
+        write_mask_u8(&path, &mask, (2, 3, 4), (1.0, 2.0, 3.0), &AFFINE).unwrap();
+        let read = qsm_core::io::read_nifti_file(&path).unwrap();
+        assert_eq!((read.dims, read.voxel_size), ((2, 3, 4), (1.0, 2.0, 3.0)));
+        assert_eq!(read.data, mask.iter().map(|&m| f64::from(m)).collect::<Vec<_>>());
+        assert_eq!(fs_err::metadata(&path).unwrap().len(), 352 + 24);
+        assert!(write_mask_u8(&path, &mask[..5], (2, 3, 4), (1.0, 1.0, 1.0), &AFFINE).is_err());
     }
 
     /// Byte 123 of an uncompressed NIfTI-1 header is `xyzt_units`.
