@@ -60,6 +60,9 @@ pub struct MaskStats {
     /// The mask shown is the one edited by hand.
     #[serde(default)]
     pub edited: bool,
+    /// The run the preview is of (a key, `sub-1_MEGRE`).
+    #[serde(default)]
+    pub run: Option<String>,
 }
 
 /// What a `viewer` message sets: `true`/`false`, or `{"live": …, "busy": …, "preview": true}`.
@@ -182,6 +185,11 @@ pub fn event(app: &App, config: &Result<qsmxt_engine::PipelineConfig, String>) -
         "bids_dir": app.form.bids_dir,
         "config_file": app.form.config_file,
     });
+    // The runs the TUI's run selection includes (its Input tab's tree or patterns), as `qsmxt run`
+    // takes them: the preview offers only those.
+    let (include, exclude) = app.filter_state.get_include_exclude();
+    e["include"] = include.map_or(Value::Null, |p| p.into());
+    e["exclude"] = exclude.map_or(Value::Null, |p| p.into());
     match config {
         Ok(c) => {
             let m = &c.masking;
@@ -233,7 +241,8 @@ pub fn summary(app: &App) -> (String, Tone) {
     if let (Some(t), Ok(c)) = (s.threshold, app.current_config().as_ref()) {
         parts.push(threshold_text(c, t));
     }
-    let mut text = format!("{}: {}", if s.edited { "Edited mask" } else { "Mask" }, parts.join(" · "));
+    let of = s.run.as_deref().map_or(String::new(), |r| format!(" of {}", r.replace('_', " · ")));
+    let mut text = format!("{}{of}: {}", if s.edited { "Edited mask" } else { "Mask" }, parts.join(" · "));
     if current_key(app).as_deref() != Some(s.key.as_str()) {
         text.push_str(if v.live { " (updating)" } else { " (changed since: Preview mask updates it)" });
     }
@@ -346,7 +355,7 @@ mod tests {
         a.form.bids_dir = "/data/x".into();
         let key = current_key(&a).unwrap();
         a.set_mask_stats(MaskStats { voxels: 160_000, volume_ml: 1234.56, pieces: Some(1), holes: Some(2), threshold: Some(0.118),
-                                     key, edited: false });
+                                     key, edited: false, run: None });
         let (text, tone) = summary(&a);
         assert_eq!(tone, Tone::Info);
         assert_eq!(text, "Mask: 1234.6 mL · 160,000 voxels · 1 piece · 2 holes · Otsu threshold 0.1180");

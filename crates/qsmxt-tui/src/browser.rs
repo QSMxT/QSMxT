@@ -30,8 +30,8 @@
 //!   "warning", "danger"}`: the page's colour tokens, each `#rrggbb`; the TUI is drawn in them.
 //! - `"viewer": true | false | {"live": bool, "busy": bool, "preview": true}`: the page has (or no
 //!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as the Preview mask button).
-//! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited"}`: what
-//!   the last preview found, shown on the Masking section.
+//! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited",
+//!   "run"}`: what the last preview found (of which run), shown on the Masking section.
 //! - `"mask_error": "…"`: why the last preview failed, shown in the footer.
 //!
 //! The footer says what the page changed, and a value that cannot be applied is an error there,
@@ -51,7 +51,8 @@
 //!   or the viewer's state change ([`crate::mask_viewer::event`]): `focus`, `live`, `request`
 //!   (bumped by the Preview mask button), `bids_dir`, `config_file`, `mask`, `combine`, `refine` (the recipe in
 //!   `--mask`, `--mask-combine` and `--mask-refine`'s grammar), `key` (a fingerprint of the mask's
-//!   settings, echoed in `mask_stats`) and `config` (the whole configuration), or `error`.
+//!   settings, echoed in `mask_stats`), `config` (the whole configuration), or `error`, and
+//!   `include`/`exclude` (the runs selected, as `--include`/`--exclude` patterns, or null).
 
 use std::path::Path;
 
@@ -430,8 +431,9 @@ pub(crate) fn state(app: &App) -> Value {
     })
 }
 
-/// What a `tui_mask` is made from besides the configuration: focus, live, request, BIDS dir, config file.
-type MaskInputs = (bool, bool, u64, String, String);
+/// What a `tui_mask` is made from besides the configuration: focus, live, request, BIDS dir,
+/// config file, and the run selection.
+type MaskInputs = (bool, bool, u64, String, String, (Option<Vec<String>>, Option<Vec<String>>));
 
 /// The link to the page for one TUI session.
 #[derive(Debug, Default)]
@@ -476,7 +478,8 @@ impl PageLink {
         }
         if app.viewer.linked {
             let config = app.config.clone().unwrap_or_else(|| crate::command::config_from_app(app).map_err(|e| e.to_string()));
-            let inputs = (app.mask_in_focus(), app.viewer.live, app.viewer.request, app.form.bids_dir.clone(), app.form.config_file.clone());
+            let inputs = (app.mask_in_focus(), app.viewer.live, app.viewer.request, app.form.bids_dir.clone(), app.form.config_file.clone(),
+                          app.filter_state.get_include_exclude());
             let same = match (&config, &self.mask_made_from) {
                 (Ok(c), Some((was, was_inputs))) => c == was && inputs == *was_inputs,
                 _ => false,
