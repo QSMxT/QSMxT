@@ -797,6 +797,8 @@ mod tests {
         assert_eq!(app.nifti_state.files().len(), 4);
         assert_eq!(app.nifti_state.output_dir, "/data/out-bids");
         assert!(app.page_previews);
+        assert_eq!(app.nifti_state.focus, crate::app::NiftiFocus::Filter);
+        app.nifti_state.focus = crate::app::NiftiFocus::File(0);
         assert_eq!(app.nifti_state.preview().map(|p| p.2), Some("sub-01_acq-nifti echo 1".to_string()));
         let bad = parse(r#"{"convert": {"from": "bids", "inputs": []}}"#).unwrap();
         assert!(bad.changes.is_empty() && bad.errors.len() == 1);

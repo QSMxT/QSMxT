@@ -153,9 +153,11 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
         }
     } else if is_nifti {
         match &app.nifti_state.focus {
-            crate::app::NiftiFocus::File(_) => "←/→: column · Enter: change it (Role: magnitude → phase → left out) · d: leave out · r: ask QSMxT again. ⚠ marks a guess to check",
-            crate::app::NiftiFocus::EchoTimes(_) => "Enter: echo times in ms, comma-separated, one per echo",
-            crate::app::NiftiFocus::FieldStrength => "Enter: field strength in tesla · p: 1.5, 3 or 7",
+            crate::app::NiftiFocus::Filter => "Enter or /: filter the images by path or subject · a: mark all shown",
+            crate::app::NiftiFocus::Subject(_) => "Enter/Space: open or close · m: mark its images · d: leave them out · n/f/x/s: relabel the subjects",
+            crate::app::NiftiFocus::File(_) => "←/→: column · Enter: change it, for every marked image when this one is marked (Role: magnitude → phase → left out) · Space: mark · d: leave out · r: ask QSMxT again. ⚠ marks a guess to check",
+            crate::app::NiftiFocus::EchoTimes(_) => "Enter: echo times in ms, comma-separated, one per echo: for every scan of this acquisition (or, on the last row, of all)",
+            crate::app::NiftiFocus::FieldStrength => "Enter: field strength in tesla, for every image · p: 1.5, 3 or 7",
             crate::app::NiftiFocus::B0Mode => "Enter: B0 from each image's orientation, or given as x, y, z",
             crate::app::NiftiFocus::B0Direction => "Enter: B0 direction, x, y, z in the images' voxel axes",
             crate::app::NiftiFocus::ConvertButton => "Enter: write the BIDS dataset (then it opens in BIDS mode)",

@@ -951,3 +951,58 @@ fn a_cell_is_edited_and_an_image_left_out() {
     assert!(app.nifti_state.focusable_items().contains(&NiftiFocus::B0Direction));
     assert_eq!(app.nifti_state.mapping.as_ref().unwrap().b0_dir, Some([0.0, 0.0, 1.0]));
 }
+
+#[test]
+fn twenty_subjects_are_edited_together() {
+    use qsmxt_io::testutils::{write_magnitude, write_phase};
+    let src = tempfile::tempdir().unwrap();
+    for s in 1..=20 {
+        let dir = src.path().join(format!("subj{s:02}"));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (protocol, tes) = if s > 17 { ("gre_fast", [0.004, 0.008]) } else { ("gre", [0.005, 0.011]) };
+        for (e, te) in tes.iter().enumerate() {
+            write_magnitude(&dir.join(format!("mag_e{}.nii", e + 1)));
+            write_phase(&dir.join(format!("phase_e{}.nii", e + 1)));
+            std::fs::write(dir.join(format!("mag_e{}.json", e + 1)), format!(r#"{{"EchoTime": {te}, "ProtocolName": "{protocol}", "ImageType": ["M"]}}"#)).unwrap();
+        }
+    }
+    let out = tempfile::tempdir().unwrap();
+    let mut app = App::new();
+    app.active_tab = TAB_INPUT;
+    app.input_mode = InputMode::NIfTI;
+    app.nifti_state.input_dir = src.path().to_string_lossy().into_owned();
+    app.nifti_state.output_dir = out.path().to_string_lossy().into_owned();
+    app.nifti_state.scan_input_directory();
+    app.active_field = App::INPUT_IO_FIELDS;
+    let ns = &app.nifti_state;
+    assert_eq!(ns.subjects().len(), 20);
+    // Collapsed: one row per subject, and two echo-time groups (17 and 3 subjects).
+    assert_eq!(ns.rows().len(), 20);
+    assert_eq!(ns.echo_groups.iter().map(|g| g.subjects).collect::<Vec<_>>(), [17, 3]);
+    assert_eq!(ns.echo_rows(), 3);
+    // Renumbered in one step, from the table.
+    app.nifti_state.focus = NiftiFocus::Subject(0);
+    app.handle_key(key(KeyCode::Char('n')));
+    assert_eq!(app.nifti_state.subjects().first().map(String::as_str), Some("01"));
+    assert_eq!(app.nifti_state.subjects().last().map(String::as_str), Some("20"));
+    // A subject opened, its images marked, and their session set at once.
+    app.handle_key(key(KeyCode::Enter));
+    app.nifti_state.focus = NiftiFocus::File(app.nifti_state.images_of(0)[0]);
+    app.handle_key(key(KeyCode::Char('m')));
+    assert_eq!(app.nifti_state.marked.len(), 4);
+    app.nifti_state.col = NiftiCol::Ses;
+    app.handle_key(key(KeyCode::Enter));
+    type_text(&mut app, "a");
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(app.nifti_state.files().iter().filter(|f| f.ses.as_deref() == Some("a")).count(), 4);
+    // Field strength once for all; the phase images take their magnitudes' echo times.
+    app.nifti_state.focus = NiftiFocus::FieldStrength;
+    app.handle_key(key(KeyCode::Char('p')));
+    assert!(app.nifti_state.issues.is_empty(), "{:?}", app.nifti_state.issues);
+    app.nifti_state.focus = NiftiFocus::ConvertButton;
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(app.input_mode, InputMode::Bids, "{:?}", app.error_message);
+    let subjects = std::fs::read_dir(out.path()).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("sub-")).count();
+    assert_eq!(subjects, 20);
+    assert!(out.path().join("sub-01/ses-a/anat/sub-01_ses-a_acq-nifti_echo-1_part-phase_MEGRE.nii").is_file());
+}

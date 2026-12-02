@@ -28,21 +28,18 @@ fn included(m: &Mapping) -> impl Iterator<Item = &MappedFile> {
 
 /// The echo-time groups of a mapping, in order of their first scan.
 pub fn echo_groups(m: &Mapping) -> Vec<EchoGroup> {
-    // Per scan: its acquisition, echo times, subject and where its times came from.
+    // Per scan: its acquisition and echo times.
     struct Scan {
         acquisition: (Option<String>, usize, Option<Vec<usize>>),
         tes: Vec<Option<f64>>,
-        sub: String,
-        from: BTreeSet<String>,
     }
     let mut scans: BTreeMap<String, Scan> = BTreeMap::new();
     for a in m.acquisitions() {
         let files: Vec<&MappedFile> = included(m).filter(|f| f.scan_key() == a.key).collect();
         let first = files[0];
-        let from = files.iter().filter_map(|f| f.sources.get("echo_time_ms").map(|s| s.from.clone())).collect();
         scans.insert(a.key.clone(), Scan {
             acquisition: (first.protocol.clone(), a.echoes.len(), first.dims.clone()),
-            tes: a.echo_times_ms.clone(), sub: first.sub.clone(), from,
+            tes: a.echo_times_ms.clone(),
         });
     }
     let mut groups: Vec<(Scan, EchoGroup)> = Vec::new();
