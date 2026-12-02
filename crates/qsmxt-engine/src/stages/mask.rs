@@ -141,6 +141,9 @@ pub struct MaskInputs {
     generated: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>)>>,
 }
 
+/// How many masking input images [`MaskInputs`] keeps, those the recipe reads and earlier ones.
+const INPUTS_KEPT: usize = 3;
+
 /// How many of the slow methods' masks [`MaskInputs`] keeps.
 const GENERATED_KEPT: usize = 4;
 
@@ -159,8 +162,8 @@ impl MaskInputs {
     /// The inputs `sections` and the refinements after combining need, of those not kept under
     /// the same key: built from the echoes `load` gives, as masking reads them
     /// ([`crate::stages::magnitude::masking_magnitudes`]), which is called only if one is
-    /// missing. Inputs kept under another key are dropped first, and so are those `sections` no
-    /// longer read.
+    /// missing. Inputs kept under another key are dropped first, and those `sections` no longer
+    /// read once more than [`INPUTS_KEPT`] would be held.
     pub fn fill<E: From<EngineError>>(
         &mut self,
         sections: &[MaskSection],
@@ -181,10 +184,12 @@ impl MaskInputs {
         let refinements = crate::stages::magnitude::refinements_read_magnitude(&config.masking.refinements);
         let wanted_magnitudes: Vec<MaskingInput> =
             wanted_images.iter().copied().chain(refinements.then_some(MaskingInput::Magnitude)).collect();
-        // Only what these sections read is kept: an image each input the recipe no longer uses
-        // would otherwise stay for the session (tens of MB each).
-        self.images.retain(|input, _| wanted_images.contains(input));
-        self.magnitudes.retain(|input, _| wanted_magnitudes.contains(input));
+        // Inputs the recipe no longer reads are kept for going back to them, but not without
+        // bound (tens of MB each): past [`INPUTS_KEPT`], those are let go.
+        if self.images.len() + wanted_images.len() > INPUTS_KEPT {
+            self.images.retain(|input, _| wanted_images.contains(input));
+            self.magnitudes.retain(|input, _| wanted_magnitudes.contains(input));
+        }
         if wanted_images.iter().all(|i| self.images.contains_key(i))
             && wanted_magnitudes.iter().all(|i| self.magnitudes.contains_key(i))
             && self.scanner_masked.is_some()

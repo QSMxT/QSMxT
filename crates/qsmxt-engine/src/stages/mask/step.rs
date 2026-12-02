@@ -107,7 +107,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                         return self.complete(Done {
                             stage: Stage::Mask(Pass::Main), algorithm: None, params: &params, outcome: None, key: &key,
                             outputs: &[Item::BrainMask],
-                        }, "Mask (custom)");
+                        });
                     }
                     self.log(Level::Warn, &format!(
                         "custom mask {origin} could not be conformed to the working grid — computing instead"));
@@ -138,7 +138,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.put(Item::BrainMask, Data::Mask(&mask))?;
         self.complete(Done {
             stage: Stage::Mask(Pass::Main), algorithm: None, params: &params, outcome: None, key: &key, outputs: &[Item::BrainMask],
-        }, "Mask creation")
+        })
     }
 
     /// The reliable-phase mask of a two-pass run, restricted to the main mask.
@@ -171,6 +171,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.put(Item::ReliableMask, Data::Mask(&restricted))?;
         self.complete(Done {
             stage, algorithm: None, params: &params, outcome: None, key: &key, outputs: &[Item::ReliableMask],
-        }, "Reliable-phase mask")
+        })
     }
 }

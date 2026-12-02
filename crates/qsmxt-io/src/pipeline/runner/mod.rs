@@ -404,6 +404,12 @@ struct RunObserver<'a> {
     started: Option<Instant>,
 }
 
+/// A step's name as the run record and the plan give it ([`qsmxt_engine::plan::Stage::label`]),
+/// for the events: one name for a step however a front end learns of it.
+fn step_label(step: &str) -> String {
+    qsmxt_engine::plan::Stage::from_name(step).map_or_else(|| step.to_string(), |s| s.label())
+}
+
 impl Observer for RunObserver<'_> {
     fn stage(&mut self, step: &str, algorithm: Option<&str>, event: StageEvent<'_>) {
         match event {
@@ -412,11 +418,11 @@ impl Observer for RunObserver<'_> {
                 self.started = Some(Instant::now());
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
                 crate::events::emit("step_started", serde_json::json!({
-                    "run": self.key, "step": step, "algorithm": algorithm, "what": what,
+                    "run": self.key, "step": step, "algorithm": algorithm, "what": what, "label": step_label(step),
                 }));
             }
             StageEvent::Cached => {
-                crate::events::emit("step_cached", serde_json::json!({ "run": self.key, "step": step }));
+                crate::events::emit("step_cached", serde_json::json!({ "run": self.key, "step": step, "label": step_label(step) }));
             }
             StageEvent::Finished(label) => {
                 self.bar = None;

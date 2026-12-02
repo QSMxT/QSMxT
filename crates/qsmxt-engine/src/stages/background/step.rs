@@ -59,7 +59,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             }
             return self.complete(Done {
                 stage, algorithm: Some(&algorithm), params: &params, outcome: None, key: &key, outputs: &outputs,
-            }, &format!("Background removal ({algorithm}), each echo"));
+            });
         }
         let local = if iqfm {
             let (phases, magnitudes) = self.phase_echoes()?;
@@ -100,9 +100,8 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         };
         self.put(Item::LocalField(pass), Data::Real(&local.local_field_ppm))?;
         self.put(Item::LocalFieldMask(pass), Data::Mask(&local.mask))?;
-        let label = if iqfm { format!("Background removal (iQFM){label}") } else { format!("Background removal ({algorithm}){label}") };
         self.complete(Done {
             stage, algorithm: Some(&algorithm), params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, &label)
+        })
     }
 }

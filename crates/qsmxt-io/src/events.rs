@@ -7,9 +7,12 @@
 //! started):
 //!
 //! - `run_started`: `bids_dir`, `output_dir`, `runs` (keys), `subjects`.
-//! - `step_started`: `run`, `step`, `algorithm`, `what` (the status line).
-//! - `step_cached`: `run`, `step` (done in an earlier invocation with the same settings).
+//! - `step_started`: `run`, `step`, `label`, `algorithm`, `what` (the status line).
+//! - `step_cached`: `run`, `step`, `label` (done in an earlier invocation with the same settings).
 //! - `step_finished`: `run`, `step`, `label`, `seconds`.
+//!
+//! A step's `label` is its stage's name ([`qsmxt_engine::plan::Stage::label`]), the same in every
+//! event and in the run record.
 //! - `output`: `run`, `step`, `path` (absolute), `kind` (`chi`, `field`, `magnitude`, `phase`,
 //!   `relaxometry`, `mask`, `segmentation`, `swi`, `table`, `report`), `label`, `units`,
 //!   `published` (among the run's outputs rather than an intermediate).

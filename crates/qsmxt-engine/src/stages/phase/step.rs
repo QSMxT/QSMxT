@@ -87,7 +87,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::ScalePhase, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "Rescale phase")
+        })
     }
 
     /// `scale_phase` for a scan given as real and imaginary parts: they become magnitude and
@@ -147,7 +147,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::ScalePhase, algorithm: None, params: &params, outcome, key: &key, outputs: &outputs,
-        }, "Rescale phase")
+        })
     }
 
     /// `scale_phase` for uncombined coils: every coil's echoes combined by MCPC-3D-S
@@ -222,7 +222,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage: Stage::ScalePhase, algorithm: Some("mcpc3ds"), params: &params, outcome: None, key: &key,
             outputs: &outputs,
-        }, "Coil combination")
+        })
     }
 
     /// The k-space Tukey window on every echo, on the acquired grid: phase scaling's phase and the
@@ -251,7 +251,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::TukeyWindow, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "Tukey window")
+        })
     }
 
     /// Every echo resampled to the working (axial) grid, magnitude and phase together
@@ -281,6 +281,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::ResampleAxial, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "Resample to axial")
+        })
     }
 }

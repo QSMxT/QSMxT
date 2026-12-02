@@ -502,11 +502,13 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         Ok(())
     }
 
-    /// Record a computed step, with what it decided while computed; `label` names it in the log.
-    pub(crate) fn complete(&mut self, c: Done<'_>, label: &str) -> Result<(), S::Error> {
-        let (step, algorithm) = (c.stage.name(), c.algorithm);
+    /// Record a computed step, with what it decided while computed. It is named by its stage
+    /// ([`Stage::label`]) in the log and the events, as in the run record and the plan, so a
+    /// front end shows one name for a step however it learnt of it.
+    pub(crate) fn complete(&mut self, c: Done<'_>) -> Result<(), S::Error> {
+        let (step, algorithm, label) = (c.stage.name(), c.algorithm, c.stage.label());
         self.record(c)?;
-        self.observer.stage(&step, algorithm, StageEvent::Finished(label));
+        self.observer.stage(&step, algorithm, StageEvent::Finished(&label));
         Ok(())
     }
 

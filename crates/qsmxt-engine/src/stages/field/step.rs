@@ -43,7 +43,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             self.observer.progress(n, n);
             return self.complete(Done {
                 stage: Stage::FieldMap, algorithm: Some(&algorithm), params: &params, outcome: None, key: &key, outputs: &outputs,
-            }, "Phase unwrapping");
+            });
         }
         let phase_items: Vec<Item> = (1..=n).map(|e| self.echo_phase(e)).collect();
         let phases = phase_items.iter().map(|i| self.store.real(i)).collect::<Result<Vec<_>, _>>()?;
@@ -95,6 +95,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let outcome = field.qsmart_fit_threshold.map(|t| ("qsmart_fit_threshold", serde_json::json!(t)));
         self.complete(Done {
             stage: Stage::FieldMap, algorithm: Some(&algorithm), params: &params, outcome, key: &key, outputs: &outputs,
-        }, "Phase unwrapping")
+        })
     }
 }
