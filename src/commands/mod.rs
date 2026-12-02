@@ -10,6 +10,7 @@ pub mod init;
 pub mod invert;
 pub mod mask;
 pub mod news;
+pub mod nifti_convert;
 pub mod qsmart;
 pub mod recommend;
 pub mod quality_map;
