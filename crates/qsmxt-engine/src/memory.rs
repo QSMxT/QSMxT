@@ -76,6 +76,17 @@ impl MemoryProfile {
     /// `qsmxt run`: native, its volumes in files, on a typical workstation's threads.
     pub const NATIVE: Self = Self { host: Host::Native, store: StoreKind::Disk, threads: 8 };
 
+    /// `qsmxt run` on `threads` threads.
+    pub fn native(threads: usize) -> Self {
+        Self { threads, ..Self::NATIVE }
+    }
+
+    /// `qsmxt run` on `threads` threads where this is built: in a browser for a WebAssembly
+    /// build (the browser's `qsmxt`, its files outside the heap), natively otherwise.
+    pub fn this_build(threads: usize) -> Self {
+        if cfg!(target_arch = "wasm32") { Self::browser(threads) } else { Self::native(threads) }
+    }
+
     /// A browser run on `threads` threads, its volumes kept outside the WASM heap (qsmbly).
     pub fn browser(threads: usize) -> Self {
         Self { host: Host::Browser, store: StoreKind::Disk, threads }
@@ -126,10 +137,12 @@ pub fn estimate(plan: &Plan, facts: &ScanFacts, profile: &MemoryProfile) -> Memo
     let mut steps = Vec::with_capacity(plan.steps.len());
     for step in &plan.steps {
         let need = step_need(step, config, &s);
+        // The same safety margin on both hosts: measured peaks (resident memory natively, the
+        // heap in a browser) land 1.0-1.4x below the estimate on the example and twice its voxels.
         let held = match profile.host {
             // Natively a step reads its networks' weights itself.
             Host::Native => (need + step.models.iter().map(|id| model_bytes(id)).sum::<u64>()) * 13 / 10,
-            Host::Browser => BROWSER_RUNTIME_BYTES + weights + need,
+            Host::Browser => (BROWSER_RUNTIME_BYTES + weights + need) * 13 / 10,
         };
         steps.push(held + resident);
         if profile.store == StoreKind::Memory {
@@ -159,6 +172,8 @@ struct Scan {
     coils: u64,
     /// A MESE acquisition comes with the scan.
     mese: bool,
+    /// Voxel size in mm, when known.
+    voxel: Option<(f64, f64, f64)>,
     host: Host,
     threads: u64,
 }
@@ -176,6 +191,7 @@ impl Scan {
             echoes: facts.n_echoes.max(1) as u64,
             coils: facts.n_coils.max(1) as u64,
             mese: facts.mese_echo_times.is_some(),
+            voxel: facts.voxel_size,
             host: profile.host,
             threads: profile.threads.max(1) as u64,
         }
@@ -225,9 +241,12 @@ fn step_need(step: &Step, config: &PipelineConfig, s: &Scan) -> u64 {
     let mask_recipe = |sections: &[MaskSection]| mask_need(sections, s, false);
     match step.stage {
         Stage::Load => 0,
-        // One echo at a time; uncombined coils are combined (MCPC-3D-S) first, with every coil's
-        // phase and magnitude held at once.
+        // Uncombined coils are combined (MCPC-3D-S) first, with every coil's phase and magnitude
+        // held at once.
         Stage::ScalePhase if s.coils > 1 => (2 * s.coils * e + 4 + 2 * e) * F64 * n,
+        // `qsmxt run` holds every echo's phase as read and as scaled (peak resident memory: 0.33 GB
+        // on the example, 0.64 GB on twice its voxels); qsmbly's store one echo at a time.
+        Stage::ScalePhase if s.host == Host::Native => s.v(8 * e + 16),
         Stage::ScalePhase => s.v(8),
         // The k-space Tukey window holds the echo's phase and magnitude, its complex image and
         // the FFT's scratch (counted, not measured).
@@ -356,9 +375,11 @@ fn unwrap_need(config: &PipelineConfig, s: &Scan) -> u64 {
         // Each echo unwrapped and kept, then the linear fit.
         return (25 * e + 56) * n;
     }
-    // Phase-offset removal: the echoes, the offsets and their smoothing, and ROMEO for each
-    // echo, the echoes in parallel, each with its own weights and region-growing state.
-    (34 * e + 62) * n + romeo_threads(s) * ROMEO_PER_ECHO_THREAD * n
+    // Phase-offset removal: the echoes, the offsets and their smoothing, and ROMEO's multi-echo
+    // unwrapping (ROMEO.jl's, QSM.rs#429), whose working memory does not grow with the threads:
+    // measured by peak resident memory natively on the example (1.41 GB on 1, 2, 4 and 8 threads)
+    // and as the heap of the browser's `qsmxt` (1.38 GB on 1 and 4 threads).
+    (34 * e + 62) * n
 }
 
 /// PRELUDE's working memory for the one echo it unwraps at a time, per voxel (an allowance; see
@@ -368,21 +389,6 @@ const PRELUDE_PER_ECHO: u64 = 40;
 /// MEDI's region growing's working memory for the one echo it unwraps at a time, per voxel (its
 /// arrays; see `unwrap_need`).
 const MEDI_REGION_GROWING_PER_ECHO: u64 = 41;
-
-/// ROMEO's per-echo working memory, held once per echo unwrapped at the same time.
-const ROMEO_PER_ECHO_THREAD: u64 = 31;
-
-/// Echoes' worth of ROMEO working memory held beyond the first, with phase-offset removal on
-/// several threads. Natively up to one per echo (measured on the example's 5 echoes: 1.9–2.5 GB
-/// on 8 threads against 1.4 GB on one, as rayon splits the work); a browser's pool keeps it to
-/// about two whatever its size (measured on 4 and 16 threads).
-fn romeo_threads(s: &Scan) -> u64 {
-    match (s.host, s.threads) {
-        (_, 1) => 0,
-        (Host::Native, t) => t.min(s.echoes),
-        (Host::Browser, t) => (t - 1).min(2),
-    }
-}
 
 /// TGV's bytes per voxel: its f32 workspace over the brain's bounding box (the whole volume, at
 /// worst), the inputs and outputs.
@@ -465,15 +471,21 @@ fn dl_need(s: &Scan, config: &PipelineConfig, net: Net) -> u64 {
 fn bg_removal_need(config: &PipelineConfig, s: &Scan) -> u64 {
     let n = s.n;
     match config.bg_removal.algorithm {
-        // V-SHARP: the field's FFT and per-radius kernels, masks and filtered fields. A 1 mm
-        // isotropic working grid (the default) adds the resampled copies plus V-SHARP on the
-        // cropped working grid: 1.5x on the 1 mm example (0.66 -> 1.01 GB), 2.1x on UKB
-        // 0.8x0.8x3 mm (0.37 -> 0.78 GB). The finest-voxel grid grows with the anisotropy ratio
-        // (3.75x the voxels for UKB); budget for ratios up to ~4.
-        BfAlgorithm::Vsharp => match config.bg_removal.vsharp.grid {
-            crate::VsharpGrid::Native => 110 * n,
-            crate::VsharpGrid::Isotropic => 210 * n,
-            crate::VsharpGrid::Finest => 440 * n,
+        // V-SHARP: the field's FFT and per-radius kernels, masks and filtered fields, on the
+        // acquired grid when it is the working grid (0.66 GB counted by allocation, 0.87 GB peak
+        // resident memory on the 1 mm example at the default 1 mm grid). On a resampled working
+        // grid, the same over its voxels and the field, the local field and the background
+        // brought back on the acquired grid: 1.09 GB peak resident on the example resampled to
+        // 0.79 mm (twice the voxels; half of them on the 1 mm grid), 2.1x the native grid's on
+        // UKB 0.8x0.8x3 mm (0.37 -> 0.78 GB). With the voxels not known, budget for a working
+        // grid up to ~1.5x the voxels, or ~4x for the finest grid.
+        BfAlgorithm::Vsharp => match vsharp_working_voxels(config, s) {
+            Some(w) if w == n => 125 * n,
+            Some(w) => 125 * w + 24 * n,
+            None => match config.bg_removal.vsharp.grid {
+                crate::VsharpGrid::Finest => 440 * n,
+                _ => 210 * n,
+            },
         },
         // PDF: every echo's magnitude (8 B per voxel per echo) and the noise map made from it,
         // on the acquired grid, and the solve on the mask's bounding box padded by `n_pad` voxels
@@ -508,6 +520,28 @@ fn bg_removal_need(config: &PipelineConfig, s: &Scan) -> u64 {
     }
 }
 
+/// The voxels of V-SHARP's working grid: the acquired grid's on the native grid or when the voxels
+/// are already at the grid's spacing (within qsm-core's 1 %), else the acquired field of view at
+/// the spacing (at most; qsm-core crops it to the mask). `None` when that needs the voxel size and
+/// it is not known.
+fn vsharp_working_voxels(config: &PipelineConfig, s: &Scan) -> Option<u64> {
+    let tol = qsm_core::bgremove::VsharpGrid::ANISOTROPY_TOLERANCE;
+    let v = &config.bg_removal.vsharp;
+    let (a, b, c) = match (v.grid, s.voxel) {
+        (crate::VsharpGrid::Native, _) => return Some(s.n),
+        (_, None) => return None,
+        (_, Some(voxel)) => voxel,
+    };
+    let spacing = match v.grid {
+        crate::VsharpGrid::Finest => a.min(b).min(c),
+        _ => v.grid_spacing,
+    };
+    if [a, b, c].iter().all(|&d| (d - spacing).abs() <= spacing * tol) {
+        return Some(s.n);
+    }
+    Some((s.n as f64 * a * b * c / spacing.powi(3)).ceil() as u64)
+}
+
 /// Voxels of the acquired grid zero-padded by `pad` voxels per side on each axis.
 fn padded_voxels(s: &Scan, pad: [usize; 3]) -> u64 {
     (0..3).map(|a| (s.dims[a] + 2 * pad[a]) as u64).product()
@@ -523,7 +557,9 @@ fn inversion_need(config: &PipelineConfig, s: &Scan) -> u64 {
         QsmAlgorithm::Tkd => 74 * n,
         QsmAlgorithm::Tsvd => 74 * n,
         QsmAlgorithm::Tikhonov => 82 * n,
-        QsmAlgorithm::Ilsqr => 242 * n,
+        // iLSQR: 1.46 GB counted by allocation and 1.28 GB peak resident memory natively on the
+        // example; between the two, since the margin covers the rest.
+        QsmAlgorithm::Ilsqr => 222 * n,
         QsmAlgorithm::Star => star_need(config, s),
         QsmAlgorithm::Lsqr => 147 * n,
         QsmAlgorithm::Tv => 147 * n,
@@ -703,14 +739,31 @@ pub fn estimate_peak_memory_bytes(
     has_magnitude: bool,
     config: &PipelineConfig,
 ) -> u64 {
-    let n_echoes = n_echoes.max(1);
+    run_peak_bytes(&RunScan { dims: (nx, ny, nz), n_echoes, n_coils, has_magnitude }, config, &MemoryProfile::NATIVE)
+}
+
+/// What [`run_peak_bytes`] needs to know of a scan: its grid, echoes, coils and magnitude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunScan {
+    pub dims: (usize, usize, usize),
+    pub n_echoes: usize,
+    /// Uncombined receive-coil channels (1 for combined data).
+    pub n_coils: usize,
+    pub has_magnitude: bool,
+}
+
+/// A run's peak on `profile`'s host and threads: the peak of [`estimate`] over its plan. The
+/// executors size their thread pools and concurrent runs, and a Slurm job its memory, from this
+/// on the threads the run will have.
+pub fn run_peak_bytes(scan: &RunScan, config: &PipelineConfig, profile: &MemoryProfile) -> u64 {
+    let n_echoes = scan.n_echoes.max(1);
     let facts = ScanFacts {
-        dims: (nx, ny, nz),
+        dims: scan.dims,
         voxel_size: None,
         n_echoes,
         echo_times: (1..=n_echoes).map(|e| 0.005 * e as f64).collect(),
-        has_magnitude,
-        n_coils: n_coils.max(1),
+        has_magnitude: scan.has_magnitude,
+        n_coils: scan.n_coils.max(1),
         real_imaginary: false,
         field_strength: 3.0,
         nominal_field_strength: None,
@@ -719,7 +772,7 @@ pub fn estimate_peak_memory_bytes(
         mese_echo_times: None,
         custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
     };
-    crate::plan::plan(config, &facts).peak_memory_bytes
+    crate::plan::plan_for(config, &facts, profile).peak_memory_bytes
 }
 
 /// Format a byte count as a human-readable string (e.g. "3.4 GB").
@@ -890,7 +943,8 @@ mod tests {
                       plan_for(&tkd, &example(), &MemoryProfile::browser(4)));
         let xqsm_weights = model_bytes("xqsm");
         assert!(xqsm_weights > 20_000_000);
-        assert_eq!(step_bytes(&a, "magnitude") - step_bytes(&b, "magnitude"), xqsm_weights);
+        // With the estimate's 1.3x margin (and its rounding).
+        assert!((step_bytes(&a, "magnitude") - step_bytes(&b, "magnitude")).abs_diff(xqsm_weights * 13 / 10) <= 1);
         assert_eq!(a.memory_budget_bytes, Some(WASM32_HEAP_BYTES));
     }
 
@@ -1044,14 +1098,15 @@ mod tests {
         let r2 = |patch| with(|c| { c.pipeline.do_r2primemap = true; c.separation.r2primenet.patch = patch; });
         assert!(at(&r2([192, 192, 128]), "r2_r2prime", 1) > at(&r2([128, 128, 64]), "r2_r2prime", 1));
 
-        // Unwrapping: more echoes and, natively, more threads; Laplacian below ROMEO.
+        // Unwrapping: more echoes, not more threads (ROMEO's multi-echo unwrapping, QSM.rs#429);
+        // Laplacian below ROMEO.
         let d = PipelineConfig::default();
         let mut three = example();
         three.n_echoes = 3;
         three.echo_times.truncate(3);
         let unwrap = |f: &ScanFacts, c: &PipelineConfig, t| step_bytes(&plan_for(c, f, &MemoryProfile { threads: t, ..MemoryProfile::NATIVE }), "unwrap");
         assert!(unwrap(&f, &d, 1) > unwrap(&three, &d, 1));
-        assert!(unwrap(&f, &d, 8) > unwrap(&f, &d, 1));
+        assert_eq!(unwrap(&f, &d, 8), unwrap(&f, &d, 1));
         let bare_laplacian = with(|c| {
             c.field_mapping.unwrapping_algorithm = UnwrappingAlgorithm::Laplacian;
             c.field_mapping.phase_offset_removal = false;

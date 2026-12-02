@@ -314,9 +314,8 @@ fn print_dry_run(
     for run in runs {
         let (nx, ny, nz) = run.dims;
         let n_coils = run.coils.as_ref().map_or(1, |c| c.len());
-        let est = qsmxt_engine::memory::estimate_peak_memory_bytes(
-            nx, ny, nz, run.echoes.len(), n_coils, run.has_magnitude, config,
-        );
+        let scan = qsmxt_engine::memory::RunScan { dims: (nx, ny, nz), n_echoes: run.echoes.len(), n_coils, has_magnitude: run.has_magnitude };
+        let est = qsmxt_engine::memory::run_peak_bytes(&scan, config, &qsmxt_engine::memory::MemoryProfile::this_build(n_procs));
         println!(
             "  {} ({} echo(es){}, {}x{}x{}, B0={:.1}T{}, est. {})",
             run.key,
@@ -338,25 +337,13 @@ fn print_dry_run(
     }
 
     if let Some(mem) = mem_limit_bytes {
-        let per_run_max = runs
-            .iter()
-            .map(|r| {
-                qsmxt_engine::memory::estimate_peak_memory_bytes(
-                    r.dims.0, r.dims.1, r.dims.2,
-                    r.echoes.len(), r.coils.as_ref().map_or(1, |c| c.len()), r.has_magnitude, config,
-                )
-            })
-            .max()
-            .unwrap_or(0);
-        let max_concurrent = (mem.checked_div(per_run_max))
-            .map(|v| (v.max(1) as usize).min(n_procs))
-            .unwrap_or(n_procs);
+        let (c, _) = executor::local::plan_concurrency(runs, config, n_procs, Some(mem));
         println!();
         println!(
             "Memory: {} available{}, max {} concurrent run(s)",
             qsmxt_engine::memory::format_bytes(mem),
             mem_limit_source,
-            max_concurrent,
+            c.runs,
         );
     }
 }
