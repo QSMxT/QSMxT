@@ -1412,6 +1412,32 @@ frangi_c = 400.0
         assert!(generate_command(&config).says("--qsm-per-echo true"));
     }
 
+    /// A per-echo tick the inversion rules out (TGV, QSMART, iQSM) does not apply: it is not in the
+    /// command, and the echo-combination settings, which do apply, stay shown and said.
+    #[test]
+    fn a_per_echo_tick_the_inversion_rules_out_leaves_the_echoes_combined() {
+        for inversion in [QsmAlgorithm::Tgv, QsmAlgorithm::Qsmart, QsmAlgorithm::Iqsm] {
+            let mut config = PipelineConfig::default();
+            config.inversion.algorithm = inversion;
+            config.qsm.per_echo = true;
+            config.field_mapping.b0_estimation = B0Estimation::LinearFit;
+            config.field_mapping.bipolar_correction = true;
+            let shown: Vec<&str> = crate::schema::settings_view(&config, &crate::schema::ViewFacts::default())
+                .into_iter().filter(|v| v.visible).map(|v| v.path).collect();
+            assert!(!shown.contains(&"qsm.per_echo"), "{inversion}");
+            let cmd = generate_command(&config);
+            assert!(!cmd.says("--qsm-per-echo"), "{inversion}: {cmd}");
+            if inversion != QsmAlgorithm::Iqsm {
+                // iQSM takes the wrapped phase: no field mapping at all.
+                for path in ["field_mapping.b0_estimation", "field_mapping.phase_offset_removal", "field_mapping.bipolar_correction"] {
+                    assert!(shown.contains(&path), "{inversion}: {path}");
+                }
+                assert!(cmd.says("--b0-estimation linear-fit"), "{inversion}: {cmd}");
+                assert!(cmd.contains("--bipolar-correction"), "{inversion}: {cmd}");
+            }
+        }
+    }
+
     #[test]
     fn test_qsm_reference_none() {
         let mut c = PipelineConfig::default();

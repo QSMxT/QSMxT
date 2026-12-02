@@ -156,7 +156,9 @@ fn echo_combination() -> Vec<Def> {
         d("qsm.per_echo", FieldMap, "Per-echo QSM", "Reconstruct a QSM from each echo on its own (each echo's field map, background removal, inversion and referencing) and report their mean as the QSM, with each echo's map, instead of one QSM from the echo-combined field map. Multi-echo only", Bool).basic().flag("--qsm-per-echo")
         .gui("Reconstruct a QSM from each echo on its own and report their mean, instead of one QSM from the echo-combined field map")
         .cli("Reconstruct a QSM from each echo on its own (each echo's phase unwrapped and divided by its echo time, then background removal, dipole inversion and referencing per echo) and publish each echo's map (`desc-echo<n>_Chimap`) and their mean as the QSM (`Chimap`), instead of one QSM from the echo-combined field map. The echo combination (--b0-estimation), phase-offset removal and bipolar correction do not run. DECOMPOSE takes the echoes' maps. Multi-echo only; not with TGV, QSMART, iQSM, iQFM, two-pass, or χ-separation methods that fit the local field")
-        .bool_value().value_name("BOOL"),
+        .bool_value().value_name("BOOL")
+        // TGV, QSMART, iQSM(+), iQFM, two-pass and field-fitting χ-separation have no per-echo form.
+        .when(|x| crate::bridge::per_echo_conflict(x.c).is_none()),
         d("field_mapping.b0_estimation", FieldMap, "B0 estimation", "", Enum(vec![
             o("weighted-avg", "weighted-avg", "Weighted average", "Weighted average of phase/TE across echoes (default)"),
             o("linear-fit", "linear-fit", "Linear fit", "Magnitude-weighted linear fit of phase vs TE"),

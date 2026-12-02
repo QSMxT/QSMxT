@@ -147,7 +147,8 @@ pub(crate) struct Ctx<'a> {
     pub romeo: bool,
     /// PRELUDE unwraps the phase (its settings apply).
     pub prelude: bool,
-    /// The echoes are combined into one field map: not a per-echo QSM (`qsm.per_echo`).
+    /// The echoes are combined into one field map: not a per-echo QSM (`qsm.per_echo`, where it
+    /// applies).
     pub combines: bool,
     pub multi_coil: bool,
     /// A selected method only works on axial data, so oblique data is resampled to axial
@@ -243,7 +244,8 @@ fn ctx<'a>(c: &'a PipelineConfig, facts: &ViewFacts) -> Ctx<'a> {
         laplacian: c.field_mapping.unwrapping_algorithm == UnwrappingAlgorithm::Laplacian,
         romeo: c.field_mapping.unwrapping_algorithm == UnwrappingAlgorithm::Romeo,
         prelude: c.field_mapping.unwrapping_algorithm == UnwrappingAlgorithm::Prelude,
-        combines: !c.qsm.per_echo,
+        // A per-echo tick the configuration rules out leaves the echoes combined.
+        combines: !(c.qsm.per_echo && crate::bridge::per_echo_conflict(c).is_none()),
         multi_coil: facts.multi_coil.unwrap_or(true),
         axial_forced: !crate::bridge::axial_only_algorithms(
             c, crate::bridge::RunOrientationFacts { has_measured_r2: false }).is_empty(),

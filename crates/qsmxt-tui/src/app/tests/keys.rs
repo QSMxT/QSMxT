@@ -442,7 +442,8 @@ fn qsm_sections_stay_and_say_whether_their_stage_runs() {
 }
 
 /// With TGV, the Field map page says it is skipped for a single echo, has no note for several
-/// echoes, and with the count unknown says only that single-echo TGV does not use it.
+/// echoes, and with the count unknown says only that single-echo TGV does not use it. It has no
+/// per-echo QSM.
 #[test]
 fn tgv_field_map_note_follows_the_echo_count() {
     let mut app = App::new();
@@ -462,6 +463,13 @@ fn tgv_field_map_note_follows_the_echo_count() {
     app.filter_state.num_echoes = String::new();
     assert_eq!(app.section_state(Page::FieldMap), SectionState::On);
     assert_eq!(notes(&app), vec![crate::settings_rows::FIELD_MAP_SINGLE_ECHO_NOTE.to_string()]);
+    // A per-echo tick left from another inversion does not apply to TGV: its row goes, and the
+    // echo combination it would replace stays.
+    app.form.settings.set("qsm.per_echo", true);
+    let fields: Vec<_> = app.page_rows(Page::FieldMap).iter().filter_map(row_field).collect();
+    assert!(!fields.contains(&"qsm.per_echo"), "{fields:?}");
+    assert!(fields.contains(&"field_mapping.b0_estimation"), "{fields:?}");
+    assert!(!crate::command::config_from_app(&app).unwrap().qsm.per_echo, "saved as its default");
 }
 
 /// The QSM group holds QSM's stages and the outputs made from χ (χ-separation, SMWI); SWI,
