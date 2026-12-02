@@ -5,9 +5,10 @@
 //! - `browser`: qsmbly's run worker posts the WASM heap's size as each step finishes. The heap
 //!   only grows, so a step whose figure is above the one before set it, and its estimate must be
 //!   within the margin; any other step's estimate must not exceed the heap by more than the margin.
-//!   A record `isolated` at a step ran it in a fresh worker, its earlier steps cached.
+//!   A record `isolated` at a step ran it in a fresh worker, its earlier steps cached. The
+//!   estimate is taken without its safety margin ([`MARGIN`]), as for a `native` record.
 //! - `harness`: QSM.rs's WASM harness, one network single-threaded, the heap after it (or out
-//!   of memory: the estimate must then exceed the heap).
+//!   of memory: the estimate must then exceed the heap), without the margin as above.
 //! - `native`: allocations counted per step natively, the volumes held outside the count: the
 //!   step's own need, which the native estimate is (before its margin for the allocator).
 //! - `rss`: `qsmxt run`'s resident memory, sampled every 10 ms and taken per step (its peak
@@ -18,7 +19,8 @@
 //!   mask.) A record may give its
 //!   own `dims` (a scan resampled from the example), and its `voxel_size`.
 //! - `wasi`: the browser's `qsmxt run` (a WASI build on the page's files), the heap at the run's
-//!   end: the browser estimate's peak must cover it, by at most [`RSS_OVER`].
+//!   end: the browser estimate's peak, its margin included, must cover it, by at most
+//!   [`RSS_OVER`], as for an `rss` record's peak.
 //!
 //! The margin: an estimate may be at most [`UNDER`] below a measurement and at most [`OVER`]
 //! above it. Under-estimating lets a run fail; over-estimating only warns too early.
@@ -49,10 +51,15 @@ fn stale_unwrap(r: &Value, step: &str) -> bool {
     step == "unwrap" && r["threads"].as_u64().unwrap() > 1
 }
 
+/// The safety margin both hosts' estimates carry (`memory::estimate`). The `native`, `browser`
+/// and `harness` records are compared with the estimate without it; the `rss` and `wasi` records,
+/// a run's whole memory, with it.
+const MARGIN: f64 = 1.3;
+
 const UNDER: f64 = 0.10;
 const OVER: f64 = 0.30;
 
-/// How far above a resident-memory measurement the native estimate may be: its 1.3× margin, and
+/// How far above a resident-memory or `wasi` heap measurement the estimate may be: its margin, and
 /// a little for steps that hold less than they are allowed.
 const RSS_OVER: f64 = 0.45;
 /// Resident steps below this are the process itself and what earlier steps left with the
@@ -166,7 +173,8 @@ fn the_estimate_is_within_the_margin_of_every_measurement() {
                         high = high.max(heap);
                         continue;
                     }
-                    let est = estimate(&p, step) as f64;
+                    // The estimate's 1.3× margin out, as for a native record.
+                    let est = estimate(&p, step) as f64 / MARGIN;
                     // The step that grew the heap set it; the first of an isolated run did too.
                     let set_it = heap > high * 1.001 && (i > 0 || !r["isolated"].is_null() || step != "load");
                     if step == "load" {
@@ -182,7 +190,7 @@ fn the_estimate_is_within_the_margin_of_every_measurement() {
             }
             "harness" => {
                 let p = plan_for(&config(&fx, r, true), &facts(&fx, 5), &MemoryProfile::browser(threads));
-                let est = estimate(&p, r["step"].as_str().unwrap()) as f64;
+                let est = estimate(&p, r["step"].as_str().unwrap()) as f64 / MARGIN;
                 if r["out_of_memory"].as_bool() == Some(true) {
                     if est <= WASM32_HEAP_BYTES as f64 {
                         misses.push(format!("{name}: ran out of the {} heap, but estimated {}", gb(WASM32_HEAP_BYTES as f64), gb(est)));
@@ -206,8 +214,8 @@ fn the_estimate_is_within_the_margin_of_every_measurement() {
                     if need < 50e6 {
                         continue;
                     }
-                    // The native estimate carries a 1.3× margin for the allocator and file I/O.
-                    let est = estimate(&p, step) as f64 / 1.3;
+                    // The estimate carries a 1.3× margin for the allocator and file I/O.
+                    let est = estimate(&p, step) as f64 / MARGIN;
                     misses.extend(off(format!("{name} {step}"), est, need));
                     checked += 1;
                 }
