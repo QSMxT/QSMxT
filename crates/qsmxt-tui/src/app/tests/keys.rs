@@ -441,6 +441,29 @@ fn qsm_sections_stay_and_say_whether_their_stage_runs() {
     assert!(rows(&app, Page::ComputeQsm).iter().any(|r| matches!(r, PipelineRow::Note { text } if text.contains("QSM → SMWI"))));
 }
 
+/// With TGV, the Field map page says it is skipped for a single echo, has no note for several
+/// echoes, and with the count unknown says only that single-echo TGV does not use it.
+#[test]
+fn tgv_field_map_note_follows_the_echo_count() {
+    let mut app = App::new();
+    app.set_qsm_algorithm(QSM_ALGO_OPTIONS.iter().position(|o| *o == "tgv").unwrap());
+    let notes = |app: &App| -> Vec<String> {
+        app.page_rows(Page::FieldMap).iter()
+            .filter_map(|r| match r { PipelineRow::Note { text } => Some(text.to_string()), _ => None }).collect()
+    };
+    app.filter_state.num_echoes = "1".into();
+    assert_eq!(app.section_state(Page::FieldMap), SectionState::NotApplicable);
+    assert!(notes(&app).iter().any(|n| n.contains("No field mapping")), "{:?}", notes(&app));
+    for n in [2, 4] {
+        app.filter_state.num_echoes = n.to_string();
+        assert_eq!(app.section_state(Page::FieldMap), SectionState::On);
+        assert!(notes(&app).is_empty(), "{n} echoes: {:?}", notes(&app));
+    }
+    app.filter_state.num_echoes = String::new();
+    assert_eq!(app.section_state(Page::FieldMap), SectionState::On);
+    assert_eq!(notes(&app), vec![crate::settings_rows::FIELD_MAP_SINGLE_ECHO_NOTE.to_string()]);
+}
+
 /// The QSM group holds QSM's stages and the outputs made from χ (χ-separation, SMWI); SWI,
 /// from the phase alone, is an other output.
 #[test]
