@@ -54,6 +54,7 @@ mod store;
 mod values;
 
 use layout::*;
+pub(crate) use layout::FIELD_MAP_SINGLE_ECHO_NOTE;
 use values::*;
 
 pub use rows::is_value_row;
