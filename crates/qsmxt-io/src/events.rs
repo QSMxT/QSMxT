@@ -14,8 +14,9 @@
 //!   `relaxometry`, `mask`, `segmentation`, `swi`, `table`, `report`), `label`, `units`,
 //!   `published` (among the run's outputs rather than an intermediate).
 //! - `warning`, `error`: `message`, `target`.
-//! - `run_finished`: `ok`, `seconds`, `runs`, `output_dir`, `methods` (the dataset's methods
-//!   text, when written), `error` (when it failed).
+//! - `run_done`: `run`, `ok`, `seconds`, `error` (when it failed): one run of several has ended.
+//! - `run_finished`: `ok`, `seconds`, `runs` (keys, as in `run_started`), `output_dir`, `methods`
+//!   (the dataset's methods text, when written), `error` (when it failed).
 //!
 //! The events are emitted where every run goes through, not by each algorithm: the run's
 //! observer (steps), its file store (outputs), the logger (warnings, errors) and `qsmxt run`

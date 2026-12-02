@@ -232,7 +232,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         match prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry) {
             Ok(p) => p,
             Err(e) => {
-                run_finished_event(&Err(e.to_string()), &derivatives_dir, 0);
+                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[]);
                 return Err(e);
             }
         };
@@ -277,17 +277,18 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     }));
     let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates };
     let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
-    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, runs.len());
+    let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
+    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys);
     result
 }
 
 /// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.
-fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, n_runs: usize) {
+fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, runs: &[String]) {
     let methods = derivatives_dir.join("methods.md");
     qsmxt_io::events::emit("run_finished", serde_json::json!({
         "ok": result.is_ok(),
         "error": result.as_ref().err(),
-        "runs": n_runs,
+        "runs": runs,
         "output_dir": qsmxt_io::events::absolute(derivatives_dir),
         "methods": methods.is_file().then(|| qsmxt_io::events::absolute(&methods)),
     }));

@@ -122,6 +122,11 @@ pub fn execute_local(
                 }
                 Err(e) => error!("{}: FAILED after {:.1}s - {}", run.key, elapsed.as_secs_f64(), e),
             }
+            // Each run's end, for a front end following several ([`crate::events`]).
+            crate::events::emit("run_done", serde_json::json!({
+                "run": run.key.to_string(), "ok": result.is_ok(),
+                "error": result.as_ref().err().map(|e| e.to_string()), "seconds": elapsed.as_secs_f64(),
+            }));
 
             result
         })
