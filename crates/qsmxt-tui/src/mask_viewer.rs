@@ -2,7 +2,8 @@
 //! and the TUI stays where the mask is edited ([`crate::browser`] carries the messages).
 //!
 //! The page says it has a viewer (`"viewer": true`); from then on the Masking section shows a
-//! line of its keys (`p` preview the mask in the viewer, `l` live preview on or off) and what the
+//! line of its keys (`p` preview the mask in the viewer, `l` live preview on or off; on by
+//! default, and the page previews live only while the Masking section is open) and what the
 //! last preview found (volume, voxels, pieces, holes, the threshold used). Each change of the
 //! mask's settings, of focus, of live preview or a `p` is told to the page as a `tui_mask` event
 //! ([`event`]); the page previews and answers with `mask_stats` or `mask_error`. Native builds
@@ -17,11 +18,12 @@ use serde_json::{json, Value};
 use crate::app::{App, Page, TAB_RECONSTRUCTION};
 
 /// The viewer as the TUI knows it.
-#[derive(Debug, Default, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MaskViewer {
     /// The page has a mask viewer (it said so): the keys and the statistics show.
     pub linked: bool,
-    /// Live preview: the page previews every change of the mask's settings.
+    /// Live preview: while the Masking section is open, the page previews every change of the
+    /// mask's settings. On unless turned off (`l`).
     pub live: bool,
     /// Bumped by `p`: the page previews when the number changes.
     pub request: u64,
@@ -31,6 +33,12 @@ pub struct MaskViewer {
     pub stats: Option<MaskStats>,
     /// Why the last preview failed.
     pub error: Option<String>,
+}
+
+impl Default for MaskViewer {
+    fn default() -> Self {
+        MaskViewer { linked: false, live: true, request: 0, busy: false, stats: None, error: None }
+    }
 }
 
 /// What the page found in a preview (`mask_stats`).
@@ -255,6 +263,7 @@ mod tests {
         assert_eq!(viewer_set(&json!(true)).unwrap(), ViewerSet { linked: true, ..Default::default() });
         assert_eq!(viewer_set(&json!({"live": true})).unwrap(), ViewerSet { linked: true, live: Some(true), ..Default::default() });
         let mut a = App::new_for_trial();
+        a.viewer.live = false;
         a.set_viewer(viewer_set(&json!({"live": true, "preview": true})).unwrap());
         assert_eq!((a.viewer.linked, a.viewer.live, a.viewer.request), (true, true, 1));
         assert!(viewer_set(&json!({"zoom": 1})).is_err());
@@ -268,9 +277,13 @@ mod tests {
         let p = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE);
         assert!(!a.handle_viewer_key(p), "not linked: native builds have no viewer");
         a.viewer.linked = true;
+        assert!(a.viewer.live, "live preview is on by default");
         assert!(a.handle_viewer_key(p));
         assert_eq!(a.viewer.request, 1);
-        assert!(a.handle_viewer_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE)));
+        let l = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE);
+        assert!(a.handle_viewer_key(l));
+        assert!(!a.viewer.live);
+        assert!(a.handle_viewer_key(l));
         assert!(a.viewer.live);
         assert_eq!(a.viewer.request, 2, "turning live preview on previews at once");
         a.subtab_focus = true;
@@ -314,6 +327,8 @@ mod tests {
         assert!(!bad);
         assert_eq!(text, "Mask: 1234.6 mL · 160,000 voxels · 1 piece · 2 holes · Otsu threshold 0.1180");
         a.apply_page_message(crate::browser::parse(r#"{"set_mask": "magnitude,threshold:fixed:0.3"}"#).unwrap());
+        assert!(summary(&a).0.ends_with("(updating)"), "live preview is on: {}", summary(&a).0);
+        a.viewer.live = false;
         assert!(summary(&a).0.ends_with("(changed since: p to update)"), "{}", summary(&a).0);
         a.set_mask_error("no such run".into());
         assert!(summary(&a).1);
