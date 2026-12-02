@@ -156,8 +156,9 @@ pub(super) const LAYOUTS: &[PageLayout] = &[
         first: &["qsm.per_echo"],
         before: &[
             // With the echo count unknown, TGV maps the field of multi-echo data only. A known
-            // single echo skips the page instead ([`App::page_notes`]).
-            ("qsm.per_echo", |app, ctx| (!app.field_mapping_runs_for(ctx.num_echoes).1)
+            // single echo skips the page instead ([`App::page_notes`]). The note heads the
+            // unwrapping, the first row TGV shows (it has no per-echo QSM).
+            ("field_mapping.unwrapping_algorithm", |app, ctx| (!app.field_mapping_runs_for(ctx.num_echoes).1)
                 .then(|| PipelineRow::Note { text: FIELD_MAP_SINGLE_ECHO_NOTE.into() })
                 .into_iter().collect()),
         ],
