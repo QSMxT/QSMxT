@@ -303,7 +303,7 @@ impl App {
             }
             InputTarget::Filter(FilterFocus::TreeNode(_)) => again.then_some(KeyCode::Enter),
             InputTarget::Filter(_) => Some(KeyCode::Enter),
-            InputTarget::Nifti(NiftiFocus::MagFile(_) | NiftiFocus::PhaseFile(_)) => None,
+            InputTarget::Nifti(NiftiFocus::File(_)) => again.then_some(KeyCode::Enter),
             InputTarget::Nifti(NiftiFocus::ConvertButton) => again.then_some(KeyCode::Enter),
             InputTarget::Nifti(_) => Some(KeyCode::Enter),
             // A tick box ticks on the first click, as the example acquisitions do.

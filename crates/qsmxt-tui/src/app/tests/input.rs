@@ -457,104 +457,6 @@ fn test_nifti_mode_switching() {
 }
 
 #[test]
-fn test_nifti_focus_navigation_into_nifti_section() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI mode
-    assert_eq!(app.input_mode, InputMode::NIfTI);
-    // Navigate down past IO fields (0..3) into NIfTI section
-    app.active_field = 3;
-    app.handle_key(key(KeyCode::Down));
-    // NIfTI mode always has content below, so active_field should be INPUT_IO_FIELDS (4)
-    assert_eq!(app.active_field, App::INPUT_IO_FIELDS);
-    // Default NIfTI focus is AddMagnitude
-    assert_eq!(app.nifti_state.focus, NiftiFocus::AddMagnitude);
-}
-
-#[test]
-fn test_nifti_state_focus_next_and_prev() {
-    let mut ns = NiftiState::default();
-    assert_eq!(ns.focus, NiftiFocus::AddMagnitude);
-    // focus_next cycles through items (no mag/phase files, so: AddMagnitude -> AddPhase -> EchoTimes -> ...)
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::AddPhase);
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::EchoTimes);
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::FieldStrength);
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::B0Direction);
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::ConvertButton);
-
-    // focus_prev returns true when it moves
-    assert!(ns.focus_prev());
-    assert_eq!(ns.focus, NiftiFocus::B0Direction);
-
-    // Go back to the top
-    ns.focus = NiftiFocus::AddMagnitude;
-    // focus_prev at the top returns false
-    assert!(!ns.focus_prev());
-}
-
-#[test]
-fn test_nifti_editing_echo_times() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI
-    // Navigate into NIfTI section
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::EchoTimes;
-    // Press Enter to start editing
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    // Type characters
-    app.handle_key(key(KeyCode::Char('4')));
-    app.handle_key(key(KeyCode::Char(',')));
-    app.handle_key(key(KeyCode::Char(' ')));
-    app.handle_key(key(KeyCode::Char('8')));
-    assert_eq!(app.nifti_state.echo_times, "4, 8");
-}
-
-#[test]
-fn test_nifti_editing_field_strength() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::FieldStrength;
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    app.handle_key(key(KeyCode::Char('3')));
-    app.handle_key(key(KeyCode::Char('.')));
-    app.handle_key(key(KeyCode::Char('0')));
-    // Escape exits editing
-    app.handle_key(key(KeyCode::Esc));
-    assert!(!app.nifti_state.editing);
-    assert_eq!(app.nifti_state.field_strength, "3.0");
-}
-
-#[test]
-fn test_nifti_editing_b0_direction() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::B0Direction;
-    // Clear default value first
-    app.nifti_state.b0_direction.clear();
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    app.handle_key(key(KeyCode::Char('1')));
-    app.handle_key(key(KeyCode::Char(',')));
-    app.handle_key(key(KeyCode::Char('0')));
-    app.handle_key(key(KeyCode::Char(',')));
-    app.handle_key(key(KeyCode::Char('0')));
-    app.handle_key(key(KeyCode::Esc));
-    assert_eq!(app.nifti_state.b0_direction, "1,0,0");
-}
-
-#[test]
 fn test_dicom_mode_switching() {
     let mut app = App::new();
     assert_eq!(app.input_mode, InputMode::Bids);
@@ -569,59 +471,6 @@ fn test_dicom_mode_switching() {
 fn test_dicom_state_default_focus() {
     let ds = DicomConvertState::default();
     assert_eq!(ds.focus, DicomFocus::Series(0));
-}
-
-#[test]
-fn test_nifti_scan_input_directory_empty_dir() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut ns = NiftiState {
-        input_dir: dir.path().to_str().unwrap().to_string(),
-        ..Default::default()
-    };
-    ns.scan_input_directory();
-    assert!(ns.magnitude_files.is_empty());
-    assert!(ns.phase_files.is_empty());
-}
-
-#[test]
-fn test_nifti_add_magnitude_editing() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::AddMagnitude;
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    assert_eq!(
-        app.nifti_state.adding_to,
-        Some(qsmxt_io::nifti::convert::NiftiPartType::Magnitude)
-    );
-}
-
-#[test]
-fn test_nifti_add_phase_editing() {
-    let mut app = App::new();
-    app.active_field = 0;
-    step(&mut app, 1); // switch to NIfTI
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::AddPhase;
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    assert_eq!(
-        app.nifti_state.adding_to,
-        Some(qsmxt_io::nifti::convert::NiftiPartType::Phase)
-    );
-}
-
-#[test]
-fn test_nifti_focus_wrapping_at_convert_button() {
-    let mut ns = NiftiState {
-        focus: NiftiFocus::ConvertButton,
-        ..Default::default()
-    };
-    // focus_next at ConvertButton should stay at ConvertButton
-    ns.focus_next();
-    assert_eq!(ns.focus, NiftiFocus::ConvertButton);
 }
 
 // ========== Filter tree key handler tests ==========
@@ -886,185 +735,6 @@ fn test_filter_f5() {
 
 // ========== NIfTI handler tests (delete, reorder) ==========
 
-#[test]
-fn test_nifti_delete_magnitude_file() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.magnitude_files = vec![
-        std::path::PathBuf::from("/a.nii"),
-        std::path::PathBuf::from("/b.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::MagFile(0);
-    app.handle_key(key(KeyCode::Delete));
-    assert_eq!(app.nifti_state.magnitude_files.len(), 1);
-    assert_eq!(app.nifti_state.magnitude_files[0], std::path::PathBuf::from("/b.nii"));
-}
-
-#[test]
-fn test_nifti_delete_last_magnitude_resets_focus() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.magnitude_files = vec![std::path::PathBuf::from("/a.nii")];
-    app.nifti_state.focus = NiftiFocus::MagFile(0);
-    app.handle_key(key(KeyCode::Char('d')));
-    assert!(app.nifti_state.magnitude_files.is_empty());
-    assert_eq!(app.nifti_state.focus, NiftiFocus::AddMagnitude);
-}
-
-#[test]
-fn test_nifti_delete_phase_file() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.phase_files = vec![
-        std::path::PathBuf::from("/p1.nii"),
-        std::path::PathBuf::from("/p2.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::PhaseFile(1);
-    app.handle_key(key(KeyCode::Delete));
-    assert_eq!(app.nifti_state.phase_files.len(), 1);
-    // Focus should clamp to 0 since we deleted index 1
-    assert_eq!(app.nifti_state.focus, NiftiFocus::PhaseFile(0));
-}
-
-#[test]
-fn test_nifti_delete_last_phase_resets_focus() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.phase_files = vec![std::path::PathBuf::from("/p.nii")];
-    app.nifti_state.focus = NiftiFocus::PhaseFile(0);
-    app.handle_key(key(KeyCode::Char('d')));
-    assert!(app.nifti_state.phase_files.is_empty());
-    assert_eq!(app.nifti_state.focus, NiftiFocus::AddPhase);
-}
-
-#[test]
-fn test_nifti_reorder_magnitude_down() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.magnitude_files = vec![
-        std::path::PathBuf::from("/a.nii"),
-        std::path::PathBuf::from("/b.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::MagFile(0);
-    app.handle_key(key(KeyCode::Char('J'))); // Shift+J = move down
-    assert_eq!(app.nifti_state.magnitude_files[0], std::path::PathBuf::from("/b.nii"));
-    assert_eq!(app.nifti_state.magnitude_files[1], std::path::PathBuf::from("/a.nii"));
-    assert_eq!(app.nifti_state.focus, NiftiFocus::MagFile(1));
-}
-
-#[test]
-fn test_nifti_reorder_magnitude_up() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.magnitude_files = vec![
-        std::path::PathBuf::from("/a.nii"),
-        std::path::PathBuf::from("/b.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::MagFile(1);
-    app.handle_key(key(KeyCode::Char('K'))); // Shift+K = move up
-    assert_eq!(app.nifti_state.magnitude_files[0], std::path::PathBuf::from("/b.nii"));
-    assert_eq!(app.nifti_state.magnitude_files[1], std::path::PathBuf::from("/a.nii"));
-    assert_eq!(app.nifti_state.focus, NiftiFocus::MagFile(0));
-}
-
-#[test]
-fn test_nifti_reorder_phase_down() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.phase_files = vec![
-        std::path::PathBuf::from("/p1.nii"),
-        std::path::PathBuf::from("/p2.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::PhaseFile(0);
-    app.handle_key(key(KeyCode::Char('J')));
-    assert_eq!(app.nifti_state.phase_files[0], std::path::PathBuf::from("/p2.nii"));
-    assert_eq!(app.nifti_state.focus, NiftiFocus::PhaseFile(1));
-}
-
-#[test]
-fn test_nifti_reorder_phase_up() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.phase_files = vec![
-        std::path::PathBuf::from("/p1.nii"),
-        std::path::PathBuf::from("/p2.nii"),
-    ];
-    app.nifti_state.focus = NiftiFocus::PhaseFile(1);
-    app.handle_key(key(KeyCode::Char('K')));
-    assert_eq!(app.nifti_state.phase_files[0], std::path::PathBuf::from("/p2.nii"));
-    assert_eq!(app.nifti_state.focus, NiftiFocus::PhaseFile(0));
-}
-
-#[test]
-fn test_nifti_up_at_top_goes_to_io() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::AddMagnitude;
-    app.handle_key(key(KeyCode::Up));
-    assert_eq!(app.active_field, App::INPUT_IO_FIELDS - 1);
-}
-
-#[test]
-fn test_nifti_tab_switch() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.handle_key(key(KeyCode::Tab));
-    assert_eq!(app.active_tab, 1);
-}
-
-#[test]
-fn test_nifti_quit() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.handle_key(key(KeyCode::Char('q')));
-    assert!(app.should_quit);
-}
-
-#[test]
-fn test_nifti_editing_backspace_home_end_left_right() {
-    let mut app = App::new();
-    app.input_mode = InputMode::NIfTI;
-    app.active_tab = TAB_INPUT;
-    app.active_field = App::INPUT_IO_FIELDS;
-    app.nifti_state.focus = NiftiFocus::EchoTimes;
-    app.nifti_state.echo_times = "12, 24".to_string();
-    app.handle_key(key(KeyCode::Enter));
-    assert!(app.nifti_state.editing);
-    // cursor at end = 6
-    app.handle_key(key(KeyCode::Home));
-    assert_eq!(app.nifti_state.cursor, 0);
-    app.handle_key(key(KeyCode::End));
-    assert_eq!(app.nifti_state.cursor, 6);
-    app.handle_key(key(KeyCode::Left));
-    assert_eq!(app.nifti_state.cursor, 5);
-    app.handle_key(key(KeyCode::Right));
-    assert_eq!(app.nifti_state.cursor, 6);
-    app.handle_key(key(KeyCode::Backspace));
-    assert_eq!(app.nifti_state.echo_times, "12, 2");
-}
-
 // ========== DICOM tab handler tests ==========
 
 #[test]
@@ -1166,24 +836,6 @@ fn test_enter_on_io_mode_opens_modal() {
 
 // ========== NIfTI: focusable_items with files ==========
 
-#[test]
-fn test_nifti_focusable_items_with_files() {
-    let ns = NiftiState {
-        magnitude_files: vec![
-            std::path::PathBuf::from("/a.nii"),
-            std::path::PathBuf::from("/b.nii"),
-        ],
-        phase_files: vec![
-            std::path::PathBuf::from("/p.nii"),
-        ],
-        ..Default::default()
-    };
-    let items = ns.focusable_items();
-    // AddMagnitude, MagFile(0), MagFile(1), AddPhase, PhaseFile(0),
-    // EchoTimes, FieldStrength, B0Direction, ConvertButton = 9
-    assert_eq!(items.len(), 9);
-}
-
 // ========== get_include_exclude tests ==========
 
 #[test]
@@ -1204,4 +856,98 @@ fn test_filter_get_include_exclude_star_only() {
     let (inc, exc) = fs.get_include_exclude();
     assert!(inc.is_none());
     assert!(exc.is_none());
+}
+
+// ─── NIfTI → BIDS ───
+
+/// A NIfTI app on a folder of one scan: two echoes of magnitude and phase, no sidecars.
+fn nifti_app(dir: &std::path::Path) -> App {
+    use qsmxt_io::testutils::{write_magnitude, write_phase};
+    for e in 1..=2 {
+        write_magnitude(&dir.join(format!("gre_mag_e{e}.nii")));
+        write_phase(&dir.join(format!("gre_phase_e{e}.nii")));
+    }
+    let mut app = App::new();
+    app.active_tab = TAB_INPUT;
+    app.input_mode = InputMode::NIfTI;
+    app.nifti_state.input_dir = dir.to_string_lossy().into_owned();
+    app.nifti_state.scan_input_directory();
+    app.active_field = App::INPUT_IO_FIELDS;
+    app
+}
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        app.handle_key(key(KeyCode::Char(c)));
+    }
+}
+
+#[test]
+fn a_single_subject_folder_keeps_its_dataset_names() {
+    let src = tempfile::tempdir().unwrap();
+    let out = tempfile::tempdir().unwrap();
+    let mut app = nifti_app(src.path());
+    app.nifti_state.output_dir = out.path().to_string_lossy().into_owned();
+    assert_eq!(app.nifti_state.files().len(), 4);
+    assert!(app.nifti_state.issues.iter().any(|i| i.what == "echo_time"));
+    // B0 from the images' orientation unless given.
+    assert!(app.nifti_state.b0_from_orientation);
+    // One row of echo times for the one scan, then the field strength.
+    app.nifti_state.focus = NiftiFocus::EchoTimes(0);
+    app.handle_key(key(KeyCode::Enter));
+    type_text(&mut app, "4, 8");
+    app.handle_key(key(KeyCode::Enter));
+    app.nifti_state.focus = NiftiFocus::FieldStrength;
+    app.handle_key(key(KeyCode::Char('p')));
+    assert_eq!(app.nifti_state.field_strength, "3");
+    assert!(app.nifti_state.issues.is_empty(), "{:?}", app.nifti_state.issues);
+    app.nifti_state.focus = NiftiFocus::ConvertButton;
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(app.input_mode, InputMode::Bids, "{:?}", app.error_message);
+    for part in ["mag", "phase"] {
+        for e in 1..=2 {
+            let name = format!("sub-01/anat/sub-01_acq-nifti_echo-{e}_part-{part}_MEGRE");
+            assert!(out.path().join(format!("{name}.nii")).is_file(), "{name}");
+            let json: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(out.path().join(format!("{name}.json"))).unwrap()).unwrap();
+            assert_eq!(json["MagneticFieldStrength"], 3.0);
+            assert!(json.get("B0_dir").is_none());
+        }
+    }
+}
+
+#[test]
+fn a_cell_is_edited_and_an_image_left_out() {
+    let src = tempfile::tempdir().unwrap();
+    let mut app = nifti_app(src.path());
+    app.nifti_state.focus = NiftiFocus::File(0);
+    // Subject column: a new label.
+    app.handle_key(key(KeyCode::Right));
+    assert_eq!(app.nifti_state.col, NiftiCol::Sub);
+    app.handle_key(key(KeyCode::Enter));
+    assert!(app.is_typing());
+    for _ in 0..2 {
+        app.handle_key(key(KeyCode::Backspace));
+    }
+    type_text(&mut app, "x1");
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(app.nifti_state.files()[0].sub, "x1");
+    assert_eq!(app.nifti_state.files()[0].sources["sub"].from, "user");
+    // A label that BIDS cannot hold is refused.
+    app.handle_key(key(KeyCode::Enter));
+    type_text(&mut app, "-");
+    app.handle_key(key(KeyCode::Enter));
+    assert!(app.error_message.take().is_some());
+    assert_eq!(app.nifti_state.files()[0].sub, "x1");
+    // Left out.
+    app.handle_key(key(KeyCode::Char('d')));
+    assert_eq!(app.nifti_state.files()[0].role, qsmxt_io::nifti::mapping::Role::Other);
+    // Role column: Enter steps through the roles.
+    app.handle_key(key(KeyCode::Left));
+    app.handle_key(key(KeyCode::Enter));
+    assert_eq!(app.nifti_state.files()[0].role, qsmxt_io::nifti::mapping::Role::Magnitude);
+    // B0 given: its row appears.
+    app.nifti_state.focus = NiftiFocus::B0Mode;
+    app.handle_key(key(KeyCode::Enter));
+    assert!(app.nifti_state.focusable_items().contains(&NiftiFocus::B0Direction));
+    assert_eq!(app.nifti_state.mapping.as_ref().unwrap().b0_dir, Some([0.0, 0.0, 1.0]));
 }

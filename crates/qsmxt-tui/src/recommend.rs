@@ -187,7 +187,7 @@ impl App {
         let (field_strength, manufacturer) = match self.input_mode {
             super::app::InputMode::NIfTI => (
                 self.nifti_state.field_strength.trim().parse().ok(),
-                self.nifti_state.phase_files.first()
+                self.nifti_state.first_phase()
                     .and_then(|p| super::pipeline_view::sidecar_manufacturer(&qsmxt_io::dicom::convert::nii_to_json_path(p))),
             ),
             super::app::InputMode::Bids => (self.pipeline_view.read_field_strength(), self.pipeline_view.read_manufacturer()),
@@ -201,7 +201,7 @@ impl App {
         };
         // The readout polarity, as the manufacturer: the first phase image's (run's) sidecar.
         let readout_polarity = match self.input_mode {
-            super::app::InputMode::NIfTI => self.nifti_state.phase_files.first().and_then(|p| {
+            super::app::InputMode::NIfTI => self.nifti_state.first_phase().and_then(|p| {
                 super::pipeline_view::sidecar_readout_polarity(&qsmxt_io::dicom::convert::nii_to_json_path(p))
             }),
             super::app::InputMode::Bids => self.pipeline_view.read_readout_polarity(),

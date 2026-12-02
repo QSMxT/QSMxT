@@ -105,10 +105,7 @@ impl App {
                 InputMode::Bids => self.form.bids_dir = defaults.bids_dir.clone(),
                 InputMode::NIfTI => {
                     self.nifti_state.input_dir = String::new();
-                    self.nifti_state.magnitude_files.clear();
-                    self.nifti_state.phase_files.clear();
-                    self.nifti_state.echo_times.clear();
-                    self.nifti_state.scan_log.clear();
+                    self.nifti_state.scan_input_directory();
                 }
                 InputMode::DicomToBids => {
                     self.dicom_state.dicom_dir = String::new();
@@ -157,6 +154,7 @@ impl App {
             || fs.num_echoes_editing
             || fs.orientation_editing
             || self.nifti_state.editing
+            || self.dicom_state.label_editing
     }
 
     /// Keys while the main tab bar has focus: ←/→ switch tabs (wrapping), ↓ or Enter go into

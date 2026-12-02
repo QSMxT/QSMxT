@@ -2,13 +2,21 @@
 
 use super::*;
 
+/// Where the DICOM section drew its subjects (each patient's line), the keep-UIDs toggle and the
+/// Convert button.
+pub(super) struct DicomLines {
+    pub subjects: Vec<usize>,
+    pub keep: usize,
+    pub convert: usize,
+}
+
 /// Render the DICOM series classification section (used within the unified input tab).
-/// Returns the lines of the keep-UIDs toggle and the Convert button, when they are drawn.
+/// Returns where its focusable lines are, when they are drawn.
 pub(super) fn draw_dicom_series_section(
     ds: &crate::app::DicomConvertState,
     lines: &mut Vec<Line<'_>>,
     in_io: bool,
-) -> Option<(usize, usize)> {
+) -> Option<DicomLines> {
     if ds.dicom_dir.trim().is_empty() {
         lines.push(Line::from(Span::styled(
             "  Set DICOM directory above first",
@@ -71,8 +79,36 @@ pub(super) fn draw_dicom_series_section(
             )));
         }
     }
-    let (keep_line, convert_line) = conversion_lines(ds, in_io, lines);
-    Some((keep_line, convert_line))
+    let subjects = subject_lines(ds, session, in_io, lines);
+    let (keep, convert) = conversion_lines(ds, in_io, lines);
+    Some(DicomLines { subjects, keep, convert })
+}
+
+/// Each patient and the subject label its scans get (Enter changes it), and what will be written.
+fn subject_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dicom::DicomSession, in_io: bool, lines: &mut Vec<Line<'_>>) -> Vec<usize> {
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("  -- Subjects --", Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD))));
+    let mut at = Vec::new();
+    for (i, sub) in session.subjects.iter().enumerate() {
+        let focused = !in_io && ds.focus == crate::app::DicomFocus::Subject(i);
+        let label = if focused && ds.label_editing { ds.label_text.clone() } else { sub.label().to_string() };
+        at.push(lines.len());
+        lines.push(Line::from(vec![
+            Span::styled(format!("  {:22}", format!("Patient {}", sub.patient_id)), if focused {
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
+            } else {
+                Style::default().fg(Color::White)
+            }),
+            Span::styled("sub-", Style::default().fg(Color::DarkGray)),
+            Span::styled(label, Style::default().fg(Color::Cyan)),
+        ]));
+    }
+    let series = session.unique_series_count();
+    lines.push(Line::from(Span::styled(
+        format!("  {series} series of {} subject{} → {}", session.subjects.len(), if session.subjects.len() == 1 { "" } else { "s" }, ds.target().display()),
+        Style::default().fg(Color::DarkGray),
+    )));
+    at
 }
 
 /// The series of `session`, one row per unique series under a header per acquisition.

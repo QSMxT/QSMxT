@@ -24,6 +24,10 @@
 //! - `"section": "masking"`: a Reconstruction section (its name in the sidebar), opened with focus
 //!   on its settings.
 //! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
+//! - `"convert": {"from": "nifti" | "dicom", "inputs": ["<path>", …], "output": "<path>"}`: the
+//!   Input tab in that conversion mode, with those images or folders (NIfTI files or folders of
+//!   them; DICOM folders) and that output (none: next to the inputs), scanned at once, with the
+//!   focus on what QSMxT found.
 //!
 //! The page's look and mask viewer ([`crate::look`], [`crate::mask_viewer`]) have four more,
 //! applied first (`theme`, `viewer`) and last, and not echoed in the footer:
@@ -38,6 +42,8 @@
 //! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited",
 //!   "run"}`: what the last preview found (of which run), shown on the Masking section.
 //! - `"mask_error": "…"`: why the last preview failed, shown in the footer.
+//! - `"previews": true | false`: the page can show images: the TUI sends `tui_preview` for the
+//!   NIfTI image in focus.
 //!
 //! The footer says what the page changed, and a value that cannot be applied is an error there,
 //! the rest of the message still applied. A key this TUI does not know (from a newer page) is
@@ -58,6 +64,9 @@
 //!   `--mask`, `--mask-combine` and `--mask-refine`'s grammar), `key` (a fingerprint of the mask's
 //!   settings, echoed in `mask_stats`), `config` (the whole configuration), or `error`, and
 //!   `include`/`exclude` (the runs selected, as `--include`/`--exclude` patterns, or null).
+//! - `tui_preview`, once the page has said it shows previews, when the image in focus in the
+//!   NIfTI conversion changes: `magnitude` and `phase` (the paths of that scan's echo, or null)
+//!   and `label`.
 
 use std::path::Path;
 
@@ -87,6 +96,35 @@ pub(crate) enum Change {
     Run,
     MaskStats(MaskStats),
     MaskError(String),
+    Previews(bool),
+    Convert(ConvertSpec),
+}
+
+/// A conversion the page asks for: from NIfTI or DICOM, the inputs, and where to write.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ConvertSpec {
+    pub from: InputMode,
+    pub inputs: Vec<String>,
+    pub output: Option<String>,
+}
+
+fn convert_spec(v: &Value) -> Result<ConvertSpec, String> {
+    let o = v.as_object().ok_or("convert: give {\"from\", \"inputs\", \"output\"}")?;
+    let from = match o.get("from").and_then(Value::as_str) {
+        Some("nifti") => InputMode::NIfTI,
+        Some("dicom") => InputMode::DicomToBids,
+        _ => return Err("convert.from: nifti or dicom".into()),
+    };
+    let inputs = o.get("inputs").and_then(strings).filter(|i| !i.is_empty()).ok_or("convert.inputs: a list of paths")?;
+    if inputs.iter().any(|i| i.contains(';')) {
+        return Err("convert.inputs: a path with ; in it cannot be given".into());
+    }
+    let output = match o.get("output") {
+        None | Some(Value::Null) => None,
+        Some(Value::String(s)) => Some(s.clone()),
+        _ => return Err("convert.output: a path".into()),
+    };
+    Ok(ConvertSpec { from, inputs, output })
 }
 
 /// A text field of the Input tab that the page can set.
@@ -248,6 +286,18 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             Err(e) => m.errors.push(format!("mask_stats: {e}")),
         }
     }
+    if let Some(v) = o.get("previews") {
+        match v.as_bool() {
+            Some(b) => m.changes.push(Change::Previews(b)),
+            None => m.errors.push("previews: true or false".into()),
+        }
+    }
+    if let Some(v) = o.get("convert") {
+        match convert_spec(v) {
+            Ok(spec) => m.changes.push(Change::Convert(spec)),
+            Err(e) => m.errors.push(e),
+        }
+    }
     if let Some(v) = o.get("mask_error") {
         m.changes.push(Change::MaskError(v.as_str().map_or_else(|| v.to_string(), str::to_string)));
     }
@@ -293,6 +343,7 @@ impl App {
             Change::Viewer(set) => self.set_viewer(set),
             Change::MaskStats(stats) => self.set_mask_stats(stats),
             Change::MaskError(e) => self.set_mask_error(e),
+            Change::Previews(b) => self.page_previews = b,
             change => return self.apply_form_change(change).map(Some),
         }
         Ok(None)
@@ -350,6 +401,7 @@ impl App {
                 self.sync_pipeline_mode();
                 Ok(format!("{} section", page.label()))
             }
+            Change::Convert(spec) => Ok(self.set_page_conversion(spec)),
             Change::Run => {
                 self.try_run();
                 match self.error_message.take() {
@@ -357,8 +409,32 @@ impl App {
                     None => Ok("run".into()),
                 }
             }
-            Change::Theme(_) | Change::PageRuns(_) | Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) => unreachable!("applied by apply_page_change"),
+            Change::Theme(_) | Change::PageRuns(_) | Change::Viewer(_) | Change::MaskStats(_) | Change::MaskError(_) | Change::Previews(_) => {
+                unreachable!("applied by apply_page_change")
+            }
         }
+    }
+
+    /// The Input tab in the conversion's mode with its inputs and output, scanned now, the focus on
+    /// what was found.
+    fn set_page_conversion(&mut self, spec: ConvertSpec) -> String {
+        self.active_tab = 0;
+        self.tab_focus = false;
+        self.editing = false;
+        self.set_page_input_mode(spec.from);
+        let inputs = spec.inputs.join("; ");
+        let output = spec.output.unwrap_or_default();
+        if spec.from == InputMode::NIfTI {
+            self.nifti_state.input_dir = inputs;
+            self.nifti_state.output_dir = output;
+            self.nifti_state.scan_input_directory();
+        } else {
+            self.dicom_state.dicom_dir = inputs;
+            self.dicom_state.output_dir = output;
+            self.dicom_state.maybe_rescan();
+        }
+        self.active_field = App::INPUT_IO_FIELDS;
+        format!("{} to convert: {}", mode_name(spec.from), spec.inputs.join(", "))
     }
 
     fn set_page_input_mode(&mut self, mode: InputMode) {
@@ -441,9 +517,9 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 14] = [
+pub(crate) const CAPABILITIES: [&str; 16] = [
     "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
-    "mask_error", "page_runs",
+    "mask_error", "page_runs", "previews", "convert",
 ];
 
 /// What the page is told the TUI has chosen (`tui_state`).
@@ -472,6 +548,8 @@ pub(crate) struct PageLink {
     /// changes (the form's configuration, the viewer's state), not on every pass of the loop.
     sent_mask: Option<Value>,
     mask_made_from: Option<(qsmxt_engine::PipelineConfig, MaskInputs)>,
+    /// The `tui_preview` last sent.
+    sent_preview: Option<Value>,
     /// The pointer last asked for (`tui_cursor`).
     sent_cursor: &'static str,
     /// The page answered with something that is not a message (a page without the import): it is
@@ -523,6 +601,16 @@ impl PageLink {
         } else {
             self.sent_mask = None;
             self.mask_made_from = None;
+        }
+        // The NIfTI image in focus, for the page's viewer.
+        if app.page_previews && app.input_mode == InputMode::NIfTI && app.active_tab == 0 {
+            if let Some((magnitude, phase, label)) = app.nifti_state.preview() {
+                let preview = json!({ "event": "tui_preview", "magnitude": magnitude, "phase": phase, "label": label });
+                if self.sent_preview.as_ref() != Some(&preview) {
+                    send(&preview);
+                    self.sent_preview = Some(preview);
+                }
+            }
         }
         // The pointer over what the mouse is on, once the page has sent its look.
         if app.look.theme.is_some() {
@@ -691,5 +779,26 @@ mod tests {
         b.apply_page_message(parse(&format!(r#"{{"load_config": "{}"}}"#, path.display())).unwrap());
         let c = serde_json::to_value(crate::command::config_from_app(&b).unwrap()).unwrap();
         assert_eq!(c["inversion"]["algorithm"], "rts");
+    }
+
+    #[test]
+    fn a_conversion_opens_its_mode_with_the_inputs_scanned() {
+        let dir = tempfile::tempdir().unwrap();
+        for e in 1..=2 {
+            qsmxt_io::testutils::write_magnitude(&dir.path().join(format!("a_mag_e{e}.nii")));
+            qsmxt_io::testutils::write_phase(&dir.path().join(format!("a_phase_e{e}.nii")));
+        }
+        let path = dir.path().to_string_lossy().into_owned();
+        let mut app = app();
+        app.active_tab = 2;
+        let m = parse(&format!(r#"{{"convert": {{"from": "nifti", "inputs": ["{path}"], "output": "/data/out-bids"}}, "previews": true}}"#)).unwrap();
+        app.apply_page_message(m);
+        assert_eq!((app.active_tab, app.input_mode), (0, InputMode::NIfTI));
+        assert_eq!(app.nifti_state.files().len(), 4);
+        assert_eq!(app.nifti_state.output_dir, "/data/out-bids");
+        assert!(app.page_previews);
+        assert_eq!(app.nifti_state.preview().map(|p| p.2), Some("sub-01_acq-nifti echo 1".to_string()));
+        let bad = parse(r#"{"convert": {"from": "bids", "inputs": []}}"#).unwrap();
+        assert!(bad.changes.is_empty() && bad.errors.len() == 1);
     }
 }

@@ -41,7 +41,6 @@ use std::sync::LazyLock;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use qsmxt_io::bids::discovery::{self, BidsTree};
-use qsmxt_io::nifti;
 
 use super::mask_builder::MaskRecipe;
 use super::settings_rows::{stored_path, stored_placeholder};
@@ -172,6 +171,8 @@ pub struct App {
     pub look: super::look::Look,
     /// The browser build's page runs what the TUI starts (`page_runs`, [`super::browser`]).
     pub page_runs: bool,
+    /// The browser build's page shows the NIfTI image in focus (`previews`, [`super::browser`]).
+    pub page_previews: bool,
 }
 
 impl App {
@@ -236,6 +237,7 @@ impl App {
             viewer: Default::default(),
             look: Default::default(),
             page_runs: false,
+            page_previews: false,
         }
     }
 
