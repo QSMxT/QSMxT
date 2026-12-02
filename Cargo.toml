@@ -100,6 +100,9 @@ debug = "line-tables-only"
 opt-level = 3
 debug = false
 
-# WASI feasibility: crossterm with a wasi backend (stdin parser + host resize reports).
+# crossterm has no WASI backend, which the browser build's TUI needs (reading the page's stdin and
+# the host's resize reports). This fork is crossterm 0.28.1 with one, as proposed upstream in
+# crossterm-rs/crossterm#1194; drop the patch once a crossterm release with it is the one ratatui
+# uses.
 [patch.crates-io]
-crossterm = { path = "vendor/crossterm" }
+crossterm = { git = "https://github.com/astewartau/crossterm", rev = "c495a59c4e50c31d4a384dd78f670554cf008844" }
