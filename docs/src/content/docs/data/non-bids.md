@@ -22,19 +22,42 @@ or map made by another tool, this page is for you.
 
 ## What you can do
 
-**NIfTI files:** arrange them as BIDS by hand:
+**NIfTI files:** `qsmxt nifti-convert` turns a folder of magnitude and phase images, with or
+without sidecars, into a dataset. Look at what it would do first:
 
 ```
-study/bids/sub-01/anat/sub-01_echo-1_part-mag_MEGRE.nii.gz
-study/bids/sub-01/anat/sub-01_echo-1_part-mag_MEGRE.json     ← {"EchoTime": 0.004, "MagneticFieldStrength": 3}
-study/bids/sub-01/anat/sub-01_echo-1_part-phase_MEGRE.nii.gz
-study/bids/sub-01/anat/sub-01_echo-1_part-phase_MEGRE.json
+qsmxt nifti-convert study/nifti study/bids --dry-run
+```
+
+It works out each image's part (magnitude or phase), echo, subject and session from its
+sidecar, a BIDS-like name, `sub-`/`ses-` folders, words in its name (`mag`, `ph`, `_e2`,
+`echo-2`), its header, and, failing those, its values (phase has negative values). Each guess
+says where it came from, and guesses that rest on file order alone are listed to check. Phase
+stored as scanner integers is fine: QSMxT scales phase to radians when it runs.
+
+Without sidecars it needs the echo times and field strength:
+
+```
+qsmxt nifti-convert study/nifti study/bids --echo-times 0.004,0.008,0.012 --field-strength 3
+```
+
+To change a guess, save the mapping with `--dry-run --json > mapping.json`, edit it (each
+file's `role`, `sub`, `ses`, `acq`, `run`, `echo` and `echo_time_ms`; the `field_strength_t` and
+`b0_dir`), and write it with `qsmxt nifti-convert study/bids --mapping mapping.json`. A TSV with
+those columns works too. Nothing is written while anything is missing or contradictory (a
+duplicate name, echo times that don't rise with the echo number). Then run
+`qsmxt validate study/bids`.
+
+The result is laid out as:
+
+```
+study/bids/sub-01/anat/sub-01_acq-nifti_echo-1_part-mag_MEGRE.nii.gz
+study/bids/sub-01/anat/sub-01_acq-nifti_echo-1_part-mag_MEGRE.json     ← {"EchoTime": 0.004, "MagneticFieldStrength": 3}
+study/bids/sub-01/anat/sub-01_acq-nifti_echo-1_part-phase_MEGRE.nii.gz
 …
 ```
 
-Then run `qsmxt validate study/bids`. The TUI's **Input mode → NIfTI -> BIDS** does this for
-you from a folder of NIfTI files: it fills in the echo times and field strength from any
-sidecars, and you type in what is missing.
+The TUI's **Input mode → NIfTI -> BIDS** does the same from lists of magnitude and phase files.
 
 **Your own mask or maps:** put them in `study/bids/derivatives/<TOOL>/sub-01/anat/` and name
 the tool:

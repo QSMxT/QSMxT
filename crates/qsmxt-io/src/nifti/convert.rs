@@ -149,186 +149,44 @@ pub fn scan_nifti_directory(dir: &Path) -> NiftiScanResult {
     }
 }
 
-/// Split a 4D NIfTI file into separate 3D volumes.
-/// Returns the paths of the generated 3D files.
-pub fn split_4d_nifti(
-    path: &Path,
-    output_dir: &Path,
-    base_name: &str,
-) -> crate::Result<Vec<PathBuf>> {
-    let bytes = fs::read(path).map_err(|e| {
-        crate::error::QsmxtError::NiftiIo(format!("{}: {}", path.display(), e))
-    })?;
-
-    let (data, (nx, ny, nz, nt), voxel_size, affine) =
-        qsm_core::io::load_nifti_4d(&bytes).map_err(crate::error::QsmxtError::NiftiIo)?;
-
-    let vol_size = nx * ny * nz;
-    let mut paths = Vec::with_capacity(nt);
-
-    for t in 0..nt {
-        let start = t * vol_size;
-        let end = start + vol_size;
-        let vol_data = &data[start..end];
-
-        let out_path = output_dir.join(format!("{}_echo-{}.nii.gz", base_name, t + 1));
-        crate::nifti::write::write_volume(
-            &out_path,
-            vol_data,
-            (nx, ny, nz),
-            voxel_size,
-            &affine,
-        )?;
-
-        paths.push(out_path);
-    }
-
-    Ok(paths)
-}
-
-/// Convert NIfTI files to a BIDS directory structure.
+/// Convert NIfTI files to a BIDS directory structure: the TUI's NIfTI mode, through the same
+/// [`Mapping`](super::mapping::Mapping) as `qsmxt nifti-convert`.
 ///
-/// Creates `output_dir/sub-01/anat/` with properly named files and JSON sidecars.
-/// If any input file is 4D, it is split into separate 3D volumes first.
+/// Each list is in echo order (a 4D file is one echo per volume) and `echo_times_s` gives each
+/// echo's time. The images go under `sub-01` as `acq-nifti`, with JSON sidecars.
 pub fn convert_to_bids(params: &NiftiToBidsParams) -> crate::Result<PathBuf> {
-    let anat_dir = params.output_dir.join("sub-01").join("anat");
-    fs::create_dir_all(&anat_dir)?;
-
-    let n_mag = process_files(
-        &params.magnitude_files,
-        "mag",
-        &anat_dir,
-        &params.echo_times_s,
-        params.field_strength,
-        &params.b0_dir,
-    )?;
-
-    let n_phase = process_files(
-        &params.phase_files,
-        "phase",
-        &anat_dir,
-        &params.echo_times_s,
-        params.field_strength,
-        &params.b0_dir,
-    )?;
-
-    if n_mag != n_phase {
-        log::warn!(
-            "Magnitude file count ({}) differs from phase file count ({})",
-            n_mag,
-            n_phase
-        );
-    }
-
-    Ok(params.output_dir.clone())
-}
-
-/// Process a list of files (mag or phase), handling 4D splitting, copying,
-/// and generating BIDS-named files with JSON sidecars.
-/// Returns the total number of echo files written.
-fn process_files(
-    files: &[PathBuf],
-    part: &str,
-    anat_dir: &Path,
-    echo_times_s: &[f64],
-    field_strength: f64,
-    b0_dir: &[f64],
-) -> crate::Result<usize> {
-    let mut echo_idx = 0usize;
-
-    for file in files {
-        // Check if 4D
-        if let Some(n_vols) = nifti_4d_size(file) {
-            // Split into separate volumes in a temp location, then move
-            let split_paths = split_4d_nifti(file, anat_dir, &format!("_tmp_split_{}", part))?;
-            for split_path in &split_paths {
-                echo_idx += 1;
-                let bids_name = bids_filename(echo_idx, part);
-                let dest = anat_dir.join(&bids_name);
-                fs::rename(split_path, &dest)?;
-                write_sidecar(
-                    &dest,
-                    echo_times_s.get(echo_idx - 1).copied(),
-                    field_strength,
-                    b0_dir,
-                )?;
+    use super::mapping::{MappedFile, Mapping, Role};
+    let mut files = Vec::new();
+    for (list, role) in [(&params.magnitude_files, Role::Magnitude), (&params.phase_files, Role::Phase)] {
+        let mut echo = 0u32;
+        for path in list {
+            let volumes: Vec<Option<usize>> = match nifti_4d_size(path) {
+                Some(n) => (0..n).map(Some).collect(),
+                None => vec![None],
+            };
+            for volume in volumes {
+                echo += 1;
+                let mut f = MappedFile::new(path.clone(), volume, role);
+                f.acq = Some("nifti".into());
+                f.echo = Some(echo);
+                f.echo_time_ms = params.echo_times_s.get(echo as usize - 1).map(|t| t * 1000.0);
+                files.push(f);
             }
-            log::info!(
-                "Split 4D file {} into {} volumes",
-                file.display(),
-                n_vols
-            );
-        } else {
-            echo_idx += 1;
-            let bids_name = bids_filename(echo_idx, part);
-            let dest = anat_dir.join(&bids_name);
-            fs::copy(file, &dest)?;
-            write_sidecar(
-                &dest,
-                echo_times_s.get(echo_idx - 1).copied(),
-                field_strength,
-                b0_dir,
-            )?;
         }
     }
-
-    Ok(echo_idx)
-}
-
-/// Generate a BIDS filename for a given echo and part.
-fn bids_filename(echo: usize, part: &str) -> String {
-    let key = crate::bids::entities::converted_nifti_key();
-    format!("{}_echo-{echo}_part-{part}_{}.nii.gz", key.basename(), key.suffix)
-}
-
-/// Write a JSON sidecar next to a NIfTI file.
-fn write_sidecar(
-    nii_path: &Path,
-    echo_time_s: Option<f64>,
-    field_strength: f64,
-    b0_dir: &[f64],
-) -> crate::Result<()> {
-    let json_path = nii_to_json_path(nii_path);
-
-    let mut map = serde_json::Map::new();
-    if let Some(et) = echo_time_s {
-        map.insert(
-            "EchoTime".to_string(),
-            serde_json::Value::from(et),
-        );
-    }
-    map.insert(
-        "MagneticFieldStrength".to_string(),
-        serde_json::Value::from(field_strength),
-    );
-    if !b0_dir.is_empty() {
-        map.insert(
-            "B0_dir".to_string(),
-            serde_json::Value::Array(b0_dir.iter().map(|&v| serde_json::Value::from(v)).collect()),
-        );
-    }
-
-    let json = serde_json::to_string_pretty(&map)
-        .map_err(|e| crate::error::QsmxtError::Config(format!("JSON serialization error: {}", e)))?;
-    fs::write(&json_path, json)?;
-    Ok(())
+    let mapping = Mapping {
+        field_strength_t: Some(params.field_strength),
+        b0_dir: params.b0_dir.clone().try_into().ok(),
+        files,
+        sources: Default::default(),
+    };
+    super::mapping::write_bids(&mapping, &params.output_dir)?;
+    Ok(params.output_dir.clone())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn test_bids_filename() {
-        assert_eq!(
-            bids_filename(1, "mag"),
-            "sub-01_acq-nifti_echo-1_part-mag_MEGRE.nii.gz"
-        );
-        assert_eq!(
-            bids_filename(3, "phase"),
-            "sub-01_acq-nifti_echo-3_part-phase_MEGRE.nii.gz"
-        );
-    }
 
     #[test]
     fn test_read_nifti_sidecar_full() {
@@ -371,55 +229,6 @@ mod tests {
     fn test_read_nifti_sidecar_missing() {
         let result = read_nifti_sidecar(Path::new("/nonexistent/path.json"));
         assert!(result.is_none());
-    }
-
-    #[test]
-    fn test_write_sidecar() {
-        let dir = tempfile::tempdir().unwrap();
-        let nii_path = dir.path().join("test.nii.gz");
-        fs::write(&nii_path, b"dummy").unwrap();
-
-        write_sidecar(&nii_path, Some(0.02), 3.0, &[0.0, 0.0, 1.0]).unwrap();
-
-        let json_path = dir.path().join("test.json");
-        let text = fs::read_to_string(&json_path).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert!((value["EchoTime"].as_f64().unwrap() - 0.02).abs() < 1e-10);
-        assert!((value["MagneticFieldStrength"].as_f64().unwrap() - 3.0).abs() < 1e-10);
-    }
-
-    #[test]
-    fn test_write_sidecar_no_echo_time() {
-        let dir = tempfile::tempdir().unwrap();
-        let nii_path = dir.path().join("no_echo.nii.gz");
-        fs::write(&nii_path, b"dummy").unwrap();
-
-        write_sidecar(&nii_path, None, 7.0, &[0.0, 0.0, 1.0]).unwrap();
-
-        let json_path = dir.path().join("no_echo.json");
-        let text = fs::read_to_string(&json_path).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert!(value.get("EchoTime").is_none());
-        assert!((value["MagneticFieldStrength"].as_f64().unwrap() - 7.0).abs() < 1e-10);
-        assert_eq!(
-            value["B0_dir"].as_array().unwrap().len(),
-            3
-        );
-    }
-
-    #[test]
-    fn test_write_sidecar_empty_b0_dir() {
-        let dir = tempfile::tempdir().unwrap();
-        let nii_path = dir.path().join("no_b0.nii.gz");
-        fs::write(&nii_path, b"dummy").unwrap();
-
-        write_sidecar(&nii_path, Some(0.01), 3.0, &[]).unwrap();
-
-        let json_path = dir.path().join("no_b0.json");
-        let text = fs::read_to_string(&json_path).unwrap();
-        let value: serde_json::Value = serde_json::from_str(&text).unwrap();
-        assert!(value.get("B0_dir").is_none());
-        assert!((value["EchoTime"].as_f64().unwrap() - 0.01).abs() < 1e-10);
     }
 
     #[test]

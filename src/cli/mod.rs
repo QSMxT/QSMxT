@@ -46,6 +46,10 @@ pub enum Command {
     /// Convert a DICOM directory to BIDS using automatic series classification
     #[command(name = "dicom-convert")]
     DicomConvert(DicomConvertArgs),
+    /// Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS
+    /// dataset
+    #[command(name = "nifti-convert")]
+    NiftiConvert(NiftiConvertArgs),
     /// Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job
     Slurm(SlurmArgs),
     /// Run the dataset-level steps over runs already processed with `qsmxt run
@@ -200,6 +204,45 @@ pub struct DicomConvertArgs {
     pub keep_dicom_uids: bool,
 }
 
+/// `qsmxt nifti-convert`: guesses where each image goes, from sidecars, names, folders, headers
+/// and values, and writes the dataset once nothing is missing. Check the guess with `--dry-run`;
+/// fill in what is missing with `--echo-times` and `--field-strength`, or edit the
+/// `--dry-run --json` mapping and give it back with `--mapping`.
+#[derive(Parser, Debug)]
+pub struct NiftiConvertArgs {
+    /// NIfTI images or folders of them (searched recursively), then the BIDS directory to write.
+    /// With --mapping, only the BIDS directory
+    #[arg(required = true, num_args = 1.., value_name = "INPUTS... BIDS_DIR")]
+    pub paths: Vec<PathBuf>,
+
+    /// Print where each image would go, and what is missing, without writing anything
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities,
+    /// target, echo time, and where each came from; the field strength and B0 direction; what is
+    /// missing or ambiguous). Edited, it is what --mapping reads
+    #[arg(long, requires = "dry_run")]
+    pub json: bool,
+
+    /// Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with
+    /// a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir)
+    #[arg(long)]
+    pub mapping: Option<PathBuf>,
+
+    /// Echo times in seconds, by echo number (comma-separated), for every image
+    #[arg(long, value_delimiter = ',')]
+    pub echo_times: Vec<f64>,
+
+    /// Field strength (T)
+    #[arg(long)]
+    pub field_strength: Option<f64>,
+
+    /// B0 direction in the images' voxel axes (3 values). Without it, and without B0_dir in the
+    /// sidecars, QSMxT takes it from each image's orientation
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
+    pub b0_direction: Option<Vec<f64>>,
+}
 
 mod bgremove;
 mod enums;
