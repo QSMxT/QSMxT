@@ -3,6 +3,8 @@ title: Install
 description: "Install QSMxT on Linux, macOS, or Windows, or build it from source."
 ---
 
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
 QSMxT ships as a single self-contained binary. There is no environment to manage
 and no toolbox to assemble.
 
@@ -10,17 +12,20 @@ and no toolbox to assemble.
 
 One command installs `qsmxt` and the `dcm2niix` it uses for DICOM conversion.
 
-### Linux / macOS
+<Tabs syncKey="os">
+  <TabItem label="macOS / Linux">
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.sh | sh
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    In PowerShell:
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.sh | sh
-```
-
-### Windows (PowerShell)
-
-```powershell
-irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.ps1 | iex
-```
+    ```powershell
+    irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.ps1 | iex
+    ```
+  </TabItem>
+</Tabs>
 
 The installer needs no administrator rights. It installs `qsmxt` to
 `~/.local/bin` (or `/usr/local/bin` when run as root), adds that directory to your
@@ -92,15 +97,20 @@ cargo build --release
 
 ## Uninstall
 
-```sh
-# Linux / macOS
-curl -fsSL https://raw.githubusercontent.com/QSMxT/QSMxT/main/uninstall.sh | sh
-```
+<Tabs syncKey="os">
+  <TabItem label="macOS / Linux">
+    ```sh
+    curl -fsSL https://raw.githubusercontent.com/QSMxT/QSMxT/main/uninstall.sh | sh
+    ```
+  </TabItem>
+  <TabItem label="Windows">
+    In PowerShell:
 
-```powershell
-# Windows PowerShell
-irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/uninstall.ps1 | iex
-```
+    ```powershell
+    irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/uninstall.ps1 | iex
+    ```
+  </TabItem>
+</Tabs>
 
 ## Coming from QSMxT 8.x
 

@@ -94,17 +94,16 @@ export default defineConfig({
 						"document.documentElement.dataset.theme='dark';}})();",
 				},
 				{
-					// Preselect the install tab matching the visitor's OS. Starlight's
-					// synced tabs restore from this localStorage key while the page
-					// parses, so seeding it here avoids a flash of the wrong command.
-					// Only seeded when unset, so an explicit tab click still wins.
+					// Preselect the install tab (syncKey "os") matching the visitor's OS. Starlight
+					// restores synced tabs from this localStorage key, by label, while the page parses,
+					// so seeding it here avoids a flash of the wrong command. A tab the visitor picked
+					// is kept; a value that names no tab (an old label) is replaced.
 					tag: 'script',
 					content:
-						"(function(){try{var k='starlight-synced-tabs__os';" +
-						"if(localStorage.getItem(k))return;" +
-						"var d=navigator.userAgentData,p=(d&&d.platform)||navigator.platform||'';" +
-						"var win=/win/i.test(p)||/Windows/i.test(navigator.userAgent||'');" +
-						"localStorage.setItem(k,win?'Windows install':'macOS / Linux install');}catch(e){}})();",
+						"(function(){try{var k='starlight-synced-tabs__os',v=localStorage.getItem(k);" +
+						"if(v==='Windows'||v==='macOS / Linux')return;" +
+						"var d=navigator.userAgentData,p=(d&&d.platform)||navigator.userAgent||'';" +
+						"localStorage.setItem(k,/windows/i.test(p)?'Windows':'macOS / Linux');}catch(e){}})();",
 				},
 				{
 					tag: 'script',
