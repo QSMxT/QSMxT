@@ -59,17 +59,19 @@ fn mem_gb_for(estimate_bytes: u64) -> usize {
     (((estimate_bytes as f64 * 1.25) / GIB).ceil() as usize + 1).max(2)
 }
 
-fn run_estimate(run: &QsmRun, config: &PipelineConfig) -> u64 {
-    let (nx, ny, nz) = run.dims;
-    qsmxt_engine::memory::estimate_peak_memory_bytes(
-        nx, ny, nz, run.echoes.len(), run.coils.as_ref().map_or(1, |c| c.len()), run.has_magnitude, config,
-    )
+/// A run's peak on the job's `cpus` threads (`qsmxt run --n-procs`).
+fn run_estimate(run: &QsmRun, config: &PipelineConfig, cpus: usize) -> u64 {
+    let scan = qsmxt_engine::memory::RunScan {
+        dims: run.dims, n_echoes: run.echoes.len(),
+        n_coils: run.coils.as_ref().map_or(1, |c| c.len()), has_magnitude: run.has_magnitude,
+    };
+    qsmxt_engine::memory::run_peak_bytes(&scan, config, &qsmxt_engine::memory::MemoryProfile::native(cpus))
 }
 
 /// The aggregation job's estimate: a multi-orientation group holds every member's field and
 /// mask at once, so its largest group's members together; otherwise one run's.
-fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig) -> u64 {
-    let largest_run = runs.iter().map(|r| run_estimate(r, config)).max().unwrap_or(0);
+fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> u64 {
+    let largest_run = runs.iter().map(|r| run_estimate(r, config, cpus)).max().unwrap_or(0);
     let groups = if config.multi_orientation.enabled() {
         crate::bids::orientation::parse_pattern(&config.multi_orientation.group_by).ok().flatten()
             .map(|p| crate::bids::orientation::group_runs(runs, &p)).unwrap_or_default()
@@ -77,7 +79,7 @@ fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig) -> u64 {
         Vec::new()
     };
     groups.iter()
-        .map(|g| g.members.iter().map(|&i| run_estimate(&runs[i], config)).sum::<u64>())
+        .map(|g| g.members.iter().map(|&i| run_estimate(&runs[i], config, cpus)).sum::<u64>())
         .max().unwrap_or(0).max(largest_run)
 }
 
@@ -138,7 +140,7 @@ pub fn generate_all_slurm(
     let mut run_scripts = Vec::new();
     for run in runs {
         let job_name = format!("qsmxt_{}", run.key);
-        let estimate = run_estimate(run, config);
+        let estimate = run_estimate(run, config, opts.cpus);
         let mem_gb = match opts.mem_gb {
             Some(gb) => {
                 if (gb as f64) * GIB < estimate as f64 {
@@ -164,7 +166,7 @@ pub fn generate_all_slurm(
         run_scripts.push(script_path);
     }
 
-    let agg_mem = opts.mem_gb.unwrap_or_else(|| mem_gb_for(aggregate_estimate(runs, config)));
+    let agg_mem = opts.mem_gb.unwrap_or_else(|| mem_gb_for(aggregate_estimate(runs, config, opts.cpus)));
     let includes: Vec<String> = runs.iter().map(|r| shell_quote(&r.key.to_string())).collect();
     let mut agg_flags = shared_flags.clone();
     if opts.clean_intermediates {
@@ -364,7 +366,7 @@ mod tests {
         let (m_small, m_big) = (mem_of(&jobs.run_scripts[0]), mem_of(&jobs.run_scripts[1]));
         assert!(m_big > m_small, "a bigger run gets more memory ({m_big}G vs {m_small}G)");
         assert!(m_small >= 2);
-        let est_big = run_estimate(&big, &config) as f64 / GIB;
+        let est_big = run_estimate(&big, &config, opts("acct", None, None).cpus) as f64 / GIB;
         assert!(m_big as f64 >= est_big, "{m_big}G must cover the {est_big:.1}G estimate");
         // The aggregation job is sized for at least the largest run.
         assert!(mem_of(&jobs.aggregate_script) >= m_big);
