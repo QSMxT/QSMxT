@@ -409,13 +409,23 @@ impl Observer for RunObserver<'_> {
                 (self.progress)(what);
                 self.started = Some(Instant::now());
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
+                crate::events::emit("step_started", serde_json::json!({
+                    "run": self.key, "step": step, "algorithm": algorithm, "what": what,
+                }));
             }
-            StageEvent::Cached => {}
+            StageEvent::Cached => {
+                crate::events::emit("step_cached", serde_json::json!({ "run": self.key, "step": step }));
+            }
             StageEvent::Finished(label) => {
                 self.bar = None;
+                let seconds = self.started.map(|t| t.elapsed().as_secs_f64());
                 if let Some(t) = self.started.take() {
                     log_step_done(label, t);
                 }
+                crate::events::emit("step_finished", serde_json::json!({
+                    "run": self.key, "step": step, "label": label,
+                    "seconds": seconds.map(|s| (s * 1000.0).round() / 1000.0),
+                }));
             }
         }
     }

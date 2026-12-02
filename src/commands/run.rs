@@ -82,6 +82,13 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
             } else {
                 let _ = qsmxt_io::pipeline::runner::MULTI_PROGRESS.println(line);
             }
+            // Warnings and errors are also events (`qsmxt run --events`).
+            if level <= log::Level::Warn {
+                let event = if level == log::Level::Error { "error" } else { "warning" };
+                qsmxt_io::events::emit(event, serde_json::json!({
+                    "message": record.args().to_string(), "target": record.target(),
+                }));
+            }
             // Plain text to the log file
             log_line(&format!("[{level:5} {}] {}", record.target(), record.args()));
             Ok(())
@@ -173,7 +180,7 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, pipeline, dicom, dry, accept, exec, local, no_dataset_steps } = args;
+    let RunArgs { dataset, pipeline, dicom, dry, accept, exec, local, no_dataset_steps, events } = args;
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let LocalRunOptions { n_procs, mem_limit_gb, no_mem_limit } = local;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
@@ -205,6 +212,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         init_logging(LogSink::File(log_file), debug);
     }
 
+    // The events start with the log (a dry run has none): a run refused before it starts still
+    // says so.
+    if !dry {
+        qsmxt_io::events::start(events.as_deref())?;
+    }
+
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
             "--clean-intermediates runs after the dataset-level steps, which --no-dataset-steps \
@@ -216,7 +229,13 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // A worker sees only its share of the runs, so its partial orientation groups prove nothing;
     // the aggregation step checks the whole.
     let Prepared { config, as_configured, runs, which, accepted } =
-        prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry)?;
+        match prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry) {
+            Ok(p) => p,
+            Err(e) => {
+                run_finished_event(&Err(e.to_string()), &derivatives_dir, 0);
+                return Err(e);
+            }
+        };
 
     // Count unique subjects
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
@@ -250,8 +269,28 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         applied: accepted.per_run.clone(),
     };
 
+    qsmxt_io::events::emit("run_started", serde_json::json!({
+        "bids_dir": qsmxt_io::events::absolute(&dataset.bids_dir),
+        "output_dir": qsmxt_io::events::absolute(&derivatives_dir),
+        "runs": runs.iter().map(|r| r.key.to_string()).collect::<Vec<_>>(),
+        "subjects": subjects,
+    }));
     let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates };
-    run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted)
+    let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
+    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, runs.len());
+    result
+}
+
+/// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.
+fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, n_runs: usize) {
+    let methods = derivatives_dir.join("methods.md");
+    qsmxt_io::events::emit("run_finished", serde_json::json!({
+        "ok": result.is_ok(),
+        "error": result.as_ref().err(),
+        "runs": n_runs,
+        "output_dir": qsmxt_io::events::absolute(derivatives_dir),
+        "methods": methods.is_file().then(|| qsmxt_io::events::absolute(&methods)),
+    }));
 }
 
 /// What [`run_pipelines`] needs of the command line: whether this is a worker, and how the

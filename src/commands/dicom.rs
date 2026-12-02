@@ -10,17 +10,24 @@ use qsmxt_io::error::QsmxtError;
 /// every series (best guess — same logic the TUI uses), prints the result, and
 /// converts. Use `--dry-run` to preview the classification without converting.
 pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
-    println!("Scanning {} for DICOM series...", args.dicom_dir.display());
-    let session = dicom::scan_dicom_directory(&args.dicom_dir, Arc::new(AtomicUsize::new(0)))
-        .map_err(QsmxtError::Dicom)?;
-
-    let unique = session.unique_series();
-    if unique.is_empty() {
-        return Err(QsmxtError::Dicom(format!(
-            "no DICOM series found in {}",
-            args.dicom_dir.display()
-        )));
+    if !args.json {
+        println!("Scanning {} for DICOM series...", args.dicom_dir.display());
     }
+    let scanned = dicom::scan_dicom_directory(&args.dicom_dir, Arc::new(AtomicUsize::new(0)))
+        .map_err(QsmxtError::Dicom)
+        .and_then(|session| match session.unique_series() {
+            unique if unique.is_empty() => Err(QsmxtError::Dicom(format!("no DICOM series found in {}", args.dicom_dir.display()))),
+            unique => Ok((session, unique)),
+        });
+    if args.json {
+        let json = match &scanned {
+            Ok((session, unique)) => classification_json(session, unique, &qsmxt_engine::dicom::plan_session(session)),
+            Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
+        };
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+        return scanned.map(|_| ());
+    }
+    let (session, unique) = scanned?;
 
     let plans = qsmxt_engine::dicom::plan_session(&session);
     println!("\nDetected {} unique series (auto-classified):", unique.len());
@@ -94,6 +101,32 @@ pub fn classification_lines(session: &qsmxt_engine::dicom::DicomSession, unique:
             )
         })
         .collect()
+}
+
+/// `--dry-run --json`: [`classification_lines`] and [`report_lines`] as data.
+fn classification_json(session: &qsmxt_engine::dicom::DicomSession, unique: &[qsmxt_engine::dicom::UniqueSeries], plans: &[qsmxt_engine::dicom::SeriesPlan]) -> serde_json::Value {
+    let series: Vec<serde_json::Value> = unique.iter().map(|g| {
+        let s = session.series_ref(&g.refs[0]);
+        let target = plans.iter().find(|p| p.r == g.refs[0]).map(|p| unique_target_label(g, &p.target));
+        serde_json::json!({
+            "acquisition": g.acq_name,
+            "description": s.description,
+            "type": s.series_type.label(),
+            "echoes": g.echo_times.len(),
+            "echo_times_ms": g.echo_times,
+            "field_strength_t": s.magnetic_field_strength,
+            "manufacturer": s.manufacturer,
+            "uncombined_coils": (s.coil_type == qsmxt_engine::dicom::CoilType::Uncombined).then_some(s.coil_groups.len()),
+            "subjects": g.subject_count(),
+            "images": s.num_images,
+            "bids_name": target,
+            "note": s.note,
+        })
+    }).collect();
+    let r = &session.report;
+    serde_json::json!({
+        "series": series, "warnings": r.warnings, "notes": r.notes, "skipped": r.skipped, "not_dicom": r.not_dicom,
+    })
 }
 
 /// The scan's warnings, notes and skipped series.

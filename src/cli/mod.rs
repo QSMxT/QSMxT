@@ -110,7 +110,10 @@ pub enum Command {
     /// Download an example BIDS dataset to try the pipeline on
     Example(ExampleArgs),
     /// Launch interactive TUI for pipeline configuration
-    Tui,
+    Tui {
+        /// A BIDS directory to start with: the Input tab opens on it, its runs scanned
+        bids_dir: Option<PathBuf>,
+    },
     /// Check for updates and optionally install the latest version, or install a particular
     /// release
     Update(UpdateArgs),
@@ -182,6 +185,12 @@ pub struct DicomConvertArgs {
     /// Print the auto-detected series classification and exit without converting
     #[arg(long)]
     pub dry_run: bool,
+
+    /// With --dry-run: print the classification as one JSON object (each series' type, echoes,
+    /// echo times, field strength and BIDS name, and the scan's warnings), for scripts and front
+    /// ends
+    #[arg(long, requires = "dry_run")]
+    pub json: bool,
 
     /// Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the
     /// sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient

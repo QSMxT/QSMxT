@@ -1,5 +1,7 @@
 use std::path::Path;
 
+use serde::Serialize;
+
 use qsmxt_io::bids::discovery::{self, DiscoveryFilter, QsmRun};
 use crate::cli::ValidateArgs;
 
@@ -62,9 +64,20 @@ pub fn execute(args: ValidateArgs) -> qsmxt_io::Result<()> {
         ..Default::default()
     };
 
-    let runs = discovery::discover_runs(&args.bids_dir, &filter)?;
+    let runs = match discovery::discover_runs(&args.bids_dir, &filter) {
+        Err(e) if args.json => {
+            print_json(&DatasetReport::failed(&args.bids_dir, e.to_string()));
+            return Err(e);
+        }
+        r => r?,
+    };
 
     if runs.is_empty() {
+        let e = discovery::no_runs(&args.bids_dir, &filter);
+        if args.json {
+            print_json(&DatasetReport::failed(&args.bids_dir, e.to_string()));
+            return Err(e);
+        }
         println!("Expected BIDS structure:");
         println!("  sub-*/[ses-*/]anat/*_part-phase_*.nii[.gz]");
         println!("  with matching JSON sidecars containing EchoTime and MagneticFieldStrength");
@@ -74,7 +87,13 @@ pub fn execute(args: ValidateArgs) -> qsmxt_io::Result<()> {
         println!("  sub-*/[ses-*/]anat/*_echo-*_MESE.nii[.gz]  (multi-echo spin-echo — R2, hence R2' for separation)");
         println!("  derivatives/<tool>/.../anat/*_Chimap|_R2map|_R2primemap|_mask.nii  (bring-your-own inputs)");
         println!();
-        return Err(discovery::no_runs(&args.bids_dir, &filter));
+        return Err(e);
+    }
+
+    let reports: Vec<RunReport> = runs.iter().map(|run| RunReport::of(&args.bids_dir, run)).collect();
+    if args.json {
+        print_json(&DatasetReport::of(&args.bids_dir, reports));
+        return Ok(());
     }
 
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
@@ -86,99 +105,307 @@ pub fn execute(args: ValidateArgs) -> qsmxt_io::Result<()> {
     println!("Total runs: {}", runs.len());
     println!();
 
-    for run in &runs {
-        print_run(&args.bids_dir, run);
+    for (run, report) in runs.iter().zip(&reports) {
+        print_run(run, report);
     }
 
     Ok(())
 }
 
-/// One run's report: its acquisition, what it can make, and the inputs found for it.
-fn print_run(bids_dir: &Path, run: &QsmRun) {
-    let n_echoes = run.echoes.len();
-    let has_mag = run.has_magnitude;
-    let mese = run.mese.as_ref();
-    // One read of the first echo per run, shared by the grid line and the B0 block below.
-    // The volume itself is dropped immediately; only the geometry is kept.
-    //
-    // Voxel sizes are `pixdim`, via `NiftiData::voxel_size` — deliberately, because that is
-    // the field the pipeline carries into `RunMetadata` and builds the dipole kernel from on
-    // the acquired grid. Deriving them from the affine instead would read better but would
-    // report a number the reconstruction does not use when a header has the two disagreeing.
-    // (A run that gets resampled to axial reconstructs on `axial_grid_for`'s spacings, which
-    // *are* affine-derived; this line describes the data as acquired.)
-    let gre_geometry = qsm_core::io::read_nifti_file(&run.echoes[0].phase_nifti)
-        .map(|n| (n.voxel_size, n.affine))
-        .ok();
+fn print_json(report: &DatasetReport) {
+    // Serialising plain data cannot fail.
+    println!("{}", serde_json::to_string_pretty(report).unwrap_or_default());
+}
 
+/// What `qsmxt validate --json` prints: the dataset, each run's report, and whether QSM can run.
+#[derive(Debug, Serialize)]
+struct DatasetReport {
+    bids_dir: String,
+    /// At least one run QSMxT can reconstruct.
+    qsm_ready: bool,
+    subjects: Vec<String>,
+    sessions: Vec<String>,
+    runs: Vec<RunReport>,
+    /// What stops or limits processing, in words, dataset first, then per run.
+    problems: Vec<String>,
+}
+
+impl DatasetReport {
+    fn of(bids_dir: &Path, runs: Vec<RunReport>) -> Self {
+        let mut subjects: Vec<String> = runs.iter().map(|r| r.subject.clone()).collect();
+        subjects.sort();
+        subjects.dedup();
+        let mut sessions: Vec<String> = runs.iter().filter_map(|r| r.session.clone()).collect();
+        sessions.sort();
+        sessions.dedup();
+        let problems = runs.iter().flat_map(|r| r.problems.iter().map(move |p| format!("{}: {p}", r.key))).collect();
+        DatasetReport { bids_dir: bids_dir.display().to_string(), qsm_ready: !runs.is_empty(), subjects, sessions, runs, problems }
+    }
+
+    fn failed(bids_dir: &Path, why: String) -> Self {
+        DatasetReport {
+            bids_dir: bids_dir.display().to_string(), qsm_ready: false, subjects: Vec::new(),
+            sessions: Vec::new(), runs: Vec::new(), problems: vec![why],
+        }
+    }
+}
+
+/// Whether a run can make one output, and how, or why not.
+#[derive(Debug, Clone, Serialize)]
+struct Capability {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    how: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+}
+
+impl Capability {
+    fn yes() -> Self {
+        Capability { ok: true, how: None, reason: None }
+    }
+
+    fn unless(problem: Option<String>) -> Self {
+        Capability { ok: problem.is_none(), how: None, reason: problem }
+    }
+
+    fn when(ok: bool, reason: &str) -> Self {
+        Capability { ok, how: None, reason: (!ok).then(|| reason.to_string()) }
+    }
+
+    /// The human report's column: "yes", or "no  — why".
+    fn text(&self) -> String {
+        yes_no(self.ok, self.reason.as_deref().unwrap_or(""))
+    }
+}
+
+#[derive(Debug, Serialize)]
+struct Capabilities {
+    qsm: Capability,
+    r2star: Capability,
+    /// Only for a run with a MESE acquisition.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    r2_mese: Option<Capability>,
+    swi: Capability,
+    chisep_r2star_qsm: Capability,
+    chisep_decompose: Capability,
+    /// The R2'-based separations (chi-sep-ilsqr/medi, wavesep, hc-chisep).
+    chisep_r2prime: Capability,
+}
+
+#[derive(Debug, Serialize)]
+struct BringYourOwn {
+    masks: Vec<String>,
+    qsm: Vec<String>,
+    r2: Vec<String>,
+    r2prime: Vec<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct MeseReport {
+    echoes: usize,
+    echo_times_s: Vec<f64>,
+}
+
+/// A pipeline of the TUI's Pipeline tab (`--pipeline`), and whether it runs on this scan.
+#[derive(Debug, Serialize)]
+struct PipelineReport {
+    id: &'static str,
+    name: &'static str,
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<String>,
+}
+
+/// One run: its acquisition, what it can make, and the inputs found for it. The human report
+/// ([`print_run`]) and `--json` are both made from it.
+#[derive(Debug, Serialize)]
+struct RunReport {
+    key: String,
+    subject: String,
+    session: Option<String>,
+    acquisition: Option<String>,
+    run: Option<String>,
+    echoes: usize,
+    echo_times_s: Vec<f64>,
+    dims: [usize; 3],
+    voxel_size_mm: Option<[f64; 3]>,
+    field_strength_t: f64,
+    b0_direction: [f64; 3],
+    /// "sidecar" or "affine".
+    b0_direction_from: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    obliquity_deg: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    b0_tilt_deg: Option<f64>,
+    phase: bool,
+    magnitude: bool,
+    mese: Option<MeseReport>,
+    capabilities: Capabilities,
+    bring_your_own: BringYourOwn,
+    pipelines: Vec<PipelineReport>,
+    problems: Vec<String>,
+}
+
+impl RunReport {
+    fn of(bids_dir: &Path, run: &QsmRun) -> Self {
+        let has_mag = run.has_magnitude;
+        let mese = run.mese.as_ref();
+        // One read of the first echo per run, shared by the grid line and the B0 block.
+        // The volume itself is dropped immediately; only the geometry is kept.
+        //
+        // Voxel sizes are `pixdim`, via `NiftiData::voxel_size` — deliberately, because that is
+        // the field the pipeline carries into `RunMetadata` and builds the dipole kernel from on
+        // the acquired grid. Deriving them from the affine instead would read better but would
+        // report a number the reconstruction does not use when a header has the two disagreeing.
+        // (A run that gets resampled to axial reconstructs on `axial_grid_for`'s spacings, which
+        // *are* affine-derived; this describes the data as acquired.)
+        let gre_geometry = qsm_core::io::read_nifti_file(&run.echoes[0].phase_nifti)
+            .map(|n| (n.voxel_size, n.affine))
+            .ok();
+        let (b0_direction, b0_direction_from, obliquity_deg, b0_tilt_deg) = match run.b0_dir {
+            Some((x, y, z)) => ([x, y, z], "sidecar", None, None),
+            None => {
+                let affine = gre_geometry.map(|(_, a)| a)
+                    .unwrap_or([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+                let (x, y, z) = qsm_core::geometry::b0_direction_from_affine(&affine);
+                let obliquity = qsm_core::geometry::obliquity_from_affine(&affine);
+                let tilt = qsm_core::geometry::b0_angle_from_affine(&affine);
+                ([x, y, z], "affine", Some(obliquity), Some(tilt))
+            }
+        };
+
+        // Bring-your-own inputs discoverable under derivatives/.
+        let byo = BringYourOwn {
+            masks: deriv_tools_with(bids_dir, run, "*_mask.nii*", false),
+            qsm: deriv_tools_with(bids_dir, run, "*_Chimap.nii*", true),
+            r2: deriv_tools_with(bids_dir, run, "*_R2map.nii*", false),
+            r2prime: deriv_tools_with(bids_dir, run, "*_R2primemap.nii*", false),
+        };
+
+        // Capability derivations: the same rules `qsmxt run` refuses requested outputs by.
+        let config = qsmxt_engine::PipelineConfig::default();
+        let facts = qsmxt_io::pipeline::requirements::scan_facts(run, &config);
+        let arlo = qsmxt_engine::requirements::arlo_problem(&facts);
+        let r2star_ok = arlo.is_none();
+        let mese_problem = qsmxt_engine::requirements::mese_problem(&facts);
+        let r2prime_reason = if r2star_ok {
+            "no usable MESE acquisition and no custom R2'/R2 map"
+        } else {
+            "needs R2' (≥3-echo magnitude for R2*, plus MESE or a custom R2'/R2 map)"
+        };
+        let chisep_r2prime = if !byo.r2prime.is_empty() {
+            Capability { ok: true, how: Some(format!("custom R2' map: {}", fmt_list(&byo.r2prime))), reason: None }
+        } else if mese.is_some() && r2star_ok && mese_problem.is_none() {
+            Capability { ok: true, how: Some("R2' computed from MESE".to_string()), reason: None }
+        } else if r2star_ok && !byo.r2.is_empty() {
+            Capability { ok: true, how: Some(format!("R2* + custom R2 map: {}", fmt_list(&byo.r2))), reason: None }
+        } else {
+            Capability::when(false, r2prime_reason)
+        };
+        let capabilities = Capabilities {
+            qsm: Capability::yes(),
+            r2star: Capability::unless(arlo.clone()),
+            r2_mese: mese.map(|_| Capability::unless(mese_problem.clone())),
+            swi: Capability::when(has_mag, "needs magnitude"),
+            chisep_r2star_qsm: Capability::when(r2star_ok, &format!("R2* {}", arlo.as_deref().unwrap_or(""))),
+            chisep_decompose: Capability::when(has_mag, "needs multi-echo magnitude"),
+            chisep_r2prime,
+        };
+
+        let mut problems = Vec::new();
+        if !has_mag {
+            problems.push("no magnitude images: some algorithms may not work".to_string());
+        }
+        RunReport {
+            key: run.key.to_string(),
+            subject: run.key.subject.clone(),
+            session: run.key.session.clone(),
+            acquisition: run.key.acquisition.clone(),
+            run: run.key.run.clone(),
+            echoes: run.echoes.len(),
+            echo_times_s: run.echo_times.clone(),
+            dims: [run.dims.0, run.dims.1, run.dims.2],
+            voxel_size_mm: gre_geometry.map(|((x, y, z), _)| [x, y, z]),
+            field_strength_t: run.magnetic_field_strength,
+            b0_direction, b0_direction_from, obliquity_deg, b0_tilt_deg,
+            phase: true,
+            magnitude: has_mag,
+            mese: mese.map(|m| MeseReport { echoes: m.echo_times.len(), echo_times_s: m.echo_times.clone() }),
+            capabilities,
+            bring_your_own: byo,
+            pipelines: pipelines_for(run, &config),
+            problems,
+        }
+    }
+}
+
+/// Each pipeline of the Pipeline tab, completed on this run's scan and checked as `qsmxt run
+/// --pipeline <id>` would check it before starting.
+fn pipelines_for(run: &QsmRun, config: &qsmxt_engine::PipelineConfig) -> Vec<PipelineReport> {
+    let view = qsmxt_engine::schema::ViewFacts::from(&qsmxt_io::pipeline::requirements::scan_facts(run, config));
+    qsmxt_engine::pipelines::pipelines().into_iter().map(|p| {
+        let reason = if let Some(why) = qsmxt_engine::pipelines::unavailable(config, p.id) {
+            Some(why.to_string())
+        } else {
+            match qsmxt_engine::pipelines::target(config, p.id, &view) {
+                Err(e) => Some(e),
+                Ok(chosen) => {
+                    let facts = qsmxt_io::pipeline::requirements::scan_facts(run, &chosen);
+                    let check = qsmxt_engine::requirements::scan_check(&facts, &chosen);
+                    (!check.errors.is_empty()).then(|| check.errors.join("; "))
+                }
+            }
+        };
+        PipelineReport { id: p.id, name: p.name, ok: reason.is_none(), reason }
+    }).collect()
+}
+
+/// One run's human report, from its [`RunReport`].
+fn print_run(run: &QsmRun, r: &RunReport) {
+    let c = &r.capabilities;
     println!("  {}", run.key);
-    println!("    Echoes: {}", n_echoes);
+    println!("    Echoes: {}", r.echoes);
     println!("    Echo times: {:?} s", run.echo_times);
-    println!("    {}", volume_line(run.dims, gre_geometry.map(|(vs, _)| vs)));
-    println!("    Field strength: {:.1} T", run.magnetic_field_strength);
-    match run.b0_dir {
-        Some((x, y, z)) => println!("    B0 direction: ({x:.2}, {y:.2}, {z:.2}) (from sidecar)"),
-        None => {
-            let affine = gre_geometry.map(|(_, a)| a)
-                .unwrap_or([1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
-            let (x, y, z) = qsm_core::geometry::b0_direction_from_affine(&affine);
-            let obliquity = qsm_core::geometry::obliquity_from_affine(&affine);
-            let tilt = qsm_core::geometry::b0_angle_from_affine(&affine);
+    println!("    {}", volume_line(run.dims, r.voxel_size_mm.map(|[x, y, z]| (x, y, z))));
+    println!("    Field strength: {:.1} T", r.field_strength_t);
+    let [x, y, z] = r.b0_direction;
+    match (r.obliquity_deg, r.b0_tilt_deg) {
+        (Some(obliquity), Some(tilt)) => {
             println!("    B0 direction: ({x:.2}, {y:.2}, {z:.2}) (from the affine)");
             println!("    Obliquity:    {obliquity:.1}° (B0 {tilt:.1}° off the slice normal)");
         }
+        _ => println!("    B0 direction: ({x:.2}, {y:.2}, {z:.2}) (from sidecar)"),
     }
-    println!("    Magnitude: {}", if has_mag { "present" } else { "MISSING (some algorithms may not work)" });
-    match mese {
+    println!("    Magnitude: {}", if r.magnitude { "present" } else { "MISSING (some algorithms may not work)" });
+    match run.mese.as_ref() {
         Some(m) => println!("    MESE (spin-echo): present ({} echoes, {:?} s)", m.echo_times.len(), m.echo_times),
         None => println!("    MESE (spin-echo): not found"),
     }
 
-    // Bring-your-own inputs discoverable under derivatives/.
-    let custom_masks = deriv_tools_with(bids_dir, run, "*_mask.nii*", false);
-    let custom_qsm = deriv_tools_with(bids_dir, run, "*_Chimap.nii*", true);
-    let custom_r2 = deriv_tools_with(bids_dir, run, "*_R2map.nii*", false);
-    let custom_r2prime = deriv_tools_with(bids_dir, run, "*_R2primemap.nii*", false);
-
-    // Capability derivations: the same rules `qsmxt run` refuses requested outputs by.
-    let config = qsmxt_engine::PipelineConfig::default();
-    let facts = qsmxt_io::pipeline::requirements::scan_facts(run, &config);
-    let arlo = qsmxt_engine::requirements::arlo_problem(&facts);
-    let r2star_ok = arlo.is_none();
-
     println!("    Capabilities:");
     println!("      QSM reconstruction:  yes");
-    println!("      R2*/T2* mapping:     {}", yes_no(r2star_ok, arlo.as_deref().unwrap_or("")));
-    if let (Some(_), Some(why)) = (mese, qsmxt_engine::requirements::mese_problem(&facts)) {
+    println!("      R2*/T2* mapping:     {}", c.r2star.text());
+    if let Some(Capability { ok: false, reason: Some(why), .. }) = &c.r2_mese {
         println!("      R2 from the MESE:    no  — {why}");
     }
-    println!("      SWI:                 {}", yes_no(has_mag, "needs magnitude"));
+    println!("      SWI:                 {}", c.swi.text());
     println!("      Susceptibility source separation:");
-    println!("        r2star-qsm (GRE):  {}", yes_no(r2star_ok, &format!("R2* {}", arlo.as_deref().unwrap_or(""))));
-    println!("        decompose  (GRE):  {}", yes_no(has_mag, "needs multi-echo magnitude"));
-    let r2prime_reason = if r2star_ok {
-        "no usable MESE acquisition and no custom R2'/R2 map"
-    } else {
-        "needs R2' (≥3-echo magnitude for R2*, plus MESE or a custom R2'/R2 map)"
-    };
-    let r2prime_how = if !custom_r2prime.is_empty() {
-        format!("yes (custom R2' map: {})", fmt_list(&custom_r2prime))
-    } else if mese.is_some() && r2star_ok
-        && qsmxt_engine::requirements::mese_problem(&facts).is_none() {
-        "yes (R2' computed from MESE)".to_string()
-    } else if r2star_ok && !custom_r2.is_empty() {
-        format!("yes (R2* + custom R2 map: {})", fmt_list(&custom_r2))
-    } else {
-        format!("no  — {}", r2prime_reason)
+    println!("        r2star-qsm (GRE):  {}", c.chisep_r2star_qsm.text());
+    println!("        decompose  (GRE):  {}", c.chisep_decompose.text());
+    let r2prime_how = match &c.chisep_r2prime {
+        Capability { ok: true, how: Some(how), .. } => format!("yes ({how})"),
+        other => other.text(),
     };
     println!("        R2'-based (chi-sep-ilsqr/medi, wavesep, hc-chisep):");
     println!("          {}", r2prime_how);
 
+    let b = &r.bring_your_own;
     println!("    Bring-your-own inputs (derivatives/):");
-    println!("      masks:   {}", fmt_list(&custom_masks));
-    println!("      QSM:     {}", fmt_list(&custom_qsm));
-    println!("      R2 map:  {}", fmt_list(&custom_r2));
-    println!("      R2' map: {}", fmt_list(&custom_r2prime));
+    println!("      masks:   {}", fmt_list(&b.masks));
+    println!("      QSM:     {}", fmt_list(&b.qsm));
+    println!("      R2 map:  {}", fmt_list(&b.r2));
+    println!("      R2' map: {}", fmt_list(&b.r2prime));
     println!();
 }
 
@@ -197,6 +424,36 @@ fn volume_line(dims: (usize, usize, usize), voxel_size: Option<(f64, f64, f64)>)
 #[cfg(test)]
 mod tests {
     use super::volume_line;
+
+    /// `--json` carries what the human report says, as data a front end can read: the subjects,
+    /// each run's echoes and field strength, what it can make, and the pipelines that run on it.
+    #[test]
+    fn the_json_report_describes_the_dataset_as_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let bids = qsmxt_io::testutils::create_multi_echo_bids(dir.path());
+        let runs = qsmxt_io::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
+        let reports = runs.iter().map(|r| super::RunReport::of(&bids, r)).collect();
+        let json = serde_json::to_value(super::DatasetReport::of(&bids, reports)).unwrap();
+        assert_eq!(json["qsm_ready"], true, "{json:#}");
+        assert_eq!(json["subjects"], serde_json::json!(["1"]));
+        let run = &json["runs"][0];
+        assert_eq!(run["key"], "sub-1_MEGRE");
+        assert_eq!(run["echoes"], 3);
+        assert_eq!(run["field_strength_t"], 3.0);
+        assert_eq!(run["magnitude"], true);
+        assert_eq!(run["capabilities"]["qsm"]["ok"], true);
+        assert_eq!(run["capabilities"]["swi"]["ok"], true);
+        let defaults = run["pipelines"].as_array().unwrap().iter().find(|p| p["id"] == "qsmxt-defaults").unwrap();
+        assert_eq!(defaults["ok"], true, "{defaults:#}");
+    }
+
+    /// A directory with no runs still prints a report, saying why.
+    #[test]
+    fn the_json_report_of_an_empty_directory_says_why() {
+        let json = serde_json::to_value(super::DatasetReport::failed(std::path::Path::new("/x"), "no runs".into())).unwrap();
+        assert_eq!(json["qsm_ready"], false);
+        assert_eq!(json["problems"], serde_json::json!(["no runs"]));
+    }
 
     /// The same shape the runner logs its `Volume:` line in, so the two can be read against each
     /// other. Anisotropic on purpose: a thick-slice stack is where a wrong spacing would matter.

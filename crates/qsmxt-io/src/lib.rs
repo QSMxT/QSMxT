@@ -12,6 +12,7 @@ pub mod browser;
 pub mod dataset;
 pub mod dicom;
 pub mod error;
+pub mod events;
 pub mod example;
 pub mod executor;
 pub mod home;

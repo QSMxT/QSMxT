@@ -5,8 +5,8 @@
 use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, RunArgs, RunFilterArgs, SlurmArgs, UpdateArgs};
 use qsmxt_tui::{Outcome, RunOptions, SlurmOptions};
 
-pub fn execute() -> qsmxt_io::Result<()> {
-    match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller))? {
+pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
+    match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller), bids_dir)? {
         Outcome::Quit => Ok(()),
         // Confirmed in the TUI's update window, so not asked again.
         Outcome::BuildMain => {
@@ -31,7 +31,7 @@ pub fn run_args(o: RunOptions) -> RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps,
+        exec, local, no_dataset_steps, events: None,
     }
 }
 

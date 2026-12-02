@@ -32,7 +32,7 @@ fn main() {
 
     // Run, aggregate and TUI init their own loggers (to write to log files).
     // All other commands use a simple stderr logger.
-    if !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui) {
+    if !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui { .. }) {
         env_logger::Builder::new()
             .filter_level(log::LevelFilter::Info)
             .format_timestamp(None)
@@ -64,7 +64,7 @@ fn main() {
         Command::Resample(args) => commands::resample::execute(args),
         Command::QualityMap(args) => commands::quality_map::execute(args),
         Command::Example(args) => commands::example::execute(args),
-        Command::Tui => commands::tui::execute(),
+        Command::Tui { bids_dir } => commands::tui::execute(bids_dir),
         Command::Update(args) => commands::update::execute(args),
         Command::News => commands::news::execute(),
     };

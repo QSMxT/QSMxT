@@ -83,7 +83,8 @@ pub use app::Installer;
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
 /// installs releases with `installer`.
-pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Outcome> {
+/// With `bids_dir`, the Input tab starts on that BIDS directory (`qsmxt tui <dir>`).
+pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<Outcome> {
     // Install panic hook to restore terminal on panic
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
@@ -105,6 +106,10 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Out
 
     let mut app = App::new();
     app.update.installer = Some(app::InstallerHandle(installer));
+    if let Some(dir) = bids_dir {
+        app.form.bids_dir = dir.to_string_lossy().to_string();
+        app.input_mode = app::InputMode::Bids;
+    }
     app.advanced = prefs::advanced();
     app.tip_modal = prefs::basic_tip()
         .map(|tip| app::TipModal::new(tip, tips::enabled()))
