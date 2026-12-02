@@ -137,10 +137,12 @@ pub fn estimate(plan: &Plan, facts: &ScanFacts, profile: &MemoryProfile) -> Memo
     let mut steps = Vec::with_capacity(plan.steps.len());
     for step in &plan.steps {
         let need = step_need(step, config, &s);
+        // The same safety margin on both hosts: measured peaks (resident memory natively, the
+        // heap in a browser) land 1.0-1.4x below the estimate on the example and twice its voxels.
         let held = match profile.host {
             // Natively a step reads its networks' weights itself.
             Host::Native => (need + step.models.iter().map(|id| model_bytes(id)).sum::<u64>()) * 13 / 10,
-            Host::Browser => BROWSER_RUNTIME_BYTES + weights + need,
+            Host::Browser => (BROWSER_RUNTIME_BYTES + weights + need) * 13 / 10,
         };
         steps.push(held + resident);
         if profile.store == StoreKind::Memory {
@@ -941,7 +943,8 @@ mod tests {
                       plan_for(&tkd, &example(), &MemoryProfile::browser(4)));
         let xqsm_weights = model_bytes("xqsm");
         assert!(xqsm_weights > 20_000_000);
-        assert_eq!(step_bytes(&a, "magnitude") - step_bytes(&b, "magnitude"), xqsm_weights);
+        // With the estimate's 1.3x margin (and its rounding).
+        assert!((step_bytes(&a, "magnitude") - step_bytes(&b, "magnitude")).abs_diff(xqsm_weights * 13 / 10) <= 1);
         assert_eq!(a.memory_budget_bytes, Some(WASM32_HEAP_BYTES));
     }
 
