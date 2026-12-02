@@ -254,7 +254,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         // run is estimated to take.
         if events.is_some() {
             qsmxt_io::events::start(events.as_deref())?;
-            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes };
+            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes, n_procs };
             run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
         }
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
@@ -281,7 +281,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         "runs": runs.iter().map(|r| r.key.to_string()).collect::<Vec<_>>(),
         "subjects": subjects,
         // Each run's estimated peak memory, by run.
-        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, &config)))).collect::<serde_json::Map<_, _>>(),
+        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, &config, n_procs)))).collect::<serde_json::Map<_, _>>(),
     }));
     let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates };
     let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
@@ -297,6 +297,8 @@ struct Plan<'a> {
     runs: &'a [qsmxt_io::bids::discovery::QsmRun],
     config: &'a qsmxt_engine::PipelineConfig,
     mem_limit_bytes: Option<u64>,
+    /// The threads each run computes on (its memory estimate depends on them).
+    n_procs: usize,
 }
 
 /// `--force`, `--debug` and `--clean-intermediates`, as the plan reports them.
@@ -312,7 +314,7 @@ fn run_plan_event(
         "bids_dir": qsmxt_io::events::absolute(&p.dataset.bids_dir),
         "output_dir": p.dataset.output_dir.as_deref().map(qsmxt_io::events::absolute),
         "derivatives_dir": qsmxt_io::events::absolute(p.derivatives_dir),
-        "runs": p.runs.iter().map(|r| serde_json::json!({ "key": r.key.to_string(), "memory_bytes": run_memory(r, p.config) })).collect::<Vec<_>>(),
+        "runs": p.runs.iter().map(|r| serde_json::json!({ "key": r.key.to_string(), "memory_bytes": run_memory(r, p.config, p.n_procs) })).collect::<Vec<_>>(),
         "memory_limit_bytes": p.mem_limit_bytes,
         "config_toml": p.config.to_toml().map_err(|e| qsmxt_io::error::QsmxtError::Config(e.to_string()))?,
         "num_echoes": p.dataset.num_echoes,
@@ -327,10 +329,12 @@ fn run_plan_event(
     Ok(())
 }
 
-/// A run's estimated peak memory, as `qsmxt slurm` sizes its jobs.
-fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::PipelineConfig) -> u64 {
-    let (nx, ny, nz) = run.dims;
-    qsmxt_engine::memory::estimate_peak_memory_bytes(nx, ny, nz, run.echoes.len(), run.coils.as_ref().map_or(1, |c| c.len()), run.has_magnitude, config)
+/// A run's estimated peak memory on `threads` threads where this is built (a browser's heap
+/// for the WebAssembly build), as the executors size their runs.
+fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::PipelineConfig, threads: usize) -> u64 {
+    use qsmxt_engine::memory::{run_peak_bytes, MemoryProfile, RunScan};
+    let scan = RunScan { dims: run.dims, n_echoes: run.echoes.len(), n_coils: run.coils.as_ref().map_or(1, |c| c.len()), has_magnitude: run.has_magnitude };
+    run_peak_bytes(&scan, config, &MemoryProfile::this_build(threads))
 }
 
 /// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.
@@ -354,14 +358,21 @@ struct Worker<'a> {
     clean_intermediates: bool,
 }
 
+/// The threads a run computes on without `--n-procs`: the machine's. A WebAssembly build cannot
+/// see the machine (WASI reports one processor), so there its host's `RAYON_NUM_THREADS` (the
+/// browser page sets it to the threads it gives QSMxT) says how many.
+fn default_threads() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(n) = std::env::var("RAYON_NUM_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&n| n > 0) {
+        return n;
+    }
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+}
+
 /// The execution parameters: how many runs at once, and the memory they share (with what
 /// limited it, for the "Memory: … available" line).
 fn execution_parameters(n_procs: Option<usize>, mem_limit_gb: Option<f64>, no_mem_limit: bool) -> (usize, Option<u64>, String) {
-    let n_procs = n_procs.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
-    });
+    let n_procs = n_procs.unwrap_or_else(default_threads);
 
     // What limited it goes into the "Memory: … available" line.
     let (mem_limit_bytes, mem_limit_source) = if no_mem_limit {
