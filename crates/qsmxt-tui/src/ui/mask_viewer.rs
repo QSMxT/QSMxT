@@ -15,8 +15,12 @@ pub(super) fn draw_viewer_lines(f: &mut Frame, app: &App, area: Rect) -> Rect {
     let keys = Line::from(vec![
         dim(" Viewer: ".into()), key("p"), dim(" preview mask in viewer · ".into()), key("l"), dim(" live preview: ".into()), live,
     ]);
-    let (text, failed) = crate::mask_viewer::summary(app);
-    let style = if failed { Style::default().fg(Color::Red) } else { Style::default().fg(Color::Cyan) };
+    let (text, tone) = crate::mask_viewer::summary(app);
+    let style = match tone {
+        crate::mask_viewer::Tone::Failed => Style::default().fg(Color::Red),
+        crate::mask_viewer::Tone::Hint => Style::default().fg(Color::DarkGray),
+        crate::mask_viewer::Tone::Info => Style::default().fg(Color::Cyan),
+    };
     let text = format!(" {text}");
     // The statistics wrap rather than lose their end on a narrow terminal; a blank line follows.
     let wrapped = (text.chars().count() as u16).div_ceil(area.width.max(1)).clamp(1, 3);

@@ -193,17 +193,31 @@ pub fn event(app: &App, config: &Result<qsmxt_engine::PipelineConfig, String>) -
     e
 }
 
+/// How the line under the keys reads: the preview's numbers, a quiet hint, or a failure.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Info,
+    Hint,
+    Failed,
+}
+
+/// What the viewer says while there is no dataset: a normal state, not an error.
+pub const NEEDS_DATASET: &str = "Preview needs a dataset · set the BIDS directory on Input (or open one from the Files panel)";
+
 /// The line under the keys: what the last preview found, or where it stands.
-pub fn summary(app: &App) -> (String, bool) {
+pub fn summary(app: &App) -> (String, Tone) {
     let v = &app.viewer;
+    if app.form.bids_dir.trim().is_empty() {
+        return (NEEDS_DATASET.into(), Tone::Hint);
+    }
     if v.busy {
-        return ("Previewing the mask…".into(), false);
+        return ("Previewing the mask…".into(), Tone::Info);
     }
     if let Some(e) = &v.error {
-        return (format!("Preview failed: {e}"), true);
+        return (format!("Preview failed: {e}"), Tone::Failed);
     }
     let Some(s) = &v.stats else {
-        return ("No preview yet: p shows this mask in the viewer beside the terminal".into(), false);
+        return ("No preview yet: p shows this mask in the viewer beside the terminal".into(), Tone::Hint);
     };
     let plural = |n: u64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut parts = vec![format!("{:.1} mL", s.volume_ml), format!("{} voxels", thousands(s.voxels))];
@@ -220,7 +234,7 @@ pub fn summary(app: &App) -> (String, bool) {
     if current_key(app).as_deref() != Some(s.key.as_str()) {
         text.push_str(if v.live { " (updating)" } else { " (changed since: p to update)" });
     }
-    (text, false)
+    (text, Tone::Info)
 }
 
 /// The threshold the first section's method used, named for the method.
@@ -320,18 +334,20 @@ mod tests {
         let mut a = App::new_for_trial();
         on_mask(&mut a);
         a.viewer.linked = true;
+        assert_eq!(summary(&a), (NEEDS_DATASET.to_string(), Tone::Hint), "no dataset yet: a hint, not a failure");
+        a.form.bids_dir = "/data/x".into();
         let key = current_key(&a).unwrap();
         a.set_mask_stats(MaskStats { voxels: 160_000, volume_ml: 1234.56, pieces: Some(1), holes: Some(2), threshold: Some(0.118),
                                      key, edited: false });
-        let (text, bad) = summary(&a);
-        assert!(!bad);
+        let (text, tone) = summary(&a);
+        assert_eq!(tone, Tone::Info);
         assert_eq!(text, "Mask: 1234.6 mL · 160,000 voxels · 1 piece · 2 holes · Otsu threshold 0.1180");
         a.apply_page_message(crate::browser::parse(r#"{"set_mask": "magnitude,threshold:fixed:0.3"}"#).unwrap());
         assert!(summary(&a).0.ends_with("(updating)"), "live preview is on: {}", summary(&a).0);
         a.viewer.live = false;
         assert!(summary(&a).0.ends_with("(changed since: p to update)"), "{}", summary(&a).0);
         a.set_mask_error("no such run".into());
-        assert!(summary(&a).1);
+        assert_eq!(summary(&a).1, Tone::Failed);
         assert!(a.error_message.as_deref().unwrap().contains("no such run"));
         a.set_mask_stats(a.viewer.stats.clone().unwrap());
         assert!(a.error_message.is_none(), "a preview that works clears its error");
