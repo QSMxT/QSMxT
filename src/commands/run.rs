@@ -65,13 +65,11 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
                 log::Level::Debug => Style::new().fg_color(Some(AnsiColor::Blue.into())),
                 log::Level::Trace => Style::new().fg_color(Some(AnsiColor::Cyan.into())),
             };
-            // Use MultiProgress.println to properly coordinate with progress bars
+            // Above the progress bars, ended by a real newline (`print_log_line`).
             let line = format!("[{style}{level:5}{style:#} {}] {}",
                 record.target(), record.args());
-            // When stderr is not a terminal — a SLURM job, a CI log, any redirect — indicatif's
-            // draw target is hidden and `println` silently discards the line. That would take
-            // every warning and every fatal error with it, leaving a bare exit code and no
-            // explanation, so write straight to stderr in that case.
+            // When stderr is not a terminal (a SLURM job, a CI log, any redirect) the line is
+            // written without colour.
             if cfg!(test) {
                 // The logger is process-global, so once a test has run the pipeline every later
                 // test's warnings would reach the test output (tens of thousands of lines from the
@@ -80,7 +78,7 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
                 let _ = writeln!(std::io::stderr(), "[{level:5} {}] {}",
                                  record.target(), record.args());
             } else {
-                let _ = qsmxt_io::pipeline::runner::MULTI_PROGRESS.println(line);
+                qsmxt_io::pipeline::runner::print_log_line(&line);
             }
             // Plain text to the log file
             log_line(&format!("[{level:5} {}] {}", record.target(), record.args()));

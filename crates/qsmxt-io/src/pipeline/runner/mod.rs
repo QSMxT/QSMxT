@@ -76,6 +76,22 @@ pub(crate) fn write_step_provenance(
 pub static MULTI_PROGRESS: std::sync::LazyLock<MultiProgress> =
     std::sync::LazyLock::new(MultiProgress::new);
 
+/// Print a log line on stderr above the progress bars ([`MULTI_PROGRESS`]).
+pub fn print_log_line(line: &str) {
+    print_above(&MULTI_PROGRESS, &mut std::io::stderr(), line);
+}
+
+/// Write `line` and a newline to `out` with `bars` cleared, then draw the bars again under it.
+/// Not `MultiProgress::println`: that ends the last line it draws by padding it with spaces to
+/// the terminal's edge instead of a newline, so the terminal takes every log line for one long
+/// wrapped line, and a resized terminal reflows the log into a staircase.
+fn print_above(bars: &MultiProgress, out: &mut dyn std::io::Write, line: &str) {
+    bars.suspend(|| {
+        let _ = writeln!(out, "{line}");
+        let _ = out.flush();
+    });
+}
+
 /// Create an indicatif progress bar for iterative algorithms.
 fn create_progress_bar(label: &str, total: u64) -> ProgressBar {
     let pb = MULTI_PROGRESS.add(ProgressBar::new(total));
