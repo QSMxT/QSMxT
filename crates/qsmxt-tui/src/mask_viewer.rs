@@ -1,17 +1,16 @@
 //! The browser build's mask viewer: the page's Mask preview panel follows the Masking section,
 //! and the TUI stays where the mask is edited ([`crate::browser`] carries the messages).
 //!
-//! The page says it has a viewer (`"viewer": true`); from then on the Masking section shows a
-//! line of its keys (`p` preview the mask in the viewer, `l` live preview on or off; on by
-//! default, and the page previews live only while the Masking section is open) and what the
-//! last preview found (volume, voxels, pieces, holes, the threshold used). Each change of the
-//! mask's settings, of focus, of live preview or a `p` is told to the page as a `tui_mask` event
+//! The page says it has a viewer (`"viewer": true`); from then on the Masking section starts with
+//! a Preview mask button, which opens the page's Mask preview on this mask, and under it what the
+//! last preview found (volume, voxels, pieces, holes, the threshold used). Live preview is the
+//! panel's (its Live box, on by default, mirrored here). Each change of the mask's settings, of
+//! focus, of live preview or a press of the button is told to the page as a `tui_mask` event
 //! ([`event`]); the page previews and answers with `mask_stats` or `mask_error`. Native builds
 //! have no page: the viewer is never linked, so nothing here shows or is sent.
 
 use std::hash::{Hash, Hasher};
 
-use crossterm::event::{KeyCode, KeyEvent};
 use serde::Deserialize;
 use serde_json::{json, Value};
 
@@ -22,10 +21,10 @@ use crate::app::{App, Page, TAB_RECONSTRUCTION};
 pub struct MaskViewer {
     /// The page has a mask viewer (it said so): the keys and the statistics show.
     pub linked: bool,
-    /// Live preview: while the Masking section is open, the page previews every change of the
-    /// mask's settings. On unless turned off (`l`).
+    /// Live preview: while its panel is open, the page previews every change of the mask's
+    /// settings. The panel's Live box sets it; on by default.
     pub live: bool,
-    /// Bumped by `p`: the page previews when the number changes.
+    /// Bumped by the Preview mask button: the page previews when the number changes.
     pub request: u64,
     /// The page is previewing.
     pub busy: bool,
@@ -69,7 +68,7 @@ pub struct ViewerSet {
     pub linked: bool,
     pub live: Option<bool>,
     pub busy: Option<bool>,
-    /// Ask for a preview, as `p` does.
+    /// Ask for a preview, as the Preview mask button does.
     pub preview: bool,
 }
 
@@ -95,29 +94,11 @@ impl App {
         self.active_tab == TAB_RECONSTRUCTION && !self.tab_focus && self.page() == Some(Page::Masking)
     }
 
-    /// Whether the viewer's keys work now: linked, on the Masking section's rows, not typing.
-    pub fn viewer_keys_on(&self) -> bool {
-        self.viewer.linked && self.mask_in_focus() && !self.on_subtabs() && !self.is_typing() && self.top_modal().is_none()
-    }
-
-    /// The viewer's keys: `p` previews now, `l` turns live preview on or off. Whether `key` was one.
-    pub fn handle_viewer_key(&mut self, key: KeyEvent) -> bool {
-        if !self.viewer_keys_on() {
-            return false;
+    /// The Preview mask button: asks the page to show this mask now (nothing without a dataset).
+    pub fn preview_mask(&mut self) {
+        if self.viewer.linked && !self.form.bids_dir.trim().is_empty() {
+            self.viewer.request += 1;
         }
-        match key.code {
-            KeyCode::Char('p') => self.viewer.request += 1,
-            KeyCode::Char('l') => {
-                self.viewer.live = !self.viewer.live;
-                if self.viewer.live {
-                    self.viewer.request += 1;
-                }
-            }
-            _ => return false,
-        }
-        self.error_message = None;
-        self.status_message = None;
-        true
     }
 
     /// A `viewer` message from the page.
@@ -217,7 +198,7 @@ pub fn summary(app: &App) -> (String, Tone) {
         return (format!("Preview failed: {e}"), Tone::Failed);
     }
     let Some(s) = &v.stats else {
-        return ("No preview yet: p shows this mask in the viewer beside the terminal".into(), Tone::Hint);
+        return ("No preview yet: Preview mask shows this mask beside the terminal".into(), Tone::Hint);
     };
     let plural = |n: u64, one: &str, many: &str| format!("{n} {}", if n == 1 { one } else { many });
     let mut parts = vec![format!("{:.1} mL", s.volume_ml), format!("{} voxels", thousands(s.voxels))];
@@ -232,7 +213,7 @@ pub fn summary(app: &App) -> (String, Tone) {
     }
     let mut text = format!("{}: {}", if s.edited { "Edited mask" } else { "Mask" }, parts.join(" · "));
     if current_key(app).as_deref() != Some(s.key.as_str()) {
-        text.push_str(if v.live { " (updating)" } else { " (changed since: p to update)" });
+        text.push_str(if v.live { " (updating)" } else { " (changed since: Preview mask updates it)" });
     }
     (text, Tone::Info)
 }
@@ -263,7 +244,7 @@ fn thousands(n: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crossterm::event::KeyModifiers;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn on_mask(app: &mut App) {
         app.active_tab = TAB_RECONSTRUCTION;
@@ -285,26 +266,22 @@ mod tests {
     }
 
     #[test]
-    fn the_keys_work_only_when_linked_and_on_the_masking_rows() {
+    fn the_button_heads_the_masking_section_and_asks_for_a_preview() {
         let mut a = App::new_for_trial();
         on_mask(&mut a);
-        let p = KeyEvent::new(KeyCode::Char('p'), KeyModifiers::NONE);
-        assert!(!a.handle_viewer_key(p), "not linked: native builds have no viewer");
+        assert!(!a.rows().contains(&crate::app::PipelineRow::PreviewMaskButton), "no viewer (native): no button");
         a.viewer.linked = true;
-        assert!(a.viewer.live, "live preview is on by default");
-        assert!(a.handle_viewer_key(p));
+        assert_eq!(a.rows()[..2], [crate::app::PipelineRow::PreviewMaskButton, crate::app::PipelineRow::MaskPreviewStats]);
+        assert_eq!(a.focused_row(), Some(crate::app::PipelineRow::PreviewMaskButton));
+        a.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(a.viewer.request, 0, "no dataset: nothing to preview");
+        a.form.bids_dir = "/data/x".into();
+        a.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
         assert_eq!(a.viewer.request, 1);
-        let l = KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE);
-        assert!(a.handle_viewer_key(l));
-        assert!(!a.viewer.live);
-        assert!(a.handle_viewer_key(l));
-        assert!(a.viewer.live);
-        assert_eq!(a.viewer.request, 2, "turning live preview on previews at once");
-        a.subtab_focus = true;
-        assert!(!a.handle_viewer_key(p), "on the sidebar, l moves");
-        a.subtab_focus = false;
-        a.active_tab = 0;
-        assert!(!a.handle_viewer_key(p));
+        for c in ['p', 'l'] {
+            a.handle_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::NONE));
+        }
+        assert_eq!((a.viewer.request, a.viewer.live), (1, true), "p and l are not keys of the viewer");
     }
 
     #[test]
@@ -345,7 +322,7 @@ mod tests {
         a.apply_page_message(crate::browser::parse(r#"{"set_mask": "magnitude,threshold:fixed:0.3"}"#).unwrap());
         assert!(summary(&a).0.ends_with("(updating)"), "live preview is on: {}", summary(&a).0);
         a.viewer.live = false;
-        assert!(summary(&a).0.ends_with("(changed since: p to update)"), "{}", summary(&a).0);
+        assert!(summary(&a).0.ends_with("(changed since: Preview mask updates it)"), "{}", summary(&a).0);
         a.set_mask_error("no such run".into());
         assert_eq!(summary(&a).1, Tone::Failed);
         assert!(a.error_message.as_deref().unwrap().contains("no such run"));

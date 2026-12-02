@@ -104,7 +104,12 @@ impl App {
     /// Take the announcements the background fetch came back with: queue those due to pop up.
     pub fn receive_news(&mut self, loaded: qsmxt_io::news::Loaded) {
         use qsmxt_io::{news, release as update};
-        self.announcements.queue = news::pop_ups(&loaded.items, update::current_version(), &news::load_seen());
+        // The browser build opens none on its own (`n` still lists them all).
+        self.announcements.queue = if crate::browser::LAUNCH_POP_UPS {
+            news::pop_ups(&loaded.items, update::current_version(), &news::load_seen())
+        } else {
+            Vec::new()
+        };
         self.announcements.loaded = Some(loaded);
     }
 

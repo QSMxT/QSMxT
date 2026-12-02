@@ -29,7 +29,7 @@
 //! - `"theme": {"background", "surface", "border", "text", "muted", "accent", "success",
 //!   "warning", "danger"}`: the page's colour tokens, each `#rrggbb`; the TUI is drawn in them.
 //! - `"viewer": true | false | {"live": bool, "busy": bool, "preview": true}`: the page has (or no
-//!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as `p`).
+//!   longer has) a mask viewer; live preview on or off; a preview is under way; preview now (as the Preview mask button).
 //! - `"mask_stats": {"voxels", "volume_ml", "pieces", "holes", "threshold", "key", "edited"}`: what
 //!   the last preview found, shown on the Masking section.
 //! - `"mask_error": "…"`: why the last preview failed, shown in the footer.
@@ -49,7 +49,7 @@
 //!   `cursor` is `pointer` (a click acts there), `text` (a field to type in) or `default`.
 //! - `tui_mask`, once the page has a viewer, when the mask's settings, the Masking section's focus
 //!   or the viewer's state change ([`crate::mask_viewer::event`]): `focus`, `live`, `request`
-//!   (bumped by `p`), `bids_dir`, `config_file`, `mask`, `combine`, `refine` (the recipe in
+//!   (bumped by the Preview mask button), `bids_dir`, `config_file`, `mask`, `combine`, `refine` (the recipe in
 //!   `--mask`, `--mask-combine` and `--mask-refine`'s grammar), `key` (a fingerprint of the mask's
 //!   settings, echoed in `mask_stats`) and `config` (the whole configuration), or `error`.
 
@@ -59,6 +59,10 @@ use serde_json::{json, Map, Value};
 
 use crate::app::{App, InputMode, Page, TAB_NAMES, TAB_RECONSTRUCTION};
 use crate::mask_viewer::{MaskStats, ViewerSet};
+
+/// Whether the TUI opens its "Did you know?" tip and the announcements on its own at launch. Not in
+/// the browser build, where the page is the front door; `?` and `n` still show them there.
+pub(crate) const LAUNCH_POP_UPS: bool = !cfg!(target_os = "wasi");
 
 /// One change a message asks for, in the order they are applied.
 #[derive(Debug, Clone, PartialEq)]

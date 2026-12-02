@@ -48,10 +48,6 @@ impl App {
             self.toggle_advanced();
             return;
         }
-        // p and l: the page's mask viewer, on the Masking section (browser build).
-        if self.handle_viewer_key(key) {
-            return;
-        }
         // P: the Pipeline tab, from any settings page.
         if key.code == KeyCode::Char('P') && !self.is_typing() && Self::is_rows_tab(self.active_tab) && !self.tab_focus {
             self.active_tab = TAB_PIPELINE;

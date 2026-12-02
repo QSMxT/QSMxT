@@ -114,9 +114,11 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         app.input_mode = app::InputMode::Bids;
     }
     app.advanced = prefs::advanced();
-    app.tip_modal = prefs::basic_tip()
-        .map(|tip| app::TipModal::new(tip, tips::enabled()))
-        .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+    if browser::LAUNCH_POP_UPS {
+        app.tip_modal = prefs::basic_tip()
+            .map(|tip| app::TipModal::new(tip, tips::enabled()))
+            .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+    }
 
     // The page of the browser build, which can change the form ([`browser`]).
     let mut page = browser::PageLink::default();
