@@ -40,6 +40,8 @@ export interface DatasetViewHost {
   extra?: { columns: string[]; values(run: string): Record<string, string> };
   /** A row's click (default: the run's inputs here). */
   openRow?(run: string): void;
+  /** Whether run `run`'s row shows (the run filter); default all. */
+  shows?(run: string): boolean;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -670,6 +672,7 @@ export class DatasetView implements View {
       const words = this.filter.toLowerCase().split(/\s+/).filter(Boolean);
       let odd = 0;
       const rows = this.sorted(this.rows).filter((r) => {
+        if (this.host.shows && !this.host.shows(r.run.key)) return false;
         const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems].join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       });

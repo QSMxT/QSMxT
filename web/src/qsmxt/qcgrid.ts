@@ -33,6 +33,8 @@ export interface GridHost {
   vfs: Vfs;
   /** Opens run `run` in the results view. */
   open(run: string): void;
+  /** Whether run `run`'s tile shows (the run filter); default all. */
+  shows?(run: string): boolean;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
@@ -270,8 +272,8 @@ export class QcGrid implements View {
     this.maxInput.value = String(+this.settings.max.toPrecision(4));
   }
 
-  /** The tiles again (another output: which runs have one changes). */
-  private rebuildTiles(): void {
+  /** The tiles again (another output, or the run filter changed). */
+  rebuildTiles(): void {
     for (const t of this.tiles.querySelectorAll("button")) this.observer.unobserve(t);
     this.visible.clear();
     this.tiles.replaceChildren();
@@ -280,7 +282,9 @@ export class QcGrid implements View {
 
   private build(): void {
     const masks = customMasks(this.host.vfs, this.state.bidsDir);
-    for (const run of this.state.runs) {
+    const runs = this.state.runs.filter((r) => this.host.shows?.(r) ?? true);
+    if (!runs.length) this.tiles.append(el("p", "qc-none muted", "No run matches the filter."));
+    for (const run of runs) {
       const failed = runStatus(this.state, run) === "failed";
       const chi = this.shownOutput(run);
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);

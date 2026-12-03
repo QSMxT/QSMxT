@@ -19,7 +19,7 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
-import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
+import { popupMenu, runLabel, RunFilter, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { QcGrid } from "./qcgrid.ts";
@@ -275,6 +275,8 @@ export class RunView implements View {
   private readonly look = new ViewerLook(() => this.applyLook());
   private readonly selector: RunSelector;
   private readonly maskButton: CustomMaskButton | undefined;
+  /** Which runs the Grid and Table show (in a run's detail: the run picker instead). */
+  private readonly filter: RunFilter;
   /** The mask layers' indices in the viewer. */
   private maskLayers: number[] = [];
   /** Redraws asked for (the newest one draws). */
@@ -311,6 +313,14 @@ export class RunView implements View {
       runs: () => this.state.runs, status: (r) => runStatus(this.state, r), selected: () => this.selected,
       pick: (r) => this.select(r), compare: (r) => this.compareWithRun(r),
       marked: (r) => customMasks(this.host.vfs, this.state.bidsDir).has(r),
+    });
+    this.filter = new RunFilter({
+      runs: () => this.state.runs, status: (r) => runStatus(this.state, r),
+      marked: (r) => customMasks(this.host.vfs, this.state.bidsDir).has(r),
+      changed: () => {
+        this.grid?.rebuildTiles();
+        if (this.tab === "table") this.renderTable();
+      },
     });
     if (host.masks) {
       const masks = host.masks;
@@ -396,7 +406,7 @@ export class RunView implements View {
     const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}`;
     if (!this.grid || sig !== this.gridSig) {
       this.grid?.dispose();
-      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true, extraOutputs: (run) => this.inputsOf(run) }, this.state);
+      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true, extraOutputs: (run) => this.inputsOf(run), shows: (run) => this.filter.shows(run) }, this.state);
       this.gridSig = sig;
       this.gridBox.replaceChildren(this.grid.element);
     }
@@ -472,6 +482,7 @@ export class RunView implements View {
       b.setAttribute("aria-selected", String(on));
     }
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
+    this.renderHead();
     if (tab === "pipeline") this.renderPipeline();
     if (tab === "methods") this.fill("methods", methodsPanel(this.host.vfs, this.activeState(), (t) => this.host.note?.(t)));
     if (tab === "table") this.renderTable();
@@ -494,7 +505,10 @@ export class RunView implements View {
     const s = this.state;
     const name = el("span", "run-head-name", (s.bidsDir || s.outputDir).replace(/^\/data\//, ""));
     name.title = s.outputDir;
-    const parts: HTMLElement[] = [name, this.selector.element];
+    // Every run's (the Grid, the Table): which runs show; one run's: the run picker.
+    const many = s.runs.length > 1 && (this.tab === "table" || (this.mode === "grid" && this.tab === "images"));
+    const parts: HTMLElement[] = [name, many ? this.filter.element : this.selector.element];
+    if (many) this.filter.render();
     // Back to every run's tile, from one run's images (Esc, Backspace or g too).
     if (this.mode === "detail" && (s.finished || s.saved)) {
       const back = el("button", "run-head-button run-back", "← All runs");
@@ -913,7 +927,9 @@ export class RunView implements View {
     }
     const choice = this.grid?.choice ?? {};
     const same = (o: Output, src: string | undefined) => o.input || !src || this.srcOf(o) === src;
-    const mark = (outs: Output[]) => new Set(outs.filter((o) => shown.has(o.path) || (grid && ((o.label === choice.output && same(o, choice.source)) || (o.label === choice.overlay && same(o, choice.overlaySource))))).map((o) => o.path));
+    // The grid: the output its tiles show (of an output per echo, the echo shown alone).
+    const echoShown = (o: Output) => echoOf(o.path) === undefined || echoOf(o.path) === (choice.echo ?? 1);
+    const mark = (outs: Output[]) => new Set(outs.filter((o) => (!grid && shown.has(o.path)) || (grid && ((o.label === choice.output && same(o, choice.source) && echoShown(o)) || (o.label === choice.overlay && same(o, choice.overlaySource))))).map((o) => o.path));
     const items: HTMLElement[] = [];
     // The inputs: always there.
     const runsHere = only ? [only] : s.runs.length ? s.runs : [];
@@ -1082,6 +1098,7 @@ export class RunView implements View {
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
       extra: { columns: ["Status", "Run time", "Peak memory", "Mean χ (ppm)"], values },
       openRow: (run) => (s.runs.includes(run) ? this.openDetail(run) : undefined),
+      shows: (run) => this.filter.shows(run),
     }, s.bidsDir, report);
     this.panels.table.replaceChildren(table.tableOnly());
   }
