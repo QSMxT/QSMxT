@@ -3514,7 +3514,7 @@ qsmxt web [OPTIONS]
 | `--browse <BASE>` | Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none. |
 | `--ui <UI>` | The page's files from this folder instead of the ones built in (developing the page: web/dist) |
 | `--no-browser` | Do not open the address in a browser. |
-| `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. |
+| `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation. |
 | `--no-download` | No downloads (files or zips) |
 | `--no-upload` | No uploads. |
 | `--outputs-only` | Only derivatives are listed and read, never the raw inputs. |
@@ -3524,7 +3524,8 @@ qsmxt web [OPTIONS]
 | `--password-file <FILE>` | A file with the password hash (`qsmxt web --hash-password`); or set QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line. |
 | `--access-log <FILE>` | Append a line per request to this file (default with a policy other than open: &lt;root&gt;/.qsmxt/access.log) |
 | `--hash-password` | Print a hash of the password typed on standard input, for --password-file, and exit. |
-| `--token <TOKEN>` | The access token (default: a random one, printed in the address) |
+| `--token-file <FILE>` | A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN. Default: a random token, printed in the address. |
+| `--token <TOKEN>` | The access token (default: a random one, as for --token-file). Every user of this computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN. |
 
 <!-- generated:cli-web end -->
 

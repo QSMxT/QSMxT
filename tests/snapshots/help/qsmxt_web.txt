@@ -26,7 +26,7 @@ Options:
           Do not open the address in a browser
 
       --policy <PRESET>
-          What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts
+          What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation
 
       --no-download
           No downloads (files or zips)
@@ -55,8 +55,11 @@ Options:
       --hash-password
           Print a hash of the password typed on standard input, for --password-file, and exit
 
+      --token-file <FILE>
+          A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN. Default: a random token, printed in the address
+
       --token <TOKEN>
-          The access token (default: a random one, printed in the address)
+          The access token (default: a random one, as for --token-file). Every user of this computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN
 
   -h, --help
           Print help

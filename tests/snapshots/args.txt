@@ -3240,5 +3240,6 @@
 --password-file value=FILE num_args=1 action=Set
 --access-log value=FILE num_args=1 action=Set
 --hash-password value=HASH_PASSWORD num_args=0 action=SetTrue default=false
+--token-file value=FILE num_args=1 action=Set
 --token value=TOKEN num_args=1 action=Set
 --help -h num_args=0 action=Help
