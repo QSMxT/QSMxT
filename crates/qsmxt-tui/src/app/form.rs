@@ -63,6 +63,8 @@ pub struct PipelineFormState {
     pub mask_value_buf: String,
     /// Whether the focused mask row's number is being edited ([`Self::mask_value_buf`]).
     pub mask_value_editing: bool,
+    /// A mask step or mask being dragged with the mouse ([`crate::mask_builder::MaskDrag`]).
+    pub mask_drag: Option<crate::mask_builder::MaskDrag>,
 }
 
 impl Default for PipelineFormState {
@@ -77,6 +79,7 @@ impl Default for PipelineFormState {
             scroll_offset: 0,
             mask_value_buf: String::new(),
             mask_value_editing: false,
+            mask_drag: None,
         }
     }
 }
