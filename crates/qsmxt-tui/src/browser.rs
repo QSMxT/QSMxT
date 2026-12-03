@@ -27,6 +27,9 @@
 //! - `"section": "masking"`: a Reconstruction section (its name in the sidebar), opened with focus
 //!   on its settings.
 //! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
+//! - `"new_pipeline": true`: the Pipeline tab's New pipeline… (its starting points, then a name).
+//! - `"save_draft": "<name>"`: the untitled draft saved to the library under that name.
+//! - `"discard_draft": true`: the untitled draft discarded (the page asks first).
 //! - `"convert": {"from": "nifti" | "dicom", "inputs": ["<path>", …], "output": "<path>"}`: the
 //!   Input tab in that conversion mode, with those images or folders (NIfTI files or folders of
 //!   them; DICOM folders) and that output (none: next to the inputs), scanned at once, with the
@@ -55,7 +58,10 @@
 //!
 //! **TUI → page.** Events through `qsmxt.event`, as `qsmxt run`'s are ([`qsmxt_io::events`]):
 //! - `tui_state`, when any of these change (and once at the start): `tab`, `input_mode`,
-//!   `bids_dir`, `output_dir`, `config_file`, in the names above, and `capabilities`: the
+//!   `bids_dir`, `output_dir`, `config_file`, in the names above; `pipeline_open` (the pipeline the
+//!   form has open: `{"kind": "builtin", "id"}`, `{"kind": "draft"}` or `{"kind": "saved", "slug",
+//!   "name", "place"}`); `draft` (the untitled draft, `{"from", "from_name"}`, or null); and
+//!   `capabilities`: the
 //!   messages this TUI takes ([`CAPABILITIES`]), so a page sends a newer one only to a TUI that
 //!   knows it.
 //! - `tui_run_started`, when the TUI hands over to the run: `bids_dir`, `output_dir`, `command`.
@@ -78,7 +84,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
-use crate::app::{App, InputMode, Page, TAB_NAMES, TAB_RECONSTRUCTION};
+use crate::app::{App, InputMode, Page, TAB_NAMES, TAB_PIPELINE, TAB_RECONSTRUCTION};
 use crate::mask_viewer::{MaskStats, ViewerSet};
 
 /// Whether the TUI opens its "Did you know?" tip and the announcements on its own at launch. Not in
@@ -105,6 +111,12 @@ pub(crate) enum Change {
     MaskError(String),
     Previews(bool),
     Convert(ConvertSpec),
+    /// The Pipeline tab's New pipeline…: its starting-point list, then a name.
+    NewPipeline,
+    /// The untitled draft, saved under a name.
+    SaveDraft(String),
+    /// The untitled draft, discarded (the page has asked).
+    DiscardDraft,
 }
 
 /// A conversion the page asks for: from NIfTI or DICOM, the inputs, and where to write.
@@ -290,6 +302,18 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             None => m.errors.push(format!("section {v}: not a Reconstruction section")),
         }
     }
+    if o.get("new_pipeline") == Some(&Value::Bool(true)) {
+        m.changes.push(Change::NewPipeline);
+    }
+    if let Some(v) = o.get("save_draft") {
+        match v.as_str().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(name) => m.changes.push(Change::SaveDraft(name.to_string())),
+            None => m.errors.push("save_draft: give the pipeline's name".into()),
+        }
+    }
+    if o.get("discard_draft") == Some(&Value::Bool(true)) {
+        m.changes.push(Change::DiscardDraft);
+    }
     if o.get("run") == Some(&Value::Bool(true)) {
         m.changes.push(Change::Run);
     }
@@ -422,6 +446,29 @@ impl App {
                 Ok(format!("{} section", page.label()))
             }
             Change::Convert(spec) => Ok(self.set_page_conversion(spec)),
+            Change::NewPipeline => {
+                self.active_tab = TAB_PIPELINE;
+                self.tab_focus = false;
+                self.reset_view();
+                self.sync_pipeline_mode();
+                self.open_new_pipeline_picker();
+                Ok("New pipeline…".into())
+            }
+            Change::SaveDraft(name) => {
+                if self.pipelines.library.draft.is_none() {
+                    return Err("there is no untitled pipeline to save".into());
+                }
+                self.use_name(crate::custom_pipelines::Naming::SaveDraft, &name)?;
+                Ok(format!("saved as '{name}'"))
+            }
+            Change::DiscardDraft => {
+                if self.pipelines.library.draft.is_none() {
+                    return Err("there is no untitled pipeline to discard".into());
+                }
+                self.pipelines.library.pending = Some(crate::custom_pipelines::Pending::DiscardDraft);
+                self.answer_custom(true);
+                Ok("untitled pipeline discarded".into())
+            }
             Change::Run => {
                 self.try_run();
                 match self.error_message.take() {
@@ -537,9 +584,9 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 17] = [
+pub(crate) const CAPABILITIES: [&str; 20] = [
     "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
-    "mask_error", "page_runs", "previews", "convert", "load_pipeline",
+    "mask_error", "page_runs", "previews", "convert", "load_pipeline", "new_pipeline", "save_draft", "discard_draft",
 ];
 
 /// The saved pipelines, as `tui_pipelines` gives them: the library's, then the BIDS directory's.
@@ -558,9 +605,32 @@ pub(crate) fn pipelines(app: &App) -> Value {
     json!({ "event": "tui_pipelines", "library": dir, "pipelines": list })
 }
 
+/// The pipeline the form has open, for `tui_state`: `builtin:<id>`, `draft`, `saved:<slug>`
+/// (`place` saying whose), or null.
+fn open_pipeline(app: &App) -> Value {
+    use crate::custom_pipelines::Opened;
+    let lib = &app.pipelines.library;
+    match &lib.open {
+        Some(Opened::BuiltIn(id)) => json!({ "kind": "builtin", "id": id }),
+        Some(Opened::Draft) => json!({ "kind": "draft" }),
+        Some(Opened::Saved(path)) => match lib.saved.iter().find(|s| s.path == *path) {
+            Some(s) => json!({ "kind": "saved", "slug": s.slug, "name": s.name(),
+                "place": if s.place == qsmxt_io::library::Place::Dataset { "dataset" } else { "library" } }),
+            None => Value::Null,
+        },
+        None => Value::Null,
+    }
+}
+
 /// What the page is told the TUI has chosen (`tui_state`).
 pub(crate) fn state(app: &App) -> Value {
+    let draft = app.pipelines.library.draft.as_ref().map(|d| json!({
+        "from": d.from,
+        "from_name": qsmxt_engine::pipelines::pipeline(d.from).map_or(d.from, |p| p.name),
+    }));
     json!({
+        "pipeline_open": open_pipeline(app),
+        "draft": draft,
         "event": "tui_state",
         "capabilities": CAPABILITIES,
         "tab": TAB_NAMES[app.active_tab].to_lowercase(),
@@ -874,5 +944,29 @@ mod tests {
         assert_eq!((ours["name"].as_str(), ours["place"].as_str()), (Some("TV test"), Some("dataset")));
         app.apply_page_message(parse(r#"{"load_pipeline": "no such pipeline"}"#).unwrap());
         assert!(app.error_message.is_some());
+    }
+
+    /// The page saves and discards the untitled draft, and `tui_state` says what is open.
+    #[test]
+    fn the_page_saves_and_discards_the_draft() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = App::new_for_trial();
+        app.pipelines.library.dir = Some(dir.path().join("library"));
+        app.active_tab = TAB_PIPELINE;
+        app.track_pipeline(true);
+        let mut c = crate::command::config_from_app(&app).unwrap();
+        c.bg_removal.algorithm = qsmxt_engine::enums::BfAlgorithm::Lbv;
+        app.set_form_from_config(&c);
+        app.track_pipeline(true);
+        assert_eq!(state(&app)["pipeline_open"]["kind"], "draft", "{:?}", state(&app));
+        assert!(state(&app)["draft"].is_object());
+        app.apply_page_message(parse(r#"{"save_draft": "LBV test"}"#).unwrap());
+        assert!(app.error_message.is_none(), "{:?}", app.error_message);
+        assert!(dir.path().join("library/lbv-test.toml").is_file());
+        let s = state(&app);
+        assert_eq!((s["pipeline_open"]["kind"].as_str(), s["pipeline_open"]["slug"].as_str()), (Some("saved"), Some("lbv-test")));
+        assert!(s["draft"].is_null());
+        app.apply_page_message(parse(r#"{"discard_draft": true}"#).unwrap());
+        assert!(app.error_message.is_some(), "no draft to discard");
     }
 }
