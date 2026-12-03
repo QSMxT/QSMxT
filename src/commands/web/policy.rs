@@ -10,7 +10,6 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use serde_json::{json, Value};
-use sha2::{Digest, Sha256};
 
 use crate::cli::WebArgs;
 
@@ -34,7 +33,7 @@ pub struct Policy {
     pub quantitative_only: bool,
     pub hide_identifiers: bool,
     pub shell: Shell,
-    /// `sha256:<salt>:<hex>` (10 000 rounds), from QSMXT_WEB_PASSWORD_HASH or --password-file.
+    /// An argon2id hash (PHC string), from QSMXT_WEB_PASSWORD_HASH or --password-file.
     pub password: Option<String>,
     log: Option<Mutex<std::fs::File>>,
 }
@@ -85,8 +84,8 @@ impl Policy {
             (None, hash) => hash,
         };
         if let Some(h) = &p.password {
-            if h.split(':').count() != 3 || !h.starts_with("sha256:") {
-                return Err("the password hash is not one `qsmxt web --hash-password` makes".into());
+            if argon2::PasswordHash::new(h).is_err() || !h.starts_with("$argon2") {
+                return Err("the password hash is not one `qsmxt web --hash-password` makes (argon2)".into());
             }
         }
         if preset != "open" && p.password.is_none() {
@@ -179,10 +178,9 @@ impl Policy {
 
     /// Whether `password` is the one set.
     pub fn password_ok(&self, password: &str) -> bool {
+        use argon2::PasswordVerifier;
         let Some(h) = &self.password else { return true };
-        let mut parts = h.split(':');
-        let (_, salt, want) = (parts.next(), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-        hash_with(salt, password) == want
+        argon2::PasswordHash::new(h).is_ok_and(|hash| argon2::Argon2::default().verify_password(password.as_bytes(), &hash).is_ok())
     }
 }
 
@@ -191,20 +189,20 @@ fn chrono_now() -> String {
     format!("{secs}")
 }
 
-fn hash_with(salt: &str, password: &str) -> String {
-    let mut digest = Sha256::digest(format!("{salt}:{password}").as_bytes()).to_vec();
-    for _ in 0..10_000 {
-        digest = Sha256::digest(&digest).to_vec();
-    }
-    digest.iter().map(|b| format!("{b:02x}")).collect()
+/// An argon2id hash of `password` (PHC string), salted with `salt` (random bytes).
+pub fn hash_with(salt: &[u8], password: &str) -> Result<String, String> {
+    use argon2::PasswordHasher;
+    let salt = argon2::password_hash::SaltString::encode_b64(salt).map_err(|e| e.to_string())?;
+    argon2::Argon2::default().hash_password(password.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| e.to_string())
 }
 
-/// `qsmxt web --hash-password`: a hash of the password read from standard input, for
+/// `qsmxt web --hash-password`: an argon2id hash of the password read from standard input, for
 /// QSMXT_WEB_PASSWORD_HASH or --password-file.
-pub fn hash_password(salt: &str) -> std::io::Result<()> {
+pub fn hash_password(salt: &[u8]) -> std::io::Result<()> {
     let mut password = String::new();
     std::io::stdin().read_line(&mut password)?;
-    println!("sha256:{salt}:{}", hash_with(salt, password.trim_end_matches(['\n', '\r'])));
+    let hash = hash_with(salt, password.trim_end_matches(['\n', '\r'])).map_err(std::io::Error::other)?;
+    println!("{hash}");
     Ok(())
 }
 
@@ -252,7 +250,8 @@ mod tests {
     #[test]
     fn a_password_checks_against_its_hash() {
         let mut p = policy("open");
-        p.password = Some(format!("sha256:salt:{}", hash_with("salt", "secret")));
+        p.password = Some(hash_with(b"0123456789abcdef", "secret").unwrap());
+        assert!(p.password.as_deref().unwrap().starts_with("$argon2id$"));
         assert!(p.password_ok("secret"));
         assert!(!p.password_ok("guess"));
     }

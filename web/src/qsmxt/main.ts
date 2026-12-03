@@ -535,7 +535,9 @@ async function addFiles(files: Iterable<[string, File]>): Promise<void> {
     for (const [relative, file] of list) {
       const target = dir ? `${dir}/${relative}` : relative;
       const path = relative.includes("/") ? target : await workspace.unique(dir, relative);
-      vfs.writeFile(workspace.abs(path), new Uint8Array(await file.arrayBuffer()));
+      // Natively: straight from the file to the server's disk (streamed, not held here).
+      if (nativeLink) await nativeLink.putFile(workspace.abs(path), file);
+      else vfs.writeFile(workspace.abs(path), new Uint8Array(await file.arrayBuffer()));
       count++;
       bytes += file.size;
       activity.progress(count, list.length, bytes);
@@ -546,8 +548,8 @@ async function addFiles(files: Iterable<[string, File]>): Promise<void> {
   } finally {
     if (!failed) activity.done();
   }
-  setStatus("Ready", "ready");
-  if (count) toast(`Added ${count} file${count === 1 ? "" : "s"} (${formatSize(bytes)}) to /data${dir ? `/${dir}` : ""}`, "info");
+  if (!nativeLink) setStatus("Ready", "ready");
+  if (count) toast(`Added ${count} file${count === 1 ? "" : "s"} (${formatSize(bytes)}) to ${nativeHello?.root ?? "/data"}${dir ? `/${dir}` : ""}`, "info");
   if (dir) explorer.expand(dir);
   await explorer.refresh();
 }
@@ -2250,6 +2252,10 @@ async function startNative(link: NativeLink): Promise<void> {
   status.title = `QSMxT runs on ${h.host}, natively; /data is ${h.root} there`;
   // What only the in-browser files have: their storage, its footer, linked folders.
   $(".subtitle").textContent = `on ${h.host}`;
+  const filesHeading = $("#explorer h2");
+  filesHeading.title = `The folder qsmxt web serves on ${h.host} (QSMxT sees it as /data)`;
+  const filesPath = filesHeading.querySelector(".muted");
+  if (filesPath) filesPath.textContent = h.root;
   $("#store-note").textContent = `Files are in ${h.root} on ${h.host}.`;
   $<HTMLButtonElement>("#store-clear").hidden = true;
   void showStoreUse();

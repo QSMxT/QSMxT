@@ -89,7 +89,7 @@ export class NativeLink {
         this.onState?.(false);
         for (const [, p] of this.pending) p.reject(new Error("the connection to qsmxt web was lost"));
         this.pending.clear();
-        setTimeout(() => void this.connect().then(() => void this.resync()), this.retry);
+        setTimeout(() => void this.connect().then(() => Promise.all([this.resync(), this.reattach()])), this.retry);
         this.retry = Math.min(10_000, this.retry * 2);
         resolve();
       };
@@ -108,6 +108,18 @@ export class NativeLink {
       if (this.up) this.socket!.send(text);
       else this.queued.push(text);
     });
+  }
+
+  /** After a reconnect: processes still running on the server keep their tabs (their output
+   * goes on from now); those that ended meanwhile end here too. */
+  private async reattach(): Promise<void> {
+    const r = await this.request("procs").catch(() => undefined);
+    if (!r) return;
+    const alive = new Set((r.procs as number[]) ?? []);
+    for (const [proc, listener] of [...this.procs]) {
+      if (!alive.has(proc)) listener({ op: "output", proc, fd: 2, data: btoa("\r\n[it ended while the connection was down]\r\n") });
+      if (!alive.has(proc)) listener({ op: "exit", proc, code: -1 });
+    }
   }
 
   /** Messages for process `proc` (output, events, memory, exit). */
@@ -257,6 +269,13 @@ export class NativeLink {
       // Its own notification is let through once the write is done.
       setTimeout(() => this.writing.delete(path), 800);
     }
+  }
+
+  /** An upload: `file` streamed to the server's disk at `path` (it then appears through the
+   * server's change notice, read when used). */
+  async putFile(path: string, file: Blob): Promise<void> {
+    const r = await fetch(`api/file?path=${encodeURIComponent(path)}`, { method: "PUT", body: file });
+    if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
   }
 
   /** Every write the page has queued, sent (before a process reads them). */

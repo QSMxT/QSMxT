@@ -77,7 +77,7 @@ type Shared = Arc<Server>;
 pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
     let err = |e: String| qsmxt_io::error::QsmxtError::Config(e);
     if args.hash_password {
-        return policy::hash_password(&random_token()[..16]).map_err(|e| err(e.to_string()));
+        return policy::hash_password(random_token().as_bytes().get(..16).unwrap_or_default()).map_err(|e| err(e.to_string()));
     }
     let policy = Policy::from_args(&args).map_err(err)?;
     if policy.shell == policy::Shell::Full {
@@ -425,6 +425,8 @@ fn proc_of(req: &Value) -> Result<u64, String> {
 async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
     match str_of(req, "op")? {
         "hello" => Ok(hello(s)),
+        // The processes still running (a page that reconnected keeps their tabs).
+        "procs" => Ok(json!({ "procs": s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect::<Vec<u64>>() })),
         "spawn" => {
             let args: Vec<&str> = req.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
             s.policy.record("page", "spawn", &args.join(" "), "");
