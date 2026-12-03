@@ -3,7 +3,7 @@
  * memory, and its steps (every planned one from the start) as a strip of labelled pills: pending
  * (outlined; dashed when the scan decides), running (filled, pulsing), done (filled), failed
  * (red), cached or skipped (muted). A pill opens that step's main output of that run in the
- * viewer above. Made again from the run's events as they come (runview.ts), as the sidebar is.
+ * viewer above. Made again from the run's events as they come (views/dataset/live.ts), as the sidebar is.
  */
 import { indexSteps, runStatus, statusText, type StepIndex, type Output, type PlannedStep, type RunState, type Step } from "../model/types.ts";
 import { seconds } from "./runtabs.ts";

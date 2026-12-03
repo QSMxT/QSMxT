@@ -32,7 +32,7 @@ import { overlayKind } from "./outputs.ts";
 import { datasetState as resultsState, folderState } from "../model/results.ts";
 import { fromPage, toPage, type ApiError, type PipelineDetail, type PipelineRef } from "../protocol/index.ts";
 import { gb, lineOf, MEMORY_WARN_BYTES, planOf, splitScript, splittable } from "./split.ts";
-import { RunView, runStatus, type RunState, type RunViewHost, type ViewModel } from "./runview.ts";
+import { RunView, runStatus, type RunState, type RunViewHost, type ViewModel } from "./views/dataset/view.ts";
 import { AppStore, type LiveInfo } from "../store/app.ts";
 import { isTuiEvent, parseEvent } from "../model/events.ts";
 import { liveState, type LiveRun } from "../model/reducer.ts";
@@ -486,7 +486,7 @@ function refreshIfChanged(bids: string): void {
 
 /**
  * The Dataset tab (one per dataset): its inputs, and every results set it has (the plain results,
- * then each variant's) as sections of one view (runview.ts), with any run going on it. Never closed
+ * then each variant's) as sections of one view (views/dataset/view.ts), with any run going on it. Never closed
  * to refresh: when its folders change, its model is read again and the view keeps its place.
  * `source`: the results set to open on (else the one written last); "" for no particular one.
  * `run`: the run to show.

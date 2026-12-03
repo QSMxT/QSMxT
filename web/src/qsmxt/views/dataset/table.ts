@@ -1,0 +1,240 @@
+/** The Data tab's lower half: the runs table (Metadata) and each run's steps (Processing), with the splitter between it and the images. */
+import { DatasetView } from "../../datasetview.ts";
+import { runResultsOf } from "../../recon.ts";
+import { runLabel } from "../../runhead.ts";
+import { seconds } from "../../runtabs.ts";
+import { runStatus, statusText } from "../../../model/types.ts";
+import { el } from "../../../app/dom.ts";
+import type { RunView } from "./view.ts";
+
+/** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
+export function buildData(v: RunView): void {
+  // The table is docked to the bottom, as tall as its rows (at most 40%) until the splitter is
+  // dragged (then that share, remembered); the grid takes the rest. Either can fold away.
+  const KEY = "qsmxt-data-table";
+  let share: number | undefined;
+  let folded: "grid" | "table" | undefined;
+  try {
+    share = Number(localStorage.getItem(KEY)) || undefined;
+  } catch {}
+  const apply = () => {
+    v.tablePane.style.height = share !== undefined && !folded ? `${share}%` : "";
+    v.tablePane.style.maxHeight = share !== undefined || folded ? "none" : "";
+    v.dataBox.classList.toggle("grid-closed", folded === "grid");
+    v.dataBox.classList.toggle("table-closed", folded === "table");
+    try {
+      if (share === undefined) localStorage.removeItem(KEY);
+      else localStorage.setItem(KEY, String(share));
+    } catch {}
+  };
+  const collapse = (which: "grid" | "table") => {
+    const b = el("button", "run-data-collapse", which === "grid" ? "▴" : "▾");
+    b.type = "button";
+    b.title = which === "grid" ? "Fold the images away (again: back)" : "Fold the table away (again: back)";
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      folded = folded === which ? undefined : which;
+      apply();
+    });
+    return b;
+  };
+  v.splitter.title = "Drag: resize the images and the table · double-click: the table as tall as its rows";
+  v.splitter.append(collapse("grid"), el("span", "run-data-grip"), collapse("table"));
+  v.splitter.addEventListener("dblclick", () => {
+    share = undefined;
+    folded = undefined;
+    apply();
+  });
+  v.splitter.addEventListener("pointerdown", (e) => {
+    if ((e.target as HTMLElement).closest("button")) return;
+    e.preventDefault();
+    v.splitter.setPointerCapture(e.pointerId);
+    const box = v.dataBox.getBoundingClientRect();
+    const move = (ev: PointerEvent) => {
+      const below = ((box.bottom - ev.clientY) / box.height) * 100;
+      folded = below < 5 ? "table" : below > 95 ? "grid" : undefined;
+      share = Math.round(Math.min(95, Math.max(5, below)));
+      apply();
+    };
+    const up = () => {
+      v.splitter.removeEventListener("pointermove", move);
+      v.splitter.removeEventListener("pointerup", up);
+    };
+    v.splitter.addEventListener("pointermove", move);
+    v.splitter.addEventListener("pointerup", up);
+  });
+  v.chosenNote.hidden = true;
+  v.detailBack.type = "button";
+  v.detailBack.title = "Every run's tile (Esc)";
+  v.detailBack.hidden = true;
+  v.detailBack.addEventListener("click", () => v.showGrid());
+  // A click between the tiles (not on one, nor a control): no run chosen, every run's tile.
+  v.gridArea.addEventListener("click", (e) => {
+    if (!v.tableChosen.length) return;
+    if ((e.target as HTMLElement).closest(".qc-tile, button, input, select, label, .qc-controls, .qc-windows, .qc-colourbars")) return;
+    v.table?.clearSelection();
+  });
+  v.analysisBox.hidden = true;
+  v.viewSwitch.hidden = true;
+  v.gridPane.append(v.viewSwitch, v.gridArea, v.mainEl, v.analysisBox);
+  v.caption.prepend(v.detailBack);
+  v.dataBox.append(v.gridPane, v.splitter, v.tablePane);
+  v.gridBox.append(v.dataBox);
+  apply();
+}
+
+/**
+ * The Data view's table: every run's acquisition (datasetview.ts) and, from these results, its
+ * status, time and peak memory. Its filters, sort and selection choose the tiles.
+ */
+export function renderTable(v: RunView): void {
+  const report = v.host.report?.(v.state.bidsDir);
+  const s = v.state;
+  // Made once per dataset (its runs and report): what its columns show changes in place, the
+  // rows refreshed (a run going) or the table drawn again (other results, another reconstruction).
+  const sig = `${s.runs.join()}|${report ? s.bidsDir : ""}`;
+  const content = s.saved && !v.liveParts.size ? `${s.steps.length}|${s.outputs.length}|${v.activeSource}|${v.model.going().length}` : "";
+  if (sig === v.tableSig && v.table) {
+    if (content !== v.tableContent) {
+      v.tableContent = content;
+      v.table.rerender();
+    } else v.table.refresh();
+    return;
+  }
+  v.tableSig = sig;
+  v.tableContent = content;
+  if (!report || s.runs.length < 2) {
+    v.table = undefined;
+    v.tablePane.replaceChildren();
+    v.dataBox.classList.add("no-table");
+    return;
+  }
+  v.dataBox.classList.remove("no-table");
+  const numbers = new Map<string, Record<string, number>>();
+  const values = (run: string): Record<string, string> => {
+    const s = v.state;
+    const active = v.activeState();
+    if (!s.runs.includes(run)) return { Status: "—" };
+    // The active pipeline's: its status, time and memory ("—": no results of it).
+    const has = active.steps.some((x) => x.run === run);
+    const time = active.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
+    // A run going: queued, or running with its current step.
+    if (!active.saved && !active.finished) {
+      const going = [...active.steps].reverse().find((x) => x.run === run && x.seconds === undefined);
+      const status = runStatus(active, run);
+      numbers.set(run, { "Run time": time, "Peak memory": NaN });
+      const live = v.liveRunKeys;
+      return {
+        Status: live.size && v.liveParts.has(active.outputDir) && !live.has(run) ? statusText("outside") : statusText(status, going?.label),
+        "Run time": time ? seconds(time) : "", "Peak memory": "",
+      };
+    }
+    const peak = has ? active.peaks?.[run] : undefined;
+    const error = active.done?.[run]?.error;
+    numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN });
+    return {
+      Status: !has ? statusText("none") : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
+    };
+  };
+  // The old table goes (its observers); what it remembered (selection, ticks, filters) stays.
+  v.table?.dispose();
+  v.table = new DatasetView({
+    ui: v.tableUi,
+    results: () => runResultsOf(v.host.results?.(v.state.bidsDir), `${v.state.bidsDir}/derivatives/qsmxt`),
+    vfs: v.host.vfs, openFile: (path) => v.host.openFile(path),
+    extra: {
+      columns: ["Status", "Run time", "Peak memory"], values,
+      sortKey: (run, c) => {
+        if (!numbers.has(run)) values(run);
+        return numbers.get(run)?.[c];
+      },
+    },
+    onRows: (runs) => {
+      const changed = runs.join() !== (v.tableRuns ?? []).join();
+      v.tableRuns = runs;
+      if (changed) v.syncGrid();
+      if (changed) v.renderProcessing(true);
+      if (changed) v.analysis?.setScope(v.scope());
+    },
+    // The table's selection (the one truth): one run, its viewer above; several, theirs side by
+    // side; none, every row's tiles. The view changes only when the selection does.
+    onSelect: (runs) => v.applySelection(runs),
+    hover: (run) => v.grid?.highlight(run),
+    context: (run: string, anchor: HTMLElement, at: MouseEvent) => v.runContext(run, anchor, at),
+    ...(v.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => v.host.runOn?.(v.state.bidsDir, runs, anchor) } : {}),
+  }, s.bidsDir, report);
+  // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
+  // opens on Processing.
+  v.tableTab ??= (!s.saved && !s.finished) || s.running?.length ? "processing" : "metadata";
+  const tabs = el("div", "run-table-tabs");
+  tabs.role = "tablist";
+  const meta = el("div", "run-table-panel");
+  meta.append(v.table.tableOnly());
+  const proc = el("div", "run-table-panel");
+  v.processingBox = proc;
+  v.switchTableTab = (which) => show(which);
+  const show = (which: "metadata" | "processing") => {
+    v.tableTab = which;
+    for (const b of tabs.querySelectorAll<HTMLButtonElement>("button")) {
+      const on = b.dataset.tab === which;
+      b.classList.toggle("on", on);
+      b.setAttribute("aria-selected", String(on));
+    }
+    meta.hidden = which !== "metadata";
+    proc.hidden = which !== "processing";
+    if (which === "processing") v.renderProcessing();
+  };
+  for (const [id, label] of [["metadata", "Metadata"], ["processing", "Processing"]] as const) {
+    const b = el("button", "run-table-tab", label);
+    b.type = "button";
+    b.role = "tab";
+    b.dataset.tab = id;
+    b.addEventListener("click", () => show(id));
+    tabs.append(b);
+  }
+  v.tablePane.replaceChildren(tabs, meta, proc);
+  v.applyRunsFilter();
+  show(v.tableTab);
+  // The grid's tiles select rows now: made again.
+  v.gridSig = "";
+}
+
+export function renderProcessing(v: RunView, soon = false): void {
+  const box = v.processingBox;
+  if (!box || box.hidden) return;
+  if (soon) {
+    if (v.processingTimer === undefined) v.processingTimer = setTimeout(() => { v.processingTimer = undefined; v.renderProcessing(); }, 200);
+    return;
+  }
+  const st = v.activeState();
+  if (v.processing.element.parentElement !== box) box.replaceChildren(v.processing.element);
+  const going = v.liveRunKeys;
+  const liveParts = v.liveParts;
+  v.processing.update(st, {
+    runs: (v.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)),
+    chosen: v.tableChosen,
+    peak: (run) => st.peaks?.[run],
+    choose: (run, mode) => (v.table ? v.table.choose(run, mode) : v.openDetail(run)),
+    open: (run, output, step) => {
+      // The reconstruction stays the active one: its output, of that run.
+      const source = st.outputDir;
+      v.awaiting = undefined;
+      if (v.table && (v.tableChosen.length !== 1 || v.tableChosen[0] !== run)) v.table.choose(run, "only");
+      else if (v.mode !== "detail") v.openDetail(run);
+      if (output) return v.show({ ...output, source: output.source ?? (v.state.sources ? source : undefined) });
+      // Not made yet: said so, and shown when its step finishes.
+      v.awaiting = { run, step: step.step, label: step.label, source };
+      // An image still being read for the viewer (the run's, as it opened) does not come back.
+      ++v.redraws;
+      v.base = v.selectedOutput = undefined;
+      v.masks = [];
+      v.viewer.element.hidden = true;
+      v.stageNote.hidden = false;
+      v.stageNote.replaceChildren(el("span", "", `${step.label} is still being made for ${runLabel(run)}… it shows here when it is done.`));
+      v.captionText.textContent = `${runLabel(run)}: ${step.label}, under way`;
+      v.maskControl.element.hidden = true;
+      v.renderSteps();
+    },
+    ...(going.size ? { inRun: (run: string) => going.has(run) || !liveParts.has(st.outputDir) } : {}),
+  });
+}
