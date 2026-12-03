@@ -324,6 +324,11 @@ impl App {
                 }
             }
             // Apply, then Keep mine.
+            Some(M::Choice) => {
+                if let Some(m) = self.choice_modal.as_mut() {
+                    m.cursor = i.min(m.buttons.len().saturating_sub(1));
+                }
+            }
             Some(M::Recommendations | M::References) => {
                 return self.handle_key(key(KeyCode::Char(if i == 0 { 'a' } else { 'k' })));
             }

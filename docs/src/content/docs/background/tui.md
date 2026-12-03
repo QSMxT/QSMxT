@@ -16,6 +16,16 @@ startup** button turns them back on. The setting is saved in `~/.qsmxt/tips.json
 the `QSMXT_NO_TIPS` environment variable also turns tips off, for example on a shared
 install.
 
+## Your last session
+
+The TUI keeps your settings and the Input tab's paths (BIDS, output and configuration file) in
+`~/.qsmxt/last-session.toml` a second after each change and when you close it, so closing the
+TUI never loses them. The next time it opens with settings that differ from QSMxT's defaults, or
+with those paths set, it asks: *Restore the settings from your last session (2 Dec 17:40, 4
+settings differ from the defaults)?* **Restore** puts them back in the form; **Start fresh**
+(or `Esc`) leaves the form as QSMxT starts it. Nothing is restored unless you choose it, and the
+file is not replaced until you have answered. Set `QSMXT_SESSION_FILE` to keep it elsewhere.
+
 ## Basic and Advanced settings
 
 The Reconstruction tab starts in **Basic** mode: each section shows the choices most people make

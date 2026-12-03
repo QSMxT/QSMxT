@@ -17,20 +17,7 @@ pub(super) fn draw_tip_modal(f: &mut Frame, modal: &TipModal, area: Rect, hits: 
         )));
     }
     lines.push(Line::from(""));
-
-    let mut buttons = Vec::new();
-    for (i, label) in modal.buttons().into_iter().enumerate() {
-        if i > 0 {
-            buttons.push(Span::raw("   "));
-        }
-        let style = if i == modal.cursor {
-            Style::default().fg(Color::Black).bg(Color::Yellow).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(Color::Gray)
-        };
-        buttons.push(Span::styled(format!(" {label} "), style));
-    }
-    lines.push(Line::from(buttons).alignment(Alignment::Center));
+    lines.push(button_row(&modal.buttons(), modal.cursor));
     lines.push(Line::from(""));
     lines.push(
         Line::from(Span::styled(
@@ -51,6 +38,51 @@ pub(super) fn draw_tip_modal(f: &mut Frame, modal: &TipModal, area: Rect, hits: 
     f.render_widget(block, popup);
     let text_area = Rect { x: inner.x + 2, width: inner.width.saturating_sub(4), ..inner };
     // The buttons sit three lines from the bottom: buttons, a blank, the hint.
+    let at = lines.len().saturating_sub(3);
+    hits.add_buttons(Rect { y: text_area.y + at as u16, height: 1, ..text_area }, &lines[at..at + 1]);
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), text_area);
+}
+
+/// A pop-up's buttons on one centred line, the selected one highlighted.
+fn button_row(labels: &[&str], cursor: usize) -> Line<'static> {
+    let mut buttons = Vec::new();
+    for (i, label) in labels.iter().enumerate() {
+        if i > 0 {
+            buttons.push(Span::raw("   "));
+        }
+        let style = if i == cursor {
+            Style::default().fg(Color::Black).bg(Color::Yellow).add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(Color::Gray)
+        };
+        buttons.push(Span::styled(format!(" {label} "), style));
+    }
+    Line::from(buttons).alignment(Alignment::Center)
+}
+
+/// A question ([`ChoiceModal`]): its text, then its answers.
+pub(super) fn draw_choice_modal(f: &mut Frame, modal: &ChoiceModal, area: Rect, hits: &crate::mouse::Hits) {
+    let popup_w = 64.min(area.width);
+    let text_w = popup_w.saturating_sub(6).max(10) as usize;
+    let mut lines = vec![Line::from("")];
+    lines.extend(tip_lines(&modal.text, text_w));
+    lines.push(Line::from(""));
+    lines.push(button_row(&modal.buttons, modal.cursor));
+    lines.push(Line::from(""));
+    lines.push(
+        Line::from(Span::styled("\u{2190}\u{2192} choose   Enter select", Style::default().fg(Color::DarkGray)))
+            .alignment(Alignment::Center),
+    );
+    let popup = centered_rect(popup_w, lines.len() as u16 + 2, area);
+    hits.add(popup, crate::mouse::Hit::Popup);
+    f.render_widget(Clear, popup);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_style(Style::default().fg(Color::Cyan))
+        .title(Span::styled(format!(" {} ", modal.title), Style::default().add_modifier(Modifier::BOLD)));
+    let inner = block.inner(popup);
+    f.render_widget(block, popup);
+    let text_area = Rect { x: inner.x + 2, width: inner.width.saturating_sub(4), ..inner };
     let at = lines.len().saturating_sub(3);
     hits.add_buttons(Rect { y: text_area.y + at as u16, height: 1, ..text_area }, &lines[at..at + 1]);
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), text_area);
