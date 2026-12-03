@@ -68,8 +68,9 @@ fn release_builds_every_target_old_updaters_request() {
 fn current_updater_targets_are_built() {
     // The updater in this tree must also only ask for archives the release publishes.
     let mut found = 0;
-    for line in UPDATE_RS.lines() {
-        if let Some(rest) = line.split("return Ok(\"").nth(1) {
+    // `target_for`'s arms: `("windows", "aarch64") => "aarch64-pc-windows-msvc",`.
+    for line in UPDATE_RS.lines().filter(|l| l.trim_start().starts_with("(\"")) {
+        if let Some(rest) = line.split(") => \"").nth(1) {
             let target = rest.split('"').next().unwrap();
             found += 1;
             assert!(
@@ -78,7 +79,7 @@ fn current_updater_targets_are_built() {
             );
         }
     }
-    assert!(found >= OLD_UPDATER_TARGETS.len(), "could not find detect_target() in update.rs");
+    assert!(found >= OLD_UPDATER_TARGETS.len(), "could not find target_for() in update.rs");
 }
 
 #[test]

@@ -61,8 +61,21 @@ Prebuilt `dcm2niix` is bundled for **x86_64 Linux, macOS, and x86_64 Windows**.
 On **ARM Linux (aarch64)** and **ARM Windows** there is no upstream `dcm2niix`
 build — install it yourself and make sure it is on your `PATH`. At runtime QSMxT
 resolves `dcm2niix` in this order: `$QSMXT_DCM2NIIX` → `~/.qsmxt/bin` → next to
-the `qsmxt` binary → `PATH`.
+the `qsmxt` binary → `PATH`. A winget install looks next to the `qsmxt` binary
+before `~/.qsmxt/bin`, so the `dcm2niix` winget installs with it is the one used.
 :::
+
+### Installed with winget
+
+If you installed QSMxT with winget on Windows, update it with winget:
+
+```powershell
+winget upgrade QSMxT
+```
+
+`qsmxt update` and the TUI's update window say so and change nothing: winget owns the
+files in its package folder, and updating them in place would stop `winget uninstall`
+and `winget upgrade` from working. `qsmxt update --list` still lists the releases.
 
 ## Verify
 
