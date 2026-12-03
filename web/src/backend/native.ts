@@ -21,9 +21,8 @@ export function nativeBackend(link: NativeLink, hello: Hello): Backend {
       return Number(h?.free_bytes ?? 0) || undefined;
     },
     spawn(o: SpawnOptions) {
-      // The browser's own settings (threads, home, temp, caches) are the server's there.
-      const { RAYON_NUM_THREADS: _threads, PWD: _pwd, HOME: _home, TMPDIR: _tmp, USER: _user, QSM_MODEL_CACHE: _models, ...env } = o.env;
-      return new NativeProcess(link, { args: o.args, env, cwd: o.cwd, pty: o.pty ?? false, output: o.output, size: o.size, event: o.event });
+      // The server sets the environment (its root's pipelines library): the browser's is not sent.
+      return new NativeProcess(link, { args: o.args, env: {}, cwd: o.cwd, pty: o.pty ?? false, output: o.output, size: o.size, event: o.event });
     },
     adopt: (proc, output, size, event) => new NativeProcess(link, { args: [], env: {}, cwd: "/data", pty: false, output, size, event, adopt: proc }),
     loginShell: policy?.shell === "full" ? (output, size) => new NativeProcess(link, { args: [], env: {}, cwd: "/data", pty: true, output, size, shell: true }) : undefined,

@@ -9,7 +9,6 @@ import { ask, askText } from "../app/ui.ts";
 import { quote } from "./guide.ts";
 import type { Candidate } from "./compare.ts";
 import { shownPaths } from "../app/paths.ts";
-import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
 import { AnalysisPanel, hasStats } from "./analysis.ts";
@@ -1441,7 +1440,7 @@ export class RunView implements View {
           "Run time": time ? seconds(time) : "", "Peak memory": "",
         };
       }
-      const peak = has ? active.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, active.outputDir, run)) : undefined;
+      const peak = has ? active.peaks?.[run] : undefined;
       const error = active.done?.[run]?.error;
       numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN });
       return {
@@ -1541,7 +1540,7 @@ export class RunView implements View {
     this.processing.update(st, {
       runs: (this.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)),
       chosen: this.tableChosen,
-      peak: (run) => st.peaks?.[run] ?? (st.steps.some((x) => x.run === run) ? peakBytes(readResources(this.host.vfs, st.outputDir, run)) : undefined),
+      peak: (run) => st.peaks?.[run],
       choose: (run, mode) => (this.table ? this.table.choose(run, mode) : this.openDetail(run)),
       open: (run, output, step) => {
         // The reconstruction stays the active one: its output, of that run.
