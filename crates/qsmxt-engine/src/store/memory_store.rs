@@ -347,8 +347,13 @@ impl<V: Volumes> Volumes for Shadow<'_, V> {
         self.added.contains(item) || (!self.removed.contains(item) && self.base.contains(item))
     }
 
-    /// Nothing: a dry run reads no data.
-    fn get(&self, _item: &Item) -> Result<Option<VolumeData>, EngineError> {
+    /// Nothing, but for the scan's phase as given: a dry run computes nothing, and its load step
+    /// reads the phase to decide whether it is in radians, as the run's does.
+    fn get(&self, item: &Item) -> Result<Option<VolumeData>, EngineError> {
+        let phase_given = matches!(item, Item::AcquiredPhase(_) | Item::CoilPhase(..));
+        if phase_given && !self.added.contains(item) && !self.removed.contains(item) {
+            return self.base.get(item);
+        }
         Ok(None)
     }
 

@@ -210,7 +210,8 @@ fn two_pass_runs_both_passes_in_memory() {
         refinements: vec![],
     }]);
     let events = run_once(&config, &facts, &mut store);
-    assert_eq!(events.computed[4..], ["unwrap", "bgremove", "invert", "mask-reliable", "bgremove-reliable",
+    // load, magnitude, mask, then the rest (the phantom's phase is in radians: no phase scaling).
+    assert_eq!(events.computed[3..], ["unwrap", "bgremove", "invert", "mask-reliable", "bgremove-reliable",
                                       "invert-reliable", "twopass", "reference-singlepass", "reference"]);
     for item in [Item::CombinedRawChi, Item::SinglePassChi, Item::Chi, Item::RawChi(Pass::Reliable)] {
         assert!(store.get(&item).is_some(), "{item:?}");

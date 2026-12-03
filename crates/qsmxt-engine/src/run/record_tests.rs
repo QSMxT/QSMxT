@@ -137,7 +137,8 @@ fn a_supplied_mask_that_cannot_be_used_is_recorded_computed() {
     let after = pipeline_graph_after(&plan, &config, &facts, &record);
     assert!(after.differs_from(&before));
     let node = after.node("mask").unwrap();
-    assert!(node.reads.iter().any(|r| r == "Phase(1)") && !node.reads.iter().any(|r| r == "SuppliedMask"), "{:?}", node.reads);
+    // The phantom's phase is in radians: read as given.
+    assert!(node.reads.iter().any(|r| r == "AcquiredPhase(1)") && !node.reads.iter().any(|r| r == "SuppliedMask"), "{:?}", node.reads);
     assert!(!before.node("load").unwrap().writes.is_empty());
     assert!(!after.node("load").unwrap().writes.iter().any(|w| w == "SuppliedMask"));
 

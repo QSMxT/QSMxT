@@ -37,7 +37,7 @@ pub fn run<S: StageStore + ?Sized>(
     let config = &config.normalised_as_planned(plan);
     // Every front end's config is held to the settings' ranges (qsmxt checks them earlier too).
     crate::schema::check_ranges(config)?;
-    let (meta, load_record, load_key) = load(config, facts, store, observer, true)?;
+    let (meta, load_record, load_key) = load(config, facts, store, observer)?;
     check_supplied_grids(plan, &meta, store)?;
     store.begin(&meta)?;
     let mut record = RunRecord {
@@ -139,9 +139,7 @@ fn dry_steps<S: StageStore + ?Sized>(
     plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, store: &mut S,
 ) -> Result<Vec<StepRecord>, S::Error> {
     let mut quiet = ();
-    // A dry run reads no data: whether the phase is in radians is left undecided, and phase
-    // scaling is taken to run.
-    let (meta, load_record, _) = load(config, facts, store, &mut quiet, false)?;
+    let (meta, load_record, _) = load(config, facts, store, &mut quiet)?;
     check_supplied_grids(plan, &meta, store)?;
     store.begin(&meta)?;
     let mut records = vec![load_record];
@@ -187,7 +185,7 @@ pub fn preview_mask<S: StageStore + ?Sized>(
     let Some(at) = plan.steps.iter().position(|s| s.stage == Stage::Mask(Pass::Main)) else {
         return Err(crate::EngineError::Config("this run makes no brain mask to preview".into()).into());
     };
-    let (meta, _, load_key) = load(config, facts, store, observer, true)?;
+    let (meta, _, load_key) = load(config, facts, store, observer)?;
     store.begin(&meta)?;
     let mut upstream = vec![load_key];
     let mut r = Run::new(plan, config, facts, meta, store, observer);
@@ -228,7 +226,7 @@ fn mask_reads_from(plan: &Plan, at: usize) -> Vec<&Step> {
 /// header ([`crate::scan::resolve_geometry`]) and recorded; what the load step did; and its cache
 /// key (which a mask preview keys the images it keeps on).
 fn load<S: StageStore + ?Sized>(
-    config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer, read_phase: bool,
+    config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer,
 ) -> Result<(RunMetadata, StepRecord, String), S::Error> {
     // The algorithms that assume B0 along the slice normal decide the grid only when this scan's
     // B0 is tilted from it: on axial data they change nothing, and switching to or from one leaves
@@ -284,7 +282,7 @@ fn load<S: StageStore + ?Sized>(
         meta.orientation = header.orientation;
     }
     let mut decisions = Vec::new();
-    if let Some(radians) = phase_in_radians(facts, meta.n_echoes, store, read_phase)? {
+    if let Some(radians) = phase_in_radians(facts, meta.n_echoes, store)? {
         meta.phase_in_radians = radians;
         decisions.push(if radians {
             Decision::new(Topic::PhaseUnits, Choice::Kept, "The phase was given in radians, so it is used as it is.")
@@ -316,19 +314,16 @@ fn load<S: StageStore + ?Sized>(
 /// Whether the scan's phase (every coil's, for uncombined coils) is already in radians, so that
 /// phase scaling would leave it as it is ([`stages::phase::RadiansCheck`]): as the front end said
 /// ([`ScanFacts::phase_in_radians`]), or read from the phase, each echo in turn until one says it
-/// is not. `None` for a scan given as real and imaginary parts, whose phase is made in radians,
-/// and, unless `read_phase`, for one the front end said nothing about (a dry run reads no data).
+/// is not. `None` for a scan given as real and imaginary parts, whose phase is made in radians.
+/// A dry run reads it too (from the scan its shadow is of), so that it says what the run does.
 fn phase_in_radians<S: StageStore + ?Sized>(
-    facts: &ScanFacts, n_echoes: usize, store: &mut S, read_phase: bool,
+    facts: &ScanFacts, n_echoes: usize, store: &mut S,
 ) -> Result<Option<bool>, S::Error> {
     if facts.real_imaginary && facts.n_coils <= 1 {
         return Ok(None);
     }
     if let Some(radians) = facts.phase_in_radians {
         return Ok(Some(radians));
-    }
-    if !read_phase {
-        return Ok(None);
     }
     let items: Vec<Item> = if facts.n_coils > 1 {
         let coils = store.coils().len();
