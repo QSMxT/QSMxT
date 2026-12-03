@@ -2374,7 +2374,7 @@ window.addEventListener("focus", () => setTimeout(() => {
 }, 4000));
 
 // For automated tests: the file system and the shell.
-Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => runView, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile } });
+Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => runView, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile, native: nativeLink } });
 
 // Set up: the app shows (qsmxt.html hides it until now, so no unstyled frame is painted).
 document.body.classList.add("ready");

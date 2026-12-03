@@ -46,7 +46,8 @@ mod native {
     use std::sync::{Mutex, OnceLock};
 
     pub(super) struct Link {
-        writer: Mutex<UnixStream>,
+        /// Lines for the page, written by a thread of their own: the TUI never waits on the page.
+        writer: Mutex<std::sync::mpsc::Sender<String>>,
         queue: Mutex<Receiver<Vec<u8>>>,
     }
 
@@ -56,9 +57,8 @@ mod native {
         }
 
         pub(super) fn send(&self, json: &str) {
-            if let Ok(mut w) = self.writer.lock() {
-                let _ = writeln!(w, "{json}");
-                let _ = w.flush();
+            if let Ok(w) = self.writer.lock() {
+                let _ = w.send(json.to_string());
             }
         }
     }
@@ -78,7 +78,16 @@ mod native {
                     }
                 }
             }).ok()?;
-            Some(Link { writer: Mutex::new(stream), queue: Mutex::new(rx) })
+            let (out_tx, out_rx) = channel::<String>();
+            let mut out = stream;
+            std::thread::Builder::new().name("qsmxt-page-out".into()).spawn(move || {
+                for line in out_rx {
+                    if writeln!(out, "{line}").and_then(|()| out.flush()).is_err() {
+                        break;
+                    }
+                }
+            }).ok()?;
+            Some(Link { writer: Mutex::new(out_tx), queue: Mutex::new(rx) })
         }).as_ref()
     }
 }

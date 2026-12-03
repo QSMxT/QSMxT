@@ -172,7 +172,7 @@ pub struct WebArgs {
     pub no_browser: bool,
     /// What the page may do with the files: open (everything), restricted (no downloads,
     /// identifying sidecar fields hidden, an access log), outputs-only (restricted, and only
-    /// derivatives are seen). The flags below change single parts
+    /// derivatives are seen); default: open. The flags below change single parts
     #[arg(long, value_name = "PRESET")]
     pub policy: Option<String>,
     /// No downloads (files or zips)

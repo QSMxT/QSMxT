@@ -3177,7 +3177,8 @@
 ## qsmxt web
 --port value=PORT num_args=1 action=Set default=8080
 --bind value=BIND num_args=1 action=Set default=127.0.0.1
---root value=ROOT num_args=1 action=Set default=.
+--root value=ROOT num_args=1 action=Set
+--browse value=BASE num_args=1 action=Set
 --ui value=UI num_args=1 action=Set
 --no-browser value=NO_BROWSER num_args=0 action=SetTrue default=false
 --policy value=PRESET num_args=1 action=Set

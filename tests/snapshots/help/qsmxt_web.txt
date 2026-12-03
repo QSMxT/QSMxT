@@ -14,9 +14,10 @@ Options:
           [default: 127.0.0.1]
 
       --root <ROOT>
-          The folder the page works in (its /data): its files, and where runs write
+          The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory)
 
-          [default: .]
+      --browse <BASE>
+          Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none
 
       --ui <UI>
           The page's files from this folder instead of the ones built in (developing the page: web/dist)
@@ -25,7 +26,7 @@ Options:
           Do not open the address in a browser
 
       --policy <PRESET>
-          What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen). The flags below change single parts
+          What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts
 
       --no-download
           No downloads (files or zips)
