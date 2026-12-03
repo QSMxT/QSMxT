@@ -410,6 +410,15 @@ pub fn pipeline_graph(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, g
     }
 }
 
+/// The plan of a run of `config` on the scan `facts` describes, and its graph, drawn before the
+/// data is read ([`pipeline_graph`] with no grid): what the TUI's Methods tab and
+/// `qsmxt pipelines show` draw, on [`crate::scan::typical_scan`] when there is no scan.
+pub fn planned_graph(config: &PipelineConfig, facts: &ScanFacts) -> (Plan, PipelineGraph) {
+    let plan = crate::plan::plan(config, facts);
+    let graph = pipeline_graph(&plan, config, facts, None);
+    (plan, graph)
+}
+
 /// `facts`, knowing whether the phase is in radians from the load step's `meta`
 /// ([`RunMetadata::phase_in_radians`]), for a scan whose phase is given (not made from real and
 /// imaginary parts).

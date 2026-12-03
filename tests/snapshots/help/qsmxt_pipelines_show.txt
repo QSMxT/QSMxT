@@ -1,4 +1,4 @@
-Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its methods text and pipeline graph, planned on a typical scan (or on a run with --run)
 
 Usage: qsmxt pipelines show [OPTIONS] <NAME>
 
@@ -13,5 +13,23 @@ Options:
       --bids <BIDS>
           Also look in this BIDS dataset's pipelines
 
+      --run <RUN>
+          Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical scan: its echoes, field strength and grid, and whether its phase is in radians. If omitted: planned on a typical scan, steps that depend on the data drawn as conditional
+
+      --methods
+          Print the methods text (Markdown)
+
+      --graph <FORMAT>
+          Print the pipeline graph. If omitted: no graph (the settings, or what --methods or --json print)
+
+          Possible values:
+          - svg:     SVG, as `pipeline.svg`
+          - mermaid: Mermaid, as `pipeline.mmd`
+          - json:    The graph's nodes, edges and items as JSON
+          - text:    Text, as the TUI's Methods tab shows it
+
+      --json
+          Print everything as one JSON object, for front ends
+
   -h, --help
-          Print help
+          Print help (see a summary with '-h')

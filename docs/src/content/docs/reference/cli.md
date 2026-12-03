@@ -535,7 +535,7 @@ List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
 | Subcommand | Description |
 | --- | --- |
 | [`list`](#qsmxt-pipelines-list) | List the built-in pipelines, the dataset's (with --bids) and your library's |
-| [`show`](#qsmxt-pipelines-show) | Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline |
+| [`show`](#qsmxt-pipelines-show) | Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its methods text and pipeline graph, planned on a typical scan (or on a run with --run) |
 | [`save`](#qsmxt-pipelines-save) | Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out |
 | [`rename`](#qsmxt-pipelines-rename) | Rename a pipeline in your library |
 | [`copy`](#qsmxt-pipelines-copy) | Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name |
@@ -564,7 +564,7 @@ qsmxt pipelines list [OPTIONS]
 
 ### `qsmxt pipelines show`
 
-Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its methods text and pipeline graph, planned on a typical scan (or on a run with --run)
 
 ```sh
 qsmxt pipelines show [OPTIONS] <NAME>
@@ -575,6 +575,10 @@ qsmxt pipelines show [OPTIONS] <NAME>
 | `<NAME>` | The pipeline: a built-in id, a saved pipeline's name, or a file. Required. |
 | `--diff <PIPELINE>` | Compare with this pipeline instead of QSMxT's defaults. |
 | `--bids <BIDS>` | Also look in this BIDS dataset's pipelines. |
+| `--run <RUN>` | Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical scan: its echoes, field strength and grid, and whether its phase is in radians. If omitted: planned on a typical scan, steps that depend on the data drawn as conditional. |
+| `--methods` | Print the methods text (Markdown) |
+| `--graph <FORMAT>` | Print the pipeline graph. If omitted: no graph (the settings, or what --methods or --json print) Values: `svg`, `mermaid`, `json`, `text`. |
+| `--json` | Print everything as one JSON object, for front ends. |
 
 ### `qsmxt pipelines save`
 

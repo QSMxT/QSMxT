@@ -163,6 +163,43 @@ pub fn dataset_graph(config: &PipelineConfig, runs: &[discovery::QsmRun]) -> Opt
     qsmxt_engine::pipeline_graph::PipelineGraph::merged(&graphs)
 }
 
+/// The grid a run of `config` (completed on the scan, [`crate::pipeline::runner::planned`]) is
+/// reconstructed on, as its load step decides it, without running it: from the first phase
+/// image's header ([`qsmxt_engine::scan::resolve_geometry`]), and whether the phase is in radians
+/// from the phase itself ([`qsmxt_engine::stages::phase::RadiansCheck`], each echo in turn until
+/// one says it is not). With it, [`qsmxt_engine::pipeline_graph::pipeline_graph`] draws the
+/// resampling and phase scaling as the run takes them rather than as conditional.
+pub fn planned_grid(
+    run: &discovery::QsmRun, config: &PipelineConfig, facts: &qsmxt_engine::scan::ScanFacts,
+) -> crate::Result<qsmxt_engine::scan::RunMetadata> {
+    let read = |path: &std::path::Path| qsm_core::io::read_nifti_file(path)
+        .map_err(|e| crate::error::QsmxtError::NiftiIo(format!("{}: {e}", path.display())));
+    let first = run.echoes.first()
+        .ok_or_else(|| crate::error::QsmxtError::Config(format!("{} has no echoes", run.key)))?;
+    let mut header = read(&first.phase_nifti)?;
+    let mut meta = qsmxt_engine::scan::resolve_geometry(header.dims, header.voxel_size, header.affine, facts, config);
+    // Real and imaginary parts make phase in radians: no check, as in the load step.
+    if facts.real_imaginary && facts.n_coils <= 1 {
+        return Ok(meta);
+    }
+    let phases: Vec<&std::path::Path> = match &run.coils {
+        Some(coils) if coils.len() > 1 => coils.iter().flat_map(|c| c.echoes.iter().map(|e| e.phase_nifti.as_path())).collect(),
+        _ => run.echoes.iter().map(|e| e.phase_nifti.as_path()).collect(),
+    };
+    let mut check = qsmxt_engine::stages::phase::RadiansCheck::default();
+    let mut in_radians = true;
+    for (i, path) in phases.iter().enumerate() {
+        // The first is the image whose header was read: its data is already here.
+        let data = if i == 0 { std::mem::take(&mut header.data) } else { read(path)?.data };
+        if !check.add(&data) {
+            in_radians = false;
+            break;
+        }
+    }
+    meta.phase_in_radians = in_radians && check.in_radians();
+    Ok(meta)
+}
+
 /// One row per referenced susceptibility map of each run: what it was referenced to, and what
 /// that removed.
 ///

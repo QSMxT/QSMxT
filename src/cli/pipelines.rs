@@ -1,4 +1,4 @@
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 /// `qsmxt pipelines`: the saved pipelines in your library (`~/.qsmxt/pipelines/`, or
@@ -12,16 +12,32 @@ pub enum PipelinesCommand {
         #[arg(long)]
         bids: Option<PathBuf>,
     },
-    /// Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+    /// Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its
+    /// methods text and pipeline graph, planned on a typical scan (or on a run with --run)
     Show {
         /// The pipeline: a built-in id, a saved pipeline's name, or a file
         name: String,
         /// Compare with this pipeline instead of QSMxT's defaults
-        #[arg(long, value_name = "PIPELINE")]
+        #[arg(long, value_name = "PIPELINE", conflicts_with_all = ["methods", "graph", "json"])]
         diff: Option<String>,
         /// Also look in this BIDS dataset's pipelines
         #[arg(long)]
         bids: Option<PathBuf>,
+        /// Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical
+        /// scan: its echoes, field strength and grid, and whether its phase is in radians. If
+        /// omitted: planned on a typical scan, steps that depend on the data drawn as conditional
+        #[arg(long, value_name = "RUN", requires = "bids")]
+        run: Option<String>,
+        /// Print the methods text (Markdown)
+        #[arg(long, conflicts_with_all = ["graph", "json"])]
+        methods: bool,
+        /// Print the pipeline graph. If omitted: no graph (the settings, or what --methods or
+        /// --json print)
+        #[arg(long, value_enum, value_name = "FORMAT", conflicts_with = "json")]
+        graph: Option<GraphFormat>,
+        /// Print everything as one JSON object, for front ends
+        #[arg(long)]
+        json: bool,
     },
     /// Save settings to your library under a name: a configuration file, or the settings that
     /// `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used
@@ -105,4 +121,17 @@ pub struct PipelinesSaveArgs {
 
     #[command(flatten)]
     pub pipeline: crate::cli_settings::SettingsArgs,
+}
+
+/// How `qsmxt pipelines show --graph` writes the pipeline graph.
+#[derive(ValueEnum, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GraphFormat {
+    /// SVG, as `pipeline.svg`
+    Svg,
+    /// Mermaid, as `pipeline.mmd`
+    Mermaid,
+    /// The graph's nodes, edges and items as JSON
+    Json,
+    /// Text, as the TUI's Methods tab shows it
+    Text,
 }
