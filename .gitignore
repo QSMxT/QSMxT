@@ -1,2 +1,5 @@
 /target
 __pycache__/
+
+# The WebAssembly QSMxT never goes into the committed page (vite.config.ts removes it).
+web/dist/qsmxt/

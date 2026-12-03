@@ -134,9 +134,46 @@ export class ReadmePanel {
         a.target = "_blank";
         a.rel = "noopener noreferrer";
       }
+      this.images(body, path);
     }
     bar.append(el("span", "muted", name), el("span", "run-head-gap"), this.button("Edit", `Edit ${name}`, () => this.edit(path, content)));
     this.element.replaceChildren(head, bar, body);
+  }
+
+  /**
+   * The README's images: the dataset's own (a path beside the README) read from its files; any
+   * other server's never fetched (a shared dataset's README could follow whoever opens it), a link
+   * in its place.
+   */
+  private images(body: HTMLElement, readme: string): void {
+    const dir = readme.replace(/\/[^/]*$/, "");
+    for (const img of body.querySelectorAll<HTMLImageElement>("img")) {
+      const src = img.getAttribute("src") ?? "";
+      img.removeAttribute("src");
+      img.removeAttribute("srcset");
+      if (/^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) {
+        const link = el("a", "readme-external", `[image: ${img.alt || src}]`);
+        if (/^https?:/i.test(src)) {
+          link.href = src;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          link.title = `${src} (not loaded: another server)`;
+        }
+        img.replaceWith(link);
+        continue;
+      }
+      const path = src.startsWith("/") ? `${this.bids}${src}` : `${dir}/${src}`;
+      const parts: string[] = [];
+      for (const p of path.split("/")) {
+        if (p === "..") parts.pop();
+        else if (p !== "." && p !== "") parts.push(p);
+      }
+      const file = `/${parts.join("/")}`;
+      if (!file.startsWith(`${this.bids}/`)) continue;
+      void this.host.vfs.load(file).then((bytes) => {
+        img.src = URL.createObjectURL(new Blob([bytes.slice()]));
+      }, () => img.replaceWith(el("span", "muted", `[image not found: ${src}]`)));
+    }
   }
 
   /** A bar button; disabled, with the reason, where files cannot be written. */
