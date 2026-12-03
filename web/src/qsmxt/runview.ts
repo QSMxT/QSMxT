@@ -464,7 +464,16 @@ export class RunView implements View {
     this.body.hidden = false;
     if (this.tab !== "images") this.showTab("images");
     if (run && run !== this.selected) this.select(run);
+    // From the grid: what its tiles showed, of this run.
+    const col = this.grid?.choice.columns[0];
+    const target = run ?? this.selected;
+    if (col?.label && target) {
+      const echo = (o: Output) => echoOf(o.path) === undefined || echoOf(o.path) === (col.echo ?? 1);
+      const o = [...this.inputsOf(target), ...this.state.outputs].find((x) => x.run === target && x.label === col.label && NIFTI.test(x.path) && echo(x) && (x.input || !col.source || this.srcOf(x) === col.source));
+      if (o) this.show(o);
+    }
     this.renderHead();
+    this.renderSteps();
     this.shown();
   }
 

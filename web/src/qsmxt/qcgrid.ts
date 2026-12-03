@@ -447,8 +447,29 @@ export class QcGrid implements View {
       const key = JSON.stringify([this.settings, this.columns, [...this.windows]]);
       if (this.drawn.get(tile) === key) continue;
       this.drawn.set(tile, key);
-      this.queue = this.queue.then(() => this.draw(tile)).catch(() => undefined);
+      // Slices cut on the server: a few at once (it cuts them in parallel); else one at a time.
+      if (this.host.slice) this.pool(() => this.draw(tile));
+      else this.queue = this.queue.then(() => this.draw(tile)).catch(() => undefined);
     }
+  }
+
+  private running = 0;
+  private readonly waiting: (() => Promise<void>)[] = [];
+
+  /** Runs `job` when fewer than four are running. */
+  private pool(job: () => Promise<void>): void {
+    this.waiting.push(job);
+    const next = () => {
+      while (this.running < 4 && this.waiting.length) {
+        const j = this.waiting.shift()!;
+        this.running++;
+        void j().catch(() => undefined).finally(() => {
+          this.running--;
+          next();
+        });
+      }
+    };
+    next();
   }
 
   /** A volume, read once and kept among the last few used. */
