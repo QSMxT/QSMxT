@@ -10,6 +10,7 @@
  * from volumes read once and kept a while (a few at a time), so fifty runs or more stay usable.
  * The source is a run view's state, so a sweep's variant can be a grid of its own.
  */
+import type { NativeSlice } from "./native.ts";
 import type { View } from "../app/viewers.ts";
 import { customMasks } from "./datamodel.ts";
 import { axisOf, maskExtent, outerEdge, readNifti, sliceAt, type Plane, type Volume } from "./nifti.ts";
@@ -32,10 +33,12 @@ export interface GridHost {
   vfs: Vfs;
   /** Opens run `run` in the results view. */
   open(run: string): void;
+  /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
+  slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
 }
 
 /** Volumes kept read (χ maps and masks): the most recently drawn. */
-const KEEP = 24;
+const KEEP = 4;
 /** A tile's canvas, in pixels (square). */
 const TILE = 256;
 const KEY = "qsmxt-qc-grid";
@@ -281,6 +284,7 @@ export class QcGrid implements View {
     if (!tile.isConnected) return;
     const run = tile.dataset.run!;
     const canvas = tile.querySelector<HTMLCanvasElement>("canvas");
+    if (this.host.slice) return this.drawNative(tile, canvas, run);
     const chi = await this.volume(this.shownOutput(run)?.path);
     if (!canvas || !chi) return;
     const { plane, fraction, outline } = this.settings;
@@ -300,6 +304,32 @@ export class QcGrid implements View {
       }
     }
     paintTile(canvas, tile_, this.settings.min, this.settings.max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
+  }
+
+  /** A tile from a slice cut on the server (qsmxt web): only that slice is fetched and kept. */
+  private async drawNative(tile: HTMLElement, canvas: HTMLCanvasElement | null, run: string): Promise<void> {
+    const output = this.shownOutput(run);
+    if (!canvas || !output) return;
+    const { plane, fraction, outline } = this.settings;
+    tile.classList.add("loading");
+    try {
+      const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
+      if (this.autoWindow) {
+        const w = percentileWindow(t.slice.values);
+        if (w) {
+          [this.settings.min, this.settings.max] = w;
+          this.autoWindow = false;
+          this.updateWindowInputs();
+          this.save();
+          this.drawn = new WeakMap();
+          this.drawVisible();
+          return;
+        }
+      }
+      paintTile(canvas, t, this.settings.min, this.settings.max, outline ? t.mask : undefined);
+    } finally {
+      tile.classList.remove("loading");
+    }
   }
 
   dispose(): void {

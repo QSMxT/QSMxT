@@ -4,6 +4,8 @@
  * written, shown in a NiiVue viewer that follows the run, and at the end a summary with the
  * methods text QSMxT wrote.
  */
+import type { NativeSlice } from "./native.ts";
+import type { Plane } from "./nifti.ts";
 import { AnalysisPanel } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
 import { cachedStep } from "./results.ts";
@@ -120,6 +122,8 @@ export interface RunViewHost {
   variants?(bids: string): { label: string; deriv: string }[];
   /** Shows results folder `deriv` in this view's place, on run `run`. */
   switchResults?(from: string, to: string, run?: string): void;
+  /** A tile's slice cut elsewhere (qsmxt web): the grid reads no volumes. */
+  slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
@@ -379,7 +383,7 @@ export class RunView implements View {
     const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}`;
     if (!this.grid || sig !== this.gridSig) {
       this.grid?.dispose();
-      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run) }, this.state);
+      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice }, this.state);
       this.gridSig = sig;
       this.gridBox.replaceChildren(this.grid.element);
     }

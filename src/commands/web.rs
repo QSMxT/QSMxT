@@ -38,6 +38,7 @@ use crate::cli::WebArgs;
 
 mod files;
 mod policy;
+mod slices;
 
 use files::{entry, list, read_file, stat, write_file};
 use policy::Policy;
@@ -119,6 +120,7 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         let api = Router::new()
             .route("/api/ws", get(ws))
             .route("/api/file", get(read_file).put(write_file))
+            .route("/api/slice", get(slices::slice))
             .route("/api/hello", get(hello_http))
             .route("/api/login", axum::routing::post(login));
         let api = match &ui {

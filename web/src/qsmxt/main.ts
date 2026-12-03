@@ -377,6 +377,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     rerun: (state, runs) => rerunRuns(state, runs),
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run),
+    slice: nativeSlicer,
     save: (bytes, name, type) => {
       if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
       const link = document.createElement("a");
@@ -393,6 +394,9 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
   };
 }
 
+/** Natively, tiles' slices are cut on the server. */
+const nativeSlicer = nativeLink ? (path: string, plane: string, fraction: number, mask?: string, outline?: boolean) => nativeLink.slice(path, plane, fraction, mask, outline) : undefined;
+
 /** View dataset (datasetview.ts): a BIDS dataset's inputs, on run `run` when given. */
 function viewDataset(bids: string, run?: string): void {
   const id = `dataset:${bids}`;
@@ -404,7 +408,7 @@ function viewDataset(bids: string, run?: string): void {
   }
   const found = recogniser.found.get(bids);
   if (found?.kind !== "bids" || !found.report) return toast(`${bids.replace(/^\/data\/?/, "")} has not been checked as a BIDS dataset yet.`, "info");
-  const view = new DatasetView({ vfs, viewResults: (deriv, r) => viewResults(deriv, r), openFile: (path) => openFile(path) }, bids, found.report, run);
+  const view = new DatasetView({ vfs, viewResults: (deriv, r) => viewResults(deriv, r), openFile: (path) => openFile(path), slice: nativeSlicer }, bids, found.report, run);
   openDatasets.set(bids, new WeakRef(view));
   openView(id, `Dataset · ${bids.replace(/^\/data\/?/, "")}`, view, bids);
 }

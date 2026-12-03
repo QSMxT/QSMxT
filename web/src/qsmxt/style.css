@@ -709,3 +709,4 @@ body.no-upload #upload, body.no-upload #upload-folder, body.no-upload [data-acti
 .analysis-chart { max-width: 860px; }
 /* Pickers in a toolbar row are as wide as their text, not the row. */
 .qc-bar select, .qc-bar .qc-output { width: auto; max-width: 260px; flex: 0 1 auto; }
+.qc-tile.loading .qc-frame { opacity: 0.55; }

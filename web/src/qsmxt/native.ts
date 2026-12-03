@@ -280,12 +280,37 @@ export class NativeLink {
     if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
   }
 
+  /**
+   * One slice of a volume, cut on the server (qsmxt web /api/slice): what a tile draws, without
+   * the volume here. `mask`: crop and centre on it; `outline`: its slice too.
+   */
+  async slice(path: string, plane: string, fraction: number, mask?: string, outline = false): Promise<NativeSlice> {
+    const q = new URLSearchParams({ path, plane, fraction: String(fraction) });
+    if (mask) q.set("mask", mask);
+    if (outline) q.set("outline", "1");
+    const r = await fetch(`api/slice?${q}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+    const j = (await r.json()) as { width: number; height: number; aspect: number; index: number; crop: [number, number, number, number]; values: string; mask?: string };
+    const bytes = b64(j.values);
+    const values = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+    const maskSlice = j.mask ? Float32Array.from(b64(j.mask)) : undefined;
+    return { slice: { width: j.width, height: j.height, values, aspect: j.aspect, place: () => [0, 0] }, index: j.index, crop: j.crop, mask: maskSlice };
+  }
+
   /** Every write the page has queued, sent (before a process reads them). */
   async flush(): Promise<void> {
     const paths = [...this.writing.keys()];
     for (const p of paths) clearTimeout(this.writing.get(p));
     await Promise.all(paths.map((p) => this.put(p)));
   }
+}
+
+/** A tile's slice from the server (the shape qcgrid.ts `tileSlice` gives, plus the mask's). */
+export interface NativeSlice {
+  slice: { width: number; height: number; values: Float32Array; aspect: number; place: (c: number[]) => [number, number] };
+  index: number;
+  crop: [number, number, number, number];
+  mask?: Float32Array;
 }
 
 export interface NativeProcessOptions {

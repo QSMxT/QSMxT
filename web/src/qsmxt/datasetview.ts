@@ -14,7 +14,8 @@
 import { Gunzip } from "fflate";
 import type { View } from "../app/viewers.ts";
 import { customMasks, keyParts, runResults } from "./datamodel.ts";
-import { readNifti, type Volume } from "./nifti.ts";
+import { readNifti, type Plane, type Volume } from "./nifti.ts";
+import type { NativeSlice } from "./native.ts";
 import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { layeredView, layerStyle } from "./volumes.ts";
@@ -29,6 +30,8 @@ export interface DatasetViewHost {
   viewResults(deriv: string, run?: string): void;
   /** Opens a file (a sidecar) in the editor. */
   openFile(path: string): void;
+  /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
+  slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -39,8 +42,9 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 }
 
 const NIFTI = /\.nii(\.gz)?$/i;
-const KEY = "qsmxt-dataset-grid";
-const KEEP = 24;
+const KEY = "qsmxt-dataset-grid-v2";
+/** Volumes kept read for the tiles (in this page; natively the server cuts the slices). */
+const KEEP = 4;
 
 /** A run's input files: its magnitude and phase images, by echo. */
 interface RunFiles {
@@ -443,6 +447,11 @@ export class DatasetView implements View {
     return v ?? undefined;
   }
 
+  /** At most KEEP volumes kept (the least recently used go). */
+  private trim(): void {
+    while (this.volumes.size > KEEP) this.volumes.delete(this.volumes.keys().next().value!);
+  }
+
   /** The image a tile shows, as the content picker says. */
   private async image(key: string): Promise<Volume | undefined> {
     const files = runFiles(this.host.vfs, this.bids, key);
@@ -459,7 +468,22 @@ export class DatasetView implements View {
     for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(out[i]);
     const v: Volume = { ...echoes[0], data: out };
     this.volumes.set(id, v);
+    this.trim();
     return v;
+  }
+
+  /** The run's mask's path: its custom mask, else its results' brain mask. */
+  private maskPath(key: string): string | undefined {
+    const custom = customMasks(this.host.vfs, this.bids).get(key);
+    if (custom || !this.deriv) return custom;
+    const tokens = key.split("_").slice(0, -1);
+    try {
+      for (const [p] of this.host.vfs.walk(this.deriv)) {
+        const name = p.split("/").pop()!;
+        if (/mask\.nii(\.gz)?$/.test(name) && !/workflow/.test(p) && tokens.every((t) => name.includes(t))) return p;
+      }
+    } catch {}
+    return undefined;
   }
 
   /** The run's brain mask: its custom mask, else its results' brain mask. */
@@ -491,6 +515,7 @@ export class DatasetView implements View {
     for (let i = 0; i < data.length; i++) data[i] = Math.abs(like.data[i]) > cut ? 1 : 0;
     const bright: Volume = { ...like, data };
     this.volumes.set(id, bright);
+    this.trim();
     return bright;
   }
 
@@ -500,6 +525,22 @@ export class DatasetView implements View {
       if (!tile.isConnected) return;
       const key = tile.dataset.run!;
       const canvas = tile.querySelector("canvas");
+      const files = runFiles(this.host.vfs, this.bids, key);
+      // Natively (not the echoes combined): the server cuts the slice; nothing is read here.
+      if (this.host.slice && this.content !== "combined" && canvas) {
+        const path = this.content === "phase" ? files.phase[0] : this.content === "last" ? files.magnitude[files.magnitude.length - 1] : files.magnitude[0];
+        if (!path) return void tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
+        tile.classList.add("loading");
+        try {
+          const t = await this.host.slice(path, this.place.plane, this.place.fraction, this.maskPath(key));
+          this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
+          const [min, max] = this.window ?? [0, 1];
+          paintTile(canvas, t, min, max);
+        } finally {
+          tile.classList.remove("loading");
+        }
+        return;
+      }
       const image = await this.image(key);
       if (!canvas || !image) {
         tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
