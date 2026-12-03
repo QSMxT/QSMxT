@@ -57,9 +57,9 @@ compute nodes makes `qsmxt` available in your jobs as well, and `qsmxt update` k
 it current with no administrator involved.
 
 :::note
-Prebuilt `dcm2niix` is bundled for **x86_64 Linux, macOS, and x86_64 Windows**.
-On **ARM Linux (aarch64)** and **ARM Windows** there is no upstream `dcm2niix`
-build — install it yourself and make sure it is on your `PATH`. At runtime QSMxT
+`dcm2niix` is bundled for **x86_64 Linux, macOS, and Windows (x86_64 and ARM)**.
+On **ARM Linux (aarch64)** there is no upstream `dcm2niix` build: install it yourself and
+make sure it is on your `PATH`. At runtime QSMxT
 resolves `dcm2niix` in this order: `$QSMXT_DCM2NIIX` → `~/.qsmxt/bin` → next to
 the `qsmxt` binary → `PATH`. A winget install looks next to the `qsmxt` binary
 before `~/.qsmxt/bin`, so the `dcm2niix` winget installs with it is the one used.

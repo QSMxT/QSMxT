@@ -47,6 +47,11 @@ pub(crate) fn attach_log_file(mut file: fs_err::File) -> std::io::Result<()> {
     Ok(())
 }
 
+/// What the deep-learning engine's kernel library may log: errors only. Off Linux it warns, once
+/// per process, that it cannot read `/proc/cpuinfo`, which says nothing about the run (it detects
+/// the CPU's features another way).
+pub(crate) const TRACT_LINALG_LEVEL: log::LevelFilter = log::LevelFilter::Error;
+
 /// Route `log` records to stderr (through the progress-bar multiplexer) and to `sink`
 /// (`derivatives/qsmxt/qsmxt.log` for a real run).
 pub(crate) fn init_logging(sink: LogSink, debug: bool) {
@@ -54,6 +59,7 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
     let log_level = if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info };
     env_logger::Builder::new()
         .filter_level(log_level)
+        .filter_module("tract_linalg", TRACT_LINALG_LEVEL)
         .format_timestamp(None)
         .format(move |_buf, record| {
             use env_logger::fmt::style::{AnsiColor, Style};
