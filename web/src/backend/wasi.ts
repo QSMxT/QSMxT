@@ -7,7 +7,7 @@ import { ServeV1 } from "./serve.ts";
 /** `module`: QSMxT's WebAssembly once compiled (undefined while it loads). */
 let runIds = 0;
 
-export function wasiBackend(vfs: Vfs, module: () => WebAssembly.Module | undefined, hostCalls: () => HostCalls, env: () => Record<string, string>): Backend {
+export function wasiBackend(vfs: Vfs, module: () => WebAssembly.Module | undefined, hostCalls: () => HostCalls, env: () => Record<string, string>, ready: () => Promise<unknown>): Backend {
   const backend: Backend = {
     kind: "wasi",
     root: "/data",
@@ -35,7 +35,8 @@ export function wasiBackend(vfs: Vfs, module: () => WebAssembly.Module | undefin
         output: o.output, size: o.size,
       });
     },
-    call: ((method: string, ...params: unknown[]) => serve.call(method, params[0])) as Backend["call"],
+    // Asked before QSMxT has compiled: answered once it has.
+    call: ((method: string, ...params: unknown[]) => ready().then(() => serve.call(method, params[0]))) as Backend["call"],
   };
   const serve = new ServeV1((o) => backend.spawn(o), env);
   return backend;

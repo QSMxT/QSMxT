@@ -134,7 +134,7 @@ vfs.mkdirp("/home/qsmxt");
 vfs.mkdirp("/cache/models");
 
 /** Where QSMxT runs (backend/): natively on the server, else in this browser. */
-const backend: Backend = nativeLink && nativeHello ? nativeBackend(nativeLink, nativeHello) : wasiBackend(vfs, () => module, () => host, () => environment());
+const backend: Backend = nativeLink && nativeHello ? nativeBackend(nativeLink, nativeHello) : wasiBackend(vfs, () => module, () => host, () => environment(), () => moduleReady);
 const downloadsOff = !backend.canDownload;
 const uploadsOff = !backend.canUpload;
 if (downloadsOff) document.body.classList.add("no-download");
@@ -2533,7 +2533,7 @@ window.addEventListener("focus", () => setTimeout(() => {
 }, 4000));
 
 // For automated tests: the file system and the shell.
-Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => lastRun && liveState(lastRun.run), app, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile, native: nativeLink } });
+Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => lastRun && liveState(lastRun.run), app, backend, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile, native: nativeLink } });
 
 // Set up: the app shows (qsmxt.html hides it until now, so no unstyled frame is painted).
 document.body.classList.add("ready");

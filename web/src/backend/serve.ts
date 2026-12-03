@@ -22,7 +22,12 @@ export class ServeV1 {
 
   call(method: string, params: unknown): Promise<unknown> {
     clearTimeout(this.idle);
-    const process = this.ensure();
+    let process: QsmxtProcess;
+    try {
+      process = this.ensure();
+    } catch (error) {
+      return Promise.reject(error);
+    }
     const id = this.nextId++;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
