@@ -230,8 +230,10 @@ pub fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     // after the underline. When the active tab leaves too little room there, the versions move
     // before it (from the left), and then the pipeline too. Without room for both, the pipeline
     // stays and the versions go; neither crosses the underline.
-    let status = app.pipeline_status_text().map(|s| {
-        let color = if s.contains("departure") { Color::Yellow } else if s == "Custom" { pal.muted } else { Color::Green };
+    // The open custom pipeline's name ("Untitled pipeline" for the draft), else the built-in the
+    // settings follow.
+    let status = app.open_pipeline_name().or_else(|| app.pipeline_status_text()).map(|s| {
+        let color = if s.contains("departure") || s == "Untitled pipeline" { Color::Yellow } else { Color::Green };
         (format!(" Pipeline: {s} "), Style::default().fg(color).add_modifier(Modifier::BOLD))
     });
     let ver = (format!(" {} ", version()), Style::default().fg(pal.muted));

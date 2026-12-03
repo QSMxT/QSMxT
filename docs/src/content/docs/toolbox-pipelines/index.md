@@ -31,10 +31,11 @@ pipeline's settings. The input, the outputs and how the run executes stay as the
 
 ## Departures and recommendations
 
-The TUI's header shows the pipeline your settings follow: `Pipeline: MEDI toolbox`. Change a
-setting afterwards and it reads `MEDI toolbox · 1 departure`; change the pipeline's method and it
-reads `Custom`. The command preview is `--pipeline` followed only by the flags where your settings
-depart from it.
+The TUI's header shows the pipeline your settings follow: `Pipeline: MEDI toolbox`. A toolbox
+pipeline is a read-only starting point: change a setting afterwards and your settings become the
+*Untitled pipeline* on the Pipeline tab, which the header names, until you save it under a name
+of your own ([Your own pipelines](/QSMxT/background/tui/#your-own-pipelines)). The command
+preview is `--pipeline` followed only by the flags where your settings depart from it.
 
 A pipeline holds what its authors ran. Where QSM.rs recommends something else for one of its
 methods, the recommendation is shown in the preview and offered afterwards like any other (see

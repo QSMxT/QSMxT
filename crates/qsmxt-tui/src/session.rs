@@ -30,6 +30,17 @@ pub struct Paths {
     pub bids_dir: String,
     pub output_dir: String,
     pub config_file: String,
+    /// The pipeline open on the Pipeline tab: `builtin:<id>`, `draft`, `saved:<file>`, or empty.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub open: String,
+    /// The untitled draft, when there is one: the built-in it started from, its settings and its
+    /// settings when it started (TOML), so it survives closing the TUI.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub draft_from: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub draft_config: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub draft_start: String,
 }
 
 /// A last session as read back.
@@ -69,8 +80,21 @@ pub fn load() -> Option<Session> {
 fn current(app: &App) -> Option<(Paths, PipelineConfig)> {
     let config = crate::command::config_from_app(app).ok()?;
     let f = &app.form;
+    let lib = &app.pipelines.library;
+    use crate::custom_pipelines::Opened;
+    let open = match &lib.open {
+        Some(Opened::BuiltIn(id)) => format!("builtin:{id}"),
+        Some(Opened::Draft) => "draft".into(),
+        Some(Opened::Saved(p)) => format!("saved:{}", p.display()),
+        None => String::new(),
+    };
+    let toml = |c: &PipelineConfig| c.to_toml().unwrap_or_default();
     let paths = Paths {
         saved: String::new(), bids_dir: f.bids_dir.clone(), output_dir: f.output_dir.clone(), config_file: f.config_file.clone(),
+        open,
+        draft_from: lib.draft.as_ref().map(|d| d.from.to_string()).unwrap_or_default(),
+        draft_config: lib.draft.as_ref().map(|d| toml(&d.config)).unwrap_or_default(),
+        draft_start: lib.draft.as_ref().map(|d| toml(&d.start)).unwrap_or_default(),
     };
     Some((paths, config))
 }
@@ -140,10 +164,31 @@ impl App {
         }
         let Some(s) = load() else { return };
         self.set_form_from_config(&s.config);
-        self.form.bids_dir = s.paths.bids_dir;
-        self.form.output_dir = s.paths.output_dir;
-        self.form.config_file = s.paths.config_file;
+        self.form.bids_dir = s.paths.bids_dir.clone();
+        self.form.output_dir = s.paths.output_dir.clone();
+        self.form.config_file = s.paths.config_file.clone();
+        self.restore_pipeline(&s.paths);
         self.status_message = Some("Settings from your last session restored".into());
+    }
+
+    /// The Pipeline tab's open pipeline and draft, as the session left them.
+    fn restore_pipeline(&mut self, p: &Paths) {
+        use crate::custom_pipelines::{Draft, Opened};
+        let builtin = |id: &str| qsmxt_engine::pipelines::ids().into_iter().find(|i| *i == id);
+        let read = |t: &str| PipelineConfig::from_toml(t).ok();
+        if let (Some(from), Some(config), Some(start)) = (builtin(&p.draft_from), read(&p.draft_config), read(&p.draft_start)) {
+            self.pipelines.library.draft = Some(Draft { from, config, start });
+        }
+        let open = match p.open.split_once(':') {
+            Some(("builtin", id)) => builtin(id).map(Opened::BuiltIn),
+            Some(("saved", path)) => Some(Opened::Saved(PathBuf::from(path))),
+            _ if p.open == "draft" && self.pipelines.library.draft.is_some() => Some(Opened::Draft),
+            _ => None,
+        };
+        if let Some(o) = open {
+            self.opened(o);
+        }
+        self.refresh_custom(true);
     }
 
     /// Keep the session: write it once the form has stayed the same for a second since it changed,

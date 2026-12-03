@@ -50,6 +50,8 @@ pub struct PipelinesState {
     cached: Option<(String, Status)>,
     /// The comparison beside the list, for the highlighted pipeline, with its fingerprint.
     compared: Option<(String, Result<Compared, String>)>,
+    /// The custom pipelines and the one open ([`super::custom_pipelines`]).
+    pub library: super::custom_pipelines::Library,
 }
 
 /// What choosing a pipeline does to the form's settings.
@@ -71,6 +73,35 @@ pub struct PreviewModal {
     /// Apply (0) or Cancel (1).
     pub button: usize,
     pub scroll: u16,
+    /// A custom pipeline's load, in place of choosing `pipeline` ([`super::custom_pipelines`]).
+    pub load: Option<Box<Load>>,
+}
+
+/// Loading a custom pipeline: its name, its settings, what is open after Apply, and the name of
+/// a new pipeline to save first.
+#[derive(Debug, Clone)]
+pub struct Load {
+    pub name: String,
+    pub target: qsmxt_engine::PipelineConfig,
+    pub open: Option<super::custom_pipelines::Opened>,
+    pub create: Option<String>,
+}
+
+impl PreviewModal {
+    /// The preview of loading a custom pipeline.
+    pub fn load(name: String, changes: Vec<Change>, target: qsmxt_engine::PipelineConfig,
+                open: Option<super::custom_pipelines::Opened>, create: Option<String>) -> Self {
+        PreviewModal {
+            pipeline: pipelines::pipelines().remove(0),
+            compared: Compared { changes, stages: vec![], advice: vec![] },
+            button: 0, scroll: 0, load: Some(Box::new(Load { name, target, open, create })),
+        }
+    }
+
+    /// What it loads, as its title and buttons name it.
+    fn name(&self) -> String {
+        self.load.as_ref().map_or_else(|| self.pipeline.name.to_string(), |l| l.name.clone())
+    }
 }
 
 /// The page a stage's settings are on.
@@ -125,13 +156,37 @@ impl App {
 
     /// Whether About is highlighted rather than a pipeline.
     pub fn about_highlighted(&self) -> bool {
-        self.pipelines.cursor >= pipelines::pipelines().len()
+        self.pipelines.cursor == pipelines::pipelines().len()
+    }
+
+    /// The highlighted custom entry, if one is (cursors after About).
+    pub fn highlighted_custom(&self) -> Option<super::custom_pipelines::CustomEntry> {
+        let n = pipelines::pipelines().len();
+        self.pipelines.cursor.checked_sub(n + 1).and_then(|k| self.custom_entries().into_iter().nth(k))
+    }
+
+    /// The list's lines, top to bottom: the cursor each is, or `None` for a heading or a blank
+    /// line. About, QSMxT's defaults, the custom pipelines (New pipeline…, the draft, the saved
+    /// ones), then the toolboxes. A cursor is an index into [`pipelines::pipelines`], one past
+    /// the last for About, and after that the custom entries in order.
+    pub fn pipeline_list_lines(&self) -> Vec<Option<usize>> {
+        let n = pipelines::pipelines().len();
+        let mut lines = vec![Some(n), None, None, Some(0), None, None];
+        lines.extend((0..self.custom_entries().len()).map(|k| Some(n + 1 + k)));
+        lines.extend([None, None]);
+        lines.extend((1..n).map(Some));
+        lines
+    }
+
+    /// The cursors in the list's order.
+    fn pipeline_order(&self) -> Vec<usize> {
+        self.pipeline_list_lines().into_iter().flatten().collect()
     }
 
     /// The highlighted pipeline (the last while About is highlighted).
     pub fn highlighted_pipeline(&self) -> Pipeline {
         let list = pipelines::pipelines();
-        list[self.pipelines.cursor.min(list.len() - 1)].clone()
+        list[if self.pipelines.cursor < list.len() { self.pipelines.cursor } else { 0 }].clone()
     }
 
     /// What choosing the highlighted pipeline does to the form's settings, cached until either
@@ -167,20 +222,33 @@ impl App {
         if self.pipelines.preview.is_some() {
             return self.handle_pipeline_preview_key(key);
         }
-        // About (cursor n) above the pipelines (0..n).
-        let n = pipelines::pipelines().len();
-        let about = self.about_highlighted();
+        if self.pipelines.library.editor.is_some() {
+            return self.handle_name_key(key);
+        }
+        self.refresh_custom(false);
+        let order = self.pipeline_order();
+        let at = order.iter().position(|&c| c == self.pipelines.cursor).unwrap_or(0);
+        // A custom entry's own keys (Enter, s, n, c, x, e, i, D, u), before moving and switching.
+        if let Some(e) = self.highlighted_custom() {
+            let nav = matches!(key.code, KeyCode::Up | KeyCode::Down | KeyCode::Home | KeyCode::End | KeyCode::Esc
+                | KeyCode::Tab | KeyCode::BackTab | KeyCode::F(_) | KeyCode::Char('k' | 'j' | 'q'))
+                || matches!(key.code, KeyCode::Char(c) if c.is_ascii_digit());
+            if !nav && self.handle_custom_key(e, key) {
+                return;
+            }
+        }
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
             _ if self.switch_tab(key) => {}
             KeyCode::F(5) => self.try_run(),
-            KeyCode::Up | KeyCode::Char('k') if about => self.tab_focus = true,
-            KeyCode::Up | KeyCode::Char('k') if self.pipelines.cursor == 0 => self.pipelines.cursor = n,
-            KeyCode::Up | KeyCode::Char('k') => self.pipelines.cursor -= 1,
-            KeyCode::Down | KeyCode::Char('j') if about => self.pipelines.cursor = 0,
-            KeyCode::Down | KeyCode::Char('j') => self.pipelines.cursor = (self.pipelines.cursor + 1).min(n - 1),
-            KeyCode::Home => self.pipelines.cursor = n,
-            KeyCode::End => self.pipelines.cursor = n - 1,
+            KeyCode::Up | KeyCode::Char('k') if at == 0 => self.tab_focus = true,
+            KeyCode::Up | KeyCode::Char('k') => self.pipelines.cursor = order[at - 1],
+            KeyCode::Down | KeyCode::Char('j') => self.pipelines.cursor = order[(at + 1).min(order.len() - 1)],
+            KeyCode::Home => self.pipelines.cursor = order[0],
+            KeyCode::End => self.pipelines.cursor = order[order.len() - 1],
+            // Import works anywhere in the list.
+            KeyCode::Char('i') => { self.pipelines.library.editor = Some(super::custom_pipelines::NameEditor {
+                naming: super::custom_pipelines::Naming::Import, text: String::new() }); }
             // About: Enter copies its link (it may wrap where the pane is narrow).
             KeyCode::Enter if self.about_highlighted() => {
                 self.clipboard = Some(ABOUT[1].to_string());
@@ -210,7 +278,7 @@ impl App {
             Ok(c) if c.changes.is_empty() && self.pipeline_status().pipeline.as_ref() == Some(&pipeline) => {
                 self.status_message = Some(format!("The settings already follow {}", pipeline.name));
             }
-            Ok(compared) => self.pipelines.preview = Some(PreviewModal { pipeline, compared, button: 0, scroll: 0 }),
+            Ok(compared) => self.pipelines.preview = Some(PreviewModal { pipeline, compared, button: 0, scroll: 0, load: None }),
         }
     }
 
@@ -224,11 +292,18 @@ impl App {
             KeyCode::Esc => self.pipelines.preview = None,
             KeyCode::Enter => {
                 let Some(m) = self.pipelines.preview.take() else { return };
-                if m.button == 0 {
-                    match self.choose_pipeline(m.pipeline.id) {
-                        Ok(()) => self.status_message = Some(format!("Pipeline: {}", m.pipeline.name)),
-                        Err(e) => self.error_message = Some(e),
-                    }
+                if m.button != 0 {
+                    return;
+                }
+                let done = match &m.load {
+                    Some(l) => self.apply_load(&l.target, l.open.clone(), l.create.clone()),
+                    None => self.choose_pipeline(m.pipeline.id).map(|()| {
+                        self.opened(super::custom_pipelines::Opened::BuiltIn(m.pipeline.id));
+                    }),
+                };
+                match done {
+                    Ok(()) => self.status_message = Some(format!("Pipeline: {}", m.name())),
+                    Err(e) => self.error_message = Some(e),
                 }
             }
             _ => {}
@@ -248,6 +323,20 @@ impl App {
         }
         let (stages, _) = pipelines::covers(&config, id, &facts)?;
         let target = pipelines::target(&config, id, &facts)?;
+        let trial = self.trial_with(&stages, &target);
+        let built = super::command::config_from_app(&trial).map_err(|e| e.to_string())?;
+        let left = pipelines::changes(&built, id, &facts)?;
+        if !left.is_empty() {
+            let names: Vec<&str> = left.iter().map(|c| c.label).collect();
+            return Err(format!("{name} cannot be set here: {}", names.join(", ")));
+        }
+        self.take_form(trial);
+        Ok(())
+    }
+
+    /// A copy of the form with the pages of `stages` reset, shown settings and hidden ones, then
+    /// set to `target`.
+    fn trial_with(&self, stages: &[Section], target: &qsmxt_engine::PipelineConfig) -> App {
         let mut trial = self.clone_form();
         for page in stages.iter().filter_map(|s| page_of(*s)) {
             trial.reset_page(page);
@@ -259,19 +348,31 @@ impl App {
                 trial.reset_field(field);
             }
         }
-        trial.set_form_from_config(&target);
-        let built = super::command::config_from_app(&trial).map_err(|e| e.to_string())?;
-        let left = pipelines::changes(&built, id, &facts)?;
-        if !left.is_empty() {
-            let names: Vec<&str> = left.iter().map(|c| c.label).collect();
-            return Err(format!("{name} cannot be set here: {}", names.join(", ")));
-        }
+        trial.set_form_from_config(target);
+        trial
+    }
+
+    /// The form becomes `trial`'s, and the recommendations its settings trigger are offered.
+    fn take_form(&mut self, trial: App) {
         self.form = trial.form;
         self.pipeline_state = trial.pipeline_state;
         self.filter_state = trial.filter_state;
         self.pipelines.cached = None;
         // The recommendations its choices trigger, which are not part of it, are offered now.
         self.check_recommendations_after_pipeline();
+    }
+
+    /// Set the form to a whole config (a custom pipeline's): every reconstruction page reset, then
+    /// set. Refused, with the settings it cannot hold, when the form cannot express it.
+    pub(crate) fn load_into_form(&mut self, target: &qsmxt_engine::PipelineConfig) -> Result<(), String> {
+        let trial = self.trial_with(&pipelines::STAGES, target);
+        let built = super::command::config_from_app(&trial).map_err(|e| e.to_string())?;
+        let left = qsmxt_engine::saved_pipeline::differences(&built, target);
+        if !left.is_empty() {
+            let names: Vec<&str> = left.iter().map(|d| d.label).collect();
+            return Err(format!("These settings cannot be set here: {}", names.join(", ")));
+        }
+        self.take_form(trial);
         Ok(())
     }
 }
@@ -334,17 +435,9 @@ fn summary_lines(c: &Compared) -> Vec<Line<'static>> {
     lines
 }
 
-/// The lines of the list, as [`draw`] draws them: About and a blank line, a heading over QSMxT's
-/// defaults, a blank line, then a heading over the toolboxes. The entry each line is, when it is
-/// one (About is one past the last pipeline).
-pub(super) fn list_entry(line: usize) -> Option<usize> {
-    let n = pipelines::pipelines().len();
-    match line {
-        0 => Some(n),
-        3 => Some(0),
-        l if l >= 6 => Some(l - 5).filter(|&i| i < n),
-        _ => None,
-    }
+/// The entry line `line` of the list is, as [`draw`] draws it ([`App::pipeline_list_lines`]).
+pub(super) fn list_entry(app: &App, line: usize) -> Option<usize> {
+    app.pipeline_list_lines().get(line).copied().flatten()
 }
 
 /// The Pipeline tab: the list on the left, styled as the Reconstruction tab's sidebar (headings,
@@ -358,51 +451,60 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     let cols = Layout::default().direction(Direction::Horizontal)
         .constraints([Constraint::Length(width), Constraint::Min(20)]).split(inner);
 
+    app.refresh_custom(false);
     let status = app.pipeline_status();
-    let current = status.pipeline.as_ref().map(|p| p.id);
+    let builtin_open = matches!(app.pipelines.library.open, None | Some(super::custom_pipelines::Opened::BuiltIn(_)));
+    let current = status.pipeline.as_ref().map(|p| p.id).filter(|_| builtin_open);
     let config = super::command::config_from_app(app).ok();
     let unavailable = |id: &str| config.as_ref().and_then(|c| pipelines::unavailable(c, id));
     let cursor = app.pipelines.cursor;
     let focused = !app.tab_focus;
     let room = width.saturating_sub(1) as usize;
     let heading = |name: &str| Line::from(Span::styled(format!(" {name}"), super::tabs::sidebar_heading_style()));
-    // About first, in a group of its own.
-    let mut list = Vec::new();
-    if app.about_highlighted() {
+    let all = pipelines::pipelines();
+    let n = all.len();
+    let bar = |text: String, mark: &str, off: bool| {
         let bg = if focused { Color::Yellow } else { Color::Cyan };
-        let st = Style::default().fg(Color::Black).bg(bg).add_modifier(Modifier::BOLD);
-        let text = " ▸ About";
-        list.push(Line::from(vec![Span::styled(text, st), Span::styled(" ".repeat(room.saturating_sub(text.chars().count())), st)]));
-    } else {
-        list.push(Line::from("   About"));
-    }
-    list.push(Line::from(""));
-    list.push(heading("DEFAULTS"));
-    for (i, p) in pipelines::pipelines().into_iter().enumerate() {
-        if i == 1 {
-            list.push(Line::from(""));
-            list.push(heading("TOOLBOX PIPELINES"));
-        }
-        let mark = if current == Some(p.id) { " ●" } else { "" };
-        // Greyed out: it cannot be chosen on these settings (the reason is beside the list).
-        let off = unavailable(p.id).is_some();
-        if i == cursor {
-            let bg = if focused { Color::Yellow } else { Color::Cyan };
-            let fg = if off { Color::DarkGray } else { Color::Black };
-            let st = Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD);
-            let text = format!(" ▸ {}", p.name);
-            let pad = room.saturating_sub(text.chars().count() + mark.chars().count());
-            list.push(Line::from(vec![
-                Span::styled(text, st), Span::styled(" ".repeat(pad), st),
-                Span::styled(mark, st),
-            ]));
-        } else if off {
-            list.push(Line::from(Span::styled(format!("   {}", p.name), muted())));
+        let fg = if off { Color::DarkGray } else { Color::Black };
+        let st = Style::default().fg(fg).bg(bg).add_modifier(Modifier::BOLD);
+        let pad = room.saturating_sub(text.chars().count() + mark.chars().count());
+        Line::from(vec![Span::styled(text, st), Span::styled(" ".repeat(pad), st), Span::styled(mark.to_string(), st)])
+    };
+    let headings = ["DEFAULTS", "CUSTOM PIPELINES", "TOOLBOX PIPELINES"];
+    let (mut list, mut blank, mut heading_at) = (Vec::new(), true, 0);
+    for entry in app.pipeline_list_lines() {
+        let Some(c) = entry else {
+            // Each gap is a blank line, then a heading.
+            if blank { list.push(Line::from("")) } else {
+                list.push(heading(headings[heading_at.min(2)]));
+                heading_at += 1;
+            }
+            blank = !blank;
+            continue;
+        };
+        blank = true;
+        let (name, mark, off, tag) = if c == n {
+            (" About".to_string(), String::new(), false, None)
+        } else if c < n {
+            let p = &all[c];
+            (format!(" {}", p.name), if current == Some(p.id) { " ●".into() } else { String::new() }, unavailable(p.id).is_some(), None)
         } else {
-            list.push(Line::from(vec![
-                Span::raw("   "), Span::raw(p.name.to_string()),
-                Span::styled(mark, Style::default().fg(Color::Green)),
-            ]));
+            match app.custom_line(c - n - 1) {
+                Some((name, open, tag)) => (format!(" {name}"), if open { " ●".into() } else { String::new() }, false, tag),
+                None => continue,
+            }
+        };
+        if c == cursor {
+            list.push(bar(format!(" ▸{name}"), &mark, off));
+        } else if off {
+            list.push(Line::from(Span::styled(format!("  {name}"), muted())));
+        } else {
+            let mut spans = vec![Span::raw(format!("  {name}"))];
+            if let Some(t) = tag {
+                spans.push(Span::styled(format!(" {t}"), muted()));
+            }
+            spans.push(Span::styled(mark, Style::default().fg(Color::Green)));
+            list.push(Line::from(spans));
         }
     }
     let side = Rect { width: width.saturating_sub(1), ..cols[0] };
@@ -418,16 +520,13 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     if buf[(x, area.bottom() - 1)].symbol() == "─" { buf[(x, area.bottom() - 1)].set_symbol("┴"); }
 
     let pad = Rect { x: cols[1].x + 1, width: cols[1].width.saturating_sub(1), ..cols[1] };
-    if app.about_highlighted() {
-        let right = vec![
-            Line::from(Span::styled("About toolbox pipelines", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
-            Line::from(""),
-            Line::from(ABOUT[0]),
-            Line::from(Span::styled(ABOUT[1], Style::default().fg(Color::Blue).add_modifier(Modifier::UNDERLINED))),
-            Line::from(""),
-            Line::from(ABOUT[2]),
-        ];
+    if let Some(e) = app.highlighted_custom() {
+        let right = app.custom_details(&e);
         f.render_widget(Paragraph::new(right).wrap(Wrap { trim: false }), pad);
+        return;
+    }
+    if app.about_highlighted() {
+        f.render_widget(Paragraph::new(about_lines()).wrap(Wrap { trim: false }), pad);
         return;
     }
     let p = app.highlighted_pipeline();
@@ -460,14 +559,29 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
     f.render_widget(Paragraph::new(right).wrap(Wrap { trim: false }), pad);
 }
 
+/// The About page, beside the list.
+fn about_lines() -> Vec<Line<'static>> {
+    vec![
+        Line::from(Span::styled("About toolbox pipelines", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
+        Line::from(""),
+        Line::from(ABOUT[0]),
+        Line::from(Span::styled(ABOUT[1], Style::default().fg(Color::Blue).add_modifier(Modifier::UNDERLINED))),
+        Line::from(""),
+        Line::from(ABOUT[2]),
+    ]
+}
+
 /// The preview: every change, what is reset, then Apply / Cancel.
 pub fn draw_preview(f: &mut Frame, m: &mut PreviewModal, area: Rect, hits: &super::mouse::Hits) {
     let w = area.width.saturating_sub(8).min(110);
     let mut lines = vec![Line::from("")];
-    lines.extend(note_lines(&m.pipeline));
+    if m.load.is_none() {
+        lines.extend(note_lines(&m.pipeline));
+    }
+    let what = m.load.as_ref().map_or_else(|| p_name(&m.pipeline), |l| format!("'{}'", l.name));
     lines.extend([
         Line::from(Span::styled(
-            format!("Choosing {} changes these settings:", p_name(&m.pipeline)),
+            format!("Choosing {what} changes these settings:"),
             Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
         Line::from(""),
     ]);
@@ -483,7 +597,7 @@ pub fn draw_preview(f: &mut Frame, m: &mut PreviewModal, area: Rect, hits: &supe
     hits.add(popup, super::mouse::Hit::Popup);
     let block = Block::default().borders(Borders::ALL).border_type(BorderType::Plain)
         .border_style(Style::default().fg(Color::Cyan))
-        .title(Span::styled(format!(" {} ", m.pipeline.name), Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
+        .title(Span::styled(format!(" {} ", m.name()), Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD)));
     let inner = block.inner(popup);
     f.render_widget(block, popup);
     let parts = Layout::default().direction(Direction::Vertical)
@@ -498,7 +612,7 @@ pub fn draw_preview(f: &mut Frame, m: &mut PreviewModal, area: Rect, hits: &supe
         Span::styled(format!(" {label} "), Style::default().fg(Color::Gray))
     };
     let buttons = Line::from(vec![
-        button(format!("Apply {}", m.pipeline.name), m.button == 0), Span::raw("    "), button("Cancel".into(), m.button == 1),
+        button(format!("Apply {}", m.name()), m.button == 0), Span::raw("    "), button("Cancel".into(), m.button == 1),
     ]).alignment(ratatui::layout::Alignment::Center);
     hits.add_buttons(parts[1], std::slice::from_ref(&buttons));
     f.render_widget(Paragraph::new(buttons), parts[1]);
@@ -640,9 +754,12 @@ mod tests {
         assert!(app.about_highlighted(), "Home is About");
         key(&mut app, KeyCode::Up);
         assert!(app.tab_focus, "↑ from About goes to the tab bar");
-        // The lines for the mouse: About, a blank, DEFAULTS, the defaults.
-        assert_eq!((list_entry(0), list_entry(1), list_entry(2), list_entry(3)), (Some(n), None, None, Some(0)));
-        assert_eq!((list_entry(4), list_entry(5), list_entry(6)), (None, None, Some(1)));
+        // The lines for the mouse: About, a blank, DEFAULTS, the defaults; a blank, CUSTOM
+        // PIPELINES and New pipeline…; then (with no custom pipelines) the toolboxes.
+        let e = |l| list_entry(&app, l);
+        assert_eq!((e(0), e(1), e(2), e(3)), (Some(n), None, None, Some(0)));
+        assert_eq!((e(4), e(5), e(6)), (None, None, Some(n + 1)));
+        assert_eq!((e(7), e(8), e(9)), (None, None, Some(1)));
     }
 
     /// Decision 194: while orientations are grouped, the HEIDI package's pipeline is greyed out in
@@ -693,10 +810,9 @@ mod tests {
         let mut app = four_echoes();
         key(&mut app, KeyCode::Char('2'));
         let star = pipelines::pipelines().iter().position(|p| p.id == "sti-suite-star").expect("STI Suite STAR-QSM");
-        // The list starts at QSMxT's defaults, which is the first of `pipelines()`.
-        for _ in 0..star {
-            key(&mut app, KeyCode::Down);
-        }
+        // The list's cursor is an index into `pipelines()` (the custom pipelines sit between the
+        // defaults and the toolboxes on screen).
+        app.pipelines.cursor = star;
         let text = screen(&mut app);
         assert!(text.contains("Note: STI Suite's STAR-QSM path"), "{text}");
         key(&mut app, KeyCode::Enter);
@@ -712,7 +828,8 @@ mod tests {
         assert_eq!(app.active_tab, super::super::app::TAB_PIPELINE);
         let text = screen(&mut app);
         assert!(text.contains("TOOLBOX PIPELINES") && text.contains("Pipeline: QSMxT defaults") && !text.contains("Note:"), "{text}");
-        key(&mut app, KeyCode::Down);
+        // MEDI, the first toolbox pipeline (below the custom pipelines on screen).
+        app.pipelines.cursor = 1;
         let text = screen(&mut app);
         assert!(text.contains("MEDI toolbox 2024.11.26") && text.contains("Choosing it changes"), "{text}");
         // A pipeline with no known gap has no note (MEDI's bipolar gap closed in QSM.rs#496).
@@ -725,8 +842,9 @@ mod tests {
         assert!(app.pipelines.preview.is_none());
         assert_eq!(app.pipeline_status().text(), "MEDI toolbox");
         // Esc on a preview changes nothing.
-        key(&mut app, KeyCode::Up);
+        app.pipelines.cursor = 0;
         key(&mut app, KeyCode::Enter);
+        assert!(app.pipelines.preview.is_some());
         key(&mut app, KeyCode::Esc);
         assert_eq!(app.pipeline_status().text(), "MEDI toolbox");
         // P from a settings page comes back here.
@@ -758,7 +876,12 @@ mod live {
             t.draw(|f| super::super::ui::draw(f, app)).unwrap();
             app.handle_key(KeyEvent::new(code, KeyModifiers::NONE));
         };
-        for k in [KeyCode::Esc, KeyCode::Char('2'), KeyCode::Down, KeyCode::Enter, KeyCode::Enter] {
+        for k in [KeyCode::Esc, KeyCode::Char('2')] {
+            step(&mut app, k);
+        }
+        // MEDI, the first toolbox pipeline (below the custom pipelines in the list).
+        app.pipelines.cursor = 1;
+        for k in [KeyCode::Enter, KeyCode::Enter] {
             step(&mut app, k);
         }
         assert_eq!(app.pipeline_status().text(), "MEDI toolbox");
