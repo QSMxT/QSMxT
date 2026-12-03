@@ -275,6 +275,9 @@ fn state_files(dir: &Path) -> Vec<PathBuf> {
 /// folder are rewritten to the new one. They are not in the shared step store: a later run of the
 /// variant computes its steps again, into it.
 pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
+    // The state files record absolute paths: rewrite them from the absolute folder, whatever
+    // directory `base` was given relative to.
+    let base = &std::path::absolute(base)?;
     let from = base.join("derivatives").join("qsmxt");
     let config = crate::pipeline::config::load_config(&from.join("pipeline_config.toml")).map_err(|_| err(format!(
         "{} holds no results to keep: it has no pipeline_config.toml", from.display())))?;
