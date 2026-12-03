@@ -1,0 +1,300 @@
+# The QSMxT page protocol (version 1)
+
+How the QSMxT web page (`web/`) talks to QSMxT. One message set, defined once in Rust
+(`crates/qsmxt-protocol`), implemented once in Rust, with its TypeScript generated into
+`web/src/protocol/` (committed; CI fails when it is stale). The page renders what QSMxT answers.
+It does not parse QSMxT's internal files (`.pipeline_state.json`, `variant.json`,
+`resources.json`, `prov/*`) and does not re-implement QSMxT's rules (status, output kinds, step
+names, pipeline names, slugs, error texts).
+
+Status: **v1 draft, 4 Dec 2026 (Phase B1).** Sections marked *(B1: implemented)* are on branch
+`qsmxt-web-protocol`; the rest is the agreed shape, implemented next. Changes to this file are
+how B1 (QSMxT) and B2 (the page) coordinate: B2 reads it, B1 keeps it true.
+
+---
+
+## 1. Transport
+
+Three carriers, one message set.
+
+| | Native (`qsmxt web`) | Browser only (WASI) |
+|---|---|---|
+| Requests and replies (§3) | the WebSocket `/api/ws`, answered **in-process** by the server (library calls on a blocking pool, no process per request) | one long-lived `qsmxt serve` process, one JSON object per line on its stdin, replies one per line on its stdout |
+| Server push (§4) | the same WebSocket | the page's own process channel: a process's run and TUI events arrive through the host import `event`; the page wraps them as the same notices |
+| File bytes | HTTP: `GET/PUT /api/file?path=`, `GET /api/slice` (unchanged) | the page's Vfs |
+
+- A **request** is `{"id": <u64>, "method": "<name>", "params": {…}}`. `params` may be omitted
+  when the method takes none. `id` is chosen by the page and echoed in the reply.
+- A **reply** is `{"id", "ok": true, "method", "result"}` or `{"id", "ok": false, "error"}`
+  (§3.1). `method` in a successful reply makes the result's type self-describing
+  (`Reply` is a union tagged by `method`).
+- A **notice** (server push, no `id`) is `{"notice": "<kind>", …}` (§4).
+- Requests are independent: the server may answer them out of order. Quick terminal traffic
+  (`process.stdin`, `process.resize`, `process.page`, `process.kill`) is handled in order.
+- **Legacy ops.** Until B2 has switched, the WebSocket also takes the old `{"id", "op", …}`
+  requests and sends the old `{"op": …}` pushes to a session that has not said `hello` with
+  `protocol >= 1`. A message with `method` is v1; one with `op` is legacy. The legacy ops and
+  `qsmxt serve`'s `{"id", "args"}` requests are **deprecated** and removed once the page no
+  longer sends them.
+- HTTP endpoints take `path=` as a page path (`/data/…`) today; they will also take a `DataPath`
+  (`?p=` root-relative) — additive, announced by the capability `http_data_path`.
+
+## 2. Versioning and handshake
+
+The first request on a connection is `hello`:
+
+```json
+{"id": 1, "method": "hello", "params": {"protocol": 1, "client": "qsmxt-page"}}
+```
+
+Reply (`Hello`): `protocol` (the server's, `qsmxt_protocol::PROTOCOL`), `capabilities` (string
+list), `server` (`"native"` | `"wasi"`), `version` (QSMxT's), `host`, `root_label` (the root as
+the user knows it: its real path natively, `/data` in the browser), `cpus`, `memory_bytes`,
+`available_bytes`, `free_bytes`, `policy`, `browse` (natively: where the root may move, or null).
+
+- `PROTOCOL` is one integer, bumped only on a breaking change. Additions keep the number and add a
+  capability. The page checks `protocol` and uses a feature only when its capability is listed
+  (the TUI's own pattern). The page and server ship together (embedded page; `/app/` with its
+  wasm), so skew is rare: no negotiation beyond this.
+- From that `hello` on, the session gets v1 notices (§4) instead of the legacy pushes.
+- Capabilities in v1: each method name (`results.list`, …), plus `run_id` (every run event has a
+  `run_id`), `status_file` (§6), `typed_spawn`, `data_path_events` (event paths are `DataPath`s).
+
+## 3. Methods
+
+Every path in params and results is a **`DataPath`** (§5) unless named otherwise.
+
+| Method | Params | Result | Replaces in the page |
+|---|---|---|---|
+| `hello` | `protocol`, `client` | `Hello` | `/api/hello`, legacy `hello` |
+| `status.get` | `folder` | `FolderStatus` | `folderRunning`, `writingNow`, `setRunningProbe` |
+| `results.list` | `dataset` | `ResultsList` | `resultsSources`, `variantName`, `PIPELINE_NAMES`, `reconProgress`, `runResults`, `reconsOf`' kind and counts, `whenRan` |
+| `results.get` | `folder`, `runs?` | `ResultsDetail` | `resultsFromDisk`, `datasetFromDisk`, `cachedStep`, `describe()`, `readResources`, `workflowDir`, `SHORT` |
+| `variants.list` | `dataset` | `VariantInfo[]` | reading `variant.json`, `variants.tsv` |
+| `variants.rename` | `dataset`, `variant`, `name`, `dry`, `force` | `Renamed` | `qsmxt variants rename --json` |
+| `variants.keep` | `dataset`, `name` | `VariantInfo` | `qsmxt variants keep` |
+| `variants.check` | `dataset`, `run: RunArgs` | `VariantCheck` | the clash regex, `slugOf`, "Keep both" numbering |
+| `pipelines.list` | `dataset?` | `PipelineSummary[]` | `qsmxt pipelines list` text, `PIPELINE_NAMES`, `BUILT_IN` |
+| `pipelines.show` | `pipeline`, `dataset?`, `run?` | `PipelineDetail` | `qsmxt pipelines show --json`, `quietShow` |
+| `pipelines.diff` | `a`, `b`, `dataset?` | `SettingDiff[]` | `differsOf` |
+| `dataset.inspect` | `dataset` | `DatasetReport` | `qsmxt validate --json` |
+| `convert.plan` | `from`, `inputs`, `target`, `mapping?` | `ConvertPlan` | `nifti-convert`/`dicom-convert --dry-run --json` |
+| `convert.save_mapping` | `target`, `mapping` | `{path}` | PUT of `<target>.mapping.json` with `/data` paths (audit B11) |
+| `process.spawn` | `command: Spawn`, `terminal?`, `link?` | `{proc, pid?}` | legacy `spawn` with argv |
+| `process.stdin` / `resize` / `kill` / `page` | `proc`, … | `{}` | legacy ops of the same names |
+| `process.list` | | `{procs, jobs}` | legacy `procs`, `jobs` |
+| `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s | entries | legacy ops (lazy listing: `depth`, no inline bytes) |
+| `root.list_dirs` / `root.set` | native paths (the folder picker) | | legacy `list_dirs`, `set_root` |
+
+Natively every method is answered in-process. On WASI, `qsmxt serve` answers the query methods
+(`status.get`, `results.*`, `variants.*`, `pipelines.*`, `dataset.inspect`, `convert.*`) and
+`hello`; `process.*` and `files.*` are the page's own there (WasiProcess, the Vfs) and `qsmxt
+serve` answers them with `unsupported`.
+
+### 3.1 Errors
+
+`error` is an `ApiError`: `{"code": "<snake_case>", "message": "<a sentence to show>", …data}`.
+`message` is for people and may change; **the page branches on `code` only**. Codes and their
+data:
+
+| `code` | Data | When |
+|---|---|---|
+| `invalid_params` | `detail` | the params do not parse or a value is out of range |
+| `invalid_path` | `path` | not a `DataPath` (absolute, `..`, empty segment, `\`, NUL) |
+| `outside_root` | `path` | resolves (through a symbolic link) outside the root |
+| `not_found` | `path` | |
+| `not_a_dataset` | `path` | no BIDS runs there (`dataset.inspect` still answers with `problems`) |
+| `variant_settings_differ` | `slug`, `name`, `differences: SettingDiff[]`, `next_free: {slug, name}` | the variant holds results made with other settings (`--replace` or keep both) |
+| `variant_running` | `slug`, `name` | renaming or replacing a variant a run is writing (`force` overrides where allowed) |
+| `variant_exists` | `slug`, `name` | the new name is taken |
+| `policy_refused` | `what` | the server's access policy refuses it |
+| `busy` | | e.g. `root.set` while runs go in the root |
+| `unsupported` | `method` | not served by this server (WASI: `process.*`) |
+| `no_such_process` | `proc` | |
+| `internal` | | anything else (a bug); `message` says what |
+
+A run refused for one of these reasons ends with `run_finished` carrying the same `ApiError` in
+`error_code` (§4.2), so a refusal at plan time is handled the same whether it comes from a
+method or from a run.
+
+## 4. Server push (notices)
+
+`Notice`, tagged by `notice`:
+
+| `notice` | Fields | |
+|---|---|---|
+| `output` | `proc`, `fd` (1/2; a pty is 1), `data` (base64) | process output |
+| `run_event` | `proc` (null: a detached run not started by this page), `event: RunEventEnvelope` | §4.2 |
+| `tui_event` | `proc`, `event: TuiEvent` | §4.3 |
+| `exit` | `proc`, `code` | after the process's last output, events and file changes |
+| `changed` | `entries: Entry[]` | the watcher; an `Entry` with `gone` is removed |
+| `status` | `folder`, `status: FolderStatus` | a results folder's status changed (§6) |
+| `memory` | `proc`, `bytes` | RSS, every second |
+| `root` | `root_label` | the root moved; re-query everything |
+| `resync` | | notices were dropped (a page that fell behind): re-query `process.list` and what is shown |
+
+Output and memory notices may be dropped for a page that falls behind (then `resync` follows);
+the others are never dropped.
+
+### 4.1 `run_id` and folders
+
+Every run event carries `run_id`: the job id `qsmxt web` gives a detached run, the id the page
+gives a WASI run (`--run-id`), else one QSMxT makes (`<epoch seconds>-<pid>`). One `qsmxt run`
+invocation (a plain run, a sweep, a Slurm worker) is one `run_id`. Every event also carries
+`folder`, the invocation's results folder (a sweep's: the variants' container) once it is known,
+and every per-run event its own `output_dir` (a sweep's variant folder). The page keys live runs
+by `run_id`, and a run's rows by `(output_dir, run)`.
+
+### 4.2 `RunEvent`
+
+`RunEventEnvelope` = `{run_id, time, folder?}` + one `RunEvent` (tagged by `event`). `time` is
+seconds since the invocation started. Paths are `DataPath`s on the wire to a v1 page (the server
+converts; the `--events` file on disk keeps absolute paths for scripts).
+
+| `event` | Fields |
+|---|---|
+| `run_plan` | `bids_dir`, `output_dir?`, `derivatives_dir`, `runs: {key, memory_bytes}[]`, `memory_limit_bytes?`, `config_toml`, `num_echoes?`, `force`, `debug`, `clean_intermediates`, `source_dicom?`, `dicom_outputs?`, `accepts`, `variant?` (a dry run with `--events`) |
+| `run_started` | `bids_dir`, `output_dir`, `runs` (keys), `subjects`, `memory_bytes` (by run), `plans` (by run: `PlannedStep[]`), `variant?: {slug, name}`, `sweep?: {name, variants: {slug, name, output_dir, plans}[]}` |
+| `step_started` | `run`, `step`, `label`, `short`, `algorithm?`, `what`, `output_dir` |
+| `step_cached` | `run`, `step`, `label`, `short`, `output_dir`, `outputs: OutputInfo[]`, `seconds_when_computed?` |
+| `step_finished` | `run`, `step`, `label`, `short`, `seconds?`, `output_dir` |
+| `output` | `OutputInfo` + `run`, `output_dir` |
+| `warning`, `error` | `message`, `target`, `output_dir?`, `run?` |
+| `run_done` | `run`, `ok`, `seconds`, `error?`, `output_dir` |
+| `run_finished` | `ok`, `seconds?`, `runs`, `output_dir`, `methods?` (path of `methods.md`), `error?`, `error_code?: ApiError`, `variant?`, `sweep?` |
+
+`PlannedStep` = `{step, label, short: StepShort, only_when?}`; `StepShort` = `{name, abbrev}`
+("Inversion", "Inv"): the page's `SHORT` table moves to `qsmxt_engine::plan::Stage::short`.
+
+`OutputInfo` = `{path, step, kind: OutputKind, label, units?, published, echo?}`, `OutputKind` =
+`chi | field | magnitude | phase | relaxometry | mask | segmentation | swi | table | report |
+other`. The same type in `output` events, `step_cached` and `results.get`, all from
+`qsmxt_engine::items` (a file on disk is matched to its item by its BIDS name).
+
+### 4.3 `TuiEvent` and `PageMessage`
+
+The TUI protocol keeps its shape (`qsmxt-tui/src/browser.rs` documents it; the `Change` enum
+stays the TUI's internal form). The protocol crate types the wire:
+
+- `TuiEvent` (tagged by `event`): `tui_state`, `tui_run_started`, `tui_cursor`, `tui_mask`,
+  `tui_pipelines`, `tui_preview`, with the fields browser.rs documents.
+- `PageMessage`: an object of optional keys (`set`, `input_mode`, `load_config`, `save_config`,
+  `load_pipeline`, `include`, `flags`, `set_mask`, `tab`, `section`, `run`, `new_pipeline`,
+  `save_draft`, `discard_draft`, `convert`, `theme`, `page_runs`, `viewer`, `mask_stats`,
+  `mask_error`, `previews`). Paths in it are `DataPath`s for a v1 page; the server resolves them.
+- `tui_state.capabilities` stays the list of `PageMessage` keys the TUI takes.
+- A Rust test checks that every `PageMessage` the type can express is parsed by the TUI without
+  unknown keys, and that every event the TUI sends parses as a `TuiEvent`.
+
+### 4.4 `Notice` over WASI
+
+The page builds the same `Notice`s from its WASI processes (`run_event` / `tui_event` from the
+host import, `exit` from the worker). A WASI process gets `QSMXT_DATA_ROOT=/data` in its
+environment, so the events it sends the page carry `DataPath`s, as natively.
+
+## 5. `DataPath`
+
+A path inside the served root: `/`-separated, **relative**, no `.` or `..` segments, no empty
+segment, no `\` or NUL. `""` is the root itself. Examples: `multi`,
+`multi/derivatives/qsmxt-variants/rts/workflow/sub-1/anat/x.nii.gz`.
+
+- It is the only path type in v1 params, results and notices (the folder picker's `root.*`
+  methods aside, which name real folders).
+- Validated in one place: `DataPath::new` (Rust) refuses anything else with `invalid_path`.
+  Natively `Guard::resolve(&DataPath)` joins it to the root and refuses `outside_root` (the
+  longest existing ancestor canonicalised: symbolic links followed). On WASI it is `/data/` + it.
+- The page shows it as `/data/<path>` (its display convention, both builds). `DataPath`
+  helpers in `web/src/protocol/datapath.ts` (hand-written, small): `toPage`, `fromPage`,
+  `join`, `parent`, `name`.
+
+## 6. Status of a results folder
+
+QSMxT owns "is this running?". Each `qsmxt run` invocation writes
+`<results folder>/.qsmxt/runs/<run_id>.json` (`RunStatusFile`), atomically:
+
+- at `run_started` (every run `queued`), on each `step_started` (that run `running`, its step),
+  `run_done` (`done` / `failed` with `error`), and `run_finished` (`state` final);
+- a **heartbeat** every 10 s while it runs (`heartbeat`, Unix seconds), from a thread of its own.
+
+`RunStatusFile` = `{protocol, run_id, pid, host, process_start?, started, heartbeat, finished?,
+state: "running" | "done" | "failed", runs: {<key>: RunState}}`, `RunState` = `{state: "queued"
+| "running" | "done" | "failed", step?, label?, seconds?, error?}`.
+
+`status.get`, `results.list` and the `status` notice resolve these files into a `FolderStatus`
+(`qsmxt_io::status::folder_status`, one rule):
+
+- an invocation says `running` and is alive → its runs are `running`/`queued` as it says.
+  Alive = same host and its pid is that process (pid and start time); on another host (a Slurm
+  node), a heartbeat under 60 s old.
+- an invocation says `running` but is not alive → its unfinished runs are `interrupted`.
+- per run key, the newest invocation that mentions it wins; runs only in `.pipeline_state.json`
+  (results made before status files) are `done` when complete, else `interrupted`.
+- natively, the server's job registry also counts as alive.
+
+`FolderStatus` = `{folder, state: "running" | "done" | "failed" | "interrupted" | "empty", runs:
+{key, state, step?, label?, seconds?, error?}[], counts: {done, failed, running, queued,
+interrupted}, run_ids: string[] (invocations alive), heartbeat?}`.
+
+Natively the watcher pushes a `status` notice when a status file changes, so the page never
+polls and never guesses from file times.
+
+## 7. Query results
+
+`ResultsList` = `{dataset, reconstructions: Reconstruction[]}` (the plain results first, then
+variants by slug).
+
+`Reconstruction` = `{folder, slug? (null for the plain results), name (display name: the
+variant's, its pipeline's display name when named after one, "QSMxT results (unnamed)" for
+plain), kind: "unnamed" | "built_in" | "toolbox" | "saved" | "sweep", base_pipeline?,
+from_pipeline?, sweep?, axes: {key, value}[], status: FolderStatus, seconds (computing time,
+cached steps not counted), started?, finished? (Unix seconds, from provenance), config?
+(pipeline_config.toml), methods?: {path, provisional}, created?}`.
+
+`ResultsDetail` = `{reconstruction: Reconstruction, runs: RunDetail[]}`;
+`RunDetail` = `{key, entities: {subject, session?, acquisition?, reconstruction?, inversion?,
+run?, suffix}, state, error?, workflow_dir?, steps: StepDetail[], outputs: OutputInfo[],
+resources?: Resources, peak_bytes?}`; `StepDetail` = `{step, label, short, state: "done" |
+"cached" | "skipped" | "failed" | "running" | "pending", seconds?, seconds_when_computed?}`;
+`Resources` = `resources.json` resolved (a run that shared its process gets its window of the
+process's samples): `{interval_s, samples: {t, rss_bytes?, cpu_cores?}[], steps: {name, start,
+end}[]}`.
+
+`VariantInfo` = `{slug, name, folder, base_pipeline?, from_pipeline?, sweep?, axes, created,
+status: FolderStatus}`. `Renamed` = `{old_slug, old_name, slug, name, moved, dry, updated:
+DataPath[], stale_comparisons: DataPath[]}`. `VariantCheck` = `{slug, name, state: "new" | "same"
+| "differs", differences: SettingDiff[], next_free: {slug, name}}`.
+
+`PipelineSummary` = `{id, name, kind: "built_in" | "toolbox" | "saved", place?: "library" |
+"dataset", description, path?}`. `PipelineDetail` = `qsmxt pipelines show --json`'s document,
+typed. `SettingDiff` = `{path, label, from, to}`.
+
+`DatasetReport` = `qsmxt validate --json`'s document (paths as `DataPath`).
+`ConvertPlan` = the dry run's document for `from: "nifti" | "dicom"` (paths as `DataPath`).
+
+## 8. Typed `Spawn`
+
+`Spawn`, tagged by `command`:
+
+| `command` | Fields | Runs |
+|---|---|---|
+| `tui` | `dataset?` | `qsmxt tui [dataset]`, with a page link |
+| `run` | `RunArgs` | `qsmxt run …` detached (a job), `--run-id` = its job id |
+| `mask_preview` | | `qsmxt mask preview`, pipes, page link |
+| `cli` | `argv` (page paths) | the terminal's qsmxt-only shell; only under `--policy open` |
+| `shell` | | a login shell; only with `--shell full` |
+
+`RunArgs` = `{dataset, output_dir?, variant?, replace, keep_both, pipeline?, config?, include,
+exclude, flags, dry}`. `flags` are `qsmxt run`'s settings flags (no paths: a flag value with `/`
+is refused); every path is a typed field. `keep_both` makes QSMxT pick the next free name
+("Name (2)") itself. `terminal?` = `{cols, rows}` runs it in a pty; `link` asks for a page link.
+
+## 9. Code map
+
+- `crates/qsmxt-protocol`: the types (serde; `ts-rs` behind feature `ts`), `DataPath`, `PROTOCOL`,
+  `CAPABILITIES`. No tokio, no file I/O; builds on WASI.
+- `qsmxt_io::events`: emits `RunEventEnvelope`s (typed), never `json!`.
+- `qsmxt_io::status`: the status files and `folder_status`.
+- `src/api/` (the binary): `dispatch(&Ctx, Request) -> Result<Reply, ApiError>`, the query
+  methods, shared by `qsmxt web` (in-process, `spawn_blocking`) and `qsmxt serve` (WASI).
+- `web/src/protocol/`: generated (`cargo test -p qsmxt-protocol --features ts export_bindings`,
+  `QSMXT_UPDATE_PROTOCOL=1`); never edited by hand, except `datapath.ts`.
