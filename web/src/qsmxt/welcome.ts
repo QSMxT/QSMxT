@@ -6,7 +6,7 @@
  */
 import type { DataCard } from "./guide.ts";
 import type { Found, Pending } from "./recognise.ts";
-import { datasetOf, resultsSources, runResults, variantName } from "./datamodel.ts";
+import { datasetOf, reconProgress, resultsSources, variantName } from "./datamodel.ts";
 import type { Vfs } from "./vfs.ts";
 
 export interface WelcomeHost {
@@ -269,10 +269,8 @@ export class Welcome {
     const cards = results.map((r) => ({ found: r, card: this.host.card(r) }));
     // Its reconstructions in one line: "QSMxT defaults ✓ · MEDI toolbox 3/4".
     const summary = this.host.vfs ? resultsSources(this.host.vfs, dataset).map((src) => {
-      const res = runResults(this.host.vfs!, src.deriv);
-      const ok = [...res.values()].filter((x) => x === "done").length;
-      const bad = [...res.values()].filter((x) => x === "failed").length;
-      return `${src.variant ?? "QSMxT results (unnamed)"} ${total && ok === total && !bad ? "✓" : `${ok}/${total || res.size}`}${bad ? ` (${bad} ✗)` : ""}`;
+      const p = reconProgress(this.host.vfs!, src.deriv, total);
+      return `${src.variant ?? "QSMxT results (unnamed)"} ${total && p.ok === total && !p.failed ? "✓" : p.text}`;
     }).join(" · ") : `${results.length} results`;
     const toggle = el("button", "welcome-results-toggle", `${open ? "▾" : "▸"} ${summary}`);
     toggle.type = "button";

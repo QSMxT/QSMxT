@@ -164,7 +164,8 @@ export class OverviewPanel {
       }, "run-hint-link"));
       const runs = el("td", "");
       runs.append(`${r.ok}/${r.total}`);
-      if (r.failed) runs.append(" ", el("span", "bad", `${r.failed} failed`));
+      if (r.running) runs.append(" ", el("span", "running-note", "running"));
+      else if (r.failed) runs.append(" ", el("span", "bad", `${r.failed} failed`));
       const last = el("td", "muted", "");
       void whenRan(this.host.vfs, r.deriv, r.seconds).then((w) => {
         last.textContent = w ? `${clock(w.end)}${w.approx ? " approx." : ""}` : "";

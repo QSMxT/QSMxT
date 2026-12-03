@@ -10,7 +10,7 @@
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { shownPaths } from "../app/paths.ts";
 import { runMenu, type PipelinesHost } from "./pipelines.ts";
-import { customMasks, datasetOf, keyParts, resultsSources, runResults, type RunResult } from "./datamodel.ts";
+import { customMasks, datasetOf, keyParts, reconProgress, resultsSources, runResults, type RunResult } from "./datamodel.ts";
 import type { DataCard, Guide } from "./guide.ts";
 import type { Found, Recogniser, ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
@@ -204,12 +204,11 @@ export class DatasetsView {
     if (f.kind === "bids" && f.status === "done") {
       const total = f.report?.runs.length ?? 0;
       for (const src of resultsSources(this.host.vfs, f.path)) {
-        const res = runResults(this.host.vfs, src.deriv);
-        const ok = [...res.values()].filter((x) => x === "done").length;
-        const bad = [...res.values()].filter((x) => x === "failed").length;
-        const row = this.plainRow("", src.variant ?? "QSMxT results (unnamed)", `${ok}/${total}${bad ? ` · ${bad} ✗` : ""}`, () => this.host.viewResults(src.deriv), "variant");
+        const p = reconProgress(this.host.vfs, src.deriv, total);
+        const row = this.plainRow("", src.variant ?? "QSMxT results (unnamed)", p.text, () => this.host.viewResults(src.deriv), "variant");
         row.classList.add("datasets-recon");
-        row.title = `${src.variant ?? "QSMxT results (unnamed)"}: ${ok} of ${total} runs done${bad ? `, ${bad} failed` : ""}\nClick: its images in the Dataset view`;
+        if (p.running) row.classList.add("running");
+        row.title = `${src.variant ?? "QSMxT results (unnamed)"}: ${p.ok} of ${total} runs done${p.running ? ", running now" : p.failed ? `, ${p.failed} failed` : ""}\nClick: its images in the Dataset view`;
         entry.append(row);
       }
     }

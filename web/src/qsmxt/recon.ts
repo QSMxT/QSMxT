@@ -28,6 +28,8 @@ export interface Recon {
   total: number;
   /** The runs' computing time, summed (cached steps not counted). */
   seconds: number;
+  /** Some of its runs are going now. */
+  running: boolean;
 }
 
 /** The built-in toolbox pipelines' ids (`qsmxt pipelines list`): a variant named after one. */
@@ -52,11 +54,13 @@ export function reconsOf(vfs: Vfs, state: RunState, results?: (deriv: string) =>
     const statuses = part.runs.map((r) => (part.steps.some((x) => x.run === r) ? runStatus(part, r) : undefined));
     const res = results?.(src.deriv);
     const ok = res ? [...res.values()].filter((x) => x === "done").length : statuses.filter((x) => x === "done").length;
+    // Runs still going (results being written now) are running (runStatus), not failed.
     const failed = res ? [...res.values()].filter((x) => x === "failed").length : statuses.filter((x) => x === "failed").length;
+    const running = statuses.some((x) => x === "running") || !!part.running?.length;
     const seconds = part.steps.filter((x) => !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
     return {
       deriv: src.deriv, name: unnamed ? "QSMxT results (unnamed)" : src.name, colour: RECON_COLOURS[i % RECON_COLOURS.length], state: part,
-      unnamed, kind, axes, ok, failed, total: state.runs.length, seconds,
+      unnamed, kind, axes, ok, failed, total: state.runs.length, seconds, running,
     };
   });
 }

@@ -225,7 +225,7 @@ export interface RunViewHost {
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
   /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
-  quiet?(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
   /** Runs a qsmxt command line in a job tab; its exit code. */
   command?(line: string): Promise<number | undefined>;
   /** Deletes a results folder (a reconstruction), asking first. */
@@ -584,7 +584,8 @@ export class RunView implements View {
       this.panels.pipeline.replaceChildren(box);
       return;
     }
-    const host = { quiet, note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
+    // The tab in front: its answer ahead of the Overview's background ones.
+    const host = { quiet: (args: string[]) => quiet(args, true), note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
     if (this.activeSource === "") {
       const view = new PipelineView(host, "qsmxt-defaults", s.bidsDir, undefined, { run, note: `No reconstruction chosen (Inputs): QSMxT defaults' pipeline, planned on ${runLabel(run ?? "")}. Choose a reconstruction in the Data tab's Showing list to see its own.` });
       this.panels.pipeline.replaceChildren(view.element);
@@ -1734,7 +1735,7 @@ export class RunView implements View {
         if (code === 0) h.refresh?.(s.bidsDir);
       })()]);
     } else if (!r.unnamed && h.canWrite !== false) {
-      items.push(["Rename…", () => void (async () => {
+      items.push(["Rename (display name)…", () => void (async () => {
         const name = await askText(`Rename “${r.name}” to:`, r.name);
         if (!name || name === r.name) return;
         const path = `${r.deriv}/variant.json`;
@@ -1788,7 +1789,7 @@ export class RunView implements View {
       return li;
     };
     list.append(row("", "Inputs", "#6b7385", `${s.runs.length}`));
-    for (const r of this.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.failed ? ` · ${r.failed} ✗` : ""}`, r));
+    for (const r of this.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.running ? " · running" : r.failed ? ` · ${r.failed} ✗` : ""}`, r));
     this.renderViewSwitch();
     const parts: HTMLElement[] = [el("h3", "", "Showing"), list];
     if (this.comparing.length >= 2) parts.push(this.differPanel());

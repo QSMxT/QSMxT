@@ -389,7 +389,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     canWrite: !uploadsOff,
-    quiet: (args) => quiet(args),
+    quiet: (args, urgent) => quietShow(args, urgent),
     command: (line) => command(line),
     deleteData: (path) => void deleteData(path),
     refresh: (bids) => { openSources.delete(bids); viewDataset(bids); },
@@ -1069,6 +1069,49 @@ function quiet(args: string[]): Promise<QuietResult> {
     return answered;
   });
   quietQueue = job.catch(() => undefined);
+  return job;
+}
+
+/**
+ * `qsmxt pipelines show` for the Dataset view (each reconstruction's settings, the Pipeline tab):
+ * natively a few at once (each its own process), apart from the recogniser's queue; `urgent` ones
+ * (the tab in front) go first. Answers are kept for the session, by the arguments and the
+ * configuration file's time.
+ */
+const showCache = new Map<string, Promise<QuietResult>>();
+const showWaiting: { urgent: boolean; start: () => void }[] = [];
+let showRunning = 0;
+function quietShow(args: string[], urgent = false): Promise<QuietResult> {
+  const file = args.find((a) => a.endsWith(".toml"));
+  const key = `${args.join("\u0000")}@${file ? vfs.lookup(file)?.mtime ?? "" : ""}`;
+  const known = showCache.get(key);
+  if (known) {
+    // Asked again in front: ahead of the background ones still waiting.
+    if (urgent) {
+      const i = showWaiting.findIndex((w) => (w as { key?: string }).key === key);
+      if (i > 0) showWaiting.unshift(...showWaiting.splice(i, 1));
+    }
+    return known;
+  }
+  if (!nativeLink) return quiet(args);
+  const limit = 3;
+  const job = new Promise<QuietResult>((resolve) => {
+    const start = () => {
+      showRunning++;
+      void quietProcess(args, performance.now()).then((r) => {
+        showRunning--;
+        resolve(r);
+        showWaiting.shift()?.start();
+      });
+    };
+    const entry = { urgent, start, key };
+    if (showRunning < limit) start();
+    else if (urgent) showWaiting.unshift(entry);
+    else showWaiting.push(entry);
+  });
+  showCache.set(key, job);
+  // A failed answer is asked again next time.
+  void job.then((r) => { if (r.code !== 0) showCache.delete(key); });
   return job;
 }
 

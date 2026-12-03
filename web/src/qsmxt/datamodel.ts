@@ -71,6 +71,29 @@ export function resultsSources(vfs: Vfs, bids: string): ResultsSource[] {
   return out;
 }
 
+/**
+ * Whether results in `deriv` are being written now (a run going): any of its workflow files
+ * changed in the last two minutes. Its unfinished runs are then running, not failed.
+ */
+export function writingNow(vfs: Vfs, deriv: string): boolean {
+  try {
+    for (const [, node] of vfs.walk(`${deriv}/workflow`)) if (Date.now() - node.mtime < 120_000) return true;
+  } catch {}
+  return false;
+}
+
+/** A reconstruction's runs in a few words: "4/4 ✓", "2/4 · running", "0/4 · 2 ✗". */
+export function reconProgress(vfs: Vfs, deriv: string, total: number): { text: string; ok: number; failed: number; running: boolean } {
+  const res = runResults(vfs, deriv);
+  const ok = [...res.values()].filter((x) => x === "done").length;
+  const pending = [...res.values()].filter((x) => x === "failed").length;
+  const running = pending > 0 && writingNow(vfs, deriv);
+  const failed = running ? 0 : pending;
+  const n = total || res.size;
+  const text = `${ok}/${n}${running ? " · running" : failed ? ` · ${failed} ✗` : ok === n && n ? " ✓" : ""}`;
+  return { text, ok, failed, running };
+}
+
 /** Each run's result in `deriv`, by run key. */
 export function runResults(vfs: Vfs, deriv: string): Map<string, RunResult> {
   const out = new Map<string, RunResult>();
