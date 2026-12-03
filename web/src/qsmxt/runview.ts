@@ -391,7 +391,7 @@ export class RunView implements View {
     const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}`;
     if (!this.grid || sig !== this.gridSig) {
       this.grid?.dispose();
-      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true }, this.state);
+      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true, extraOutputs: (run) => this.inputsOf(run) }, this.state);
       this.gridSig = sig;
       this.gridBox.replaceChildren(this.grid.element);
     }
@@ -1091,7 +1091,7 @@ export class RunView implements View {
     if (final) open.append(el("span", "run-badge accent", "χ map"));
     else if (main.published) open.append(el("span", "run-badge", "result"));
     open.addEventListener("click", (event) => {
-      if (this.mode === "grid" && this.state.runs.length > 1 && NIFTI.test(main.path)) return this.gridPick(main, isEchoGroup ? picked : undefined);
+      if (this.mode === "grid" && !this.gridBox.hidden && NIFTI.test(main.path)) return this.gridPick(main, isEchoGroup ? picked : undefined);
       return NIFTI.test(main.path) ? this.pick(main, event) : this.host.openFile(main.path);
     });
     row.append(open);
@@ -1104,7 +1104,7 @@ export class RunView implements View {
         chip.title = `Echo ${echoes[i]}`;
         chip.addEventListener("click", (event) => {
           this.echoes.set(key, echoes[i]!);
-          if (this.mode === "grid" && this.state.runs.length > 1) return this.gridPick(o, echoes[i]);
+          if (this.mode === "grid" && !this.gridBox.hidden) return this.gridPick(o, echoes[i]);
           this.pick(o, event);
         });
         chips.append(chip);

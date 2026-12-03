@@ -37,6 +37,8 @@ export interface GridHost {
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
   sidebar?: boolean;
+  /** A run's outputs besides the run's own (its inputs, listed under Load). */
+  extraOutputs?(run: string): Output[];
 }
 
 /** Volumes kept read (χ maps and masks): the most recently drawn. */
@@ -201,7 +203,7 @@ export class QcGrid implements View {
   private shownOutput(run: string): Output | undefined {
     const label = this.settings.output;
     if (!label) return chiMap(this.state, run);
-    const all = this.state.outputs.filter((o) => o.run === run && o.label === label && NIFTI.test(o.path));
+    const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path));
     const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
     if (echoed.length && (this.echo !== undefined || all.length === echoed.length)) {
       const e = this.echo ?? 1;
