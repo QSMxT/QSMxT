@@ -20,7 +20,37 @@ pub struct Entry {
     /// It no longer exists (a change).
     #[serde(default)]
     pub gone: bool,
+    /// Its bytes (base64), when the page asked for files this small ([`Inline::max_bytes`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub data: Option<String>,
+    /// Its first bytes (base64), when asked ([`Inline`]): a NIfTI file's header (352 bytes, a
+    /// `.nii.gz` unpacked), or a file without a known extension's first 136 (to tell DICOM).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional))]
+    pub head: Option<String>,
 }
+
+/// What a listing (`files.list`) or the `changed` notices (`hello`'s `inline`) carry of each
+/// file besides its name, size and time: nothing unless asked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct Inline {
+    /// Text-like files (JSON, TSV, TOML, Markdown, text, CSV, bval/bvec) up to this size come
+    /// with their bytes (`data`); at most 262144 (256 KiB). 0: none.
+    #[serde(default)]
+    pub max_bytes: u32,
+    /// NIfTI files come with their header (`head`, 352 bytes; a `.nii.gz` unpacked).
+    #[serde(default)]
+    pub nifti_head: bool,
+    /// Files without a known extension come with their first 136 bytes (`head`), which say
+    /// whether one is DICOM.
+    #[serde(default)]
+    pub sniff: bool,
+}
+
+/// The most a file's bytes may be inlined at.
+pub const INLINE_MAX_BYTES: u32 = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod dataset;
 mod datapath;
 pub mod error;
 pub mod events;

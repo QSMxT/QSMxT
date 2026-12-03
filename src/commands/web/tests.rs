@@ -319,3 +319,32 @@ fn v1_pages_get_typed_notices_and_legacy_pages_the_old_ones() {
     assert_eq!((status["notice"].as_str(), status["folder"].as_str(), status["status"]["state"].as_str()), (Some("status"), Some("sub/derivatives/qsmxt"), Some("done")));
     assert!(old.try_pop().is_none());
 }
+
+/// Inline bytes only when asked: a listing's small text files and NIfTI headers, and the
+/// `changed` notices of a page whose `hello` asked.
+#[tokio::test]
+async fn v1_entries_carry_bytes_only_when_asked() {
+    let f = fixture();
+    qsmxt_io::testutils::write_phase(&f.root.join("sub").join("p.nii"));
+    let s = server(&f, |_| {});
+    let outbox = Outbox::default();
+    let ask = |text: &'static str| { let (s, o) = (s.clone(), &outbox); async move { serde_json::from_str::<Value>(&v1::answer(&s, o, text).await).unwrap() } };
+    let plain = ask(r#"{"id": 1, "method": "files.list", "params": {"dir": "sub"}}"#).await;
+    let entries = plain["result"]["entries"].as_array().unwrap();
+    assert!(entries.iter().all(|e| e.get("data").is_none() && e.get("head").is_none()), "{entries:?}");
+    let full = ask(r#"{"id": 2, "method": "files.list", "params": {"dir": "sub", "inline": {"max_bytes": 1000, "nifti_head": true}}}"#).await;
+    let by = |name: &str| full["result"]["entries"].as_array().unwrap().iter().find(|e| e["path"].as_str().unwrap().ends_with(name)).cloned().unwrap();
+    assert!(by("in.json")["data"].is_string());
+    let head = base64::engine::general_purpose::STANDARD.decode(by("p.nii")["head"].as_str().unwrap()).unwrap();
+    assert_eq!((head.len(), i32::from_le_bytes(head[..4].try_into().unwrap())), (352, 348));
+    // A page that asked for bytes in its changes.
+    ask(r#"{"id": 3, "method": "hello", "params": {"protocol": 1, "inline": {"max_bytes": 1000}}}"#).await;
+    let o = Arc::new(Outbox::default());
+    o.v1.store(true, Ordering::Relaxed);
+    *o.inline.lock().unwrap() = qsmxt_protocol::notice::Inline { max_bytes: 1000, ..Default::default() };
+    s.outboxes.lock().unwrap().insert(9, o.clone());
+    s.tell(json!({ "op": "changed", "entries": [{ "path": "/data/sub/in.json", "kind": "file", "size": 16, "mtime": 1, "data": "e30=" }] }));
+    let n: Value = serde_json::from_str(&o.try_pop().unwrap()).unwrap();
+    assert_eq!(n["entries"][0]["data"], "e30=");
+    assert_eq!(outbox.inline.lock().unwrap().max_bytes, 1000);
+}

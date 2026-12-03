@@ -76,9 +76,24 @@ fn pipelines_are_listed_shown_and_compared() {
 #[test]
 fn a_dataset_and_a_conversion_are_inspected_with_data_paths() {
     let root = tree();
+    // A scanner's sidecar fields on the first echo's magnitude.
+    for e in std::fs::read_dir(root.path().join("ds/sub-1/anat")).unwrap().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.ends_with(".json") && name.contains("part-mag") && name.contains("echo-1") {
+            let mut v: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(e.path()).unwrap()).unwrap();
+            v["SeriesDescription"] = "GRE 3D".into();
+            v["Manufacturer"] = "Siemens".into();
+            v["ManufacturersModelName"] = "Prisma".into();
+            std::fs::write(e.path(), v.to_string()).unwrap();
+        }
+    }
     let Reply::DatasetInspect(report) = ask(root.path(), Request::DatasetInspect { dataset: d("ds") }).unwrap() else { panic!() };
-    assert_eq!(report["bids_dir"], "ds");
-    assert_eq!(report["qsm_ready"], true);
+    assert_eq!((report.bids_dir.as_str(), report.qsm_ready), ("ds", true));
+    let run = &report.runs[0];
+    assert_eq!((run.echoes, run.dims), (3, [run.dims[0], run.dims[1], run.dims[2]]));
+    assert!(run.images.phase.iter().all(|p| p.starts_with("ds/sub-1/anat/")) && run.images.phase.len() == 3, "{:?}", run.images);
+    assert!(run.voxel_size_mm.is_some());
+    assert_eq!((run.protocol.as_deref(), run.scanner.as_deref()), (Some("GRE 3D"), Some("Siemens Prisma")));
     let anat = root.path().join("ds/sub-1/anat");
     let inputs: Vec<DataPath> = std::fs::read_dir(&anat).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().to_string())
         .filter(|n| n.ends_with(".nii")).map(|n| d(&format!("ds/sub-1/anat/{n}"))).collect();

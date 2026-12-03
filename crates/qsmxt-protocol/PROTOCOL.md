@@ -85,7 +85,7 @@ Every path in params and results is a **`DataPath`** (§5) unless named otherwis
 | `process.spawn` | `command: Spawn`, `terminal?`, `link?` | `{proc, pid?}` | legacy `spawn` with argv |
 | `process.stdin` / `resize` / `kill` / `page` | `proc`, … | `{}` | legacy ops of the same names |
 | `process.list` | | `{procs, jobs}` | legacy `procs`, `jobs` |
-| `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s | entries | legacy ops (lazy listing: `depth`, no inline bytes) |
+| `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s; `files.list`: `dir`, `depth`, `inline?` | entries | legacy ops (`depth`; bytes only when `inline` asks, §4.5) |
 | `root.list_dirs` / `root.set` | native paths (the folder picker) | | legacy `list_dirs`, `set_root` |
 
 Natively every method is answered in-process. On WASI, `qsmxt serve` answers the query methods
@@ -188,6 +188,16 @@ stays the TUI's internal form). The protocol crate types the wire:
 - A Rust test checks that every `PageMessage` the type can express is parsed by the TUI without
   unknown keys, and that every event the TUI sends parses as a `TuiEvent`.
 
+### 4.5 Inline bytes (`Inline`)
+
+An `Entry` (`files.list`, `changed`) is `{path, kind, size, mtime, gone}`, plus, only when asked:
+`data` (base64, the whole file) and `head` (base64). `Inline` = `{max_bytes, nifti_head, sniff}`:
+text-like files (`.json`, `.jsonl`, `.tsv`, `.toml`, `.md`, `.txt`, `.mmd`, `.csv`, `.bval`,
+`.bvec`) up to `max_bytes` (at most 256 KiB) get `data`; with `nifti_head`, `.nii`/`.nii.gz`
+files get their 352-byte header (unpacked) as `head`; with `sniff`, files without a known
+extension get their first 136 bytes (DICOM's preamble) as `head`. `files.list` takes `inline`
+as a param; `changed` notices carry what `hello`'s `inline` asked for. Absent: nothing inlined.
+
 ### 4.4 `Notice` over WASI
 
 The page builds the same `Notice`s from its WASI processes (`run_event` / `tui_event` from the
@@ -270,7 +280,12 @@ DataPath[], stale_comparisons: DataPath[]}`. `VariantCheck` = `{slug, name, stat
 "dataset", description, path?}`. `PipelineDetail` = `qsmxt pipelines show --json`'s document,
 typed. `SettingDiff` = `{path, label, from, to}`.
 
-`DatasetReport` = `qsmxt validate --json`'s document (paths as `DataPath`).
+`DatasetReport` = `qsmxt validate --json`'s document, typed (`qsmxt_protocol::dataset`), paths as
+`DataPath`s. Each `RunReport` has what a runs table shows, so the page reads no sidecar or
+header for it: `echoes`, `echo_times_s`, `field_strength_t`, `b0_direction` (+ `b0_direction_from`,
+`obliquity_deg`, `b0_tilt_deg`), `dims`, `voxel_size_mm`, `protocol` (ProtocolName, else
+SeriesDescription), `scanner` (Manufacturer + model), `images` (`phase`/`magnitude` per echo),
+`mese`, `capabilities`, `bring_your_own`, `pipelines`, `problems`.
 `ConvertPlan` = the dry run's document for `from: "nifti" | "dicom"` (paths as `DataPath`).
 
 ## 8. Typed `Spawn`
@@ -311,13 +326,14 @@ pty; `link` asks for a page link. `process.spawn` takes `{spawn: Spawn, terminal
 
 ## 10. Not yet, and what B2 should know
 
-- **Untyped documents.** `dataset.inspect`'s report, `convert.plan`'s `plan`, `pipelines.show`'s
-  `graph` and `process.list`'s `jobs` are `JsonValue` in v1 (the CLI's documents, with their
+- **Untyped documents.** `convert.plan`'s `plan`, `pipelines.show`'s `graph` and
+  `process.list`'s `jobs` are `JsonValue` in v1 (the CLI's documents, with their
   paths made data paths). Typing them is additive (same protocol number).
 - **HTTP with data paths** (`?p=`, capability `http_data_path`): not yet; `/api/file` and
   `/api/slice` still take `path=/data/…` (`toPage()`).
-- **`files.list`**: `depth: 1` lists a folder, more lists everything under it (as legacy `deep`);
-  entries carry no inline bytes in v1: read small files over HTTP.
+- **`files.list`**: `depth: 1` lists a folder, more lists everything under it (as legacy `deep`).
+  Prefer `dataset.inspect` for a runs table's facts; use `inline` (§4.5) for what else the page
+  reads synchronously (README, `dataset_description.json`).
 - **Terminal output** (`output` notices) keeps the server's `/data/…` rewriting.
 - **WASI page**: start each `qsmxt` process with `QSMXT_DATA_ROOT=/data` (its events then carry
   data paths) and, for a run, `--run-id <page's id>`; run one `qsmxt serve` and send it v1 lines

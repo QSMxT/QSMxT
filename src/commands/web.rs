@@ -242,18 +242,31 @@ impl Server {
     fn tell(&self, v: Value) {
         let droppable = matches!(v.get("op").and_then(Value::as_str), Some("output" | "memory"));
         let text = v.to_string();
-        // A v1 page's form of it, made once if any page needs it.
-        let mut typed: Option<Option<String>> = None;
+        // A v1 page's form of it, made once for each inlining asked for.
+        let mut typed: Vec<(qsmxt_protocol::notice::Inline, Option<String>)> = Vec::new();
         for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values() {
             if o.v1.load(Ordering::Relaxed) {
-                let t = typed.get_or_insert_with(|| v1::notice(&v).and_then(|n| serde_json::to_string(&n).ok()));
-                if let Some(t) = t {
+                let inline = *o.inline.lock().unwrap_or_else(|e| e.into_inner());
+                let i = match typed.iter().position(|(k, _)| *k == inline) {
+                    Some(i) => i,
+                    None => {
+                        typed.push((inline, v1::notice(&v, &inline).and_then(|n| serde_json::to_string(&n).ok())));
+                        typed.len() - 1
+                    }
+                };
+                if let Some(t) = &typed[i].1 {
                     o.push(t.clone(), droppable);
                 }
             } else {
                 o.push(text.clone(), droppable);
             }
         }
+    }
+
+    /// Whether a v1 page asked for NIfTI headers in its `changed` notices.
+    fn wants_nifti_heads(&self) -> bool {
+        self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values()
+            .any(|o| o.v1.load(Ordering::Relaxed) && o.inline.lock().unwrap_or_else(|e| e.into_inner()).nifti_head)
     }
 
     /// Tells the v1 pages `notice` (one the legacy pages have no form of).
