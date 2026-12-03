@@ -747,6 +747,14 @@ export class DatasetView implements View {
     return this.shownKeys.filter((k) => this.ticked.has(k));
   }
 
+  /** Only these runs (a run going on some of them), with a chip saying so and Show all. */
+  private only: { runs: Set<string>; label: string } | undefined;
+
+  restrictTo(runs: string[] | undefined, label = ""): void {
+    this.only = runs ? { runs: new Set(runs), label } : undefined;
+    this.render();
+  }
+
   /** Only the runs with problems (Details on a dataset's problems), their Problems column shown. */
   private problemsOnly = false;
 
@@ -806,6 +814,13 @@ export class DatasetView implements View {
     search.placeholder = "Search runs (any column)";
     search.value = this.filter;
     bar.append(search);
+    if (this.only) {
+      const chip = el("button", "dataset-filter-chip", `${this.only.label} · Show all ✕`);
+      chip.type = "button";
+      chip.title = "Show every run of the dataset";
+      chip.addEventListener("click", () => this.restrictTo(undefined));
+      bar.append(chip);
+    }
     if (this.problemsOnly) {
       const chip = el("button", "dataset-filter-chip", "Runs with problems ✕");
       chip.type = "button";
@@ -882,6 +897,7 @@ export class DatasetView implements View {
       let odd = 0;
       const rows = this.sorted(this.rows).filter((r) => {
         if (this.problemsOnly && !r.problems.length) return false;
+        if (this.only && !this.only.runs.has(r.run.key)) return false;
         for (const [c, f] of this.columnFilters) if (!this.passes(r, c, f)) return false;
         const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems, ...Object.values(this.host.extra?.values(r.run.key) ?? {})].join(" ").toLowerCase();
         return words.every((w) => text.includes(w));

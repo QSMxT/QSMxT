@@ -43,8 +43,10 @@ export interface ProcessingHost {
   peak(run: string): number | undefined;
   /** A row's click: that run chosen (as a row of the Metadata table). */
   choose(run: string, mode: "only" | "toggle" | "range"): void;
-  /** A node's click: that step's output of that run in the viewer. */
-  open(run: string, output: Output): void;
+  /** A pill's click: that step's output of that run in the viewer (undefined: not made yet). */
+  open(run: string, output: Output | undefined, step: PlannedStep): void;
+  /** Whether a run is one of the run going now's (else, while one goes, "not in this run"). */
+  inRun?(run: string): boolean;
 }
 
 /**
@@ -102,7 +104,8 @@ export function processingTable(state: RunState, host: ProcessingHost): HTMLElem
     const time = state.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
     const peak = host.peak(run);
     const has = state.steps.some((x) => x.run === run);
-    const statusText = !has && (state.saved || state.finished) ? "no results" : status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done" : status === "failed" ? `failed${state.done?.[run]?.error ? `: ${state.done[run].error}` : ""}` : "queued";
+    const outside = host.inRun ? !host.inRun(run) : false;
+    const statusText = outside ? "not in this run" : !has && (state.saved || state.finished) ? "no results" : status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done" : status === "failed" ? `failed${state.done?.[run]?.error ? `: ${state.done[run].error}` : ""}` : "queued";
     // The run's status: its mark beside its name (in full on hover); the strip shows the rest.
     const name = el("td", `processing-run ${status}`);
     name.append(el("span", "processing-mark", status === "done" ? "✓" : status === "failed" ? "✗" : status === "running" ? "▸" : has ? "" : "·"), el("span", "", runLabel(run)));
@@ -127,15 +130,17 @@ export function processingTable(state: RunState, host: ProcessingHost): HTMLElem
       if (took) pill.append(el("span", "proc-time", took));
       const when = took ? ` · ${took}` : at === "cached" ? ` · cached${record?.was ? ` (took ${seconds(record.was)})` : ""}` : at === "running" ? " · running" : at === "failed" ? " · did not finish" : at === "skipped" ? " · skipped" : !decided ? ` · only when ${s.only_when}` : " · to come";
       const output = at === "done" || at === "cached" || at === "running" ? stepOutput(state, run, s.step) : undefined;
-      pill.title = `${s.label}${when}${output ? `\nClick: ${output.label} in the viewer` : ""}`;
-      pill.disabled = !output;
+      // A step under way (or to come) of a run going: its output once it is made.
+      const awaitable = !output && !outside && (at === "running" || at === "pending") && !state.saved && !state.finished;
+      pill.title = `${s.label}${when}${output ? `\nClick: ${output.label} in the viewer` : awaitable ? "\nClick: shown when it is made" : ""}`;
+      pill.disabled = !output && !awaitable;
       pill.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (output) host.open(run, output);
+        if (output || awaitable) host.open(run, output, s);
       });
       line.append(pill);
     }
-    if (!steps.length) line.append(el("span", "muted", status === "queued" ? "waiting to start" : statusText));
+    if (!steps.length) line.append(el("span", "muted", outside ? "— not in this run" : status === "queued" ? "waiting to start" : statusText));
     strip.append(line);
     tr.append(strip);
     tr.addEventListener("click", (e) => host.choose(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));

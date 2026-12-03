@@ -25,7 +25,7 @@ import { CompareView } from "./compare.ts";
 import { OverviewPanel } from "./overview.ts";
 import { PipelineView } from "./pipelineview.ts";
 import { clock, differsOf, reconsOf, whenRan, type Recon } from "./recon.ts";
-import { processingTable, runSteps } from "./processing.ts";
+import { processingTable, runSteps, stepOutput } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./runtabs.ts";
@@ -926,6 +926,17 @@ export class RunView implements View {
           step.seconds = Number(event.seconds ?? event.time - step.started);
           step.label = String(event.label ?? step.label);
         }
+        // A pill clicked while its step ran: its output now.
+        const waited = this.awaiting;
+        if (waited && waited.run === event.run && waited.step === event.step && (!source || source === waited.source)) {
+          const part = s.sources?.find((x) => x.deriv === waited.source)?.state ?? s;
+          const made = stepOutput(part, waited.run, waited.step);
+          if (made) {
+            this.awaiting = undefined;
+            this.show({ ...made, source: s.sources ? waited.source : undefined });
+            break;
+          }
+        }
         // Following the run: its step's newest image, now that the step (and its files) is done.
         const done = this.following ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && o.source === source && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
         if (done) this.show(done, true);
@@ -1216,8 +1227,12 @@ export class RunView implements View {
   }
 
   /** The results folder a step or output is from. */
-  private srcOf(x: { source?: string }): string {
-    return x.source ?? this.state.outputDir;
+  private srcOf(x: { source?: string; path?: string }): string {
+    if (x.source !== undefined) return x.source;
+    // An output of a reconstruction's own state (untagged): the folder it is in.
+    const path = x.path;
+    const own = path ? this.state.sources?.find((src) => path.startsWith(`${src.deriv}/`)) : undefined;
+    return own?.deriv ?? this.state.outputDir;
   }
 
   /** The section shown in Pipeline, Analysis and Methods: the selected output's (else the first). */
@@ -1267,13 +1282,17 @@ export class RunView implements View {
         if (!part.saved) {
           const taken = new Set(steps.map((x) => x.step));
           const order: PlannedStep[] = [];
-          for (const r of s.runs) for (const p of runSteps(part, r)) if (!taken.has(p.step) && !order.some((o) => o.step === p.step)) order.push(p);
+          for (const r of this.gridRuns()) for (const p of runSteps(part, r)) if (!taken.has(p.step) && !order.some((o) => o.step === p.step)) order.push(p);
           items.push(...order.map((p) => this.plannedItem(p, part, undefined)));
         }
         continue;
       }
       const mine = steps.filter((x) => !only || x.run === only);
-      const item = (step: Step) => this.stepItem(step, byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? [], mark(byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? []), compared);
+      const named = (step: Step): Step => {
+        const p = step.label === step.step ? Object.values(part.plans ?? {}).flat().find((x) => x.step === step.step) : undefined;
+        return p ? { ...step, label: p.label } : step;
+      };
+      const item = (step: Step) => this.stepItem(named(step), byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? [], mark(byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? []), compared);
       // A run going: its plan's steps in order, those taken as they went, those to come dimmed,
       // those it went past without taking marked skipped.
       const planRun = only ?? s.runs[0];
@@ -1292,7 +1311,8 @@ export class RunView implements View {
         const status = runStatus(s, only);
         const waiting = el("li", "run-step queued");
         const head = el("div", "run-step-head");
-        head.append(el("span", "run-dot"), el("span", "run-step-label", status === "failed" ? "This run did not run here" : "Waiting to start: the runs go one after another"));
+        const outside = this.liveParts.has(src.deriv) && !this.liveRunKeys.has(only);
+        head.append(el("span", "run-dot"), el("span", "run-step-label", outside ? "Not in this run (the run going is of other runs)" : status === "failed" ? "This run did not run here" : "Waiting to start: the runs go one after another"));
         waiting.append(head);
         items.push(waiting);
       }
@@ -1364,14 +1384,24 @@ export class RunView implements View {
   /** The grid's steps of one pipeline: a step once (median time), an output once with its count. */
   private gridItems(byStep: Map<string, Output[]>, source: string, mark: (o: Output[]) => Set<string>, compared: Set<string>): HTMLElement[] {
     const s = this.state;
-    const order: string[] = [];
+    let order: string[] = [];
     const steps = new Map<string, Step[]>();
-    for (const st of s.steps.filter((x) => this.srcOf(x) === source)) {
+    // The runs the grid shows (the table's filters): their steps alone.
+    const shown = new Set(this.gridRuns());
+    for (const st of s.steps.filter((x) => this.srcOf(x) === source && shown.has(x.run))) {
       if (!steps.has(st.step)) order.push(st.step);
       steps.set(st.step, [...(steps.get(st.step) ?? []), st]);
     }
+    // In the plan's order, with its names (a step read back without one has only its id).
+    const part = s.sources?.find((x) => x.deriv === source)?.state ?? s;
+    const planned: PlannedStep[] = [];
+    for (const r of shown) for (const p of part.plans?.[r] ?? []) if (!planned.some((x) => x.step === p.step)) planned.push(p);
+    if (planned.length) {
+      const at = (id: string) => planned.findIndex((p) => p.step === id);
+      order = [...order].sort((a, b) => (at(a) < 0 ? 999 : at(a)) - (at(b) < 0 ? 999 : at(b)));
+    }
     return order.map((id) => {
-      const these = steps.get(id)!;
+      const these = steps.get(id)!.map((x) => (x.label === x.step && planned.find((p) => p.step === x.step) ? { ...x, label: planned.find((p) => p.step === x.step)!.label } : x));
       const times = these.filter((x) => x.seconds !== undefined && !x.cached).map((x) => x.seconds!).sort((a, b) => a - b);
       const median = times.length ? times[Math.floor(times.length / 2)] : undefined;
       const agg: Step = { ...these[0], seconds: median ?? (these.every((x) => x.cached) ? 0 : these[0].seconds), cached: these.every((x) => x.cached), failed: these.some((x) => x.failed) && these.every((x) => x.failed) };
@@ -1547,7 +1577,7 @@ export class RunView implements View {
         const status = runStatus(active, run);
         numbers.set(run, { "Run time": time, "Peak memory": NaN });
         return {
-          Status: status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done ✓" : status === "failed" ? "failed ✗" : "queued",
+          Status: this.liveRunKeys.size && this.liveParts.has(active.outputDir) && !this.liveRunKeys.has(run) ? "— not in this run" : status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done ✓" : status === "failed" ? "failed ✗" : "queued",
           "Run time": time ? seconds(time) : "", "Peak memory": "",
         };
       }
@@ -1622,6 +1652,9 @@ export class RunView implements View {
   private processingTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The Processing tab, made again (at most every 200 ms) while it is shown. */
+  /** A step's output asked for before it was made (a pill of a step under way): shown when it is. */
+  private awaiting: { run: string; step: string; label: string; source: string } | undefined;
+
   private renderProcessing(soon = false): void {
     const box = this.processingBox;
     if (!box || box.hidden) return;
@@ -1636,11 +1669,27 @@ export class RunView implements View {
       chosen: this.tableChosen,
       peak: (run) => st.peaks?.[run] ?? (st.steps.some((x) => x.run === run) ? peakBytes(readResources(this.host.vfs, st.outputDir, run)) : undefined),
       choose: (run, mode) => (this.table ? this.table.choose(run, mode) : this.openDetail(run)),
-      open: (run, output) => {
+      open: (run, output, step) => {
+        // The reconstruction stays the active one: its output, of that run.
+        const source = st.outputDir;
+        this.awaiting = undefined;
         if (this.table && (this.tableChosen.length !== 1 || this.tableChosen[0] !== run)) this.table.choose(run, "only");
         else if (this.mode !== "detail") this.openDetail(run);
-        this.show(output);
+        if (output) return this.show({ ...output, source: output.source ?? (this.state.sources ? source : undefined) });
+        // Not made yet: said so, and shown when its step finishes.
+        this.awaiting = { run, step: step.step, label: step.label, source };
+        // An image still being read for the viewer (the run's, as it opened) does not come back.
+        ++this.redraws;
+        this.base = this.selectedOutput = undefined;
+        this.masks = [];
+        this.viewer.element.hidden = true;
+        this.stageNote.hidden = false;
+        this.stageNote.replaceChildren(el("span", "", `${step.label} is still being made for ${runLabel(run)}… it shows here when it is done.`));
+        this.captionText.textContent = `${runLabel(run)}: ${step.label}, under way`;
+        this.maskControl.element.hidden = true;
+        this.renderSteps();
       },
+      ...(this.liveRunKeys.size ? { inRun: (run: string) => this.liveRunKeys.has(run) || !this.liveParts.has(st.outputDir) } : {}),
     }));
     const wrap = box.querySelector(".dataset-table-wrap");
     if (wrap) wrap.scrollTop = scroll;
@@ -1685,7 +1734,9 @@ export class RunView implements View {
     const sweep = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants;
     const named = (start.variant as { name?: string } | null | undefined)?.name;
     const outputDir = String(start.output_dir ?? "");
-    const variants = sweep?.length ? sweep : [{ slug: "", name: named ?? variantName(this.host.vfs, outputDir) ?? "QSMxT defaults", output_dir: outputDir, plans: start.plans as Record<string, PlannedStep[]> | undefined }];
+    // Display names ("MEDI toolbox"), not slugs.
+    const variants = (sweep?.length ? sweep : [{ slug: "", name: named ?? "QSMxT defaults", output_dir: outputDir, plans: start.plans as Record<string, PlannedStep[]> | undefined }])
+      .map((v) => ({ ...v, name: variantName(this.host.vfs, v.output_dir) ?? v.name }));
     const keep = (x: { run: string }) => !runs.includes(x.run);
     for (const v of variants) {
       const deriv = v.output_dir;
@@ -1704,16 +1755,22 @@ export class RunView implements View {
       this.liveParts.add(deriv);
     }
     for (const r of runs) if (!s.runs.includes(r)) s.runs.push(r);
+    this.liveRunKeys = new Set(runs);
     this.liveControls = controls;
     this.following = true;
     this.followBox.checked = true;
     this.setActive(variants[0].output_dir);
     this.renderTable();
     this.switchTableTab?.("processing");
+    // A run of some of the runs: those alone, until Show all.
+    if (runs.length && runs.length < s.runs.length) this.table?.restrictTo(runs, `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`);
     this.renderHead();
     this.renderSteps();
     if (this.tab === "overview") this.renderOverview();
   }
+
+  /** The runs of the run followed here (`--include`'s), while it goes. */
+  private liveRunKeys = new Set<string>();
 
   /** An event of the run followed here (through its own view's `mirror`). */
   handleLive(event: RunEvent): void {
@@ -1730,6 +1787,7 @@ export class RunView implements View {
       }
       for (const step of s.steps) if (step.seconds === undefined && ended.includes(this.srcOf(step))) Object.assign(step, { failed: true, seconds: 0 });
       this.liveParts.clear();
+      this.liveRunKeys = new Set();
       this.liveControls = undefined;
       this.renderHead();
       this.renderSteps();
