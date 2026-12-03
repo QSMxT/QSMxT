@@ -14,6 +14,7 @@ Memory: 4.0 GB available (--mem-limit-gb), max 1 concurrent run(s)
 Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and .svg):
   1 Load
   2 Phase scaling
+     only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
   3 Resample to an axial grid
      only when the run is resampled

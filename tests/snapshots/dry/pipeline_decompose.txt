@@ -13,21 +13,22 @@ Memory: 4.0 GB available (--mem-limit-gb), max 1 concurrent run(s)
 Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and .svg):
  1 Load
  2 Phase scaling
+     only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
  3 Combined magnitude · root sum of squares
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Combined magnitude (part-mag_T2starw)
  4 Brain mask
      first-echo magnitude: BET
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Brain mask (mask)
  5 Field map · Laplacian
      fft solver
      raw phase over the whole volume
      each echo's field on its own
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      ← 4 Brain mask: Brain mask
  6 Background-field removal · V-SHARP
      SMV kernel radii from 12 to 2 mm in 1 mm steps
@@ -49,7 +50,7 @@ Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and 
      the paper's fit (the compartment amplitudes constrained to sum to one and R2*₀ fitted by linear least squares, χ± by trust-region-reflective least squares, each voxel's magnitude scaled to its signal at TE = 0, extrapolated from the first two echoes)
      ← 4 Brain mask: Brain mask
      ← 8 Referencing: Susceptibility, Susceptibility support, Echo susceptibility
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Paramagnetic susceptibility (desc-paramagnetic_Chimap)
      → Diamagnetic susceptibility (desc-diamagnetic_Chimap)
      → χ-separation total susceptibility (desc-total_Chimap)
