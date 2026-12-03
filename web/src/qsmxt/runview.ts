@@ -4,6 +4,9 @@
  * written, shown in a NiiVue viewer that follows the run, and at the end a summary with the
  * methods text QSMxT wrote.
  */
+import { DatasetView } from "./datasetview.ts";
+import { readStats } from "./analysis.ts";
+import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
 import { AnalysisPanel } from "./analysis.ts";
@@ -122,6 +125,8 @@ export interface RunViewHost {
   variants?(bids: string): { label: string; deriv: string }[];
   /** Shows results folder `deriv` in this view's place, on run `run`. */
   switchResults?(from: string, to: string, run?: string): void;
+  /** The dataset's runs (`qsmxt validate`), for the Table tab. */
+  report?(bids: string): import("./recognise.ts").ValidateReport | undefined;
   /** A tile's slice cut elsewhere (qsmxt web): the grid reads no volumes. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
@@ -222,7 +227,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "images" | "pipeline" | "analysis" | "methods";
+type Tab = "images" | "table" | "pipeline" | "analysis" | "methods";
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -240,7 +245,7 @@ export class RunView implements View {
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
-  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
+  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), table: el("div", "run-tab-panel run-table-panel"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
   private tab: Tab = "images";
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
@@ -320,7 +325,7 @@ export class RunView implements View {
     };
     document.addEventListener("keydown", this.onKey);
     this.buildImages();
-    for (const [tab, label] of [["images", "Grid"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
+    for (const [tab, label] of [["images", "Grid"], ["table", "Table"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
       b.role = "tab";
@@ -330,7 +335,7 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.tabs, this.panels.images, this.panels.pipeline, this.panels.analysis, this.panels.methods);
+    this.element.append(this.head, this.errors, this.tabs, this.panels.images, this.panels.table, this.panels.pipeline, this.panels.analysis, this.panels.methods);
     if (this.viewer.niivue) {
       this.probe = new Probe(this.viewer.niivue, {
         units: () => this.base?.units ?? undefined,
@@ -451,6 +456,7 @@ export class RunView implements View {
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
     if (tab === "pipeline") this.renderPipeline();
     if (tab === "methods") this.panels.methods.replaceChildren(methodsPanel(this.host.vfs, this.state, (t) => this.host.note?.(t)));
+    if (tab === "table") this.renderTable();
     if (tab === "analysis") {
       // One run's statistics in its detail; every run's from the grid.
       const panel = new AnalysisPanel({
@@ -481,7 +487,7 @@ export class RunView implements View {
     }
     // Results of a dataset with several variants: which one, as a picker (Phase 8).
     const variants = s.saved ? this.host.variants?.(s.bidsDir) ?? [] : [];
-    if (variants.length > 1 && this.host.switchResults) {
+    if (variants.length > 0 && this.host.switchResults) {
       const pick = el("select", "run-variant");
       pick.setAttribute("aria-label", "Which results (variant)");
       pick.title = "This dataset's results: the plain ones and each named variant's";
@@ -918,6 +924,33 @@ export class RunView implements View {
 
   private readonly inputs = new Map<string, Output[]>();
   private detailsToken: number | undefined;
+
+  /** The Table tab: every run's acquisition (datasetview.ts) and, from these results, its status,
+   * time, peak memory and mean χ over its structures. */
+  private renderTable(): void {
+    const report = this.host.report?.(this.state.bidsDir);
+    if (!report) return void this.panels.table.replaceChildren(el("p", "muted", "The dataset's runs are not known yet (it is being checked)."));
+    const s = this.state;
+    const stats = readStats(this.host.vfs, s);
+    const values = (run: string): Record<string, string> => {
+      if (!s.runs.includes(run)) return { Status: "" };
+      const time = s.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
+      const peak = s.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, s.outputDir, run));
+      const chi = stats.filter((r) => r.run === run && r.map === "Chimap" && Number.isFinite(r.mean) && r.n_valid > 0);
+      const n = chi.reduce((a, r) => a + r.n_valid, 0);
+      const mean = n ? chi.reduce((a, r) => a + r.mean * r.n_valid, 0) / n : NaN;
+      return {
+        Status: runStatus(s, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
+        "Mean χ (ppm)": Number.isFinite(mean) ? mean.toFixed(4) : "",
+      };
+    };
+    const table = new DatasetView({
+      vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
+      extra: { columns: ["Status", "Run time", "Peak memory", "Mean χ (ppm)"], values },
+      openRow: (run) => (s.runs.includes(run) ? this.openDetail(run) : undefined),
+    }, s.bidsDir, report);
+    this.panels.table.replaceChildren(table.tableOnly());
+  }
 
   /** The steps across every run (the grid): one row per step, outputs once with their counts. */
   private renderGridSteps(byStep: Map<string, Output[]>): void {

@@ -32,6 +32,14 @@ export interface DatasetViewHost {
   openFile(path: string): void;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
+  /** The Results ▾ choices (the inputs only, each results set); none without results. */
+  sources?(): { label: string; deriv: string }[];
+  /** Shows results set `deriv` ("" the inputs) in this tab's place, on run `run`. */
+  switchTo?(deriv: string, run?: string): void;
+  /** More columns (a results set's): their names, and each run's values. */
+  extra?: { columns: string[]; values(run: string): Record<string, string> };
+  /** A row's click (default: the run's inputs here). */
+  openRow?(run: string): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -42,7 +50,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 }
 
 const NIFTI = /\.nii(\.gz)?$/i;
-const KEY = "qsmxt-dataset-grid-v2";
+const KEY = "qsmxt-dataset-grid-v3";
 /** Volumes kept read for the tiles (in this page; natively the server cuts the slices). */
 const KEEP = 4;
 
@@ -212,7 +220,7 @@ export class DatasetView implements View {
   private readonly volumes = new Map<string, Volume | null>();
   private observer: IntersectionObserver | undefined;
   private queue: Promise<void> = Promise.resolve();
-  private content: Content = "first";
+  private content: Content = "last";
   private window: [number, number] | undefined;
   private place = sharedPlace();
   private viewer: ReturnType<typeof layeredView> | undefined;
@@ -252,6 +260,13 @@ export class DatasetView implements View {
   private get deriv(): string | undefined {
     const d = `${this.bids}/derivatives/qsmxt`;
     return this.host.vfs.exists(d) ? d : undefined;
+  }
+
+  /** The Table alone (the results view's Table tab). */
+  tableOnly(): HTMLElement {
+    this.tab = "table";
+    this.render();
+    return this.body;
   }
 
   /** Opens run `run`'s detail. */
@@ -329,18 +344,30 @@ export class DatasetView implements View {
     }
     const name = this.bids.replace(/^\/data\/?/, "");
     parts.push(el("strong", "run-title", this.selected ? `${name} · ${this.selected.replace(/_/g, " · ")}` : name));
+    // Results ▾: the inputs only (here), or a results set (the same tab shows it).
+    const sources = this.host.sources?.() ?? [];
+    if (sources.length && this.host.switchTo) {
+      const pick = el("select", "run-variant");
+      pick.setAttribute("aria-label", "Results");
+      pick.title = "The inputs only, or a set of QSMxT's results";
+      for (const s of sources) {
+        const o = el("option", "", s.label);
+        o.value = s.deriv;
+        pick.append(o);
+      }
+      pick.value = "";
+      pick.addEventListener("change", () => this.host.switchTo?.(pick.value, this.selected));
+      parts.push(pick);
+    }
     const subjects = new Set(this.rows.map((r) => r.subject)).size;
     if (!this.selected) parts.push(el("span", "run-verdict", `${subjects} subject${subjects === 1 ? "" : "s"} · ${this.rows.length} run${this.rows.length === 1 ? "" : "s"}${this.report.problems.length ? ` · ⚠ ${this.report.problems.length} problem${this.report.problems.length === 1 ? "" : "s"}` : ""}`));
     parts.push(el("span", "run-head-gap"));
     const deriv = this.deriv;
-    if (deriv) {
-      const row = this.selected ? this.rows.find((r) => r.run.key === this.selected) : undefined;
-      if (!this.selected || row?.results) {
-        const results = el("button", "run-head-button", this.selected ? "Results for this run" : "View results");
-        results.type = "button";
-        results.addEventListener("click", () => this.host.viewResults(deriv, this.selected));
-        parts.push(results);
-      }
+    if (deriv && this.selected && this.rows.find((r) => r.run.key === this.selected)?.results) {
+      const results = el("button", "run-head-button", "Results for this run");
+      results.type = "button";
+      results.addEventListener("click", () => this.host.viewResults(deriv, this.selected));
+      parts.push(results);
     }
     this.head.replaceChildren(...parts);
   }
@@ -584,7 +611,7 @@ export class DatasetView implements View {
         case "Results": return r.results ?? "";
         case "Mask": return r.mask ? "●" : "";
         case "Problems": return String(r.problems.length).padStart(4, "0");
-        default: return r.cells[c] ?? "";
+        default: return r.cells[c] ?? this.host.extra?.values(r.run.key)[c] ?? "";
       }
     };
     const out = [...rows].sort((a, b) => {
@@ -621,7 +648,8 @@ export class DatasetView implements View {
     const wrap = el("div", "dataset-table-wrap");
     const table = el("table", "dataset-table");
     const headRow = el("tr");
-    for (const c of COLUMNS) {
+    const extra = this.host.extra?.columns ?? [];
+    for (const c of [...COLUMNS, ...extra]) {
       const th = el("th", "", c);
       th.tabIndex = 0;
       th.title = `Sort by ${c}`;
@@ -665,8 +693,11 @@ export class DatasetView implements View {
         const problems = el("td", r.problems.length ? "bad" : "", r.problems.length ? `⚠ ${r.problems.length}` : "");
         if (r.problems.length) problems.title = r.problems.join("\n");
         tr.append(problems);
-        tr.addEventListener("click", () => this.selectRun(r.run.key));
-        tr.addEventListener("keydown", (e) => { if (e.key === "Enter") this.selectRun(r.run.key); });
+        const more = this.host.extra?.values(r.run.key) ?? {};
+        for (const c of extra) cell(more[c] ?? "", c === "Status" && more[c] === "failed" ? "bad" : "");
+        const open = () => (this.host.openRow ? this.host.openRow(r.run.key) : this.selectRun(r.run.key));
+        tr.addEventListener("click", open);
+        tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
         return tr;
       }));
       differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;

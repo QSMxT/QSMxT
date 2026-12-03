@@ -377,7 +377,8 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     note: (text) => toast(text, "info"),
     rerun: (state, runs) => rerunRuns(state, runs),
     masks: customMaskHost(),
-    viewInputs: (bids, run) => viewDataset(bids, run),
+    viewInputs: (bids, run) => viewDataset(bids, run, ""),
+    report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
     slice: nativeSlicer,
     save: (bytes, name, type) => {
       if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
@@ -387,8 +388,9 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     },
-    variants: (bids) => resultsSources(vfs, bids).map((r) => ({ label: r.variant ?? "QSMxT results (derivatives/qsmxt)", deriv: r.deriv })),
+    variants: (bids) => datasetSources(bids),
     switchResults: (from, to, run) => {
+      if (from !== to) return viewDataset(datasetOf(from), run, to);
       viewResults(to, run);
       if (from !== to && dock.has(`results:${to}`)) dock.close(`results:${from}`);
     },
@@ -399,21 +401,53 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
 const nativeSlicer = nativeLink ? (path: string, plane: string, fraction: number, mask?: string, outline?: boolean) => nativeLink.slice(path, plane, fraction, mask, outline) : undefined;
 
 /** View dataset (datasetview.ts): a BIDS dataset's inputs, on run `run` when given. */
-function viewDataset(bids: string, run?: string): void {
+/**
+ * The Dataset tab (one per dataset): its inputs (datasetview.ts) or one of its results sets
+ * (runview.ts), chosen in its header's Results ▾. `source`: a results folder, "" for the inputs
+ * only; by default the plain results when there are any, else the inputs.
+ */
+function viewDataset(bids: string, run?: string, source?: string): void {
   const id = `dataset:${bids}`;
+  const sources = resultsSources(vfs, bids);
+  const chosen = source ?? (openSources.get(bids) ?? sources[0]?.deriv ?? "");
   const open = openDatasets.get(bids)?.deref();
-  if (open && dock.has(id)) {
+  if (open && dock.has(id) && openSources.get(bids) === chosen) {
     dock.focus(id);
     if (run) open.selectRun(run);
     return;
   }
-  const found = recogniser.found.get(bids);
-  if (found?.kind !== "bids" || !found.report) return toast(`${bids.replace(/^\/data\/?/, "")} has not been checked as a BIDS dataset yet.`, "info");
-  const view = new DatasetView({ vfs, viewResults: (deriv, r) => viewResults(deriv, r), openFile: (path) => openFile(path), slice: nativeSlicer }, bids, found.report, run);
+  const name = bids.replace(/^\/data\/?/, "");
+  let view: DatasetView | RunView;
+  if (chosen) {
+    const state = resultsFromDisk(vfs, chosen);
+    if (!state) return viewDataset(bids, run, "");
+    const rv = new RunView({ ...resultsHost(), changed: () => {} }, { ...state, saved: true });
+    lastResults = new WeakRef(rv);
+    view = rv;
+  } else {
+    const found = recogniser.found.get(bids);
+    if (found?.kind !== "bids" || !found.report) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
+    view = new DatasetView({
+      vfs, viewResults: (deriv, r) => viewResults(deriv, r), openFile: (path) => openFile(path), slice: nativeSlicer,
+      sources: () => datasetSources(bids), switchTo: (to, r) => viewDataset(bids, r, to),
+    }, bids, found.report, run);
+  }
+  // In place of what the tab showed (another results set, or the inputs).
+  if (dock.has(id)) dock.close(id);
   openDatasets.set(bids, new WeakRef(view));
-  openView(id, `Dataset · ${bids.replace(/^\/data\/?/, "")}`, view, bids);
+  openSources.set(bids, chosen);
+  openView(id, `Dataset · ${name}`, view, bids);
+  if (run && view instanceof RunView) view.selectRun(run);
 }
-const openDatasets = new Map<string, WeakRef<DatasetView>>();
+const openSources = new Map<string, string>();
+
+/** The Results ▾ choices of a dataset: its inputs only, then its results sets. */
+function datasetSources(bids: string): { label: string; deriv: string }[] {
+  const sets = resultsSources(vfs, bids);
+  if (!sets.length) return [];
+  return [{ label: "Inputs only", deriv: "" }, ...sets.map((r) => ({ label: r.variant ?? "QSMxT results", deriv: r.deriv }))];
+}
+const openDatasets = new Map<string, WeakRef<DatasetView | RunView>>();
 
 /**
  * Runs `runs` again with the settings the results were made with (the derivatives folder's
@@ -445,20 +479,8 @@ let lastResults: WeakRef<RunView> | undefined;
 
 /** A dataset's results as they are on disk (results.ts), in the run view: from Welcome and the file list. */
 function viewResults(deriv: string, run?: string): void {
-  // Open already: that view, on the run asked for.
-  const open = lastResults?.deref();
-  if (open && open.state.outputDir === deriv && dock.has(`results:${deriv}`)) {
-    dock.focus(`results:${deriv}`);
-    if (run) open.selectRun(run);
-    return;
-  }
-  const state = resultsFromDisk(vfs, deriv);
-  if (!state) return toast(`No finished QSMxT runs in ${deriv.replace(/^\/data\//, "")} yet.`, "info");
-  const view = new RunView({ ...resultsHost(), changed: () => {} }, { ...state, saved: true });
-  const name = state.bidsDir.replace(/^\/data\//, "");
-  openView(`results:${deriv}`, `Results · ${name}${state.variant ? ` · ${state.variant}` : ""}`, view, deriv);
-  lastResults = new WeakRef(view);
-  if (run) view.selectRun(run);
+  // One Dataset tab: its results set chosen.
+  viewDataset(datasetOf(deriv), run, deriv);
 }
 
 /** The TUI with `message` (a section to open): the running one, or a new one started with it. */
@@ -1256,10 +1278,17 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
         const logTab = log ?? "terminal";
         const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created),
           showLog: () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info")) }, event);
-        lastRunPanel = `run:${++runCount}`;
+        // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
+        const bids = String(event.bids_dir ?? "");
+        lastRunPanel = bids ? `dataset:${bids}` : `run:${++runCount}`;
+        runCount += bids ? 1 : 0;
+        if (dock.has(lastRunPanel)) dock.close(lastRunPanel);
         liveRuns.set(created, lastRunPanel);
-        // The run in the main area, its log below it.
-        openView(lastRunPanel, `QSM run ${runCount}`, view, `qsmxt run · ${event.output_dir}`, dock.mainPosition());
+        if (bids) {
+          openDatasets.set(bids, new WeakRef(created));
+          openSources.set(bids, String(event.output_dir ?? ""));
+        }
+        openView(lastRunPanel, bids ? `Dataset · ${bids.replace(/^\/data\/?/, "")}` : `QSM run ${runCount}`, view, `qsmxt run · ${event.output_dir}`, dock.mainPosition());
         dock.logBelow(logTab, lastRunPanel);
         activity.update();
         return;
