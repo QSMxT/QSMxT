@@ -434,8 +434,22 @@ given a run's basename as the prefix they write exactly the pipeline's names:
 
 ## The methods text and pipeline graph
 
-`methods.md` and `pipeline.svg` are written once every run is done, from what the runs did,
-not only from the settings. Some things are only decided as a run goes: a mask supplied with
+`methods.md` and `pipeline.svg` (with `pipeline.mmd`) are written before any step runs, as
+planned from the settings and each run's scan, and so are each run's methods text and graph in
+its `workflow/` directory; `qsmxt slurm` writes them with the job scripts. While runs are going,
+a methods text's first line is
+
+```
+<!-- qsmxt: provisional -->
+```
+
+(an HTML comment, so it does not show where the Markdown is rendered). The dataset's
+`methods.md` is rewritten from the runs finished so far as each run finishes, still marked; a
+run's own text loses the mark when that run is done. Once every run is done (or `qsmxt
+aggregate` runs), the dataset's files are written again, unmarked, from what the runs did,
+not only from the settings. Every rewrite replaces the file whole (written beside it, then
+renamed), so a reader watching the file never sees half of one. A named variant's folder gets
+the same files. A run that fails leaves its text provisional. Some things are only decided as a run goes: a mask supplied with
 `--use-custom-masks` that cannot be used is computed instead, and R2′ is measured where a
 multi-echo spin-echo scan allows and estimated otherwise. A choice every run made is stated as
 done, and the graph's boxes say how many runs skipped a step or decided something in it. They

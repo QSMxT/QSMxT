@@ -103,10 +103,7 @@ pub fn read(dir: &Path) -> Option<Record> {
 /// Write `text` to `path` through a temporary file of this process, so a reader (or another
 /// worker writing the same) never sees half a file.
 fn write_atomic(path: &Path, text: &str) -> crate::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", crate::process_tag()));
-    fs_err::write(&tmp, text)?;
-    fs_err::rename(&tmp, path)?;
-    Ok(())
+    Ok(crate::write_atomic(path, text)?)
 }
 
 fn write(dir: &Path, record: &Record) -> crate::Result<()> {

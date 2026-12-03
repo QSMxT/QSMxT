@@ -48,6 +48,8 @@ pub fn execute_local(
         .ok();
 
     let total_start = std::time::Instant::now();
+    // What each run will do, before any step: its methods text and graph as planned.
+    runner::write_planned_runs(runs, config, output);
 
     let results = in_parallel(runs, in_flight, |run| {
             info!("Processing {}", run.key);
@@ -90,6 +92,10 @@ pub(crate) fn after_run(
     match result {
         Ok(()) => {
             info!("{name}: Done ({:.1}s)", elapsed.as_secs_f64());
+            // The dataset's methods text from the runs finished so far (still provisional).
+            if let Err(e) = crate::dataset::update_methods_so_far(&output.output_dir, config) {
+                log::debug!("{name}: the dataset's methods text was not updated: {e}");
+            }
             let published = &output.published(&run.key);
             let final_paths: Vec<_> = [
                 published.qsm_path(&run.key),

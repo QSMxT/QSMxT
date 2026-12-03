@@ -449,6 +449,11 @@ fn run_pipelines(
 
     let output = DerivativeOutputs::new(derivatives_dir);
 
+    if args.no_dataset_steps && !derivatives_dir.join("methods.md").exists() {
+        // A worker's: the dataset's methods and graph as planned, until the first worker's runs
+        // finish (`qsmxt aggregate` writes the final ones).
+        qsmxt_io::dataset::write_planned(derivatives_dir, config, runs)?;
+    }
     if !args.no_dataset_steps {
         write_dataset_files(derivatives_dir, args.bids_dir, config, runs)?;
         if let Some((_, v)) = args.variant {

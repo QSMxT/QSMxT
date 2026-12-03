@@ -46,6 +46,17 @@ pub fn process_tag() -> String {
     }
 }
 
+/// Write `contents` to `path` through a temporary file of this process and call, so a reader (a
+/// browser page watching the file, or another worker writing the same) never sees half a file.
+pub fn write_atomic(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.tmp{}-{n}", process_tag()));
+    fs_err::write(&tmp, contents)?;
+    fs_err::rename(&tmp, path)
+}
+
 #[cfg(test)]
 mod process_tag_tests {
     /// The tag names this process's files: the same every time it is asked for.

@@ -119,6 +119,9 @@ pub fn generate_all_slurm(
 
     // The jobs all run against this file, so they cannot disagree about the configuration.
     let config_path = crate::dataset::write_pipeline_config(&derivatives_dir, config)?;
+    // The methods text (provisional) and graphs as planned, while the jobs wait and run.
+    crate::dataset::write_planned(&derivatives_dir, config, runs)?;
+    crate::pipeline::runner::write_planned_runs(runs, config, &crate::bids::derivatives::DerivativeOutputs::new(&derivatives_dir));
 
     let qsmxt_bin = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("qsmxt"));
     let q = |p: &Path| shell_quote(&p.display().to_string());
