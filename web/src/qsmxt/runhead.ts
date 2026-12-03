@@ -263,7 +263,12 @@ export class RunFilter {
   render(): void {
     const all = this.host.runs().length;
     const n = this.shown().length;
-    this.element.textContent = this.narrowed ? `${n} of ${all} runs ▾` : `All ${all} run${all === 1 ? "" : "s"} ▾`;
+    // How they went, when it matters: failed or still running.
+    const statuses = this.shown().map((r) => this.host.status(r));
+    const failed = statuses.filter((s) => s === "failed").length;
+    const running = statuses.filter((s) => s === "running" || s === "queued").length;
+    const how = [failed ? `${failed} failed` : "", running ? `${running} running` : ""].filter(Boolean).join(" · ");
+    this.element.textContent = `${this.narrowed ? `${n} of ${all} runs` : `All ${all} run${all === 1 ? "" : "s"}`}${how ? ` · ${how}` : ""} ▾`;
     this.element.classList.toggle("on", this.narrowed);
   }
 

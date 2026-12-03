@@ -33,6 +33,8 @@ export interface GridHost {
   vfs: Vfs;
   /** Opens run `run` in the results view. */
   open(run: string): void;
+  /** A results folder's pipeline name (a column's caption). */
+  sourceName?(deriv: string): string | undefined;
   /** Whether run `run`'s tile shows (the run filter); default all. */
   shows?(run: string): boolean;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
@@ -59,6 +61,13 @@ interface Settings {
   output?: string;
 }
 
+/** What one column of every tile shows: an output (by label), its echo, its results folder. */
+export interface Column {
+  label?: string;
+  echo?: number;
+  source?: string;
+}
+
 /** The window an output is first shown with: χ in ppm, a mask 0–1, else from the first tile. */
 function defaultWindow(o: Output | undefined): [number, number] | undefined {
   if (!o || o.kind === "chi") return o?.input ? undefined : [-0.1, 0.1];
@@ -75,10 +84,6 @@ export class QcGrid implements View {
   private settings: Settings = { plane: "axial", fraction: 0.5, min: -0.1, max: 0.1, outline: false };
   private queue: Promise<void> = Promise.resolve();
   private drawn = new WeakMap<HTMLElement, string>();
-  private minInput!: HTMLInputElement;
-  private maxInput!: HTMLInputElement;
-  /** The window comes from the first tile drawn (an output without a fixed one). */
-  private autoWindow = false;
 
   constructor(private readonly host: GridHost, private readonly state: RunState) {
     try {
@@ -94,7 +99,10 @@ export class QcGrid implements View {
       }
       this.drawVisible();
     }, { root: this.tiles, rootMargin: "200px" });
-    this.element.append(this.toolbar(), this.tiles);
+    // The window kept from before, for the output it was of.
+    if (this.settings.output) this.windows.set(this.settings.output, [this.settings.min, this.settings.max]);
+    this.toolbar();
+    this.element.append(this.colourbarBox, this.tiles);
     this.build();
   }
 
@@ -105,15 +113,19 @@ export class QcGrid implements View {
     } catch {}
   }
 
-  private toolbar(): HTMLElement {
-    const bar = el("div", "qc-bar");
-    const s = this.state;
-    const failed = s.runs.filter((r) => runStatus(s, r) === "failed").length;
-    bar.append(el("span", "qc-count", `${s.runs.length} runs${failed ? ` · ${failed} failed` : ""}${s.variant ? ` · ${s.variant}` : ""}`));
-    const planes = el("span", "viewer-look-group");
-    for (const [plane, label] of [["axial", "Axial"], ["coronal", "Coronal"], ["sagittal", "Sagittal"]] as const) {
+  /**
+   * The grid's controls, for its host's toolbar: the plane (A C S), the slice, the window (a
+   * popover: each kind shown's range, Auto, the colourbars) and the mask outline.
+   */
+  readonly controls = el("div", "qc-controls");
+
+  private toolbar(): void {
+    const planes = el("span", "viewer-look-group qc-planes");
+    for (const [plane, label, title] of [["axial", "A", "Axial"], ["coronal", "C", "Coronal"], ["sagittal", "S", "Sagittal"]] as const) {
       const b = el("button", `viewer-look-button${this.settings.plane === plane ? " on" : ""}`, label);
       b.type = "button";
+      b.title = title;
+      b.setAttribute("aria-label", title);
       b.addEventListener("click", () => {
         this.settings.plane = plane;
         for (const x of planes.children) x.classList.toggle("on", x === b);
@@ -121,7 +133,6 @@ export class QcGrid implements View {
       });
       planes.append(b);
     }
-    const sliceBox = el("label", "qc-field");
     const range = el("input", "qc-range");
     range.type = "range";
     range.min = "0";
@@ -132,10 +143,8 @@ export class QcGrid implements View {
       this.settings.fraction = Number(range.value) / 100;
       this.changed();
     });
-    range.title = "Through each run from its brain mask's centre (the middle)";
-    sliceBox.append(el("span", "", "Slice"), range);
-    const windowBox = el("label", "qc-field");
-    const number = (value: number, label: string, set: (v: number) => void) => {
+    range.title = "Slice: through each run from its brain mask's centre (the middle)";
+    this.number = (value: number, label: string, set: (v: number) => void) => {
       const input = el("input", "qc-number");
       input.type = "number";
       input.step = "0.01";
@@ -150,65 +159,159 @@ export class QcGrid implements View {
       });
       return input;
     };
-    this.minInput = number(this.settings.min, "Window minimum", (v) => { this.settings.min = v; this.autoWindow = false; });
-    this.maxInput = number(this.settings.max, "Window maximum", (v) => { this.settings.max = v; this.autoWindow = false; });
-    windowBox.append(el("span", "", "Window"), this.minInput, el("span", "", "to"), this.maxInput);
-    const outline = el("button", `viewer-look-button wide${this.settings.outline ? " on" : ""}`, "Mask outline");
+    const windowButton = el("button", "viewer-look-button qc-icon", "◐ ▾");
+    windowButton.type = "button";
+    windowButton.title = "Window: each output's grey-scale range, and the colourbars";
+    windowButton.setAttribute("aria-haspopup", "dialog");
+    windowButton.addEventListener("click", () => this.toggleWindowPop(windowButton));
+    const outline = el("button", `viewer-look-button qc-icon${this.settings.outline ? " on" : ""}`, "◯");
     outline.type = "button";
+    outline.title = "Mask outline: the brain mask's edge over every tile";
+    outline.setAttribute("aria-label", "Mask outline");
+    outline.setAttribute("aria-pressed", String(this.settings.outline));
     outline.addEventListener("click", () => {
       this.settings.outline = !this.settings.outline;
       outline.classList.toggle("on", this.settings.outline);
+      outline.setAttribute("aria-pressed", String(this.settings.outline));
       this.changed();
     });
-    // What the tiles show: χ, the brain mask, a field, the magnitude, …
-    const choices = this.choices();
-    const output = el("select", "qc-output");
-    output.setAttribute("aria-label", "What the tiles show");
-    for (const label of choices) {
-      const option = el("option", "", label);
-      option.value = label;
-      output.append(option);
-    }
-    output.value = this.settings.output && choices.includes(this.settings.output) ? this.settings.output : choices[0] ?? "";
-    this.settings.output = output.value || undefined;
-    output.addEventListener("change", () => {
-      this.settings.output = output.value;
-      // Its own window: χ's and a mask's fixed, others from the first tile drawn.
-      const first = this.state.runs.map((r) => this.shownOutput(r)).find(Boolean);
-      const w = defaultWindow(first);
-      this.autoWindow = !w;
-      if (w) [this.settings.min, this.settings.max] = w;
-      this.updateWindowInputs();
-      this.rebuildTiles();
-      this.changed();
-    });
-    bar.append(...(this.host.sidebar ? [] : [output]), planes, sliceBox, windowBox, outline);
-    return bar;
+    this.controls.append(planes, range, windowButton, outline);
+    this.renderWindows();
   }
 
-  /** The outputs the tiles can show, by label (one image per run: no per-echo ones). */
-  private choices(): string[] {
-    const labels: string[] = [];
-    for (const o of this.state.outputs) {
-      if (!NIFTI.test(o.path) || !TILE_KINDS.has(o.kind) || /_echo-\d+_/.test(o.path) || labels.includes(o.label)) continue;
-      labels.push(o.label);
-    }
-    // χ first, then the masks, then the rest as written.
-    const rank = (l: string) => {
-      const o = this.state.outputs.find((x) => x.label === l)!;
-      return o.kind === "chi" ? (o.published ? 0 : 1) : o.kind === "mask" ? 2 : 3;
+  private windowPop: { pop: HTMLElement; close: () => void } | undefined;
+
+  private toggleWindowPop(anchor: HTMLElement): void {
+    if (this.windowPop) return this.windowPop.close();
+    const pop = el("div", "run-selector-pop qc-window-pop");
+    pop.role = "dialog";
+    pop.setAttribute("aria-label", "Window");
+    pop.append(this.windowBox);
+    document.body.append(pop);
+    const box = anchor.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(box.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
+    pop.style.top = `${box.bottom + 4}px`;
+    const outside = (event: Event) => {
+      if (!pop.contains(event.target as Node) && !anchor.contains(event.target as Node)) close();
     };
-    return labels.sort((a, b) => rank(a) - rank(b));
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    const close = () => {
+      pop.remove();
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("keydown", escape, true);
+      this.windowPop = undefined;
+    };
+    setTimeout(() => {
+      document.addEventListener("pointerdown", outside, true);
+      document.addEventListener("keydown", escape, true);
+    }, 0);
+    this.windowPop = { pop, close };
+  }
+
+  private number!: (value: number, label: string, set: (v: number) => void) => HTMLInputElement;
+  private readonly windowBox = el("div", "qc-windows");
+  private readonly colourbarBox = el("div", "qc-colourbars");
+  private colourbars = (() => {
+    try {
+      return localStorage.getItem(`${KEY}-colourbar`) === "1";
+    } catch {
+      return false;
+    }
+  })();
+  /** Each kind of output's window (by label), shared by every column and run showing it. */
+  private readonly windows = new Map<string, [number, number]>();
+  /** The kinds whose window comes from the first tile drawn. */
+  private readonly autoWindows = new Set<string>();
+
+  /** The columns every tile shows: the output chosen, then any added (Ctrl/Shift-click). */
+  get columns(): Column[] {
+    return [{ label: this.settings.output, echo: this.echo, source: this.source }, ...this.extra];
+  }
+
+  private extra: Column[] = [];
+
+  /** A kind of output's window: its own, else χ's and a mask's fixed one, else from a tile. */
+  private windowOf(label: string | undefined): [number, number] {
+    const key = label ?? "";
+    const known = this.windows.get(key);
+    if (known) return known;
+    const sample = this.sample(label);
+    const w = defaultWindow(sample);
+    if (w) this.windows.set(key, w);
+    else this.autoWindows.add(key);
+    return w ?? [this.settings.min, this.settings.max];
+  }
+
+  private sample(label: string | undefined): Output | undefined {
+    return this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
+  }
+
+  /** The window fields (one pair per kind shown) and, when on, their colourbars. */
+  private renderWindows(): void {
+    const labels = [...new Set(this.columns.map((c) => c.label ?? ""))];
+    const rows: HTMLElement[] = [];
+    const bars: HTMLElement[] = [];
+    for (const label of labels) {
+      const [min, max] = this.windowOf(label);
+      const set = (i: 0 | 1) => (v: number) => {
+        const w = [...this.windowOf(label)] as [number, number];
+        w[i] = v;
+        this.windows.set(label, w);
+        this.autoWindows.delete(label);
+        if (label === (this.settings.output ?? "")) [this.settings.min, this.settings.max] = w;
+        this.renderWindows();
+      };
+      const lo = this.number(min, `${label} window minimum`, set(0));
+      const hi = this.number(max, `${label} window maximum`, set(1));
+      lo.value = String(+min.toPrecision(4));
+      hi.value = String(+max.toPrecision(4));
+      const auto = el("button", "run-copy", "Auto");
+      auto.type = "button";
+      auto.title = "From the first tile's 2nd to 98th percentile";
+      auto.addEventListener("click", () => {
+        this.windows.delete(label);
+        this.autoWindows.add(label);
+        this.drawn = new WeakMap();
+        this.drawVisible();
+      });
+      const row = el("div", "qc-window");
+      row.append(el("span", "qc-window-label", short(label || "χ")), lo, el("span", "", "to"), hi, auto);
+      rows.push(row);
+      if (this.colourbars) {
+        const units = this.sample(label)?.units;
+        const bar = el("span", "qc-colourbar");
+        bar.append(el("span", "qc-window-label", short(label || "χ")), el("span", "", fmt(min)), el("span", "qc-ramp"), el("span", "", `${fmt(max)}${units ? ` ${units}` : ""}`));
+        bars.push(bar);
+      }
+    }
+    const toggle = el("label", "qc-window-bars");
+    const check = el("input");
+    check.type = "checkbox";
+    check.checked = this.colourbars;
+    check.addEventListener("change", () => {
+      this.colourbars = check.checked;
+      try {
+        localStorage.setItem(`${KEY}-colourbar`, this.colourbars ? "1" : "0");
+      } catch {}
+      this.renderWindows();
+    });
+    toggle.append(check, el("span", "", "Colourbars over the tiles"));
+    rows.push(toggle);
+    this.windowBox.replaceChildren(...rows);
+    this.colourbarBox.replaceChildren(...bars);
+    this.colourbarBox.hidden = !bars.length;
   }
 
   /** The output a run's tile shows (the echo chosen, for a per-echo output). */
-  private shownOutput(run: string): Output | undefined {
-    const label = this.settings.output;
+  private shownOutput(run: string, column: Column = this.columns[0]): Output | undefined {
+    const label = column.label;
     if (!label) return chiMap(this.state, run);
-    const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, this.source));
+    const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, column.source));
     const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
-    if (echoed.length && (this.echo !== undefined || all.length === echoed.length)) {
-      const e = this.echo ?? 1;
+    if (echoed.length && (column.echo !== undefined || all.length === echoed.length)) {
+      const e = column.echo ?? 1;
       return echoed.find((o) => new RegExp(`_echo-${e}_`).test(o.path)) ?? echoed[0];
     }
     const matches = all.filter((o) => !/_echo-\d+_/.test(o.path));
@@ -235,15 +338,37 @@ export class QcGrid implements View {
    */
   setOutput(label: string, echo?: number, source?: string): void {
     this.source = source || undefined;
+    this.extra = [];
     if (this.settings.output !== label) {
-      const sample = this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
-      const w = sample ? defaultWindow(sample) : undefined;
-      this.autoWindow = !w;
-      if (w) [this.settings.min, this.settings.max] = w;
-      this.updateWindowInputs();
+      this.settings.output = label;
+      [this.settings.min, this.settings.max] = this.windowOf(label);
     }
-    this.settings.output = label;
     this.echo = echo;
+    this.renderWindows();
+    this.rebuildTiles();
+    this.changed();
+  }
+
+  /**
+   * Another column beside the ones shown (Ctrl/Shift-click in the sidebar): every run's tile shows
+   * each, side by side; again, it goes (unless it is the only one).
+   */
+  toggleColumn(label: string, echo?: number, source?: string): void {
+    const col: Column = { label, echo, source: source || undefined };
+    const same = (c: Column) => c.label === col.label && (c.echo ?? 0) === (col.echo ?? 0) && (c.source ?? "") === (col.source ?? "");
+    const cols = this.columns;
+    const at = cols.findIndex(same);
+    if (at < 0) this.extra.push(col);
+    else if (cols.length > 1) {
+      cols.splice(at, 1);
+      const [first, ...rest] = cols;
+      this.settings.output = first.label;
+      this.echo = first.echo;
+      this.source = first.source;
+      [this.settings.min, this.settings.max] = this.windowOf(first.label);
+      this.extra = rest;
+    }
+    this.renderWindows();
     this.rebuildTiles();
     this.changed();
   }
@@ -257,8 +382,8 @@ export class QcGrid implements View {
   }
 
   /** The output shown and the mask over it (for the sidebar's marks). */
-  get choice(): { output?: string; echo?: number; overlay?: string; source?: string; overlaySource?: string } {
-    return { output: this.settings.output, echo: this.echo, overlay: this.overlay, source: this.source, overlaySource: this.overlaySource };
+  get choice(): { output?: string; echo?: number; overlay?: string; source?: string; overlaySource?: string; columns: Column[] } {
+    return { output: this.settings.output, echo: this.echo, overlay: this.overlay, source: this.source, overlaySource: this.overlaySource, columns: this.columns };
   }
 
   private changed(): void {
@@ -267,10 +392,6 @@ export class QcGrid implements View {
     this.drawVisible();
   }
 
-  private updateWindowInputs(): void {
-    this.minInput.value = String(+this.settings.min.toPrecision(4));
-    this.maxInput.value = String(+this.settings.max.toPrecision(4));
-  }
 
   /** The tiles again (another output, or the run filter changed). */
   rebuildTiles(): void {
@@ -283,30 +404,47 @@ export class QcGrid implements View {
   private build(): void {
     const masks = customMasks(this.host.vfs, this.state.bidsDir);
     const runs = this.state.runs.filter((r) => this.host.shows?.(r) ?? true);
+    const cols = this.columns;
+    this.tiles.style.setProperty("--qc-cols", String(cols.length));
+    // Each column's caption: its output, its echo, its pipeline (when they differ).
+    const sources = new Set(cols.map((c) => c.source ?? ""));
+    const captions = cols.map((c) => [short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
     if (!runs.length) this.tiles.append(el("p", "qc-none muted", "No run matches the filter."));
     for (const run of runs) {
       const failed = runStatus(this.state, run) === "failed";
-      const chi = this.shownOutput(run);
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
       tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\nClick: open it in the results view`;
-      const frame = el("div", "qc-frame");
-      if (chi) frame.append(el("canvas", "qc-canvas"));
-      else frame.append(el("span", "qc-missing", failed ? "failed" : "not computed"));
+      // A frame per column (one, unless more were added): each its output of this run.
+      const frames = el("div", "qc-frames");
+      let any = false;
+      for (const [i, col] of cols.entries()) {
+        const shown = this.shownOutput(run, col);
+        const frame = el("div", "qc-frame");
+        frame.dataset.col = String(i);
+        if (shown) frame.append(el("canvas", "qc-canvas"));
+        else frame.append(el("span", "qc-missing", failed ? "failed" : "not computed"));
+        any ||= !!shown;
+        if (cols.length > 1) {
+          const box = el("div", "qc-column");
+          box.append(frame, el("span", "qc-column-label", captions[i]));
+          frames.append(box);
+        } else frames.append(frame);
+      }
       const label = el("span", "qc-label", runLabel(run));
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
-      tile.append(frame, label);
+      tile.append(frames, label);
       tile.addEventListener("click", () => this.host.open(run));
       this.tiles.append(tile);
-      if (chi) this.observer.observe(tile);
+      if (any) this.observer.observe(tile);
     }
   }
 
   private drawVisible(): void {
     for (const tile of this.visible) {
-      const key = JSON.stringify(this.settings);
+      const key = JSON.stringify([this.settings, this.columns, [...this.windows]]);
       if (this.drawn.get(tile) === key) continue;
       this.drawn.set(tile, key);
       this.queue = this.queue.then(() => this.draw(tile)).catch(() => undefined);
@@ -368,54 +506,63 @@ export class QcGrid implements View {
     await new Promise((r) => requestAnimationFrame(r));
     if (!tile.isConnected) return;
     const run = tile.dataset.run!;
-    const canvas = tile.querySelector<HTMLCanvasElement>("canvas");
-    if (this.host.slice) return this.drawNative(tile, canvas, run);
-    // The image's slice straight from its bytes (no whole volume); the mask read whole (small).
-    const chi = await this.header(this.shownOutput(run)?.path);
-    if (!canvas || !chi) return;
+    const cols = this.columns;
+    tile.classList.add("loading");
+    try {
+      for (const frame of tile.querySelectorAll<HTMLElement>(".qc-frame")) {
+        const col = cols[Number(frame.dataset.col ?? 0)];
+        const canvas = frame.querySelector<HTMLCanvasElement>("canvas");
+        if (!col || !canvas) continue;
+        const again = this.host.slice ? await this.drawNative(canvas, run, col) : await this.drawHere(canvas, run, col);
+        if (again) return;
+      }
+    } finally {
+      tile.classList.remove("loading");
+    }
+  }
+
+  /** A column's window from this slice, when it is to come from the first tile: true (redraw). */
+  private autoFrom(col: Column, values: Float32Array): boolean {
+    const key = col.label ?? "";
+    if (!this.autoWindows.has(key)) return false;
+    const w = percentileWindow(values);
+    if (!w) return false;
+    this.autoWindows.delete(key);
+    this.windows.set(key, w);
+    if (key === (this.settings.output ?? "")) [this.settings.min, this.settings.max] = w;
+    this.renderWindows();
+    this.save();
+    this.drawn = new WeakMap();
+    this.drawVisible();
+    return true;
+  }
+
+  /** A frame from the image's bytes (no whole volume); the mask read whole (small). */
+  private async drawHere(canvas: HTMLCanvasElement, run: string, col: Column): Promise<boolean> {
+    const chi = await this.header(this.shownOutput(run, col)?.path);
+    if (!chi) return false;
     const { plane, fraction, outline } = this.settings;
     const maskVolume = await this.volume(this.brainMask(run)?.path);
     const mask = maskVolume && maskVolume.dims.join() === chi.dims.join() ? maskVolume : undefined;
     const tile_ = tileSliceOf({ dims: chi.dims, slice: (p, i) => headerSlice(chi, p, i) }, mask, plane, fraction);
-    if (this.autoWindow) {
-      const w = percentileWindow(tile_.slice.values);
-      if (w) {
-        [this.settings.min, this.settings.max] = w;
-        this.autoWindow = false;
-        this.updateWindowInputs();
-        this.save();
-        this.drawn = new WeakMap();
-        this.drawVisible();
-        return;
-      }
-    }
-    paintTile(canvas, tile_, this.settings.min, this.settings.max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
+    this.windowOf(col.label);
+    if (this.autoFrom(col, tile_.slice.values)) return true;
+    const [min, max] = this.windowOf(col.label);
+    paintTile(canvas, tile_, min, max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
+    return false;
   }
 
-  /** A tile from a slice cut on the server (qsmxt web): only that slice is fetched and kept. */
-  private async drawNative(tile: HTMLElement, canvas: HTMLCanvasElement | null, run: string): Promise<void> {
-    const output = this.shownOutput(run);
-    if (!canvas || !output) return;
+  /** A frame from a slice cut on the server (qsmxt web): only that slice is fetched and kept. */
+  private async drawNative(canvas: HTMLCanvasElement, run: string, col: Column): Promise<boolean> {
+    const output = this.shownOutput(run, col);
+    if (!output) return false;
     const { plane, fraction, outline } = this.settings;
-    tile.classList.add("loading");
-    try {
-      const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
-      if (this.autoWindow) {
-        const w = percentileWindow(t.slice.values);
-        if (w) {
-          [this.settings.min, this.settings.max] = w;
-          this.autoWindow = false;
-          this.updateWindowInputs();
-          this.save();
-          this.drawn = new WeakMap();
-          this.drawVisible();
-          return;
-        }
-      }
-      paintTile(canvas, t, this.settings.min, this.settings.max, outline ? t.mask : undefined);
-    } finally {
-      tile.classList.remove("loading");
-    }
+    const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
+    this.windowOf(col.label);
+    if (this.autoFrom(col, t.slice.values)) return true;
+    const [min, max] = this.windowOf(col.label);
+    paintTile(canvas, t, min, max, outline ? t.mask : undefined);
+    return false;
   }
 
   dispose(): void {
@@ -495,6 +642,16 @@ export function paintTile(canvas: HTMLCanvasElement, t: ReturnType<typeof tileSl
   ctx.fillRect(0, 0, size, size);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(scratch, c0, r0, cropW, cropH, (size - w) / 2, (size - h) / 2, w, h);
+}
+
+/** An output's label, short (a column's caption, a window's name). */
+function short(label: string): string {
+  return label.replace(/\s*\((input)\)$/, " (in)").replace(/^Susceptibility.*$/, "χ");
+}
+
+/** A window's end, briefly. */
+function fmt(v: number): string {
+  return String(+v.toPrecision(3));
 }
 
 /** The plane and slice the grids share (results and dataset), kept between sessions. */

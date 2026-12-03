@@ -339,7 +339,7 @@ function filesMoved(from: string, to: string): void {
 }
 
 /** Shows `view` in a panel that is not a file's (a run, an overlay, metadata). */
-function openView(key: string, name: string, view: View, note = "", position?: PanelSpec["position"]): void {
+function openView(key: string, name: string, view: View, note = "", position?: PanelSpec["position"], pathBar = true): void {
   const panel = document.createElement("div");
   panel.className = "panel";
   const bar = document.createElement("div");
@@ -347,7 +347,9 @@ function openView(key: string, name: string, view: View, note = "", position?: P
   const where = document.createElement("code");
   where.textContent = note || name;
   bar.append(where);
-  panel.append(bar, view.element);
+  // A view that names its own folder (the Dataset view) goes without the path line.
+  if (pathBar) panel.append(bar);
+  panel.append(view.element);
   dock.open({
     id: key,
     title: name,
@@ -374,6 +376,11 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     },
     tuiSection: (section) => tuiOn({ tab: "reconstruction", section }),
     note: (text) => toast(text, "info"),
+    reveal: (path) => {
+      const rel = dataPath(path);
+      sideTab("files");
+      if (rel) explorer.expand(rel);
+    },
     rerun: (state, runs) => rerunRuns(state, runs),
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
@@ -419,7 +426,7 @@ function viewDataset(bids: string, run?: string, source?: string): void {
   if (dock.has(id)) dock.close(id);
   openDatasets.set(bids, new WeakRef(view));
   openSources.set(bids, sig);
-  openView(id, `Dataset · ${name}`, view, bids);
+  openView(id, `Dataset · ${name}`, view, bids, undefined, false);
   if (run) view.selectRun(run);
 }
 const openSources = new Map<string, string>();
