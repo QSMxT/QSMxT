@@ -694,7 +694,7 @@ export class RunView implements View {
     if ((est || peak) && !s.saved) parts.push(el("span", "run-memory", [est ? `est. ${gb(est)}` : "", peak ? `took ${gb(peak)}` : ""].filter(Boolean).join(" · ")));
     parts.push(el("span", "run-head-gap"));
     // The grid's own controls (plane, slice, window, outline): on the Grid alone.
-    if (this.grid && this.mode === "grid" && this.tab === "images" && !this.gridArea.hidden) parts.push(this.grid.controls);
+    if (this.grid && this.mode === "grid" && this.tab === "images" && this.topView === "images" && !this.gridArea.hidden) parts.push(this.grid.controls);
     const failedRuns = s.runs.filter((r) => runStatus(s, r) === "failed");
     if (failedRuns.length && (s.finished || s.saved) && this.host.rerun && !s.sources) {
       const label = s.finished?.stopped ? (s.runs.length > 1 ? `Re-run (${failedRuns.length})` : "Re-run") : `Re-run failed (${failedRuns.length})`;
@@ -759,7 +759,9 @@ export class RunView implements View {
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="overview"]')) b.hidden = !s.bidsDir || !s.sources || !s.saved;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="pipeline"]')) b.hidden = !s.steps.length && !going && !s.sources;
     // Why each failed run failed (or the run as a whole, without per-run events).
-    const errors = s.runs.map((r) => [r, s.done?.[r]?.error] as const).filter(([, e]) => e);
+    // The active reconstruction's (a dataset's view; none on the Overview, which lists them all).
+    const es = s.sources && s.saved ? this.activeState() : s;
+    const errors = this.tab === "overview" ? [] : es.runs.map((r) => [r, es.done?.[r]?.error] as const).filter(([, e]) => e);
     const lines = errors.map(([r, e]) => el("p", "run-error", `${runLabel(r)}: ${e}`));
     if (!errors.length && s.finished && !s.finished.ok && s.finished.error) lines.push(el("p", "run-error", s.finished.error));
     this.errors.hidden = !lines.length;
@@ -1787,6 +1789,7 @@ export class RunView implements View {
     };
     list.append(row("", "Inputs", "#6b7385", `${s.runs.length}`));
     for (const r of this.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.failed ? ` · ${r.failed} ✗` : ""}`, r));
+    this.renderViewSwitch();
     const parts: HTMLElement[] = [el("h3", "", "Showing"), list];
     if (this.comparing.length >= 2) parts.push(this.differPanel());
     this.showingBox.replaceChildren(...parts);
@@ -1971,6 +1974,7 @@ export class RunView implements View {
     if (view === this.topView && (view !== "analysis" || this.analysis)) return;
     this.topView = view;
     this.renderViewSwitch();
+    this.renderHead();
     if (view === "analysis") {
       this.dropPanes();
       this.gridArea.hidden = true;
