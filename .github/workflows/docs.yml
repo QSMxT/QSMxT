@@ -56,6 +56,25 @@ jobs:
       - run: npm run build
       - run: legacy/build.sh "$GITHUB_WORKSPACE/legacy-src" dist/v8
         if: github.event_name != 'pull_request'
+      # The browser QSMxT at /QSMxT/app/: the committed page (web/dist, the same one `qsmxt web`
+      # embeds) with QSMxT built for WebAssembly beside it. The page runs it in the browser when it
+      # is served statically (here), natively when `qsmxt web` serves it.
+      - name: Install Rust (WebAssembly build)
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: rustup toolchain install && rustup target add wasm32-wasip1-threads
+      - uses: Swatinem/rust-cache@v2
+        if: github.event_name != 'pull_request'
+        with:
+          key: wasm
+      - name: The browser QSMxT (app/)
+        if: github.event_name != 'pull_request'
+        working-directory: .
+        run: |
+          RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target wasm32-wasip1-threads --features qsm-core/simd
+          cp -r web/dist docs/dist/app
+          mkdir -p docs/dist/app/qsmxt
+          node web/scripts/strip-wasm.mjs target/wasm32-wasip1-threads/release/qsmxt.wasm docs/dist/app/qsmxt/qsmxt.wasm
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
