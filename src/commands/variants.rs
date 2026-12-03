@@ -1,0 +1,69 @@
+//! Named variants ([`qsmxt_io::variants`]): `--variant` on `run`, `slurm` and `aggregate`, and
+//! `qsmxt variants`.
+
+use std::path::Path;
+
+use qsmxt_io::library::{self, Found};
+use qsmxt_io::variants::{self, Variant};
+
+use crate::cli::{VariantArgs, VariantsCommand};
+
+/// The variant `--variant` names: the name given, or, bare, the name of the pipeline `--pipeline`
+/// gives (a saved pipeline's, or a built-in's id). `None` without `--variant`.
+pub(crate) fn resolve(
+    args: &VariantArgs, settings: &crate::cli_settings::SettingsArgs, bids: &Path,
+) -> qsmxt_io::Result<Option<Variant>> {
+    let Some(name) = args.variant.as_deref() else { return Ok(None) };
+    if !name.trim().is_empty() {
+        return Variant::new(name).map(Some);
+    }
+    let pipeline = settings.given.iter().find(|g| g.flag.long == "pipeline").and_then(|g| g.values.first());
+    let Some(pipeline) = pipeline else {
+        return Err(qsmxt_io::error::QsmxtError::Config(
+            "--variant without a name takes the name of the pipeline given with --pipeline: give a pipeline, \
+             or name the variant (--variant <name>)".into()));
+    };
+    let name = match library::find(pipeline, Some(bids))? {
+        Found::BuiltIn(id) => id.to_string(),
+        Found::Saved(s) => s.name().to_string(),
+    };
+    Variant::new(&name).map(Some)
+}
+
+pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
+    match command {
+        VariantsCommand::List { dir } => print!("{}", list_text(&dir)),
+        VariantsCommand::Keep { dir, name } => {
+            let r = variants::keep(&dir, &Variant::new(&name)?)?;
+            println!("The results in {} are now variant '{}' ({})", dir.join("derivatives/qsmxt").display(), r.name,
+                Variant::new(&name)?.dir(&dir).display());
+        }
+        VariantsCommand::Rm { dir, name, dry } => {
+            let path = variants::remove(&dir, &name, dry)?;
+            println!("{} {}", if dry { "Would remove" } else { "Removed" }, path.display());
+        }
+    }
+    Ok(())
+}
+
+/// `qsmxt variants list`.
+pub(crate) fn list_text(dir: &Path) -> String {
+    let records = variants::list(dir);
+    if records.is_empty() {
+        return format!("No variants in {}\n", variants::container(dir).display());
+    }
+    let rows: Vec<[String; 4]> = records.iter().map(|r| {
+        let runs = if r.runs_failed > 0 { format!("{} ok, {} failed", r.runs_ok, r.runs_failed) } else { format!("{} ok", r.runs_ok) };
+        [r.slug.clone(), r.name.clone(), r.status.clone(), runs]
+    }).collect();
+    let width = |i: usize| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0);
+    let (w0, w1, w2) = (width(0), width(1), width(2));
+    let mut out = format!("Variants in {}:\n", variants::container(dir).display());
+    for r in rows {
+        out.push_str(&format!("  {:<w0$}  {:<w1$}  {:<w2$}  {}\n", r[0], r[1], r[2], r[3]));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests;

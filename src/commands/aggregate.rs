@@ -16,9 +16,14 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: the aggregation sees the runs and configuration the
     // workers did.
-    let AggregateArgs { dataset, pipeline, exec, command_line } = args;
+    let AggregateArgs { dataset, variant, pipeline, exec, command_line } = args;
     let ExecArgs { force, debug, clean_intermediates } = exec;
-    let derivatives_dir = dataset.base_dir().join("derivatives").join("qsmxt");
+    let replace = variant.replace;
+    let variant = super::variants::resolve(&variant, &pipeline, &dataset.bids_dir)?;
+    let derivatives_dir = match &variant {
+        Some(v) => v.dir(dataset.base_dir()),
+        None => dataset.base_dir().join("derivatives").join("qsmxt"),
+    };
 
     // Held until qsmxt.log is opened below, where the workers' logs go first.
     run::init_logging(run::LogSink::Buffer(Vec::new()), debug);
@@ -27,6 +32,9 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
     fs_err::create_dir_all(&derivatives_dir)?;
 
     let config = run::build_config(dataset.config.as_deref(), Some(&dataset.bids_dir), &pipeline)?;
+    if let Some(v) = &variant {
+        qsmxt_io::variants::claim(dataset.base_dir(), v, &config, replace)?;
+    }
 
     let filter = dataset.discovery_filter();
     let runs = discovery::discover_runs(&dataset.bids_dir, &filter)?;
@@ -54,6 +62,9 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
     info!("Dataset-level steps over {} run(s)", runs.len());
 
     run::write_dataset_files(&derivatives_dir, &dataset.bids_dir, &config, &runs)?;
+    if let Some(v) = &variant {
+        qsmxt_io::variants::describe(&derivatives_dir, v, &config)?;
+    }
 
     // A local run knows which of its runs succeeded; here the pipeline state says, and it has to
     // be the state of this configuration — a run processed with other settings is not one of
@@ -86,6 +97,10 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
         clean_intermediates,
         command_line: &command_line,
     });
+    if let Some(v) = &variant {
+        let ok = completed.iter().filter(|&&c| c).count();
+        qsmxt_io::variants::finish(dataset.base_dir(), v, ok, completed.len() - ok)?;
+    }
     run::finish(&run_failures, &group_failures, &derivatives_dir)
 }
 

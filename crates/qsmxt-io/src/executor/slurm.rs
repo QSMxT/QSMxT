@@ -38,6 +38,8 @@ pub struct SlurmOptions<'a> {
     pub dicom_outputs: Option<&'a [String]>,
     /// The `qsmxt slurm …` invocation, recorded as the provenance command.
     pub command_line: String,
+    /// The named variant the jobs write ([`crate::variants`]); `None`: `derivatives/qsmxt/`.
+    pub variant: Option<&'a crate::variants::Variant>,
 }
 
 /// What [`generate_all_slurm`] wrote.
@@ -108,7 +110,10 @@ pub fn generate_all_slurm(
     config: &PipelineConfig,
     opts: &SlurmOptions,
 ) -> crate::Result<SlurmJobs> {
-    let derivatives_dir = output_dir.join("derivatives").join("qsmxt");
+    let derivatives_dir = match opts.variant {
+        Some(v) => v.dir(output_dir),
+        None => output_dir.join("derivatives").join("qsmxt"),
+    };
     let slurm_dir = derivatives_dir.join("slurm");
     fs_err::create_dir_all(&slurm_dir)?;
 
@@ -117,7 +122,10 @@ pub fn generate_all_slurm(
 
     let qsmxt_bin = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("qsmxt"));
     let q = |p: &Path| shell_quote(&p.display().to_string());
-    let common = format!("{} {} --config {}", q(bids_dir), q(output_dir), q(&config_path));
+    let mut common = format!("{} {} --config {}", q(bids_dir), q(output_dir), q(&config_path));
+    if let Some(v) = opts.variant {
+        common.push_str(&format!(" --variant {}", shell_quote(&v.name)));
+    }
     let mut shared_flags = String::new();
     if let Some(n) = opts.num_echoes {
         shared_flags.push_str(&format!(" \\\n  --num-echoes {n}"));
