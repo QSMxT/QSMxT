@@ -182,7 +182,7 @@ export class PipelinesPanel {
     more.addEventListener("click", () => popupMenu(more, this.actions(item, more)));
     main.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      popupMenu(main, this.actions(item, main));
+      popupMenu(main, this.actions(item, main), event);
     });
     row.append(main, more);
     return row;

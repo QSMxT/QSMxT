@@ -180,6 +180,10 @@ export class OverviewPanel {
       kind.append(el("span", "run-badge", r.kind));
       tr.append(name, kind, runs, last, el("td", "muted", r.seconds ? seconds(r.seconds) : ""), differs, actions);
       tr.addEventListener("dblclick", () => this.host.view(r.deriv));
+      tr.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        popupMenu(more, this.host.menu(r, more), e);
+      });
     }
     box.append(table);
     return box;

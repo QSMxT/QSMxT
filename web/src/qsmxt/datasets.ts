@@ -192,7 +192,7 @@ export class DatasetsView {
     head.append(twisty, icon, name, kind, glyph, more);
     head.addEventListener("contextmenu", (event) => {
       event.preventDefault();
-      popupMenu(more, this.actions(f, card, more, results));
+      popupMenu(more, this.actions(f, card, more, results), event);
     });
     entry.append(head);
     // Its reconstructions (the plain results and each variant), each with how many runs it has done.
@@ -293,7 +293,7 @@ export class DatasetsView {
       const one = !pick.include.includes("*");
       popupMenu(main, many ? this.manyActions(main) : [[`Run QSM for ${pick.label}`, () => this.runQsm([pick])], ["Run pipeline…", () => this.runWith(main, pick.bids, [pick.include])],
         ...(one && this.host.viewDataset ? [["View inputs", () => this.host.viewDataset?.(pick.bids, pick.include)] as MenuEntry] : []),
-        ...(one && result && this.host.deleteRunResults ? [["Delete this run's results…", () => this.host.deleteRunResults?.(`${pick.bids}/derivatives/qsmxt`, pick.include), { danger: true }] as MenuEntry] : [])]);
+        ...(one && result && this.host.deleteRunResults ? [["Delete this run's results…", () => this.host.deleteRunResults?.(`${pick.bids}/derivatives/qsmxt`, pick.include), { danger: true }] as MenuEntry] : [])], event);
     });
     row.append(main);
     return row;

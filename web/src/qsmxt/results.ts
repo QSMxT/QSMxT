@@ -66,7 +66,7 @@ export function resultsFromDisk(vfs: Vfs, deriv: string, running?: (deriv: strin
       for (const recorded of done?.outputs ?? []) {
         // A run started in a terminal records paths as it was given them (relative to /data).
         const path = recorded.startsWith("/") ? recorded : `/data/${recorded}`;
-        if (!vfs.exists(path)) continue;
+        if (!vfs.exists(path) || bookkeeping(path)) continue;
         const what = describe(path, step.id);
         const output: Output = { run, step: step.id, path, ...what, published: !path.includes("/workflow/") };
         state.outputs.push(output);
@@ -80,6 +80,14 @@ export function resultsFromDisk(vfs: Vfs, deriv: string, running?: (deriv: strin
 }
 
 /**
+ * A file a step's record lists that is not an output: the shared step store's `key.json` (which
+ * settings made the step), kept beside a variant's steps.
+ */
+function bookkeeping(path: string): boolean {
+  return path.endsWith("/key.json");
+}
+
+/**
  * A step a run reported cached (`step_cached`, which lists no files): its outputs, from the run's
  * `.pipeline_state.json` (as the saved results read them), and how long it took when it ran.
  */
@@ -90,7 +98,7 @@ export function cachedStep(vfs: Vfs, deriv: string, run: string, step: string): 
   const outputs: Output[] = [];
   for (const recorded of ps?.completed_steps?.[step]?.outputs ?? []) {
     const path = recorded.startsWith("/") ? recorded : `/data/${recorded}`;
-    if (!vfs.exists(path)) continue;
+    if (!vfs.exists(path) || bookkeeping(path)) continue;
     outputs.push({ run, step, path, ...describe(path, step), published: !path.includes("/workflow/") });
   }
   return { outputs, seconds: json<{ duration_secs?: number }>(vfs, `${dir}/${step}/provenance.json`)?.duration_secs };
