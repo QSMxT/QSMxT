@@ -100,6 +100,14 @@ export class CompareView implements View {
           note.hidden = true;
           view.element.hidden = false;
           await view.load([{ name: output.path.split("/").pop()!, bytes, ...style }]);
+          // A difference: blue (B larger) through black (the same) to red (A larger).
+          if (c.minus) {
+            await view.whenReady((nv) => {
+              nv.addColormap("qsmxt-diff", { R: [70, 0, 255], G: [130, 0, 70], B: [255, 0, 40], A: [255, 255, 255], I: [0, 128, 255] });
+              const v = nv.volumes[0];
+              if (v) nv.setColormap(v.id, "qsmxt-diff");
+            });
+          }
         } catch {
           if (tries > 0) {
             await new Promise((r) => setTimeout(r, 700));
