@@ -19,16 +19,14 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
     }
 
     let tabs = format!("1-{}", TAB_NAMES.len());
-    let keys: Vec<(&str, &str)> = if app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing {
+    let typing = app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
+        || (app.active_tab == TAB_PIPELINE && app.pipelines.library.editor.is_some());
+    let keys: Vec<(&str, &str)> = if typing {
         vec![("Esc", "Cancel"), ("Enter", "Confirm")]
     } else if app.tab_focus {
         vec![("\u{2190}\u{2192}", "Tabs"), ("\u{2193}/Enter", "Open tab"), ("F5", "Run"), ("?", "Tip"), ("n", "News"), ("q", "Quit")]
-    } else if app.active_tab == TAB_PIPELINE && app.pipelines.preview.is_some() {
-        vec![("\u{2190}\u{2192}", "Choose"), ("Enter", "Select"), ("\u{2191}\u{2193}", "Scroll"), ("Esc", "Close (nothing changes)")]
-    } else if app.active_tab == TAB_PIPELINE && app.about_highlighted() {
-        vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Copy link"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
     } else if app.active_tab == TAB_PIPELINE {
-        vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Preview and apply"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
+        pipeline_keys(app, &tabs)
     } else if app.active_tab == TAB_METHODS && app.on_subtabs() && app.sidebar() {
         vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}/[ ]", "Pages"), ("\u{2192}/Enter", "Open"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
     } else if app.active_tab == TAB_METHODS && app.on_subtabs() {
@@ -144,4 +142,28 @@ fn draw_keys(f: &mut Frame, mut keys: Vec<(&str, &str)>, area: ratatui::layout::
     }
 
     f.render_widget(Paragraph::new(Line::from(help)), area);
+}
+
+/// The keys of a custom entry on the Pipeline tab.
+fn custom_keys<'a>(e: &crate::custom_pipelines::CustomEntry, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
+    use crate::custom_pipelines::CustomEntry as E;
+    match e {
+        E::New => vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "New pipeline"), ("i", "Import"), ("F5", "Run"), ("q", "Quit")],
+        E::Draft => vec![("Enter", "Open"), ("s", "Save as"), ("c", "Duplicate"), ("x", "Discard"), ("u", "Undo changes"), ("F5", "Run"), ("q", "Quit")],
+        E::Saved(_) => vec![("Enter", "Open"), ("n", "Rename"), ("c", "Duplicate"), ("x", "Delete"), ("e", "Export"), ("i", "Import"),
+                            ("D", "To dataset"), ("u", "Undo changes"), ("q", "Quit")],
+    }
+}
+
+/// The Pipeline tab's keys: the preview's, a custom entry's, About's, or a pipeline's.
+fn pipeline_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
+    if app.pipelines.preview.is_some() {
+        vec![("\u{2190}\u{2192}", "Choose"), ("Enter", "Select"), ("\u{2191}\u{2193}", "Scroll"), ("Esc", "Close (nothing changes)")]
+    } else if let Some(e) = app.highlighted_custom() {
+        custom_keys(&e, tabs)
+    } else if app.about_highlighted() {
+        vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Copy link"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
+    } else {
+        vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Preview and apply"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
+    }
 }

@@ -26,6 +26,8 @@ pub struct RunOptions {
     pub exec: ExecOptions,
     pub no_dataset_steps: bool,
     pub pipeline: RunSettings,
+    /// The open custom pipeline's name: its results are kept as that named variant.
+    pub variant: Option<String>,
 }
 
 /// A SLURM run the form starts: `qsmxt slurm`'s options, as plain data. The binary turns it into
@@ -45,6 +47,8 @@ pub struct SlurmOptions {
     pub source_dicom: Option<PathBuf>,
     pub dicom_outputs: Option<Vec<String>>,
     pub pipeline: RunSettings,
+    /// The open custom pipeline's name: its results are kept as that named variant.
+    pub variant: Option<String>,
 }
 
 /// The command the form runs, as a shell takes it: [`command_words`], each quoted where a shell
@@ -67,6 +71,10 @@ pub fn command_words(app: &App) -> Vec<String> {
     }
     if !form.config_file.is_empty() {
         say(&["--config", &form.config_file]);
+    }
+    // A custom pipeline open: its results are kept under its name, beside other pipelines'.
+    if let Some(name) = app.open_saved().map(|s| s.name().to_string()) {
+        say(&["--variant", &name]);
     }
 
     // Filters (from tree selection / include/exclude patterns)
@@ -168,6 +176,7 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         // The worker mode is what `qsmxt slurm` generates; the TUI's local run is a whole run.
         no_dataset_steps: false,
         pipeline: settings_args(app)?,
+        variant: app.open_saved().map(|s| s.name().to_string()),
     })
 }
 
@@ -288,6 +297,7 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
         exec: exec_options(app),
         source_dicom: if form.export_dicom { parse_optional_path(&form.source_dicom) } else { None },
         dicom_outputs: if form.export_dicom { app.dicom_outputs() } else { None },
+        variant: app.open_saved().map(|s| s.name().to_string()),
         pipeline: settings_args(app)?,
     })
 }

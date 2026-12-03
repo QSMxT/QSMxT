@@ -25,13 +25,14 @@ pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
 pub fn run_args(o: RunOptions) -> RunArgs {
     let RunOptions {
         accept_recommendations, accept_reference_settings, bids_dir, output_dir, config, include, exclude,
-        num_echoes, source_dicom, dicom_outputs, dry, local, exec, no_dataset_steps, pipeline,
+        num_echoes, source_dicom, dicom_outputs, dry, local, exec, no_dataset_steps, pipeline, variant,
     } = o;
     RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps, events: None, variant: Default::default(),
+        exec, local, no_dataset_steps, events: None,
+        variant: crate::cli::VariantArgs { variant, replace: false },
     }
 }
 
@@ -39,13 +40,13 @@ pub fn run_args(o: RunOptions) -> RunArgs {
 pub fn slurm_args(o: SlurmOptions) -> SlurmArgs {
     let SlurmOptions {
         accept_recommendations, accept_reference_settings, bids_dir, output_dir, config, job, include, exclude,
-        num_echoes, exec, source_dicom, dicom_outputs, pipeline,
+        num_echoes, exec, source_dicom, dicom_outputs, pipeline, variant,
     } = o;
     SlurmArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         job, exec,
         dicom: DicomExportArgs { source_dicom, dicom_outputs },
         accept: AcceptArgs { accept_recommendations, accept_reference_settings }, pipeline: pipeline.into(),
-        variant: Default::default(),
+        variant: crate::cli::VariantArgs { variant, replace: false },
     }
 }

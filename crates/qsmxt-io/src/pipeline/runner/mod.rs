@@ -318,8 +318,16 @@ pub fn run_pipeline_applied(
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
     };
-    let mut observer = RunObserver { key: qsm_run.key.to_string(), progress, bar: None, started: None };
-    let mut record = qsmxt_engine::run::run(&plan, config, &facts, &mut store, &mut observer)?;
+    let mut observer = RunObserver {
+        key: qsm_run.key.to_string(), progress, bar: None, started: None,
+        timeline: crate::pipeline::resources::RunTimeline::begin(),
+    };
+    let result = qsmxt_engine::run::run(&plan, config, &facts, &mut store, &mut observer);
+    // The resource timeline, whether or not the run succeeded ([`crate::pipeline::resources`]).
+    if let Some(run_dir) = output.state_path(&qsm_run.key).parent() {
+        observer.timeline.finish(run_dir, &output.output_dir.join("workflow"));
+    }
+    let mut record = result?;
     record.recommendations.extend(applied.iter().map(|r| qsmxt_engine::recommendations::Recorded {
         finding: r.clone(), outcome: qsmxt_engine::recommendations::Outcome::Applied,
     }));
@@ -418,6 +426,8 @@ struct RunObserver<'a> {
     progress: &'a dyn Fn(&str),
     bar: Option<Box<dyn FnMut(usize, usize)>>,
     started: Option<Instant>,
+    /// The run's steps on its resource timeline.
+    timeline: crate::pipeline::resources::RunTimeline,
 }
 
 /// A step's name as the run record and the plan give it ([`qsmxt_engine::plan::Stage::label`]),
@@ -432,6 +442,7 @@ impl Observer for RunObserver<'_> {
             StageEvent::Started(what) => {
                 (self.progress)(what);
                 self.started = Some(Instant::now());
+                self.timeline.step_started();
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
                 crate::events::emit("step_started", serde_json::json!({
                     "run": self.key, "step": step, "algorithm": algorithm, "what": what, "label": step_label(step),
@@ -443,6 +454,7 @@ impl Observer for RunObserver<'_> {
             StageEvent::Finished(label) => {
                 self.bar = None;
                 let seconds = self.started.map(|t| t.elapsed().as_secs_f64());
+                self.timeline.step_finished(label);
                 if let Some(t) = self.started.take() {
                     log_step_done(label, t);
                 }

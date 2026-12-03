@@ -6,6 +6,9 @@
 │ DEFAULTS                              │ Your settings already follow it.                                             │
 │ ▸ QSMxT defaults                     ●│                                                                              │
 │                                       │                                                                              │
+│ CUSTOM PIPELINES                      │                                                                              │
+│   + New pipeline…                     │                                                                              │
+│                                       │                                                                              │
 │ TOOLBOX PIPELINES                     │                                                                              │
 │   MEDI toolbox                        │                                                                              │
 │   STI Suite · iLSQR                   │                                                                              │
@@ -17,9 +20,6 @@
 │   χ-separation toolbox · χ-sepnet     │                                                                              │
 │   DECOMPOSE                           │                                                                              │
 │   UK Biobank                          │                                                                              │
-│                                       │                                                                              │
-│                                       │                                                                              │
-│                                       │                                                                              │
 │                                       │                                                                              │
 │                                       │                                                                              │
 │                                       │                                                                              │

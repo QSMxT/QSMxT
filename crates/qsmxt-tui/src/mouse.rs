@@ -241,7 +241,7 @@ impl App {
             Hit::Rows { scroll } if self.start_mask_drag(scroll + line) => {}
             Hit::Rows { scroll } => self.click_row(scroll + line),
             Hit::Pipelines => {
-                let Some(i) = super::pipelines_tab::list_entry(line) else { return };
+                let Some(i) = super::pipelines_tab::list_entry(self, line) else { return };
                 let again = self.pipelines.cursor == i && !self.tab_focus;
                 self.tab_focus = false;
                 self.pipelines.cursor = i;

@@ -5,5 +5,6 @@ pub mod graph;
 pub mod memory;
 pub mod multiorient;
 pub mod requirements;
+pub mod resources;
 pub mod runner;
 pub mod stats;

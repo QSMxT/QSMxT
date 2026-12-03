@@ -85,6 +85,8 @@ impl TipModal {
 pub enum Choice {
     /// Restore the last session's settings (Restore, Start fresh).
     RestoreSession,
+    /// Delete, discard or undo on a custom pipeline ([`crate::custom_pipelines::Pending`]).
+    CustomPipeline,
 }
 
 /// A question with a row of answers, the first selected. Esc takes the last answer.
@@ -161,6 +163,8 @@ pub enum AlgoModalTarget {
     MaskAddStep(usize),
     /// The type of a refinement step to insert at `at` of a section's list (`i` on a step).
     MaskInsertStep { section: usize, at: usize },
+    /// The starting point of a new custom pipeline: a built-in, then a custom one, by index.
+    NewPipelineFrom,
     /// The type of the focused DICOM series (Input tab, DICOM mode), in [`qsmxt_engine::dicom::SeriesType::ALL`]'s order.
     DicomSeriesType,
 }
@@ -273,6 +277,7 @@ impl App {
             let m = self.choice_modal.take().expect("checked above");
             match m.choice {
                 Choice::RestoreSession => self.answer_last_session(i == 0),
+                Choice::CustomPipeline => self.answer_custom(i == 0),
             }
         }
     }
@@ -346,6 +351,7 @@ impl App {
                     self.insert_mask_step(section, kind, at);
                 }
             }
+            AlgoModalTarget::NewPipelineFrom => self.new_pipeline_from(m.cursor),
             AlgoModalTarget::DicomSeriesType => {
                 if let Some(&t) = qsmxt_engine::dicom::SeriesType::ALL.get(m.cursor) { self.set_focused_unique_series_type(t); }
             }

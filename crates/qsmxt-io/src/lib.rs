@@ -30,6 +30,20 @@ pub mod version;
 
 pub use error::Result;
 
+/// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
+/// build, whose `std::process::id` panics) the clock's nanoseconds.
+pub fn process_tag() -> String {
+    #[cfg(target_os = "wasi")]
+    {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        format!("w{nanos}")
+    }
+    #[cfg(not(target_os = "wasi"))]
+    {
+        std::process::id().to_string()
+    }
+}
+
 /// `std::env::temp_dir`, except on WASI, where std panics: `$TMPDIR`, else `/tmp`.
 pub fn temp_dir() -> std::path::PathBuf {
     #[cfg(target_os = "wasi")]
