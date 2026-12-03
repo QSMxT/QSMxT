@@ -4,6 +4,7 @@
  * comes from QSMxT itself (`qsmxt validate --json`, `qsmxt dicom-convert --dry-run --json`), run
  * in the background, out of sight of the terminal.
  */
+import type { Conversions } from "./wiring/convert.ts";
 import { RESULTS_DIR } from "./datamodel.ts";
 import type { DirNode, FileNode, Vfs } from "./vfs.ts";
 
@@ -279,7 +280,7 @@ export class Recogniser {
   /** An activity ended and its files have not been looked at yet. */
   private afterActivity = false;
 
-  constructor(private readonly vfs: Vfs, private readonly quiet: Quiet, private readonly inspect?: (dataset: string) => Promise<ValidateReport>) {
+  constructor(private readonly vfs: Vfs, private readonly ask?: Conversions) {
     vfs.onChange((path) => {
       if (!path.startsWith("/data")) return;
       this.lastWrite = performance.now();
@@ -554,13 +555,15 @@ export class Recogniser {
         const t0 = performance.now();
         let result: QuietResult;
         try {
-          result = found.kind === "bids" && this.inspect
-            ? await this.inspect(path).then((r) => ({ code: 0, stdout: JSON.stringify(r), stderr: "" }), () => this.quiet(["validate", path, "--json"]))
+          // QSMxT's answer (protocol v1); its error's sentence when it refuses.
+          const asked = (p: Promise<unknown>) => p.then((r) => ({ code: 0, stdout: JSON.stringify(r), stderr: "" }), (e: Error) => ({ code: 1, stdout: "", stderr: e.message }));
+          result = !this.ask
+            ? { code: -1, stdout: "", stderr: "QSMxT cannot be asked here" }
             : found.kind === "bids"
-            ? await this.quiet(["validate", path, "--json"])
+            ? await asked(this.ask.inspect(path))
             : found.kind === "nifti"
-              ? await this.quiet(["nifti-convert", ...niftiOf(this.vfs, path), niftiTarget(this.vfs, path), "--dry-run", "--json"])
-              : await this.quiet(["dicom-convert", path, `${path}-bids`, "--dry-run", "--json"]);
+              ? await asked(this.ask.nifti(niftiOf(this.vfs, path), niftiTarget(this.vfs, path)))
+              : await asked(this.ask.dicom(path, `${path}-bids`));
         } catch (error) {
           // The check itself failed (QSMxT could not start): the folder says so, and the rest go on.
           result = { code: -1, stdout: "", stderr: error instanceof Error ? error.message : String(error) };

@@ -7,7 +7,7 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { RunState } from "../model/types.ts";
 import type { Vfs } from "./vfs.ts";
-import { readResources, resourceChart } from "./resources.ts";
+import { resourceChart } from "./resources.ts";
 import { el } from "../app/dom.ts";
 
 
@@ -98,14 +98,14 @@ const label = (run: string) => run.replace(/_/g, " · ");
 /** The Pipeline tab for one run: its graph, its step bars, warnings and memory over time. */
 export function pipelinePanel(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement {
   const panel = el("div", "run-pipeline");
-  const side = stepsSide(vfs, state, run);
+  const side = stepsSide(state, run);
   const graph = graphBox(vfs, state, run);
   panel.append(...(graph ? [graph] : []), side);
   return panel;
 }
 
 /** One run's (or every run's) step times, warnings and memory over time. */
-export function stepsSide(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement {
+export function stepsSide(state: RunState, run: string | undefined): HTMLElement {
   const side = el("div", "run-pipeline-side");
   const one = state.runs.length > 1 ? run : undefined;
   const ran = state.steps.filter((x) => !x.cached && x.seconds !== undefined && !x.failed && (!one || x.run === one));
@@ -137,7 +137,7 @@ export function stepsSide(vfs: Vfs, state: RunState, run: string | undefined): H
   side.append(el("h3", "", "Memory over time"));
   // One run's (the run shown, or the only one).
   const which = run ?? (state.runs.length === 1 ? state.runs[0] : undefined);
-  const resources = which ? readResources(vfs, state.outputDir, which) : undefined;
+  const resources = which ? state.resources?.[which] : undefined;
   if (resources && (resources.samples.length || resources.steps.length)) side.append(resourceChart(resources));
   else side.append(el("p", "muted", "No resource data for this run."));
   return side;

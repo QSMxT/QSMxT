@@ -5,16 +5,18 @@
  * missing (asking QSMxT again after each change), and then runs `qsmxt nifti-convert --mapping`
  * and `qsmxt validate` in the terminal, where they can be seen and copied.
  */
+import type { Conversions, NiftiMapping } from "./wiring/convert.ts";
 import type { View } from "../app/viewers.ts";
 import { formatSize } from "../app/files.ts";
 import { quote } from "./guide.ts";
-import { bidsSummary, type Issue, type MappedFile, type NiftiReport, type Quiet, type Source, type ValidateReport } from "./recognise.ts";
+import { bidsSummary, type Issue, type MappedFile, type NiftiReport, type Source, type ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
 import { layeredView, type LayeredView } from "./volumes.ts";
 
 export interface WizardHost {
   vfs: Vfs;
-  quiet: Quiet;
+  /** What QSMxT says of the images, the mapping and the dataset (protocol v1). */
+  ask: Conversions;
   /** Runs `line` in the terminal; its exit code, or undefined when it did not run. */
   command(line: string): Promise<number | undefined>;
   runQsm(dir: string): void;
@@ -158,15 +160,18 @@ export class BidsWizard implements View {
     this.busy = "QSMxT is looking at the images…";
     this.render();
     const generation = this.generation;
-    const result = await this.host.quiet(["nifti-convert", ...this.files, this.target, "--dry-run", "--json"]);
-    if (generation !== this.generation) return;
-    this.busy = "";
+    let report: NiftiReport;
     try {
-      this.report = JSON.parse(result.stdout) as NiftiReport;
-    } catch {
-      this.error = result.stderr.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").pop() || `qsmxt exited with ${result.code}`;
+      report = await this.host.ask.nifti(this.files, this.target);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      this.busy = "";
+      this.error = (error as Error).message;
       return this.render();
     }
+    if (generation !== this.generation) return;
+    this.busy = "";
+    this.report = report;
     this.sources = this.report.files.map((f) => ({ ...f.sources }));
     const r = this.report;
     this.details.tes = new Map();
@@ -269,31 +274,36 @@ export class BidsWizard implements View {
     this.recheckTimer = setTimeout(() => void this.recheckNow(), 300);
   }
 
-  private writeMapping(): void {
+  /** The mapping as the user left it. */
+  private mapping(): NiftiMapping {
     const r = this.report!;
     const files = r.files.map((f) => ({
       path: f.path, ...(f.volume !== undefined ? { volume: f.volume } : {}), role: f.role, sub: f.sub, ses: f.ses, acq: f.acq, run: f.run,
       echo: f.echo, echo_time_ms: f.echo_time_ms, field_strength_t: f.field_strength_t, b0_dir: f.b0_dir,
     }));
-    const json = JSON.stringify({ field_strength_t: r.field_strength_t, b0_dir: r.b0_dir, files }, null, 2);
-    this.host.vfs.writeFile(this.mappingPath, new TextEncoder().encode(json));
+    return { field_strength_t: r.field_strength_t, b0_dir: r.b0_dir, files };
   }
 
   private async recheckNow(): Promise<boolean> {
-    this.writeMapping();
     const generation = this.generation;
-    const result = await this.host.quiet(["nifti-convert", this.target, "--mapping", this.mappingPath, "--dry-run", "--json"]);
-    if (generation !== this.generation) return false;
+    const mapping = this.mapping();
+    let next: NiftiReport | undefined;
+    let failed = "";
     try {
-      const next = JSON.parse(result.stdout) as NiftiReport;
+      // QSMxT saves it (with its own paths) and checks it again.
+      await this.host.ask.saveMapping(this.target, mapping);
+      next = await this.host.ask.nifti([], this.target, mapping);
+    } catch (error) {
+      failed = (error as Error).message;
+    }
+    if (generation !== this.generation) return false;
+    if (next) {
       // The proposal's own judgements (which files are uncertain) stay as they were.
       next.ambiguous = this.report!.ambiguous;
       next.files.forEach((f, i) => { const old = this.report!.files[i]; f.sidecar = old?.sidecar; f.phase_units = old?.phase_units; f.value_range = old?.value_range; });
       this.report = next;
       this.error = "";
-    } catch {
-      this.error = result.stderr.replace(/\x1b\[[0-9;]*m/g, "").trim().split("\n").pop() || `qsmxt exited with ${result.code}`;
-    }
+    } else this.error = failed;
     this.render();
     return !this.error;
   }
@@ -501,7 +511,12 @@ export class BidsWizard implements View {
 
   private async convert(): Promise<void> {
     if (!this.report?.ready) return;
-    this.writeMapping();
+    try {
+      await this.host.ask.saveMapping(this.target, this.mapping());
+    } catch (error) {
+      this.error = (error as Error).message;
+      return this.render();
+    }
     this.busy = "Converting (see its tab)…";
     this.render();
     const code = await this.host.command(this.command());
@@ -513,10 +528,9 @@ export class BidsWizard implements View {
     this.busy = "Checking the dataset with qsmxt validate…";
     this.render();
     await this.host.command(`qsmxt validate ${quote(this.target)}`);
-    const result = await this.host.quiet(["validate", this.target, "--json"]);
     this.busy = "";
     try {
-      this.validation = JSON.parse(result.stdout) as ValidateReport;
+      this.validation = await this.host.ask.inspect(this.target);
     } catch {
       this.validation = undefined;
       this.error = "qsmxt validate did not report: see its tab.";

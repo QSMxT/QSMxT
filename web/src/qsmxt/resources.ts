@@ -96,26 +96,6 @@ export function workflowDir(vfs: Vfs, deriv: string, run: string): string | unde
   return undefined;
 }
 
-/** Run `run`'s timeline, if it has one: a run that shared its process gets its window of the
- * process's samples. */
-export function readResources(vfs: Vfs, deriv: string, run: string): Resources | undefined {
-  const dir = workflowDir(vfs, deriv, run);
-  if (!dir || !vfs.exists(`${dir}/resources.json`)) return undefined;
-  const r = readJson<Resources>(vfs, `${dir}/resources.json`);
-  if (!r || r.samples.length || !r.process_file) return r;
-  const process = readJson<Resources>(vfs, `${deriv}/workflow/${r.process_file}`);
-  if (!process) return r;
-  const t0 = r.process_t0 ?? 0;
-  const end = t0 + Math.max(0, ...r.steps.map((s) => s.end));
-  return { ...r, samples: process.samples.filter((s) => s.t >= t0 && s.t <= end).map((s) => ({ ...s, t: s.t - t0 })) };
-}
-
-/** A timeline's peak memory, if it was measured. */
-export function peakBytes(r: Resources | undefined): number | undefined {
-  const peak = Math.max(0, ...(r?.samples ?? []).map((s) => s.rss_bytes ?? 0));
-  return peak || undefined;
-}
-
 const NS = "http://www.w3.org/2000/svg";
 
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text = ""): SVGElementTagNameMap[K] {

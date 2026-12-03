@@ -6,6 +6,7 @@
  * a dataset, or the subjects and runs chosen, with one of them (`--pipeline`), or a built-in, or
  * the TUI's settings, at once.
  */
+import type { Call } from "../backend/api.ts";
 import { askText } from "../app/ui.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import type { QuietResult, ValidateReport } from "./recognise.ts";
@@ -61,6 +62,8 @@ export interface PipelinesHost {
   vfs: Vfs;
   /** `qsmxt <args>` out of sight. */
   quiet(args: string[]): Promise<QuietResult>;
+  /** A protocol v1 request (`pipelines.list`). */
+  call: Call;
   /** Runs a command line in a job tab of its own. */
   command(line: string): void;
   note(text: string, kind?: "info" | "error"): void;

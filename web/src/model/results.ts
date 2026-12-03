@@ -31,6 +31,7 @@ export function folderState(detail: ResultsDetail, bids: string): RunState | und
     else if (run.state === "failed") (state.done ??= {})[key] = { ok: false, error: run.error ?? "it did not finish: see its log in the workflow folder" };
     else if (run.state === "interrupted") (state.done ??= {})[key] = { ok: false, error: `interrupted${run.error ? `: ${run.error}` : ": its run stopped before it finished"}` };
     if (run.peak_bytes) (state.peaks ??= {})[key] = run.peak_bytes;
+    if (run.resources) (state.resources ??= {})[key] = run.resources;
     for (const s of run.steps) {
       if (s.state === "skipped" || s.state === "pending") continue;
       const cached = s.state === "cached";

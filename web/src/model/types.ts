@@ -72,6 +72,8 @@ export interface RunState {
   /** Each run's estimated peak memory (`run_started`), and what it took, by run. */
   memory?: Record<string, number>;
   peaks?: Record<string, number>;
+  /** Each run's memory over time and its steps' times (QSMxT's `resources.json`, resolved). */
+  resources?: Record<string, { interval_s: number; samples: { t: number; rss_bytes: number | null; cpu_cores: number | null }[]; steps: { name: string; start: number; end: number }[] }>;
   /** Runs still running (results read back while `qsmxt run` writes them): not failed. */
   running?: string[];
   /**

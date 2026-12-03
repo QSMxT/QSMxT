@@ -95,16 +95,9 @@ export class PipelinesPanel {
   }
 
   private async loadBuiltIns(): Promise<void> {
-    const r = await this.host.quiet(["pipelines", "list"]);
-    const lines = r.stdout.split("\n");
-    const start = lines.findIndex((l) => /^Built in/.test(l));
-    const out: { id: string; name: string }[] = [];
-    for (const line of lines.slice(start + 1)) {
-      if (!line.startsWith("  ")) break;
-      const m = line.trim().match(/^(\S+)\s{2,}(.+)$/);
-      if (m) out.push({ id: m[1], name: m[2].trim() });
-    }
-    this.builtIns = out;
+    // QSMxT's own (built in and toolbox), as `pipelines.list` names them.
+    const all = await this.host.call("pipelines.list", { dataset: null }).catch(() => []);
+    this.builtIns = all.filter((p) => p.kind !== "saved").map((p) => ({ id: p.id, name: p.name }));
     this.render();
   }
 

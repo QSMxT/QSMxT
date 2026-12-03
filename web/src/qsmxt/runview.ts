@@ -455,7 +455,7 @@ export class RunView implements View {
       return;
     }
     const recon = this.recons().find((r) => r.deriv === st.outputDir);
-    const steps = stepsSide(this.host.vfs, st, s.runs.length > 1 ? run : undefined);
+    const steps = stepsSide(st, s.runs.length > 1 ? run : undefined);
     const extra = el("section", "pipeline-view-steps");
     extra.append(el("h3", "", "Steps and memory"), steps);
     const version = (() => {

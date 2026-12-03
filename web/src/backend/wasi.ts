@@ -5,6 +5,8 @@ import { refusalText, type Backend, type SpawnOptions } from "./backend.ts";
 import { ServeV1 } from "./serve.ts";
 
 /** `module`: QSMxT's WebAssembly once compiled (undefined while it loads). */
+let runIds = 0;
+
 export function wasiBackend(vfs: Vfs, module: () => WebAssembly.Module | undefined, hostCalls: () => HostCalls, env: () => Record<string, string>): Backend {
   const backend: Backend = {
     kind: "wasi",
@@ -25,8 +27,10 @@ export function wasiBackend(vfs: Vfs, module: () => WebAssembly.Module | undefin
       const check: HostCalls = { ...preview, httpGet: async () => ({ error: "not in a background check" }) };
       // Its events carry data paths (as natively), except the TUI's, whose page link keeps the
       // page's paths.
+      // A run's events carry the id the page gives it (PROTOCOL.md §4.1).
+      const args = o.args[0] === "run" && !o.args.includes("--run-id") ? [...o.args, "--run-id", `page-${Date.now().toString(36)}-${++runIds}`] : o.args;
       return new WasiProcess({
-        module: m, args: ["qsmxt", ...o.args], env: o.args[0] === "tui" ? o.env : { ...o.env, QSMXT_DATA_ROOT: "/data" }, cwd: o.cwd, vfs, maxPages: o.maxPages,
+        module: m, args: ["qsmxt", ...args], env: o.args[0] === "tui" ? o.env : { ...o.env, QSMXT_DATA_ROOT: "/data" }, cwd: o.cwd, vfs, maxPages: o.maxPages,
         host: o.background === "check" ? check : o.background === "preview" ? preview : { ...host, ...(o.event ? { event: o.event } : {}) },
         output: o.output, size: o.size,
       });
