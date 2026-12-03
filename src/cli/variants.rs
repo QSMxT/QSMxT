@@ -10,7 +10,7 @@ pub enum VariantsCommand {
         dir: PathBuf,
     },
     /// Make the results in derivatives/qsmxt/ a named variant, moving them into
-    /// derivatives/qsmxt-variants/<name>/ (they stay cached there)
+    /// derivatives/qsmxt-variants/<name>/
     Keep {
         /// The BIDS directory, or the output directory given to `qsmxt run`
         dir: PathBuf,

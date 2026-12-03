@@ -239,7 +239,8 @@ fn state_files(dir: &Path) -> Vec<PathBuf> {
 
 /// `qsmxt variants keep`: make the results in `derivatives/qsmxt/` the variant `variant`, moving
 /// them into the container. The state files record outputs by absolute path; those under the old
-/// folder are rewritten to the new one, so the runs stay cached.
+/// folder are rewritten to the new one. They are not in the shared step store: a later run of the
+/// variant computes its steps again, into it.
 pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
     let from = base.join("derivatives").join("qsmxt");
     let config = crate::pipeline::config::load_config(&from.join("pipeline_config.toml")).map_err(|_| err(format!(
