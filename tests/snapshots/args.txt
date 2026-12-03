@@ -10,6 +10,8 @@
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
+--variant value=NAME num_args=0..=1 action=Set
+--replace value=REPLACE num_args=0 action=SetTrue default=false
 --pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -909,6 +911,24 @@
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt variants
+--help -h num_args=0 action=Help
+
+## qsmxt variants list
+<dir> value=DIR num_args=1 action=Set required
+--help -h num_args=0 action=Help
+
+## qsmxt variants keep
+<dir> value=DIR num_args=1 action=Set required
+<name> value=NAME num_args=1 action=Set required
+--help -h num_args=0 action=Help
+
+## qsmxt variants rm
+<dir> value=DIR num_args=1 action=Set required
+<name> value=NAME num_args=1 action=Set required
+--dry value=DRY num_args=0 action=SetTrue default=false
+--help -h num_args=0 action=Help
+
 ## qsmxt validate
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 --include value=INCLUDE num_args=1.. action=Append
@@ -929,6 +949,8 @@
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
+--variant value=NAME num_args=0..=1 action=Set
+--replace value=REPLACE num_args=0 action=SetTrue default=false
 --account value=ACCOUNT num_args=1 action=Set required
 --partition value=PARTITION num_args=1 action=Set
 --time value=TIME num_args=1 action=Set default=02:00:00
@@ -1365,6 +1387,8 @@
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
+--variant value=NAME num_args=0..=1 action=Set
+--replace value=REPLACE num_args=0 action=SetTrue default=false
 --pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false

@@ -6,6 +6,10 @@
     (no change)
 --num-echoes 2
     (no change)
+--variant 2
+    (no change)
+--replace (with --variant)
+    (no change)
 --pipeline qsmxt-defaults
     (no change)
 --pipeline medi-toolbox
