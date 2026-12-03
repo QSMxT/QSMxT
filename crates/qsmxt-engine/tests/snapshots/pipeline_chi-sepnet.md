@@ -9,7 +9,7 @@ fa5ac4843eb8fcf5
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   9408af275e0523d4
-scale_phase              will_run   dd31d3efa90b268
+scale_phase              skipped    -
 magnitude                will_run   d82b40a650fa4990
 mask                     will_run   be81155c6b6e0d6f
 motion                   skipped    -

@@ -9,7 +9,7 @@ qsmxt run <bids_dir> --two-pass --motion-correction --do-chisep --do-swi --do-sm
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   f3e6cd5ad4586dc
-scale_phase              will_run   dd31d3efa90b268
+scale_phase              skipped    -
 resample_axial           skipped    -
 inhomog                  will_run   b537e5cae9ec9938
 magnitude                will_run   41493901271c0f06
