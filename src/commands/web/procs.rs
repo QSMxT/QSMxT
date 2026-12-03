@@ -29,16 +29,7 @@ pub(super) async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
     let cwd = req.get("cwd").and_then(Value::as_str).map(|c| s.native(c)).transpose()?.unwrap_or_else(|| s.roots().root);
     let id = s.next.fetch_add(1, Ordering::Relaxed);
     // The environment: the page's allowed variables, the page link, a terminal type.
-    let mut env: Vec<(String, String)> = Vec::new();
-    if let Some(o) = req.get("env").and_then(Value::as_object) {
-        for (k, v) in o {
-            if matches!(k.as_str(), "QSMXT_PIPELINES_DIR" | "RAYON_NUM_THREADS" | "NO_COLOR") {
-                if let Some(v) = v.as_str() {
-                    env.push((k.clone(), s.native_arg(v)));
-                }
-            }
-        }
-    }
+    let mut env = env_of(s, req);
     let pty = req.get("pty").and_then(Value::as_bool).unwrap_or(false);
     // A real login shell: only with --shell full.
     let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
@@ -61,6 +52,21 @@ pub(super) async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
     } else {
         spawn_pipes(s, id, &args, &cwd, &env, link)
     }
+}
+
+/// The variables a spawn request may set (`env`), its paths as here (the root now).
+pub(super) fn env_of(s: &Server, req: &Value) -> Vec<(String, String)> {
+    let mut env = Vec::new();
+    if let Some(o) = req.get("env").and_then(Value::as_object) {
+        for (k, v) in o {
+            if matches!(k.as_str(), "QSMXT_PIPELINES_DIR" | "RAYON_NUM_THREADS" | "NO_COLOR") {
+                if let Some(v) = v.as_str() {
+                    env.push((k.clone(), s.native_arg(v)));
+                }
+            }
+        }
+    }
+    env
 }
 
 type Link = Option<(mpsc::UnboundedSender<String>, tokio::task::JoinHandle<()>)>;

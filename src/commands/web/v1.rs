@@ -184,7 +184,7 @@ async fn spawn_typed(s: &Shared, spawn: Spawn, terminal: Option<qsmxt_protocol::
             (Vec::new(), true)
         }
     };
-    let mut req = json!({ "op": "spawn", "args": args, "shell": shell, "link": link });
+    let mut req = json!({ "op": "spawn", "args": args, "shell": shell, "link": link, "env": spawn_env(terminal.is_some()) });
     if let Some(t) = terminal {
         req["pty"] = true.into();
         req["cols"] = t.cols.into();
@@ -192,6 +192,17 @@ async fn spawn_typed(s: &Shared, spawn: Spawn, terminal: Option<qsmxt_protocol::
     }
     let v = legacy(s, req).await?;
     Ok(Spawned { proc: v.get("proc").and_then(Value::as_u64).unwrap_or(0), pid: v.get("pid").and_then(Value::as_u64).map(|p| p as u32) })
+}
+
+/// The environment the server gives every v1 process (the page sends none): the saved-pipelines
+/// library in the root (`/data/.qsmxt/pipelines`, made the current root's when it starts), and
+/// no colour on pipes (a terminal keeps its colours).
+pub(super) fn spawn_env(terminal: bool) -> Value {
+    let mut env = json!({ "QSMXT_PIPELINES_DIR": "/data/.qsmxt/pipelines" });
+    if !terminal {
+        env["NO_COLOR"] = "1".into();
+    }
+    env
 }
 
 /// A run asked to keep both: its variant, when it holds other settings, becomes the next free
