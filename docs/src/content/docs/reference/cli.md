@@ -577,7 +577,7 @@ It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommenda
 | Argument | Description |
 | --- | --- |
 | `<NAME>` | The pipeline's name, such as "RTS, PDF, 7T"; its file is named after it (rts-pdf-7t.toml) Required. |
-| `--description <DESCRIPTION>` | A line saying what the pipeline is for. |
+| `--description <DESCRIPTION>` | A line saying what the pipeline is for (if omitted: none) |
 | `--replace` | Replace a library pipeline of the same name. |
 
 ### `qsmxt pipelines rename`
