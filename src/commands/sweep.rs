@@ -274,5 +274,73 @@ pub(crate) fn print_dry(base_dir: &Path, planned: &Planned, runs: &[QsmRun], n_p
     print!("{}", methods(planned));
 }
 
+/// Run every variant of a planned sweep as one step graph per run
+/// ([`qsmxt_io::executor::sweep::execute_sweep`]): each variant claimed and tagged with the sweep,
+/// its recommendations accepted when asked (each variant's own), the steps variants share
+/// computed once, and the segments of every run and variant run at once within the threads and
+/// memory available; then each variant's dataset-level steps. A variant that fails is reported and
+/// the others still finish.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn run(
+    worker: &super::run::Worker, base_dir: &std::path::Path, planned: &super::sweep::Planned, replace: bool,
+    runs: &[QsmRun], n_subjects: usize, exec_config: &qsmxt_io::executor::local::ExecutionConfig,
+    which: qsmxt_engine::recommendations::Accept,
+) -> qsmxt_io::Result<()> {
+    let dir = super::sweep::write_files(base_dir, planned)?;
+    log::info!("qsmxt {}", crate::commands::update::describe_version());
+    log::info!("QSM.rs {}", env!("QSM_CORE_DESCRIBE"));
+    log::info!("Sweep '{}': {} variant(s) × {} run(s) across {} subject(s); its files are in {}",
+        planned.name, planned.variants.len(), runs.len(), n_subjects, dir.display());
+    let mut configs = Vec::new();
+    for p in &planned.variants {
+        let mut config = p.sweep.config.clone();
+        let accepted = if which.any() { super::recommend::accept(&mut config, runs, which) } else { super::recommend::Accepted::default() };
+        qsmxt_io::variants::claim(base_dir, &p.variant, &config, replace)?;
+        qsmxt_io::variants::tag_sweep(base_dir, &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
+        let vdir = p.variant.dir(base_dir);
+        if !worker.no_dataset_steps {
+            super::run::write_dataset_files(&vdir, worker.bids_dir, &config, runs)?;
+            qsmxt_io::variants::describe(&vdir, &p.variant, &config)?;
+        }
+        configs.push((config, accepted));
+    }
+    let variants: Vec<qsmxt_io::executor::sweep::VariantRun> = planned.variants.iter().zip(&configs).map(|(p, (config, accepted))| {
+        qsmxt_io::executor::sweep::VariantRun {
+            config, output: qsmxt_io::bids::derivatives::DerivativeOutputs::new(&p.variant.dir(base_dir)), name: p.variant.slug.clone(),
+            applied: accepted.per_run.clone(),
+        }
+    }).collect();
+    let results = qsmxt_io::executor::sweep::execute_sweep(runs, &variants, exec_config);
+    let mut failed = Vec::new();
+    for ((p, (config, accepted)), results) in planned.variants.iter().zip(&configs).zip(results) {
+        let vdir = p.variant.dir(base_dir);
+        let run_failures: Vec<String> = runs.iter().zip(&results)
+            .filter_map(|(run, r)| r.as_ref().err().map(|e| format!("{}: {e}", run.key))).collect();
+        let completed: Vec<bool> = results.iter().map(|r| r.is_ok()).collect();
+        let group_failures = if worker.no_dataset_steps { Vec::new() } else {
+            let g = super::run::run_dataset_steps(&super::run::DatasetSteps {
+                derivatives_dir: &vdir, runs, completed: &completed, config, force: worker.force,
+                clean_intermediates: worker.clean_intermediates, command_line: &std::env::args().collect::<Vec<_>>().join(" "),
+            });
+            let ok = completed.iter().filter(|&&c| c).count();
+            qsmxt_io::variants::finish(base_dir, &p.variant, ok, completed.len() - ok)?;
+            g
+        };
+        super::recommend::log_summary(config, runs, accepted);
+        if let Err(e) = super::run::finish(&run_failures, &group_failures, &vdir) {
+            log::error!("Variant {} failed: {e}", p.variant.slug);
+            failed.push(format!("{}: {e}", p.variant.slug));
+        }
+    }
+    if !failed.is_empty() {
+        return Err(qsmxt_io::error::QsmxtError::Algorithm {
+            stage: "sweep".to_string(),
+            message: format!("{} of {} variant(s) failed: {}", failed.len(), planned.variants.len(), failed.join("; ")),
+        });
+    }
+    log::info!("Sweep '{}' done: every variant's results are in {}", planned.name, qsmxt_io::variants::container(base_dir).display());
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests;

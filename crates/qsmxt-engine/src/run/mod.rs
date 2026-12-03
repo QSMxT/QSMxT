@@ -34,6 +34,17 @@ use crate::store::{Completed, Data, Item, StageStore, Supplied};
 pub fn run<S: StageStore + ?Sized>(
     plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer,
 ) -> Result<RunRecord, S::Error> {
+    run_until(plan, config, facts, store, observer, None)
+}
+
+/// [`run`], stopping after the step named `until` ([`crate::plan::Stage::name`]) when one is
+/// given: the steps a scheduler runs once for several variants that share them, before each
+/// variant's own steps. The plan is the whole run's, so every step is keyed as in a full run; the
+/// record lists the steps taken. A name the plan does not have runs the whole plan.
+pub fn run_until<S: StageStore + ?Sized>(
+    plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer,
+    until: Option<&str>,
+) -> Result<RunRecord, S::Error> {
     let config = &config.normalised_as_planned(plan);
     // Every front end's config is held to the settings' ranges (qsmxt checks them earlier too).
     crate::schema::check_ranges(config)?;
@@ -59,6 +70,9 @@ pub fn run<S: StageStore + ?Sized>(
     r.load_key = crate::cache::key_hash(&load_key);
     for step in plan.steps.iter().filter(|s| s.stage != Stage::Load) {
         record.steps.push(r.take(step)?);
+        if until == Some(step.name.as_str()) {
+            break;
+        }
     }
     r.store.finish()?;
     Ok(record)

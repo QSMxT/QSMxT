@@ -258,10 +258,20 @@ pub fn run_pipeline_applied(
     applied: &[qsmxt_engine::recommendations::Recommendation],
     progress: &dyn Fn(&str),
 ) -> crate::Result<()> {
+    run_pipeline_until(qsm_run, config, output, force, applied, progress, None)
+}
+
+/// The configuration a run of `config` takes on `qsm_run`'s scan (a `--pipeline` completed on it,
+/// and what its acquisition requires: each change logged when `log` is set), the scan's facts, and
+/// the plan: what [`run_pipeline_until`] runs.
+pub fn planned(qsm_run: &QsmRun, config: &PipelineConfig, log: bool)
+    -> crate::Result<(PipelineConfig, qsmxt_engine::scan::ScanFacts, qsmxt_engine::plan::Plan)> {
     // A `--pipeline` chosen before the scan was read, completed on this scan.
     let (completed, changes) = requirements::run_config(qsm_run, config)?;
-    for c in &changes {
-        log::info!("{}: {}: {} → {} (the pipeline's on this scan)", qsm_run.key, c.label, c.from_text, c.to_text);
+    if log {
+        for c in &changes {
+            log::info!("{}: {}: {} → {} (the pipeline's on this scan)", qsm_run.key, c.label, c.from_text, c.to_text);
+        }
     }
     // What the scan's acquisition needs (bipolar correction for a bipolar readout): a required
     // change, made here and logged, so the run's state, steps and methods text all take it
@@ -269,16 +279,34 @@ pub fn run_pipeline_applied(
     let mut completed = completed;
     let facts = requirements::scan_facts(qsm_run, &completed);
     for a in qsmxt_engine::normalise::scan_adjustments(&mut completed, facts.readout_polarity, Some(facts.n_echoes)) {
-        log::info!("{}: {}", qsm_run.key, a.message);
+        if log {
+            log::info!("{}: {}", qsm_run.key, a.message);
+        }
     }
-    let config = &completed;
-    let state_path = output.state_path(&qsm_run.key);
-    let state = PipelineState::load_or_create(&state_path, config, &qsm_run.key, force);
-
     // What this run can produce of what was enabled, and the steps that produce it. `qsmxt run`
     // has already refused a requested output the data cannot give and warned about an implied one
     // (`requirements::check_runs`); the plan follows the same rules, so the two cannot disagree.
-    let plan = qsmxt_engine::plan::plan(config, &facts);
+    let plan = qsmxt_engine::plan::plan(&completed, &facts);
+    Ok((completed, facts, plan))
+}
+
+/// [`run_pipeline_applied`], stopping after the step named `until` when one is given
+/// ([`qsmxt_engine::run::run_until`]): the steps several variants share, run once before each
+/// variant's own ([`crate::executor::graph`]). A run stopped early writes no run record, methods
+/// or graph: the variant's own run, which takes the whole plan, writes them.
+pub fn run_pipeline_until(
+    qsm_run: &QsmRun,
+    config: &PipelineConfig,
+    output: &DerivativeOutputs,
+    force: bool,
+    applied: &[qsmxt_engine::recommendations::Recommendation],
+    progress: &dyn Fn(&str),
+    until: Option<&str>,
+) -> crate::Result<()> {
+    let (completed, facts, plan) = planned(qsm_run, config, true)?;
+    let config = &completed;
+    let state_path = output.state_path(&qsm_run.key);
+    let state = PipelineState::load_or_create(&state_path, config, &qsm_run.key, force);
     for note in &plan.notes {
         log::warn!("{note}");
     }
@@ -292,12 +320,15 @@ pub fn run_pipeline_applied(
         key: qsm_run.key.to_string(), progress, bar: None, started: None,
         timeline: crate::pipeline::resources::RunTimeline::begin(),
     };
-    let result = qsmxt_engine::run::run(&plan, config, &facts, &mut store, &mut observer);
+    let result = qsmxt_engine::run::run_until(&plan, config, &facts, &mut store, &mut observer, until);
     // The resource timeline, whether or not the run succeeded ([`crate::pipeline::resources`]).
     if let Some(run_dir) = output.state_path(&qsm_run.key).parent() {
         observer.timeline.finish(run_dir, &output.output_dir.join("workflow"));
     }
     let mut record = result?;
+    if until.is_some() {
+        return Ok(());
+    }
     record.recommendations.extend(applied.iter().map(|r| qsmxt_engine::recommendations::Recorded {
         finding: r.clone(), outcome: qsmxt_engine::recommendations::Outcome::Applied,
     }));
