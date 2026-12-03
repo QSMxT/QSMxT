@@ -172,7 +172,7 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
             }
             let n = jobs::running();
             if n > 0 {
-                log::warn!("qsmxt web is stopping: {n} run{} keep going (a qsmxt web started on this folder follows them again)", if n == 1 { "" } else { "s" });
+                log::warn!("qsmxt web is stopping: {n} run{} going on (a qsmxt web started on this folder follows them again)", if n == 1 { " keeps" } else { "s keep" });
             }
             std::process::exit(0);
         });

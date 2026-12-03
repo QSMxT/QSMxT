@@ -16,9 +16,14 @@
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 
+/* The page is the window: only panels inside it scroll, never the document. */
+html { height: 100%; overflow: hidden; }
+
 body {
   margin: 0;
   height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
   display: grid;
   grid-template-rows: auto 1fr auto;
   background: var(--bg);

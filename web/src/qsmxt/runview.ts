@@ -209,6 +209,17 @@ function echoOf(path: string): number | undefined {
 }
 
 /**
+ * Of one output's files (one per echo, or one), the one of echo `echo`; a run with fewer echoes:
+ * its nearest (past its last: its last). Exported for the grid's tiles (qcgrid.ts).
+ */
+export function nearestEcho(files: Output[], echo: number | undefined): Output | undefined {
+  const echoed = files.filter((o) => echoOf(o.path) !== undefined).sort((a, b) => echoOf(a.path)! - echoOf(b.path)!);
+  if (!echoed.length) return files[0];
+  const want = echo ?? 1;
+  return echoed.reduce((best, o) => (Math.abs(echoOf(o.path)! - want) < Math.abs(echoOf(best.path)! - want) ? o : best));
+}
+
+/**
  * A step's outputs as rows: the files of one label that differ only by echo become one row; other
  * files sharing a label are told apart (by units, then by the file's `desc-`), so no label shows
  * twice.
@@ -279,6 +290,8 @@ export class RunView implements View {
   private readonly caption = el("div", "run-caption");
   private readonly captionText = el("span", "run-caption-text");
   private readonly stage = el("div", "run-stage");
+  /** In the viewer's place when there is nothing to show (a file this run does not have). */
+  private readonly stageNote = el("div", "run-stage-note");
   /** The masks' look over the image: shown or not, and how strongly. */
   private readonly maskControl = new MaskControl("qsmxt-run-mask", { visible: true, opacity: 0.35 }, () => this.applyMask());
   private readonly look = new ViewerLook(() => this.applyLook());
@@ -290,7 +303,11 @@ export class RunView implements View {
   private tableSig = "";
   /** The runs the table shows (in its order), and those selected in it. */
   private tableRuns: string[] | undefined;
-  private tableChosen: string[] = [];
+  /** The runs chosen in the table (its selection is the one truth), and those the view shows. */
+  private get tableChosen(): string[] {
+    return this.table?.selection ?? [];
+  }
+  private viewSig = "";
   private readonly dataBox = el("div", "run-data");
   private readonly gridPane = el("div", "run-data-grid");
   private readonly tablePane = el("div", "run-data-table");
@@ -404,7 +421,8 @@ export class RunView implements View {
     const main = el("div", "run-main");
     this.maskControl.element.hidden = true;
     this.caption.append(this.captionText, this.maskControl.element);
-    this.stage.append(this.viewer.element);
+    this.stageNote.hidden = true;
+    this.stage.append(this.viewer.element, this.stageNote);
     main.append(this.caption, this.stage);
     // The grid takes the viewer's place; the steps sidebar stays (it chooses what the tiles show).
     this.mainEl = main;
@@ -431,12 +449,11 @@ export class RunView implements View {
       this.grid.markSelected(this.tableChosen);
     }
     this.mode = "grid";
+    this.viewSig = "";
     this.leaveCompare();
-    // One row chosen means its run shown: back to every row's tiles.
-    if (this.tableChosen.length > 0) {
-      this.tableChosen = [];
-      this.table?.clearSelection();
-    }
+    // Every row's tiles: none chosen (← All runs, Esc, Clear).
+    if (this.tableChosen.length > 0) this.table?.clearSelection();
+    this.syncGrid();
     this.gridArea.hidden = false;
     this.mainEl.hidden = true;
     this.detailBack.hidden = true;
@@ -488,16 +505,13 @@ export class RunView implements View {
     if (run && run !== this.selected) this.select(run);
     // The table's row: this run's alone.
     const shown = run ?? this.selected;
-    if (this.table && shown && (this.tableChosen.length !== 1 || this.tableChosen[0] !== shown)) {
-      this.tableChosen = [shown];
-      this.table.choose(shown, "only", true);
-    }
+    this.viewSig = shown ?? "";
+    if (this.table && shown && (this.tableChosen.length !== 1 || this.tableChosen[0] !== shown)) this.table.choose(shown, "only", true);
     // From the grid: what its tiles showed, of this run.
     const col = fromGrid ? this.grid?.choice.columns[0] : undefined;
     const target = run ?? this.selected;
     if (col?.label && target) {
-      const echo = (o: Output) => echoOf(o.path) === undefined || echoOf(o.path) === (col.echo ?? 1);
-      const o = [...this.inputsOf(target), ...this.state.outputs].find((x) => x.run === target && x.label === col.label && NIFTI.test(x.path) && echo(x) && (x.input || !col.source || this.srcOf(x) === col.source));
+      const o = nearestEcho([...this.inputsOf(target), ...this.state.outputs].filter((x) => x.run === target && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || this.srcOf(x) === col.source)), col.echo);
       if (o) this.show(o);
     }
     this.renderHead();
@@ -647,7 +661,7 @@ export class RunView implements View {
     this.selected = run;
     // The table follows (its row alone), while one run is shown above it.
     if (this.table && this.mode === "detail" && (this.tableChosen.length !== 1 || this.tableChosen[0] !== run)) {
-      this.tableChosen = [run];
+      this.viewSig = run;
       this.table.choose(run, "only", true);
     }
     this.following = false;
@@ -664,7 +678,11 @@ export class RunView implements View {
       this.maskLayers = [];
       this.maskControl.element.hidden = true;
       this.viewer.set([]);
-      this.captionText.textContent = `${runLabel(run)}: ${runStatus(this.state, run) === "queued" ? "waiting to start" : "no outputs"}.`;
+      const waiting = !this.state.saved && !this.state.finished && runStatus(this.state, run) === "queued";
+      this.captionText.textContent = `${runLabel(run)}: ${waiting ? "waiting to start" : "nothing to show for this run"}.`;
+      this.viewer.element.hidden = true;
+      this.stageNote.hidden = false;
+      this.stageNote.replaceChildren(el("span", "", waiting ? "Waiting to start." : "Nothing to show for this run: choose an output in the sidebar."));
     }
     this.renderHead();
     if (this.tab === "pipeline") this.showTab("pipeline");
@@ -689,8 +707,11 @@ export class RunView implements View {
 
   /** The output of run `run` like `o` (the same step, name, echo and units). */
   private sameIn(run: string, o: Output | undefined): Output | undefined {
-    if (o?.input) return this.inputsOf(run).find((x) => x.label === o.label && echoOf(x.path) === echoOf(o.path));
-    return o && this.state.outputs.find((x) => x.run === run && x.step === o.step && x.label === o.label && echoOf(x.path) === echoOf(o.path) && x.units === o.units && this.srcOf(x) === this.srcOf(o));
+    if (!o) return undefined;
+    const like = o.input
+      ? this.inputsOf(run).filter((x) => x.label === o.label)
+      : this.state.outputs.filter((x) => x.run === run && x.step === o.step && x.label === o.label && x.units === o.units && this.srcOf(x) === this.srcOf(o));
+    return nearestEcho(like, echoOf(o.path));
   }
 
   get niivue(): View["niivue"] {
@@ -830,18 +851,36 @@ export class RunView implements View {
     // The files are read first where they are kept in the browser and not read yet; a later
     // redraw supersedes one still reading.
     const token = ++this.redraws;
+    // A file read once more if the first read races its writing, and given up after 60 s.
     const read = async (o: Output, overlay: boolean): Promise<Layer | undefined> => {
-      try {
-        return { name: o.path.split("/").pop()!, bytes: await this.host.vfs.load(o.path), ...layerStyle(o.kind, overlay) };
-      } catch {
-        return undefined;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const bytes = await Promise.race([this.host.vfs.load(o.path), new Promise<never>((_, no) => setTimeout(() => no(new Error("timeout")), 60_000))]);
+          return { name: o.path.split("/").pop()!, bytes, ...layerStyle(o.kind, overlay) };
+        } catch {
+          if (attempt === 0) await new Promise((r) => setTimeout(r, 700));
+        }
       }
+      return undefined;
     };
     const masksOn = [...this.masks];
     void (async () => {
       const layers: Layer[] = [];
       const base = this.base && await read(this.base, false);
       if (base) layers.push(base);
+      if (token !== this.redraws) return;
+      // Nothing to read: said so, never an endless "loading".
+      this.stageNote.hidden = !!base || !this.base;
+      this.viewer.element.hidden = !base && !!this.base;
+      if (this.base && !base) {
+        const b = this.base;
+        const n = b.input ? this.inputsOf(b.run).filter((x) => x.label === b.label).length : 0;
+        const retry = el("button", "run-head-button", "Retry");
+        retry.type = "button";
+        retry.addEventListener("click", () => this.redraw());
+        this.stageNote.replaceChildren(el("span", "", `${b.label}: not available for ${runLabel(b.run)}${n ? ` (${n} echo${n === 1 ? "" : "es"})` : ""}.`), retry);
+        return;
+      }
       const maskLayers: number[] = [];
       if (base) {
         for (const [i, m] of masksOn.entries()) {
@@ -862,7 +901,11 @@ export class RunView implements View {
       }
     })();
     const masks = this.masks.length ? ` with ${this.masks.map((m, i) => `${m.label} (${MASK_COLOURS[i % MASK_COLOURS.length]})`).join(", ")}` : "";
-    this.captionText.textContent = this.base ? `${this.base.label}${masks}${this.base.units ? ` · ${this.base.units}` : ""}` : "";
+    // Of an output per echo: which, of how many this run has.
+    const b = this.base;
+    const e = b && echoOf(b.path);
+    const of = b && e !== undefined ? (b.input ? this.inputsOf(b.run) : this.state.outputs).filter((x) => x.run === b.run && x.label === b.label && echoOf(x.path) !== undefined).length : 0;
+    this.captionText.textContent = b ? `${b.label}${e !== undefined ? ` · echo ${e} of ${of}` : ""}${masks}${b.units ? ` · ${b.units}` : ""}` : "";
     this.renderSteps();
   }
 
@@ -948,11 +991,11 @@ export class RunView implements View {
   private showRuns(runs: string[], like?: Output): void {
     const fromGrid = !this.gridArea.hidden;
     const col = fromGrid ? this.grid?.choice.columns[0] : undefined;
-    const echo = (o: Output) => echoOf(o.path) === undefined || echoOf(o.path) === (col?.echo ?? 1);
-    const fromCol = (run: string) => col?.label ? [...this.inputsOf(run), ...this.state.outputs].find((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && echo(x) && (x.input || !col.source || this.srcOf(x) === col.source)) : undefined;
+    const fromCol = (run: string) => col?.label ? nearestEcho([...this.inputsOf(run), ...this.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || this.srcOf(x) === col.source)), col.echo) : undefined;
     const ref = like ?? fromCol(runs[0]) ?? this.base ?? chiMap(this.activeState(), runs[0]);
     const outputs = runs.map((r) => (ref && r !== ref.run ? this.sameIn(r, ref) : ref?.run === r ? ref : undefined) ?? fromCol(r) ?? chiMap(this.activeState(), r)).filter((o): o is Output => !!o);
     this.mode = "detail";
+    this.viewSig = runs.join();
     this.gridArea.hidden = true;
     this.mainEl.hidden = false;
     this.detailBack.hidden = false;
@@ -1153,8 +1196,21 @@ export class RunView implements View {
 
   /** The runs the grid shows: those selected in the table, else every row it shows, in its order. */
   private gridRuns(): string[] {
-    if (this.tableChosen.length) return this.tableChosen;
     return this.tableRuns ?? this.state.runs;
+  }
+
+  /** The tiles (every filtered row's, in the table's order), their marks and the Clear pill. */
+  private syncGrid(): void {
+    this.grid?.rebuildTiles();
+    const chosen = this.tableChosen;
+    this.grid?.markSelected(chosen);
+    this.chosenNote.hidden = !chosen.length;
+    if (chosen.length) {
+      const clear = el("button", "run-copy", "Clear");
+      clear.type = "button";
+      clear.addEventListener("click", () => this.table?.clearSelection());
+      this.chosenNote.replaceChildren(el("span", "", `${chosen.length} selected · `), clear);
+    }
   }
 
   /** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
@@ -1255,17 +1311,6 @@ export class RunView implements View {
         Status: !has ? "—" : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
       };
     };
-    const refresh = () => {
-      this.grid?.rebuildTiles();
-      this.grid?.markSelected(this.tableChosen);
-      this.chosenNote.hidden = !this.tableChosen.length;
-      if (this.tableChosen.length) {
-        const clear = el("button", "run-copy", "Clear");
-        clear.type = "button";
-        clear.addEventListener("click", () => this.table?.clearSelection());
-        this.chosenNote.replaceChildren(el("span", "", `Showing ${this.tableChosen.length} selected · `), clear);
-      }
-    };
     this.table = new DatasetView({
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
       extra: {
@@ -1278,16 +1323,16 @@ export class RunView implements View {
       onRows: (runs) => {
         const changed = runs.join() !== (this.tableRuns ?? []).join();
         this.tableRuns = runs;
-        if (changed && !this.tableChosen.length) refresh();
+        if (changed) this.syncGrid();
       },
-      // One row: its run in the viewer above; several: their tiles; none: every row's.
+      // The table's selection (the one truth): one run, its viewer above; several, theirs side by
+      // side; none, every row's tiles. The view changes only when the selection does.
       onSelect: (runs) => {
-        if (runs.join() === this.tableChosen.join()) return;
-        this.tableChosen = runs;
+        this.grid?.markSelected(runs);
+        if (runs.join() === this.viewSig) return this.syncGrid();
         if (runs.length === 1) return this.openDetail(runs[0]);
-        refresh();
         if (runs.length > 1) return this.showRuns(runs);
-        if (this.mode === "detail") this.showGrid();
+        this.showGrid();
       },
       hover: (run) => this.grid?.highlight(run),
     }, s.bidsDir, report);

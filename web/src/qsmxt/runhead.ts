@@ -4,6 +4,7 @@
  */
 import type { RunStatus } from "./runview.ts";
 import { startsSomething } from "../app/ui.ts";
+import { revealIn } from "../app/scroll.ts";
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
   const element = document.createElement(tag);
@@ -202,6 +203,6 @@ export class RunSelector {
     this.open = true;
     close = dismissible(pop, this.current, () => { this.open = false; });
     search.focus();
-    list.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+    revealIn(list, list.querySelector<HTMLElement>(".current"));
   }
 }

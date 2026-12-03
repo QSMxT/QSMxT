@@ -19,6 +19,8 @@ import type { NativeSlice } from "./native.ts";
 import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice, tileSliceOf } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { popupMenu } from "./runhead.ts";
+import { Selection } from "./selection.ts";
+import { revealIn } from "../app/scroll.ts";
 import { layeredView, layerStyle } from "./volumes.ts";
 import type { FileNode, Vfs } from "./vfs.ts";
 
@@ -646,9 +648,8 @@ export class DatasetView implements View {
     return out;
   }
 
-  /** The rows selected (the results view's grid shows them alone), and the last clicked. */
-  private chosen = new Set<string>();
-  private anchor: string | undefined;
+  /** The rows chosen (selection.ts): the one list the results view's tiles and viewers follow. */
+  private readonly picked = new Selection();
   /** Each column's filter ("> 0.1", "< 3", or text). */
   private readonly columnFilters = new Map<string, string>();
   /** Columns shown or hidden by hand (else: hidden when empty for every run). */
@@ -658,24 +659,16 @@ export class DatasetView implements View {
 
   /** The rows selected. */
   get selection(): string[] {
-    return this.shownKeys.filter((k) => this.chosen.has(k));
+    return this.picked.list;
   }
 
   /** Selects run `run` (a tile's click): alone, or added/removed (Ctrl), or a range (Shift). */
   choose(run: string, mode: "only" | "toggle" | "range" = "only", quiet = false): void {
-    // The one row chosen, clicked again: none.
-    if (mode === "only" && !quiet && this.chosen.size === 1 && this.chosen.has(run)) return this.clearSelection();
-    if (mode === "toggle") {
-      if (this.chosen.has(run)) this.chosen.delete(run);
-      else this.chosen.add(run);
-    } else if (mode === "range" && this.anchor && this.shownKeys.includes(this.anchor)) {
-      const [i, j] = [this.shownKeys.indexOf(this.anchor), this.shownKeys.indexOf(run)].sort((a, b) => a - b);
-      for (const k of this.shownKeys.slice(i, j + 1)) this.chosen.add(k);
-    } else this.chosen = new Set([run]);
-    if (mode !== "range") this.anchor = run;
+    if (quiet) this.picked.set(run);
+    else this.picked.choose(run, mode);
     this.marks();
     if (quiet) {
-      this.tbody?.querySelector<HTMLElement>(`tr[data-run="${CSS.escape(run)}"]`)?.scrollIntoView({ block: "nearest" });
+      revealIn(this.tbody?.closest<HTMLElement>(".dataset-table-wrap"), this.tbody?.querySelector<HTMLElement>(`tr[data-run="${CSS.escape(run)}"]`));
       return;
     }
     this.host.onSelect?.(this.selection);
@@ -692,7 +685,7 @@ export class DatasetView implements View {
 
   /** No row selected. */
   clearSelection(): void {
-    this.chosen.clear();
+    this.picked.clear();
     this.marks();
     this.host.onSelect?.([]);
   }
@@ -704,7 +697,7 @@ export class DatasetView implements View {
 
   private marks(): void {
     for (const tr of this.tbody?.querySelectorAll<HTMLElement>("tr") ?? []) {
-      const on = this.chosen.has(tr.dataset.run ?? "");
+      const on = this.picked.has(tr.dataset.run ?? "");
       tr.classList.toggle("chosen", on);
       tr.setAttribute("aria-selected", String(on));
     }
@@ -854,7 +847,7 @@ export class DatasetView implements View {
       }));
       this.shownKeys = rows.map((r) => r.run.key);
       // Rows filtered out are not selected.
-      for (const k of [...this.chosen]) if (!this.shownKeys.includes(k)) this.chosen.delete(k);
+      this.picked.setShown(this.shownKeys);
       this.marks();
       differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;
       this.host.onRows?.(this.shownKeys);

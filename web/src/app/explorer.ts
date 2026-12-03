@@ -1,6 +1,7 @@
 import { formatSize, type Entry, type WorkspaceFiles } from "./files.ts";
 import { EMPTY_NOTEBOOK } from "./notebook.ts";
 import { ask, askChoice, startsSomething, uniqueLabels } from "./ui.ts";
+import { revealIn } from "./scroll.ts";
 
 /** The type of an explorer drag's data: the dragged entry's workspace path. */
 const DRAG_TYPE = "application/x-workspace-path";
@@ -175,7 +176,7 @@ export class Explorer {
       const selected = row.dataset.path === path || this.selection.has(row.dataset.path!);
       row.classList.toggle("selected", selected);
       row.setAttribute("aria-selected", String(selected));
-      if (selected) row.scrollIntoView({ block: "nearest" });
+      if (selected) revealIn(this.element, row);
     }
   }
 

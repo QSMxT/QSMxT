@@ -15,7 +15,8 @@ import type { View } from "../app/viewers.ts";
 import { customMasks } from "./datamodel.ts";
 import { axisOf, headerSlice, maskExtent, niftiHeader, outerEdge, readNifti, sliceAt, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
 import { runLabel } from "./runhead.ts";
-import { chiMap, runStatus, type Output, type RunState } from "./runview.ts";
+import { revealIn } from "../app/scroll.ts";
+import { chiMap, nearestEcho, runStatus, type Output, type RunState } from "./runview.ts";
 
 const NIFTI = /\.nii(\.gz)?$/i;
 /** The kinds of output a tile can show. */
@@ -356,8 +357,8 @@ export class QcGrid implements View {
     const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, column.source));
     const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
     if (echoed.length && (column.echo !== undefined || all.length === echoed.length)) {
-      const e = column.echo ?? 1;
-      return echoed.find((o) => new RegExp(`_echo-${e}_`).test(o.path)) ?? echoed[0];
+      // A run with fewer echoes: its nearest (past its last, its last).
+      return nearestEcho(echoed, column.echo);
     }
     const matches = all.filter((o) => !/_echo-\d+_/.test(o.path));
     return matches.find((o) => o.published) ?? matches.pop();
@@ -443,7 +444,7 @@ export class QcGrid implements View {
     for (const t of this.tiles.querySelectorAll<HTMLElement>(".qc-tile")) {
       const on = t.dataset.run === run;
       t.classList.toggle("linked", on);
-      if (on) t.scrollIntoView({ block: "nearest" });
+      if (on) revealIn(this.tiles, t);
     }
   }
 
