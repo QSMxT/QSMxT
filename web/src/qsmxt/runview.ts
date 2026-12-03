@@ -510,7 +510,7 @@ export class RunView implements View {
     const parts: HTMLElement[] = [name, many ? this.filter.element : this.selector.element];
     if (many) this.filter.render();
     // Back to every run's tile, from one run's images (Esc, Backspace or g too).
-    if (this.mode === "detail" && (s.finished || s.saved)) {
+    if (this.mode === "detail" && (s.finished || s.saved) && s.runs.length > 1) {
       const back = el("button", "run-head-button run-back", "← All runs");
       back.type = "button";
       back.title = "Every run's tile (Esc)";
@@ -935,7 +935,7 @@ export class RunView implements View {
     const runsHere = only ? [only] : s.runs.length ? s.runs : [];
     const inputs = grid ? this.inputsOf(runsHere[0] ?? "") : this.inputsOf(only ?? s.runs[0] ?? "");
     if (inputs.length) {
-      const li = this.stepItem({ run: "", step: "inputs", label: "Inputs", started: 0, seconds: undefined, cached: false } as unknown as Step, inputs, mark(inputs), compared);
+      const li = this.stepItem({ run: "", step: "inputs", label: "Inputs", started: 0, seconds: 0, cached: false } as Step, inputs, mark(inputs), compared);
       li.classList.add("run-inputs");
       li.querySelector(".run-step-time")?.replaceChildren();
       items.push(li);
