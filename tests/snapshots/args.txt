@@ -949,6 +949,12 @@
 --output -o value=OUTPUT num_args=1 action=Set
 --help -h num_args=0 action=Help
 
+## qsmxt compare
+<dir> value=DIR num_args=1 action=Set required
+--variants value=VARIANTS num_args=1 action=Append delimiter=','
+--sweep value=NAME num_args=1 action=Set
+--help -h num_args=0 action=Help
+
 ## qsmxt validate
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 --include value=INCLUDE num_args=1.. action=Append

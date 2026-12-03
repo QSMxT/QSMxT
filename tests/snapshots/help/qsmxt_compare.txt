@@ -1,0 +1,17 @@
+Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map
+
+Usage: qsmxt compare [OPTIONS] <DIR>
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+Options:
+      --variants <VARIANTS>
+          Compare these variants, comma-separated, by name (if omitted: every variant, or the sweep's)
+
+      --sweep <NAME>
+          Compare the variants this sweep made, into its folder (if omitted: into qsmxt-variants/compare/)
+
+  -h, --help
+          Print help
