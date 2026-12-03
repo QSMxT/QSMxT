@@ -69,12 +69,17 @@ fn is_input(item: &Item) -> bool {
 impl FileStore<'_> {
     /// Another step whose provenance names one of the files `step` now claims as its output no
     /// longer made what is there (its record is forgotten, or already was): it would be named
-    /// their maker. `written` are the files `step` wrote itself; `claimed` adds, in a variant's
-    /// run, the maps published from them. The return to the acquired grid writes its own files
-    /// in the store and publishes them over the earlier steps' maps, which still made what it
-    /// read: only what it wrote counts for it.
-    fn drop_stale_provenance(&self, step: &str, claimed: &[PathBuf], written: &[PathBuf]) -> crate::Result<()> {
-        let claimed = if step == "output_space" { written } else { claimed };
+    /// their maker. `claimed` are the files `step` wrote and, in a variant's run, the maps
+    /// published from them.
+    ///
+    /// Not for the return to the acquired grid: it rewrites the earlier steps' maps in place (or,
+    /// in a variant's run, publishes its own over them), and those steps still made what it read.
+    /// BIDS-Prov names it the maker of the maps, being later in [`crate::bids::bidsprov::STEPS`],
+    /// and links what it read to the steps that made it through their records.
+    fn drop_stale_provenance(&self, step: &str, claimed: &[PathBuf]) -> crate::Result<()> {
+        if step == "output_space" {
+            return Ok(());
+        }
         for &other in crate::bids::bidsprov::STEPS.iter().filter(|&&s| s != step && s != "output_space") {
             let stale = self.output.provenance_path(&self.run.key, other);
             let Ok(text) = fs_err::read_to_string(&stale) else { continue };
@@ -461,7 +466,7 @@ impl StageStore for FileStore<'_> {
             let written = path.parent().map_or(Ok(()), fs_err::create_dir_all)
                 .and_then(|()| fs_err::write(&path, serde_json::to_string_pretty(&prov).unwrap_or_default()))
                 .map_err(QsmxtError::from)
-                .and_then(|()| self.drop_stale_provenance(step, &claimed, &reused.files));
+                .and_then(|()| self.drop_stale_provenance(step, &claimed));
             if let Err(e) = written {
                 log::warn!(target: LOG_TARGET, "{}: could not record {step}'s provenance: {e}", self.run.key);
             }
@@ -660,7 +665,7 @@ impl StageStore for FileStore<'_> {
         }
         let prov_path = self.output.provenance_path(&self.run.key, c.step);
         write_step_provenance(&prov_path, c.step, c.algorithm, &recorded, &input_refs, &claimed, start)?;
-        self.drop_stale_provenance(c.step, &claimed, &outputs)?;
+        self.drop_stale_provenance(c.step, &claimed)?;
 
         // Whatever read this step's previous output is stale now that it has been recomputed with
         // other parameters, or for the first time (a step newly switched on, say), which the
