@@ -26,6 +26,32 @@ settings differ from the defaults)?* **Restore** puts them back in the form; **S
 (or `Esc`) leaves the form as QSMxT starts it. Nothing is restored unless you choose it, and the
 file is not replaced until you have answered. Set `QSMXT_SESSION_FILE` to keep it elsewhere.
 
+## Your own pipelines
+
+The Pipeline tab lists three groups: **DEFAULTS** (QSMxT's defaults), **CUSTOM PIPELINES** (yours)
+and **TOOLBOX PIPELINES**. QSMxT's defaults and the toolbox pipelines are read-only starting
+points; the header names the pipeline that is open (`Pipeline: MEDI toolbox`, `Pipeline: RTS,
+PDF, 7T`).
+
+- **New pipeline…** (`Enter`) asks what to start from (QSMxT's defaults or any other pipeline)
+  and a name, then shows the changes loading it makes; **Apply** opens it. From then on it is
+  saved as you change its settings, a second after you stop, to `~/.qsmxt/pipelines/` (see
+  [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/)).
+- **Changing a setting while a built-in pipeline is open** makes the one *Untitled pipeline*, at
+  the top of your pipelines, and the header says so. It is not saved anywhere until you press
+  `s` on it and give it a name; `x` discards it (asked first), going back to the settings you
+  started from. Changing a built-in pipeline again later replaces it. It is kept with your
+  [last session](#your-last-session).
+- **Opening** one of your pipelines (`Enter`) shows the changes it makes first, as for a toolbox
+  pipeline; nothing changes before **Apply**. The settings that belong to your data (orientation
+  groups, the tools whose derivatives are used) stay as they are.
+- On one of your pipelines: `n` renames it in place, `c` duplicates it (a copy to try something
+  on), `x` deletes it (asked first), `e` writes it to a file, `D` copies it into the dataset
+  (`code/qsmxt/pipelines/`, shown with a *dataset* tag), and `u` undoes every change since you
+  opened it. `i` imports a pipeline file.
+- Running with one of your pipelines open keeps its results as a named variant
+  (`--variant <name>`, see [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/)).
+
 ## Basic and Advanced settings
 
 The Reconstruction tab starts in **Basic** mode: each section shows the choices most people make
