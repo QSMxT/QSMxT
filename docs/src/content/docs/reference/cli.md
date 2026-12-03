@@ -575,9 +575,9 @@ qsmxt pipelines show [OPTIONS] <NAME>
 | `<NAME>` | The pipeline: a built-in id, a saved pipeline's name, or a file. Required. |
 | `--diff <PIPELINE>` | Compare with this pipeline instead of QSMxT's defaults. |
 | `--bids <BIDS>` | Also look in this BIDS dataset's pipelines. |
-| `--run <RUN>` | Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical scan: its echoes, field strength and grid, and whether its phase is in radians. |
+| `--run <RUN>` | Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical scan: its echoes, field strength and grid, and whether its phase is in radians. If omitted: planned on a typical scan, steps that depend on the data drawn as conditional. |
 | `--methods` | Print the methods text (Markdown) |
-| `--graph <FORMAT>` | Print the pipeline graph. Values: `svg`, `mermaid`, `json`, `text`. |
+| `--graph <FORMAT>` | Print the pipeline graph. If omitted: no graph (the settings, or what --methods or --json print) Values: `svg`, `mermaid`, `json`, `text`. |
 | `--json` | Print everything as one JSON object, for front ends. |
 
 ### `qsmxt pipelines save`
