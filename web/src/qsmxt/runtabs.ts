@@ -54,7 +54,7 @@ export function graphOf(vfs: Vfs, state: RunState, run: string | undefined): str
 }
 
 /** The pipeline graph QSMxT drew, in the page's colours (shadow DOM keeps its sheet to itself). */
-function graphBox(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement | undefined {
+export function graphBox(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement | undefined {
   const live = !state.finished && !state.saved;
   const graph = graphOf(vfs, state, run);
   if (!graph && !live) return undefined;
@@ -176,6 +176,14 @@ export function pipelineOverview(vfs: Vfs, state: RunState, openRun: (run: strin
 /** The Pipeline tab for one run: its graph, its step bars, warnings and memory over time. */
 export function pipelinePanel(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement {
   const panel = el("div", "run-pipeline");
+  const side = stepsSide(vfs, state, run);
+  const graph = graphBox(vfs, state, run);
+  panel.append(...(graph ? [graph] : []), side);
+  return panel;
+}
+
+/** One run's (or every run's) step times, warnings and memory over time. */
+export function stepsSide(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement {
   const side = el("div", "run-pipeline-side");
   const one = state.runs.length > 1 ? run : undefined;
   const ran = state.steps.filter((x) => !x.cached && x.seconds !== undefined && !x.failed && (!one || x.run === one));
@@ -210,9 +218,7 @@ export function pipelinePanel(vfs: Vfs, state: RunState, run: string | undefined
   const resources = which ? readResources(vfs, state.outputDir, which) : undefined;
   if (resources && (resources.samples.length || resources.steps.length)) side.append(resourceChart(resources));
   else side.append(el("p", "muted", "No resource data for this run."));
-  const graph = graphBox(vfs, state, run);
-  panel.append(...(graph ? [graph] : []), side);
-  return panel;
+  return side;
 }
 
 /** The Methods tab's content: the methods text, rendered, with Copy. */

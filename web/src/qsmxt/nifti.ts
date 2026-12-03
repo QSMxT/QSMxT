@@ -297,3 +297,46 @@ export function slice(v: Volume, plane: Plane, fraction: number): { width: numbe
   for (let r = 0; r < nz; r++) for (let c = 0; c < ny; c++) values[r * ny + c] = value(x, c, nz - 1 - r);
   return { width: ny, height: nz, values, aspect: v.pixdim[2] / v.pixdim[1] };
 }
+
+/**
+ * A − B as a NIfTI (float32, A's header): two images on the same grid (a reconstruction's χ and
+ * another's of the same run). Undefined when their grids differ or a type cannot be read.
+ */
+export function differenceNifti(a: Uint8Array, b: Uint8Array): Uint8Array | undefined {
+  const raw = (x: Uint8Array) => (x[0] === 0x1f && x[1] === 0x8b ? gunzipSync(x) : x);
+  const ra = raw(a);
+  const rb = raw(b);
+  const read = (r: Uint8Array) => {
+    const v = new DataView(r.buffer, r.byteOffset, r.byteLength);
+    const le = v.getInt32(0, true) === 348;
+    const dims = [1, 2, 3].map((i) => v.getInt16(40 + 2 * i, le));
+    const type = v.getInt16(70, le);
+    const offset = Math.round(v.getFloat32(108, le));
+    let slope = v.getFloat32(112, le);
+    const inter = v.getFloat32(116, le) || 0;
+    if (!slope) slope = 1;
+    const n = dims[0] * dims[1] * dims[2];
+    const reader = READERS[type];
+    if (!reader || offset + reader[0] * n > r.byteLength) return undefined;
+    const [size, get] = reader;
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = get(v, offset + i * size, le) * slope + inter;
+    return { v, le, dims, offset, out };
+  };
+  const A = read(ra);
+  const B = read(rb);
+  if (!A || !B || A.dims.join() !== B.dims.join()) return undefined;
+  const n = A.out.length;
+  const bytes = new Uint8Array(A.offset + 4 * n);
+  bytes.set(ra.subarray(0, A.offset));
+  const h = new DataView(bytes.buffer);
+  h.setInt16(70, 16, A.le);
+  h.setInt16(72, 32, A.le);
+  h.setFloat32(112, 1, A.le);
+  h.setFloat32(116, 0, A.le);
+  for (let i = 0; i < n; i++) {
+    const d = A.out[i] - B.out[i];
+    h.setFloat32(A.offset + 4 * i, Number.isFinite(d) ? d : 0, A.le);
+  }
+  return bytes;
+}

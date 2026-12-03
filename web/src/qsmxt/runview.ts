@@ -5,12 +5,14 @@
  * methods text QSMxT wrote.
  */
 import { DatasetView } from "./datasetview.ts";
-import { ask } from "../app/ui.ts";
+import { ask, askText } from "../app/ui.ts";
+import { quote } from "./guide.ts";
+import type { Candidate } from "./compare.ts";
 import { shownPaths } from "../app/paths.ts";
 import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
-import { AnalysisPanel } from "./analysis.ts";
+import { AnalysisPanel, hasStats } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
 import { cachedStep } from "./results.ts";
 import { MaskControl } from "./maskcontrol.ts";
@@ -20,11 +22,13 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
-import { ReadmePanel } from "./readme.ts";
+import { OverviewPanel } from "./overview.ts";
+import { PipelineView } from "./pipelineview.ts";
+import { clock, differsOf, reconsOf, whenRan, type Recon } from "./recon.ts";
 import { processingTable, runSteps } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
-import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
+import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
@@ -220,6 +224,14 @@ export interface RunViewHost {
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
+  /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
+  quiet?(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** Runs a qsmxt command line in a job tab; its exit code. */
+  command?(line: string): Promise<number | undefined>;
+  /** Deletes a results folder (a reconstruction), asking first. */
+  deleteData?(path: string): void;
+  /** The dataset's view made again (its reconstructions changed). */
+  refresh?(bids: string): void;
   /** The TUI on dataset `bids`, its run filter on `runs`. */
   tuiOn?(bids: string, runs: string[]): void;
   /** Deletes run `run`'s results in `deriv`, asking first. */
@@ -334,7 +346,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "images" | "readme" | "pipeline" | "analysis" | "methods";
+type Tab = "overview" | "images" | "pipeline";
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -352,7 +364,7 @@ export class RunView implements View {
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
-  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), readme: el("div", "run-tab-panel"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
+  private readonly panels: Record<Tab, HTMLElement> = { overview: el("div", "run-tab-panel"), images: el("div", "run-images"), pipeline: el("div", "run-tab-panel") };
   private tab: Tab = "images";
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
@@ -452,7 +464,7 @@ export class RunView implements View {
     this.buildImages();
     this.buildData();
     this.renderTable();
-    for (const [tab, label] of [["images", "Data"], ["readme", "README"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
+    for (const [tab, label] of [["overview", "Overview"], ["images", "Data"], ["pipeline", "Pipeline"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
       b.role = "tab";
@@ -462,7 +474,7 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.panels.images, this.panels.readme, this.panels.pipeline, this.panels.analysis, this.panels.methods);
+    this.element.append(this.head, this.errors, this.panels.overview, this.panels.images, this.panels.pipeline);
     if (this.viewer.niivue) {
       this.probe = new Probe(this.viewer.niivue, {
         units: () => this.base?.units ?? undefined,
@@ -500,7 +512,7 @@ export class RunView implements View {
     head.append(el("h3", "", "Steps and outputs"), follow);
     if (this.state.saved) follow.hidden = true;
     this.details.hidden = true;
-    side.append(head, this.timeline, this.details);
+    side.append(this.showingBox, head, this.timeline, this.details);
     const main = el("div", "run-main");
     this.maskControl.element.hidden = true;
     this.caption.append(this.captionText, this.maskControl.element);
@@ -510,12 +522,14 @@ export class RunView implements View {
     // The grid takes the viewer's place; the steps sidebar stays (it chooses what the tiles show).
     this.mainEl = main;
     this.body.append(this.gridBox, side);
-    this.panels.images.append(this.body);
+    this.compareBar.hidden = true;
+    this.panels.images.append(this.compareBar, this.body);
     this.gridArea.hidden = true;
   }
 
   /** Every run's tile (qcgrid.ts); a click opens that run here. */
   private showGrid(): void {
+    this.leaveAnalysis();
     this.renderTable();
     const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}|${!!this.table}`;
     if (!this.grid || sig !== this.gridSig) {
@@ -549,37 +563,63 @@ export class RunView implements View {
   }
 
   /**
-   * The Pipeline tab: every run's steps (several runs), or one run's (`pipelineRun`, or the only
-   * one), with ← All runs back.
+   * The Pipeline tab, for the active reconstruction: its header (name, kind, when, how long, QSMxT's
+   * version, the run it is planned on), its graph (as the run drew it, else as planned), its
+   * settings against QSMxT's defaults, its methods text (provisional while it runs), and the
+   * steps' times and memory. With the inputs active: QSMxT defaults' planned pipeline.
    */
   private renderPipeline(): void {
+    const token = ++this.pipelineToken;
+    const s = this.state;
     const st = this.activeState();
-    const several = st.runs.length > 1;
-    if (several && !this.pipelineRun) {
-      this.fill("pipeline", pipelineOverview(this.host.vfs, st, (run) => {
-        this.pipelineRun = run;
-        this.renderPipeline();
-      }));
+    const run = this.pipelineRun ?? (this.tableChosen.length === 1 ? this.tableChosen[0] : undefined) ?? this.selected ?? s.runs[0];
+    const note = (t: string) => this.host.note?.(t);
+    const quiet = this.host.quiet;
+    const going = !st.saved && !st.finished;
+    const config = `${st.outputDir}/pipeline_config.toml`;
+    // Without `qsmxt pipelines show` (or a recorded configuration): the run's own files alone.
+    if (!quiet || (this.activeSource !== "" && !this.host.vfs.exists(config))) {
+      const box = el("div", "run-pipeline-tab");
+      box.append(pipelinePanel(this.host.vfs, st, s.runs.length > 1 ? run : undefined), methodsPanel(this.host.vfs, st, note));
+      this.panels.pipeline.replaceChildren(box);
       return;
     }
-    const run = this.pipelineRun ?? this.selected;
-    const children: HTMLElement[] = [];
-    if (several) {
-      const back = el("button", "run-head-button run-back", "← All runs");
-      back.type = "button";
-      back.addEventListener("click", () => {
-        this.pipelineRun = undefined;
-        this.renderPipeline();
-      });
-      children.push(el("div", "run-pipeline-bar"));
-      children[0].append(back, el("strong", "", runLabel(run ?? "")));
+    const host = { quiet, note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
+    if (this.activeSource === "") {
+      const view = new PipelineView(host, "qsmxt-defaults", s.bidsDir, undefined, { run, note: `No reconstruction chosen (Inputs): QSMxT defaults' pipeline, planned on ${runLabel(run ?? "")}. Choose a reconstruction in the Data tab's Showing list to see its own.` });
+      this.panels.pipeline.replaceChildren(view.element);
+      return;
     }
-    children.push(pipelinePanel(this.host.vfs, st, run));
-    this.fill("pipeline", ...children);
+    const recon = this.recons().find((r) => r.deriv === st.outputDir);
+    const steps = stepsSide(this.host.vfs, st, s.runs.length > 1 ? run : undefined);
+    const extra = el("section", "pipeline-view-steps");
+    extra.append(el("h3", "", "Steps and memory"), steps);
+    const version = (() => {
+      try {
+        const d = JSON.parse(new TextDecoder().decode(this.host.vfs.readFile(`${st.outputDir}/dataset_description.json`))) as { GeneratedBy?: { Name?: string; Version?: string }[] };
+        return d.GeneratedBy?.find((g) => /qsmxt/i.test(g.Name ?? ""))?.Version;
+      } catch {
+        return undefined;
+      }
+    })();
+    void whenRan(this.host.vfs, st.outputDir, recon?.seconds ?? 0).then((w) => {
+      if (token !== this.pipelineToken) return;
+      const when = going ? "running now" : w ? `ran ${clock(w.start)}${w.approx ? " (approx.)" : ""}` : "";
+      const facts = [[when, recon?.seconds ? seconds(recon.seconds) : "", version ? `QSMxT ${version}` : "", run ? `planned on ${runLabel(run)}` : ""].filter(Boolean).join(" · ")];
+      const view = new PipelineView(host, config, s.bidsDir, undefined, {
+        run, title: recon?.name ?? st.variant ?? "QSMxT results", kind: recon?.kind, facts,
+        graph: graphBox(this.host.vfs, st, s.runs.length > 1 ? run : undefined),
+        methods: methodsPanel(this.host.vfs, st, note), extra,
+      });
+      this.panels.pipeline.replaceChildren(view.element);
+    });
   }
+
+  private pipelineToken = 0;
 
   /** One run's images and steps, from the grid (or a link to that run). */
   openDetail(run?: string): void {
+    this.leaveAnalysis();
     this.mode = "detail";
     const fromGrid = !this.gridArea.hidden;
     // One run: its viewer alone (several runs' panes, if shown, go).
@@ -607,18 +647,6 @@ export class RunView implements View {
     this.shown();
   }
 
-  /** A tab's contents, under the name of the pipeline they are of (in a view of several). */
-  private fill(tab: "pipeline" | "analysis" | "methods", ...children: HTMLElement[]): void {
-    const s = this.state;
-    if (s.sources && s.sources.length) {
-      const name = s.sources.find((x) => x.deriv === this.activeSource)?.name ?? s.sources[0].name;
-      const head = el("p", "run-tab-pipeline", name);
-      head.title = `${this.activeSource ?? ""}: click an output of another pipeline in the sidebar to see its`;
-      children.unshift(head);
-    }
-    this.panels[tab].replaceChildren(...children);
-  }
-
   private showTab(tab: Tab): void {
     this.tab = tab;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) {
@@ -629,20 +657,8 @@ export class RunView implements View {
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
     this.renderHead();
     if (tab === "pipeline") this.renderPipeline();
-    if (tab === "readme") {
-      this.readme?.dispose();
-      this.readme = new ReadmePanel({ vfs: this.host.vfs, canWrite: this.host.canWrite ?? true, report: this.host.report?.(this.state.bidsDir), note: (t) => this.host.note?.(t) }, this.state.bidsDir);
-      this.panels.readme.replaceChildren(this.readme.element);
-    }
-    if (tab === "methods") this.fill("methods", methodsPanel(this.host.vfs, this.activeState(), (t) => this.host.note?.(t)));
-    if (tab === "analysis") {
-      // One run's statistics in its detail; every run's from the grid.
-      const panel = new AnalysisPanel({
-        vfs: this.host.vfs, tuiSection: this.host.tuiSection, openRun: (run) => this.selectRun(run),
-        save: (bytes, name, type) => this.host.save?.(bytes, name, type),
-      }, this.activeState(), this.mode === "detail" && this.state.runs.length > 1 ? this.selected : undefined);
-      this.fill("analysis", panel.element);
-    }
+    if (tab === "overview") this.renderOverview();
+    if (tab === "images" && this.comparing.length >= 2 && this.topView === "images" && !this.viewSig.startsWith("cmp:")) this.showCompareImages();
     if (tab === "images") {
       if (this.mode === "grid") return;
       else this.shown();
@@ -739,8 +755,9 @@ export class RunView implements View {
     // Pipeline, Analysis and Methods: only with results (a run going: its planned graph and
     // methods text from the start).
     const going = !s.saved && !s.finished;
-    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="readme"]')) b.hidden = !s.bidsDir || !s.sources;
-    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) if (["pipeline", "analysis", "methods"].includes(b.dataset.tab ?? "")) b.hidden = !s.steps.length && !(going && b.dataset.tab !== "analysis");
+    // Overview: a dataset's (its reconstructions); Pipeline: with results, a run going, or a dataset.
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="overview"]')) b.hidden = !s.bidsDir || !s.sources || !s.saved;
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="pipeline"]')) b.hidden = !s.steps.length && !going && !s.sources;
     // Why each failed run failed (or the run as a whole, without per-run events).
     const errors = s.runs.map((r) => [r, s.done?.[r]?.error] as const).filter(([, e]) => e);
     const lines = errors.map(([r, e]) => el("p", "run-error", `${runLabel(r)}: ${e}`));
@@ -794,9 +811,17 @@ export class RunView implements View {
 
   /** Opens the section of results folder `deriv` (View results), on its χ map. */
   showSource(deriv: string): void {
-    if (!this.state.sources?.some((x) => x.deriv === deriv)) return;
-    this.collapsed.delete(deriv);
+    if (deriv !== "" && !this.state.sources?.some((x) => x.deriv === deriv)) return;
     this.setActive(deriv);
+    if (deriv === "") {
+      // The inputs: the last echo's magnitude on every tile (or the viewer).
+      const run = this.selected ?? this.state.runs[0];
+      const magnitude = run ? this.inputsOf(run).filter((o) => o.label === "Magnitude (input)").pop() : undefined;
+      if (this.mode === "grid" && this.grid && magnitude) this.grid.setOutput(magnitude.label, echoOf(magnitude.path), "");
+      else if (magnitude) this.show(magnitude);
+      this.renderSteps();
+      return;
+    }
     const chi = chiMap(this.activeState(), this.selected);
     if (this.mode === "grid" && this.grid && chi) this.grid.setOutput(chi.label, undefined, deriv);
     else if (chi) this.show(chi);
@@ -840,14 +865,14 @@ export class RunView implements View {
 
   private readonly onKey: (event: KeyboardEvent) => void;
   private tabTimer: ReturnType<typeof setTimeout> | undefined;
-  private readme: ReadmePanel | undefined;
+  private overview: OverviewPanel | undefined;
 
   dispose(): void {
     document.removeEventListener("keydown", this.onKey);
     this.probe?.dispose();
     this.grid?.dispose();
     this.compare?.dispose();
-    this.readme?.dispose();
+    this.overview?.dispose();
     this.viewer.dispose?.();
   }
 
@@ -943,9 +968,9 @@ export class RunView implements View {
     this.renderSteps();
     // Pipeline and Methods: QSMxT rewrites the graph and methods text as runs finish (read again
     // once the new files have arrived).
-    if ((event.event === "run_done" || event.event === "run_finished") && (this.tab === "pipeline" || this.tab === "methods")) {
+    if ((event.event === "run_done" || event.event === "run_finished") && this.tab === "pipeline") {
       clearTimeout(this.tabTimer);
-      this.tabTimer = setTimeout(() => { if (this.tab === "pipeline" || this.tab === "methods") this.showTab(this.tab); }, 1000);
+      this.tabTimer = setTimeout(() => { if (this.tab === "pipeline") this.showTab(this.tab); }, 1000);
     }
     // The Data view's table: each run's status as it goes.
     if (!s.saved) {
@@ -1146,6 +1171,7 @@ export class RunView implements View {
    * same output (`like`, else what the grid showed, else χ), crosshairs linked, one window.
    */
   private showRuns(runs: string[], like?: Output): void {
+    this.leaveAnalysis();
     const fromGrid = !this.gridArea.hidden;
     const col = fromGrid ? this.grid?.choice.columns[0] : undefined;
     const fromCol = (run: string) => col?.label ? nearestEcho([...this.inputsOf(run), ...this.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || this.srcOf(x) === col.source)), col.echo) : undefined;
@@ -1184,7 +1210,6 @@ export class RunView implements View {
 
   /** The section shown in Pipeline, Analysis and Methods: the selected output's (else the first). */
   private activeSource: string | undefined;
-  private readonly collapsed = new Set<string>();
 
   /**
    * The sidebar: the inputs on top, then a section per pipeline with results (the active one open,
@@ -1219,13 +1244,10 @@ export class RunView implements View {
     }
     const sources = this.sources();
     this.activeSource ??= s.sources?.length ? s.outputDir : sources[0]?.deriv;
-    for (const src of sources) {
+    this.renderShowing();
+    // The Showing list chooses the reconstruction; its steps and outputs here (the inputs: none).
+    for (const src of s.sources ? sources.filter((x) => x.deriv === this.activeSource) : sources) {
       const steps = s.steps.filter((x) => this.srcOf(x) === src.deriv);
-      // Saved results: only sections with results; a sweep going: every variant's from the start.
-      if (!steps.length && sources.length > 1 && (s.saved || s.finished)) continue;
-      const open = !this.collapsed.has(src.deriv) && (sources.length === 1 || src.deriv === this.activeSource || this.opened.has(src.deriv));
-      items.push(this.sectionHead(src, steps, open, grid));
-      if (!open) continue;
       // A run going: the steps still to come too (planned), dimmed.
       const part = s.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
       if (grid && s.runs.length > 1) {
@@ -1325,53 +1347,6 @@ export class RunView implements View {
     head.title = skipped ? `${p.label}: not run` : `${p.label}: to come${p.only_when ? ` (only when ${p.only_when})` : ""}`;
     li.append(head);
     return li;
-  }
-
-  /** Sections opened by hand (besides the active one). */
-  private readonly opened = new Set<string>();
-
-  /** A pipeline's section head: its name, its total time, open or closed, its ⋯ menu. */
-  private sectionHead(src: { deriv: string; name: string }, steps: Step[], open: boolean, grid: boolean): HTMLElement {
-    const li = el("li", `run-section${src.deriv === this.activeSource ? " active" : ""}`);
-    const toggle = el("button", "run-section-toggle", `${open ? "▾" : "▸"} ${src.name}`);
-    toggle.type = "button";
-    toggle.title = src.deriv;
-    toggle.addEventListener("click", () => {
-      if (open) {
-        this.collapsed.add(src.deriv);
-        this.opened.delete(src.deriv);
-      } else {
-        this.collapsed.delete(src.deriv);
-        this.opened.add(src.deriv);
-      }
-      this.renderSteps();
-    });
-    // Its time: the run's total, or (the grid) the median run's.
-    const perRun = new Map<string, number>();
-    for (const x of steps) if (!x.cached) perRun.set(x.run, (perRun.get(x.run) ?? 0) + (x.seconds ?? 0));
-    const totals = [...perRun.values()].sort((a, b) => a - b);
-    const total = grid || !this.selected ? totals[Math.floor(totals.length / 2)] : perRun.get(this.selected);
-    const more = el("button", "run-section-more", "⋯");
-    more.type = "button";
-    more.title = `${src.name}: download, re-run`;
-    more.addEventListener("click", () => popupMenu(more, this.sectionMenu(src, more)));
-    li.append(toggle, el("span", "run-section-time", total ? seconds(total) : ""), more);
-    return li;
-  }
-
-  /** A pipeline's menu: its downloads, and Re-run failed when some of its runs failed. */
-  private sectionMenu(src: { deriv: string; name: string }, anchor: HTMLElement): MenuEntry[] {
-    const s = this.state;
-    const run = this.selected ?? s.runs[0];
-    const items: MenuEntry[] = [];
-    if (run && this.host.downloadRun) items.push([`Download ${src.name} · this run`, () => this.host.downloadRun?.({ ...s, outputDir: src.deriv }, run)]);
-    items.push([`Download ${src.name} · all runs`, () => this.host.download(src.deriv)]);
-    const part = this.state.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
-    const failed = part.runs.filter((r) => runStatus(part, r) === "failed");
-    if (failed.length && this.host.rerun) items.push([`Re-run failed (${failed.length})`, () => this.host.rerun?.({ ...s, outputDir: src.deriv }, failed)]);
-    const masks = this.maskButton?.count ?? 0;
-    if (masks) items.push([`Custom masks (${masks})…`, () => this.maskButton?.showList(anchor)]);
-    return items;
   }
 
   /** The grid's steps of one pipeline: a step once (median time), an output once with its count. */
@@ -1520,7 +1495,9 @@ export class RunView implements View {
       if ((e.target as HTMLElement).closest(".qc-tile, button, input, select, label, .qc-controls, .qc-windows, .qc-colourbars")) return;
       this.table?.clearSelection();
     });
-    this.gridPane.append(this.gridArea, this.mainEl);
+    this.analysisBox.hidden = true;
+    this.viewSwitch.hidden = true;
+    this.gridPane.append(this.viewSwitch, this.gridArea, this.mainEl, this.analysisBox);
     this.caption.prepend(this.detailBack);
     this.dataBox.append(this.gridPane, this.splitter, this.tablePane);
     this.gridBox.append(this.dataBox);
@@ -1583,18 +1560,11 @@ export class RunView implements View {
         this.tableRuns = runs;
         if (changed) this.syncGrid();
         if (changed) this.renderProcessing(true);
+        if (changed) this.analysis?.setScope(this.scope());
       },
       // The table's selection (the one truth): one run, its viewer above; several, theirs side by
       // side; none, every row's tiles. The view changes only when the selection does.
-      onSelect: (runs) => {
-        this.grid?.markSelected(runs);
-        this.renderProcessing(true);
-        if (runs.join() === this.viewSig) return this.syncGrid();
-        const mode = viewMode(runs);
-        if (mode === "single") return this.openDetail(runs[0]);
-        if (mode === "multi") return this.showRuns(runs);
-        this.showGrid();
-      },
+      onSelect: (runs) => this.applySelection(runs),
       hover: (run) => this.grid?.highlight(run),
       context: (run: string, anchor: HTMLElement) => this.runContext(run, anchor),
       ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
@@ -1675,18 +1645,384 @@ export class RunView implements View {
     this.renderSteps();
   }
 
+
+  // The Dataset view: its reconstructions, the Overview, the Showing list, comparing, Analysis.
+
+  /** The reconstructions (results folders) this view shows, in order, each with its colour. */
+  private recons(): Recon[] {
+    return reconsOf(this.host.vfs, this.state);
+  }
+
+  /** What the runs table says: the runs it shows, and those chosen. */
+  private scope(): { runs: string[]; chosen: string[] } {
+    return { runs: this.tableRuns ?? this.state.runs, chosen: this.tableChosen };
+  }
+
+  /**
+   * The table's selection (the one truth): one run, its viewer above; several, theirs side by side;
+   * none, every row's tiles. Comparing reconstructions: their runs × reconstructions. In Analysis:
+   * the statistics focus on them.
+   */
+  private applySelection(runs: string[]): void {
+    this.grid?.markSelected(runs);
+    this.renderProcessing(true);
+    this.analysis?.setScope(this.scope());
+    if (this.topView === "analysis") return;
+    if (this.comparing.length >= 2) return this.showCompareImages();
+    if (runs.join() === this.viewSig) return this.syncGrid();
+    const mode = viewMode(runs);
+    if (mode === "single") return this.openDetail(runs[0]);
+    if (mode === "multi") return this.showRuns(runs);
+    this.showGrid();
+  }
+
+  /** The Overview tab. */
+  private renderOverview(): void {
+    this.overview?.dispose();
+    const s = this.state;
+    const h = this.host;
+    this.overview = new OverviewPanel({
+      vfs: h.vfs, quiet: (a) => (h.quiet ? h.quiet(a) : Promise.resolve({ code: 1, stdout: "" })), note: (t) => h.note?.(t), canWrite: h.canWrite ?? true,
+      view: (deriv) => this.viewSource(deriv),
+      details: (deriv) => {
+        this.setActive(deriv);
+        this.showTab("pipeline");
+      },
+      compared: (deriv) => this.comparing.includes(deriv),
+      toggleCompare: (deriv) => {
+        this.toggleCompare(deriv);
+        this.renderOverview();
+      },
+      showProblems: () => this.showProblems(),
+      ...(h.runOn ? { runPipeline: (anchor: HTMLElement) => h.runOn?.(s.bidsDir, [], anchor) } : {}),
+      menu: (r, anchor) => this.reconMenu(r, anchor),
+    }, s.bidsDir, h.report?.(s.bidsDir), this.recons());
+    this.panels.overview.replaceChildren(this.overview.element);
+  }
+
+  /** Opens the Overview (a dataset opened by View dataset). */
+  openOverview(): void {
+    if (this.state.sources && this.state.saved) this.showTab("overview");
+  }
+
+  /** The Data tab on a reconstruction ("": the inputs). */
+  private viewSource(deriv: string, toTab = true): void {
+    if (toTab && this.tab !== "images") this.showTab("images");
+    if (this.mode !== "grid" && !this.viewSig.startsWith("cmp:") && this.topView === "images" && !this.tableChosen.length) this.showGrid();
+    this.showSource(deriv);
+    this.renderShowing();
+  }
+
+  /** A reconstruction's menu: re-run (all, or the failed), download, rename or name, delete. */
+  private reconMenu(r: Recon, anchor: HTMLElement): MenuEntry[] {
+    const h = this.host;
+    const s = this.state;
+    const st = r.state;
+    const items: MenuEntry[] = [];
+    const ran = st.runs.filter((x) => st.steps.some((y) => y.run === x));
+    const failed = st.runs.filter((x) => runStatus(st, x) === "failed");
+    if (h.rerun && ran.length) items.push([`Re-run (${ran.length} run${ran.length === 1 ? "" : "s"})`, () => h.rerun?.({ ...s, outputDir: r.deriv }, ran)]);
+    if (h.rerun && failed.length) items.push([`Re-run failed (${failed.length})`, () => h.rerun?.({ ...s, outputDir: r.deriv }, failed)]);
+    items.push(["Download", () => h.download(r.deriv)]);
+    if (r.unnamed && h.command) {
+      items.push(["Name this…", () => void (async () => {
+        const name = await askText("Name these results (they move to derivatives/qsmxt-variants/<name>):", "");
+        if (!name) return;
+        const code = await h.command?.(`qsmxt variants keep ${quote(s.bidsDir)} ${quote(name)}`);
+        if (code === 0) h.refresh?.(s.bidsDir);
+      })()]);
+    } else if (!r.unnamed && h.canWrite !== false) {
+      items.push(["Rename…", () => void (async () => {
+        const name = await askText(`Rename “${r.name}” to:`, r.name);
+        if (!name || name === r.name) return;
+        const path = `${r.deriv}/variant.json`;
+        try {
+          const v = JSON.parse(new TextDecoder().decode(await h.vfs.load(path))) as Record<string, unknown>;
+          v.name = name;
+          h.vfs.writeFile(path, new TextEncoder().encode(`${JSON.stringify(v, null, 2)}\n`));
+          h.note?.(`Renamed to “${name}”`);
+          setTimeout(() => h.refresh?.(s.bidsDir), 300);
+        } catch (error) {
+          h.note?.(`Could not rename: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      })()]);
+    }
+    const masks = this.maskButton?.count ?? 0;
+    if (masks) items.push([`Custom masks (${masks})…`, () => this.maskButton?.showList(anchor)]);
+    if (h.deleteData) items.push([`Delete ${r.name}…`, () => h.deleteData?.(r.deriv), { danger: true }]);
+    return items;
+  }
+
+  /** The Showing list: the inputs and each reconstruction (click: show it; ⇄: compare it). */
+  private readonly showingBox = el("div", "run-showing");
+
+  private renderShowing(): void {
+    const s = this.state;
+    this.showingBox.hidden = !s.sources;
+    if (!s.sources) return;
+    const list = el("ul", "showing-list");
+    const row = (deriv: string, name: string, colour: string, count: string, recon?: Recon): HTMLElement => {
+      const li = el("li", `showing-row${deriv === this.activeSource ? " active" : ""}`);
+      const main = el("button", "showing-main");
+      main.type = "button";
+      const dot = el("span", "recon-dot");
+      dot.style.background = colour;
+      main.append(dot, el("span", "showing-name", name), el("span", "showing-count", count));
+      main.title = recon ? `${name} · ${recon.kind}\nClick: show it · right-click: its menu` : "The runs' input images";
+      main.addEventListener("click", () => this.viewSource(deriv, false));
+      li.append(main);
+      if (recon) {
+        main.addEventListener("contextmenu", (e) => {
+          e.preventDefault();
+          popupMenu(main, this.reconMenu(recon, main));
+        });
+        const on = this.comparing.includes(deriv);
+        const cmp = el("button", `showing-compare${on ? " on" : ""}`, "⇄");
+        cmp.type = "button";
+        cmp.title = on ? "Out of the comparison" : "Into the comparison: side by side with the others (two or more)";
+        cmp.addEventListener("click", () => this.toggleCompare(deriv));
+        li.append(cmp);
+      }
+      return li;
+    };
+    list.append(row("", "Inputs", "#6b7385", `${s.runs.length}`));
+    for (const r of this.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.failed ? ` · ${r.failed} ✗` : ""}`, r));
+    const parts: HTMLElement[] = [el("h3", "", "Showing"), list];
+    if (this.comparing.length >= 2) parts.push(this.differPanel());
+    this.showingBox.replaceChildren(...parts);
+  }
+
+  /** Comparing: the settings the compared reconstructions set differently, and the report. */
+  private differPanel(): HTMLElement {
+    const box = el("div", "showing-differs");
+    const head = el("h3", "", "Settings that differ");
+    box.append(head, el("p", "muted", "Reading their settings…"));
+    const recons = this.recons().filter((r) => this.comparing.includes(r.deriv));
+    const report = this.reportHtml();
+    const link = report ? el("button", "run-hint-link", "Open report.html") : undefined;
+    link?.addEventListener("click", () => this.host.openFile(report!, "view"));
+    const quiet = this.host.quiet;
+    if (!quiet) {
+      box.replaceChildren(head, el("p", "muted", "Not available here."), ...(link ? [link] : []));
+      return box;
+    }
+    void Promise.all(recons.map((r) => differsOf(quiet, this.host.vfs, r.deriv))).then((lists) => {
+      const paths = new Map<string, { label: string; from: string }>();
+      for (const l of lists) for (const d of l ?? []) if (!paths.has(d.path)) paths.set(d.path, { label: d.label, from: d.from });
+      const rows: HTMLElement[] = [];
+      for (const [path, { label, from }] of paths) {
+        const values = lists.map((l) => l?.find((d) => d.path === path)?.to ?? from);
+        if (new Set(values).size < 2) continue;
+        const div = el("div", "differs-row");
+        div.title = path;
+        div.append(el("strong", "", label));
+        values.forEach((v, i) => {
+          const line = el("div", "differs-val");
+          const dot = el("span", "recon-dot");
+          dot.style.background = recons[i].colour;
+          line.append(dot, `${recons[i].name}: ${v}${v === from ? " (default)" : ""}`);
+          div.append(line);
+        });
+        rows.push(div);
+      }
+      box.replaceChildren(head, ...(rows.length ? rows : [el("p", "muted", lists.some((l) => !l) ? "A recorded configuration could not be read." : "The same settings.")]), ...(link ? [link] : []));
+    });
+    return box;
+  }
+
+  /** The newest `report.html` QSMxT wrote comparing this dataset's variants (qsmxt compare, sweeps). */
+  private reportHtml(): string | undefined {
+    let best: [number, string] | undefined;
+    try {
+      for (const [path, node] of this.host.vfs.walk(`${this.state.bidsDir}/derivatives/qsmxt-variants`)) {
+        if (path.endsWith("/report.html") && (!best || node.mtime > best[0])) best = [node.mtime, path];
+      }
+    } catch {}
+    return best?.[1];
+  }
+
+  /** Reconstructions side by side (two or more ⇄). */
+  private comparing: string[] = [];
+  /** Comparing: a column of the first two's difference (A − B). */
+  private diffColumn = false;
+  private readonly compareBar = el("div", "compare-mode-bar");
+
+  private toggleCompare(deriv: string): void {
+    this.comparing = this.comparing.includes(deriv) ? this.comparing.filter((d) => d !== deriv) : [...this.comparing, deriv];
+    this.compareChanged();
+  }
+
+  private compareChanged(): void {
+    this.renderCompareBar();
+    this.renderShowing();
+    this.renderViewSwitch();
+    if (this.topView === "analysis") this.renderAnalysis();
+    else if (this.comparing.length >= 2) {
+      if (this.tab === "images") this.showCompareImages();
+    } else if (this.viewSig.startsWith("cmp:")) this.applySelectionAfterCompare();
+  }
+
+  /** Back from comparing: what the selection shows. */
+  private applySelectionAfterCompare(): void {
+    this.viewSig = "";
+    const runs = this.tableChosen;
+    if (runs.length === 1) this.openDetail(runs[0]);
+    else if (runs.length > 1) this.showRuns(runs);
+    else this.showGrid();
+  }
+
+  private renderCompareBar(): void {
+    const bar = this.compareBar;
+    bar.hidden = this.comparing.length < 2;
+    if (bar.hidden) return bar.replaceChildren();
+    const recons = this.recons().filter((r) => this.comparing.includes(r.deriv));
+    const names = el("span", "compare-mode-names");
+    for (const r of recons) {
+      const dot = el("span", "recon-dot");
+      dot.style.background = r.colour;
+      names.append(dot, el("span", "", r.name));
+    }
+    const diff = el("label", "compare-mode-diff");
+    const box = el("input");
+    box.type = "checkbox";
+    box.checked = this.diffColumn;
+    box.addEventListener("change", () => {
+      this.diffColumn = box.checked;
+      if (this.topView === "images" && this.tab === "images") this.showCompareImages();
+    });
+    diff.title = `A column of ${recons[0]?.name ?? "A"} − ${recons[1]?.name ?? "B"}, in a diverging map`;
+    diff.append(box, " Difference column (A − B)");
+    const stop = el("button", "run-head-button", "Stop comparing");
+    stop.type = "button";
+    stop.addEventListener("click", () => {
+      this.comparing = [];
+      this.compareChanged();
+    });
+    bar.replaceChildren(el("strong", "", `Comparing ${recons.length} reconstructions`), names, el("span", "run-head-gap"), diff, stop);
+  }
+
+  /** Comparing, Images: rows = runs (the chosen, else the table's first four), columns = reconstructions. */
+  private showCompareImages(): void {
+    if (this.comparing.length < 2 || this.topView !== "images") return;
+    const recons = this.recons().filter((r) => this.comparing.includes(r.deriv));
+    const pool = this.tableChosen.length ? this.tableChosen : (this.tableRuns ?? this.state.runs);
+    const runs = pool.slice(0, 4);
+    const like = this.base && !this.base.input ? this.base : undefined;
+    const pick = (r: Recon, run: string) => (like ? r.state.outputs.filter((o) => o.run === run && o.step === like.step && o.label === like.label && NIFTI.test(o.path)).pop() : undefined) ?? chiMap(r.state, run);
+    const cands: Candidate[] = [];
+    for (const run of runs) {
+      const outs = recons.map((r) => pick(r, run));
+      recons.forEach((r, i) => cands.push({ output: outs[i], source: `${r.name} · ${runLabel(run)}`, colour: r.colour }));
+      if (this.diffColumn) {
+        const name = `${recons[0].name} − ${recons[1].name}`;
+        cands.push(outs[0] && outs[1] ? { output: outs[0], minus: outs[1], source: name } : { source: `${name}: not available for ${runLabel(run)}` });
+      }
+    }
+    this.dropPanes();
+    this.mode = "detail";
+    this.viewSig = `cmp:${this.comparing.join()}|${runs.join()}|${this.diffColumn}`;
+    this.gridPane.dataset.mode = "multi";
+    this.gridArea.hidden = true;
+    this.analysisBox.hidden = true;
+    this.mainEl.hidden = false;
+    this.detailBack.hidden = false;
+    this.compare = new CompareView(this.host.vfs, cands, { columns: recons.length + (this.diffColumn ? 1 : 0) });
+    this.compared = cands.map((c) => c.output).filter((o): o is Output => !!o);
+    this.viewer.element.hidden = true;
+    this.stageNote.hidden = true;
+    this.stage.append(this.compare.element);
+    this.compare.shown();
+    const plane = this.grid?.plane ?? "axial";
+    this.compare.eachViewer((nv) => this.look.apply(nv, plane));
+    this.captionText.textContent = `${runs.length} run${runs.length === 1 ? "" : "s"} × ${recons.length} reconstructions${like ? ` · ${like.label}` : " · χ"}${pool.length > runs.length ? ` · the first ${runs.length} of ${pool.length} runs (choose runs in the table)` : ""}`;
+    this.renderHead();
+    this.renderSteps();
+  }
+
+  /** The top area's Images | Analysis switch (Analysis: with per-structure statistics). */
+  private topView: "images" | "analysis" = "images";
+  private readonly viewSwitch = el("div", "run-view-switch");
+  private readonly analysisBox = el("div", "run-analysis-box");
+  private analysis: AnalysisPanel | undefined;
+
+  /** The reconstructions Analysis shows: the compared ones, else the active one. */
+  private statsRecons(): Recon[] {
+    const all = this.recons();
+    if (this.comparing.length >= 2) return all.filter((r) => this.comparing.includes(r.deriv));
+    return all.filter((r) => r.deriv === this.activeSource);
+  }
+
+  private renderViewSwitch(): void {
+    const s = this.state;
+    const stats = !!s.sources && this.statsRecons().some((r) => hasStats(this.host.vfs, r.state));
+    if (!stats && this.topView === "analysis") this.setTopView("images");
+    this.viewSwitch.hidden = !stats;
+    if (!stats) return;
+    const buttons = (["images", "analysis"] as const).map((v) => {
+      const b = el("button", `run-table-tab${this.topView === v ? " on" : ""}`, v === "images" ? "Images" : "Analysis");
+      b.type = "button";
+      b.addEventListener("click", () => this.setTopView(v));
+      return b;
+    });
+    this.viewSwitch.replaceChildren(...buttons);
+  }
+
+  private setTopView(view: "images" | "analysis"): void {
+    if (view === this.topView && (view !== "analysis" || this.analysis)) return;
+    this.topView = view;
+    this.renderViewSwitch();
+    if (view === "analysis") {
+      this.dropPanes();
+      this.gridArea.hidden = true;
+      this.mainEl.hidden = true;
+      this.analysisBox.hidden = false;
+      this.renderAnalysis();
+      return;
+    }
+    this.analysis = undefined;
+    this.analysisBox.replaceChildren();
+    this.analysisBox.hidden = true;
+    this.viewSig = "";
+    if (this.comparing.length >= 2) this.showCompareImages();
+    else this.applySelectionAfterCompare();
+  }
+
+  /** Back to Images (a run opened from elsewhere while Analysis showed). */
+  private leaveAnalysis(): void {
+    if (this.topView !== "analysis") return;
+    this.topView = "images";
+    this.analysis = undefined;
+    this.analysisBox.replaceChildren();
+    this.analysisBox.hidden = true;
+    this.renderViewSwitch();
+  }
+
+  private renderAnalysis(): void {
+    const sources = this.statsRecons().map((r) => ({ state: r.state, name: r.name, colour: r.colour }));
+    this.analysis = new AnalysisPanel({
+      vfs: this.host.vfs, tuiSection: this.host.tuiSection,
+      openRun: (run) => (this.table ? this.table.choose(run, "only") : undefined),
+      save: (bytes, name, type) => this.host.save?.(bytes, name, type),
+    }, sources);
+    this.analysis.setScope(this.scope());
+    this.analysisBox.replaceChildren(this.analysis.element);
+  }
+
   /** The pipeline Pipeline, Analysis and Methods show. */
   private setActive(source: string): void {
     if (source === this.activeSource) return;
     this.activeSource = source;
     if (this.tab !== "images") this.showTab(this.tab);
     this.renderProcessing(true);
+    this.renderViewSwitch();
   }
 
   /** The state of the active pipeline alone (for Pipeline, Analysis and Methods). */
   private activeState(): RunState {
     const s = this.state;
     if (!s.sources) return s;
+    // The inputs: no results.
+    if (this.activeSource === "") return { ...s, outputDir: "", steps: [], outputs: [], sources: undefined, variant: undefined, plans: undefined, done: undefined, peaks: undefined, running: undefined };
     const src = this.activeSource ?? s.sources[0]?.deriv;
     const part = s.sources.find((x) => x.deriv === src);
     if (part?.state) return part.state;

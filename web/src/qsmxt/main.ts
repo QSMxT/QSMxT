@@ -389,6 +389,10 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     canWrite: !uploadsOff,
+    quiet: (args) => quiet(args),
+    command: (line) => command(line),
+    deleteData: (path) => void deleteData(path),
+    refresh: (bids) => { openSources.delete(bids); viewDataset(bids); },
     tuiOn: (bids, runs) => tuiOn({ ...chooseIn(bids), include: runs }),
     deleteRunResults: (deriv, run) => deleteRunResults(deriv, run),
     runOn: (bids, runs, anchor) => {
@@ -439,6 +443,8 @@ function viewDataset(bids: string, run?: string, source?: string): void {
   openDatasets.set(bids, new WeakRef(view));
   openSources.set(bids, sig);
   openView(id, `Dataset · ${name}`, view, bids, undefined, false);
+  // View dataset opens on its Overview; View results (a results set named) on its images.
+  if (source === undefined && !run) view.openOverview();
   if (run) view.selectRun(run);
 }
 const openSources = new Map<string, string>();
