@@ -752,7 +752,8 @@ export class DatasetView implements View {
       const cell = el("th");
       const input = el("input", "dataset-column-filter");
       input.type = "search";
-      input.placeholder = "filter";
+      input.size = 4;
+      input.placeholder = "";
       input.title = `Filter ${c}: text, or a number compared ("> 0.1", "< 3")`;
       input.setAttribute("aria-label", `Filter ${c}`);
       input.value = this.columnFilters.get(c) ?? "";
