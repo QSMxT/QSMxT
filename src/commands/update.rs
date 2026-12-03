@@ -56,8 +56,8 @@ fn detect_target() -> qsmxt_io::Result<&'static str> {
 }
 
 /// The release target (`release.yml`'s matrix) whose archive runs on `os`/`arch`
-/// (`std::env::consts`). Windows on ARM's build has no deep-learning models and no bundled
-/// dcm2niix ([`install_bundled_dcm2niix`] skips it).
+/// (`std::env::consts`). An archive without a bundled dcm2niix (ARM Linux's) is installed
+/// without one ([`install_bundled_dcm2niix`] skips it).
 fn target_for(os: &str, arch: &str) -> Option<&'static str> {
     Some(match (os, arch) {
         ("linux", "x86_64") => "x86_64-unknown-linux-musl",
