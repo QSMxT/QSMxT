@@ -8,7 +8,7 @@ Arguments:
 
 Options:
       --description <DESCRIPTION>
-          A line saying what the pipeline is for
+          A line saying what the pipeline is for (if omitted: none)
 
       --replace
           Replace a library pipeline of the same name
