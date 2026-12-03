@@ -770,3 +770,6 @@ dialog.folder-picker { width: min(560px, calc(100vw - 32px)); max-width: none; }
 .datasets .datasets-row.results .datasets-row-label { color: #cdb4ff; }
 .datasets .datasets-row.picked { background: #221d33; box-shadow: inset 2px 0 #9d6bff; }
 .datasets .datasets-empty { margin: 8px 12px; }
+.run-output-count { color: var(--muted); font-size: 11px; }
+.run-body > .run-grid { min-width: 0; min-height: 0; }
+.run-grid[hidden], .run-main[hidden] { display: none !important; }

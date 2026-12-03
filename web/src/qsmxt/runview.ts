@@ -245,6 +245,7 @@ export class RunView implements View {
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
   private readonly gridBox = el("div", "run-grid");
+  private mainEl: HTMLElement = el("div");
   private readonly body = el("div", "run-body");
   private grid: QcGrid | undefined;
   /** What the grid was made from (runs, outputs, finished): it is made again when that changes. */
@@ -373,8 +374,10 @@ export class RunView implements View {
     this.caption.append(this.captionText, this.maskControl.element);
     this.stage.append(this.viewer.element);
     main.append(this.caption, this.stage);
-    this.body.append(main, side);
-    this.panels.images.append(this.gridBox, this.body);
+    // The grid takes the viewer's place; the steps sidebar stays (it chooses what the tiles show).
+    this.mainEl = main;
+    this.body.append(this.gridBox, main, side);
+    this.panels.images.append(this.body);
     this.gridBox.hidden = true;
   }
 
@@ -383,14 +386,16 @@ export class RunView implements View {
     const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}`;
     if (!this.grid || sig !== this.gridSig) {
       this.grid?.dispose();
-      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice }, this.state);
+      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true }, this.state);
       this.gridSig = sig;
       this.gridBox.replaceChildren(this.grid.element);
     }
     this.mode = "grid";
     this.leaveCompare();
     this.gridBox.hidden = false;
-    this.body.hidden = true;
+    this.mainEl.hidden = true;
+    this.body.hidden = false;
+    this.renderSteps();
     if (this.tab !== "images") this.showTab("images");
     this.renderHead();
   }
@@ -428,6 +433,7 @@ export class RunView implements View {
   openDetail(run?: string): void {
     this.mode = "detail";
     this.gridBox.hidden = true;
+    this.mainEl.hidden = false;
     this.body.hidden = false;
     if (this.tab !== "images") this.showTab("images");
     if (run && run !== this.selected) this.select(run);
@@ -863,6 +869,9 @@ export class RunView implements View {
       kept.set(key, made);
       return made.item;
     };
+    // The grid: every run's steps as one list (a step once, its median time; an output once, with
+    // how many runs have it), what is chosen there shown on every tile.
+    if (this.mode === "grid" && s.runs.length > 1) return this.renderGridSteps(byStep);
     const items = s.steps.filter((step) => !only || step.run === only).map((step, i) => {
       const outputs = byStep.get(`${step.run}|${step.step}`) ?? [];
       outputs.forEach((o) => used.add(o));
@@ -909,6 +918,52 @@ export class RunView implements View {
 
   private readonly inputs = new Map<string, Output[]>();
   private detailsToken: number | undefined;
+
+  /** The steps across every run (the grid): one row per step, outputs once with their counts. */
+  private renderGridSteps(byStep: Map<string, Output[]>): void {
+    const s = this.state;
+    const order: string[] = [];
+    const steps = new Map<string, Step[]>();
+    for (const st of s.steps) {
+      if (!steps.has(st.step)) order.push(st.step);
+      steps.set(st.step, [...(steps.get(st.step) ?? []), st]);
+    }
+    const shown = this.grid?.choice ?? {};
+    const items = order.map((id) => {
+      const these = steps.get(id)!;
+      const times = these.filter((x) => x.seconds !== undefined && !x.cached).map((x) => x.seconds!).sort((a, b) => a - b);
+      const median = times.length ? times[Math.floor(times.length / 2)] : undefined;
+      const agg: Step = { ...these[0], seconds: median ?? (these.every((x) => x.cached) ? 0 : these[0].seconds), cached: these.every((x) => x.cached), failed: these.some((x) => x.failed) && these.every((x) => x.failed) };
+      // One output per label (the first run's), and how many runs have it.
+      const byLabel = new Map<string, Output[]>();
+      for (const run of s.runs) for (const o of byStep.get(`${run}|${id}`) ?? []) byLabel.set(o.label, [...(byLabel.get(o.label) ?? []), o]);
+      const reps: Output[] = [];
+      const counts = new Map<string, number>();
+      for (const [label, outs] of byLabel) {
+        const first = outs[0].run;
+        reps.push(...outs.filter((o) => o.run === first));
+        counts.set(label, new Set(outs.map((o) => o.run)).size);
+      }
+      const li = this.stepItem(agg, reps, new Set([...reps.filter((o) => o.label === shown.output || o.label === shown.overlay).map((o) => o.path)]), new Set());
+      li.querySelector(".run-step-time")?.setAttribute("title", median !== undefined ? `Median over ${times.length} runs` : "");
+      for (const row of li.querySelectorAll<HTMLElement>(".run-output")) {
+        const n = counts.get(row.dataset.label ?? "");
+        if (n !== undefined && n < s.runs.length) row.querySelector(".run-output-label")?.append(el("span", "run-output-count", ` ${n}/${s.runs.length}`));
+      }
+      return li;
+    });
+    this.rows = new Map();
+    this.timeline.replaceChildren(...items);
+    this.renderDetails();
+  }
+
+  /** The grid: an output chosen in the sidebar is what every tile shows; a mask, their outline. */
+  private gridPick(output: Output, echo?: number): void {
+    if (!this.grid) return;
+    if (output.kind === "mask") this.grid.setOverlay(this.grid.choice.overlay === output.label ? undefined : output.label);
+    else this.grid.setOutput(output.label, echo);
+    this.renderSteps();
+  }
 
   private renderDetails(): void {
     const o = this.selectedOutput;
@@ -1002,7 +1057,10 @@ export class RunView implements View {
     open.append(icon, el("span", "run-output-label", isEchoGroup ? `${label} · ${outputs.length} echoes` : label));
     if (final) open.append(el("span", "run-badge accent", "χ map"));
     else if (main.published) open.append(el("span", "run-badge", "result"));
-    open.addEventListener("click", (event) => (NIFTI.test(main.path) ? this.pick(main, event) : this.host.openFile(main.path)));
+    open.addEventListener("click", (event) => {
+      if (this.mode === "grid" && this.state.runs.length > 1 && NIFTI.test(main.path)) return this.gridPick(main, isEchoGroup ? picked : undefined);
+      return NIFTI.test(main.path) ? this.pick(main, event) : this.host.openFile(main.path);
+    });
     row.append(open);
     const tools = el("span", "run-output-tools");
     if (isEchoGroup) {
@@ -1013,6 +1071,7 @@ export class RunView implements View {
         chip.title = `Echo ${echoes[i]}`;
         chip.addEventListener("click", (event) => {
           this.echoes.set(key, echoes[i]!);
+          if (this.mode === "grid" && this.state.runs.length > 1) return this.gridPick(o, echoes[i]);
           this.pick(o, event);
         });
         chips.append(chip);

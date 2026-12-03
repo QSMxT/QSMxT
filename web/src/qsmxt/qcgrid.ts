@@ -35,6 +35,8 @@ export interface GridHost {
   open(run: string): void;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
+  /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
+  sidebar?: boolean;
 }
 
 /** Volumes kept read (χ maps and masks): the most recently drawn. */
@@ -176,7 +178,7 @@ export class QcGrid implements View {
       this.rebuildTiles();
       this.changed();
     });
-    bar.append(output, planes, sliceBox, windowBox, outline);
+    bar.append(...(this.host.sidebar ? [] : [output]), planes, sliceBox, windowBox, outline);
     return bar;
   }
 
@@ -195,12 +197,53 @@ export class QcGrid implements View {
     return labels.sort((a, b) => rank(a) - rank(b));
   }
 
-  /** The output a run's tile shows. */
+  /** The output a run's tile shows (the echo chosen, for a per-echo output). */
   private shownOutput(run: string): Output | undefined {
     const label = this.settings.output;
     if (!label) return chiMap(this.state, run);
-    const matches = this.state.outputs.filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && !/_echo-\d+_/.test(o.path));
+    const all = this.state.outputs.filter((o) => o.run === run && o.label === label && NIFTI.test(o.path));
+    const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
+    if (echoed.length && (this.echo !== undefined || all.length === echoed.length)) {
+      const e = this.echo ?? 1;
+      return echoed.find((o) => new RegExp(`_echo-${e}_`).test(o.path)) ?? echoed[0];
+    }
+    const matches = all.filter((o) => !/_echo-\d+_/.test(o.path));
     return matches.find((o) => o.published) ?? matches.pop();
+  }
+
+  /** The echo per-echo outputs show (the sidebar's chips). */
+  private echo: number | undefined;
+  /** The mask drawn over every tile (an output's label), else none. */
+  private overlay: string | undefined;
+
+  /**
+   * What every tile shows, from the steps sidebar: an output (by label) and, for one per echo, the
+   * echo. Its own window (χ's and a mask's fixed, others from the first tile drawn).
+   */
+  setOutput(label: string, echo?: number): void {
+    if (this.settings.output !== label) {
+      const sample = this.state.outputs.find((o) => o.label === label);
+      const w = defaultWindow(sample);
+      this.autoWindow = !w;
+      if (w) [this.settings.min, this.settings.max] = w;
+      this.updateWindowInputs();
+    }
+    this.settings.output = label;
+    this.echo = echo;
+    this.rebuildTiles();
+    this.changed();
+  }
+
+  /** A mask (by label) outlined over every tile, or none. */
+  setOverlay(label: string | undefined): void {
+    this.overlay = label;
+    this.settings.outline = !!label;
+    this.changed();
+  }
+
+  /** The output shown and the mask over it (for the sidebar's marks). */
+  get choice(): { output?: string; echo?: number; overlay?: string } {
+    return { output: this.settings.output, echo: this.echo, overlay: this.overlay };
   }
 
   private changed(): void {
@@ -233,7 +276,7 @@ export class QcGrid implements View {
       tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\nClick: open it in the results view`;
       const frame = el("div", "qc-frame");
       if (chi) frame.append(el("canvas", "qc-canvas"));
-      else frame.append(el("span", "qc-missing", failed ? "✗" : "not made"));
+      else frame.append(el("span", "qc-missing", failed ? "failed" : "not computed"));
       const label = el("span", "qc-label", runLabel(run));
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
@@ -295,6 +338,10 @@ export class QcGrid implements View {
   private readonly headers = new Map<string, NiftiHeader>();
 
   private brainMask(run: string): Output | undefined {
+    if (this.overlay) {
+      const chosen = this.state.outputs.filter((o) => o.run === run && o.label === this.overlay && NIFTI.test(o.path)).pop();
+      if (chosen) return chosen;
+    }
     return this.state.outputs.filter((o) => o.run === run && o.kind === "mask" && /\.nii(\.gz)?$/.test(o.path)).find((o) => o.step === "mask")
       ?? this.state.outputs.filter((o) => o.run === run && o.kind === "mask").pop();
   }
