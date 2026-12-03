@@ -526,15 +526,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         return;
     }
     if app.about_highlighted() {
-        let right = vec![
-            Line::from(Span::styled("About toolbox pipelines", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
-            Line::from(""),
-            Line::from(ABOUT[0]),
-            Line::from(Span::styled(ABOUT[1], Style::default().fg(Color::Blue).add_modifier(Modifier::UNDERLINED))),
-            Line::from(""),
-            Line::from(ABOUT[2]),
-        ];
-        f.render_widget(Paragraph::new(right).wrap(Wrap { trim: false }), pad);
+        f.render_widget(Paragraph::new(about_lines()).wrap(Wrap { trim: false }), pad);
         return;
     }
     let p = app.highlighted_pipeline();
@@ -565,6 +557,18 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         }
     }
     f.render_widget(Paragraph::new(right).wrap(Wrap { trim: false }), pad);
+}
+
+/// The About page, beside the list.
+fn about_lines() -> Vec<Line<'static>> {
+    vec![
+        Line::from(Span::styled("About toolbox pipelines", Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD))),
+        Line::from(""),
+        Line::from(ABOUT[0]),
+        Line::from(Span::styled(ABOUT[1], Style::default().fg(Color::Blue).add_modifier(Modifier::UNDERLINED))),
+        Line::from(""),
+        Line::from(ABOUT[2]),
+    ]
 }
 
 /// The preview: every change, what is reset, then Apply / Cancel.
