@@ -36,6 +36,8 @@ export interface JobsHost {
   decorate(term: Terminal, cwd: () => string): void;
   open(path: string): void;
   example(): Promise<void>;
+  /** A real login shell (qsmxt web --shell full): its process, in place of the page's shell. */
+  startShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): WasiProcess;
 }
 
 const RESET = "\x1b[0m";
@@ -195,6 +197,11 @@ export class Jobs {
    * if given. */
   newShell(position?: PanelSpec["position"], line?: string): void {
     const id = `shell:${++this.count}`;
+    if (this.host.startShell && !line) {
+      const tab = new RealShellTab(this, id);
+      this.host.dock.open({ id, title: "Shell", tooltip: "A shell on the server (qsmxt web --shell full)", view: tab, withTerminal: true, position: position ?? this.position() });
+      return;
+    }
     const tab = new ShellTab(this, id, line);
     this.host.dock.open({
       id, title: tab.title, tooltip: "A qsmxt shell", view: tab, withTerminal: true,
@@ -493,6 +500,24 @@ class ShellTab extends TermView {
 
   dispose(): void {
     this.shell.stop();
+    super.dispose();
+  }
+}
+
+/** A real shell on the server (qsmxt web --shell full): the terminal is the process's. */
+class RealShellTab extends TermView {
+  private readonly process: WasiProcess;
+
+  constructor(jobs: Jobs, id: string) {
+    super(jobs, id, () => "/data");
+    this.element.append(this.screen);
+    this.process = jobs.host.startShell!((_fd, data) => this.term.write(data), () => [this.term.cols, this.term.rows]);
+    this.term.onData((text) => this.process.writeStdin(new TextEncoder().encode(text)));
+    void this.process.exited.then((code) => this.term.write(`\r\n\x1b[2m[the shell ended${code ? ` with ${code}` : ""}]${RESET}\r\n`));
+  }
+
+  dispose(): void {
+    this.process.kill();
     super.dispose();
   }
 }

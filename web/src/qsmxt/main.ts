@@ -1309,6 +1309,9 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
 const jobs = new Jobs({
   dock, vfs, start: startProcess, follower: runFollower, exited: afterExit,
   decorate: (term, cwd) => linkPaths(term, cwd), open: (path) => openFile(path), example: () => fetchExample(),
+  startShell: nativeLink && policy?.shell === "full"
+    ? (output, size) => new NativeProcess(nativeLink, { args: [], env: {}, cwd: "/data", pty: true, output, size, shell: true }) as unknown as WasiProcess
+    : undefined,
 });
 dock.newTerminal = (group) => jobs.newShell({ referenceGroup: group, direction: "within" });
 
@@ -1908,6 +1911,9 @@ function openTui(): void {
 dock.api.onDidRemovePanel(() => queueMicrotask(() => { if (!dock.api.totalPanels) showWelcome(); }));
 /** The command line: the main terminal's prompt, or a new shell tab while it is busy. */
 function openShell(): void {
+  // qsmxt web --shell full: a real shell; --shell none: none.
+  if (policy?.shell === "full") return jobs.newShell();
+  if (policy?.shell === "none") return toast(`There is no command line on ${nativeHello?.host ?? "this server"} (its policy): use the TUI and the page's actions.`, "info");
   if (shell.busy) return jobs.newShell();
   dock.reopen("terminal");
 }

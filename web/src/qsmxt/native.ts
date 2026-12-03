@@ -266,6 +266,8 @@ export interface NativeProcessOptions {
   output(fd: number, data: Uint8Array): void;
   size(): [number, number];
   event?(json: string): void;
+  /** A real login shell (qsmxt web --shell full) rather than `qsmxt args`. */
+  shell?: boolean;
 }
 
 /** A native `qsmxt` on the server, with `WasiProcess`'s surface. */
@@ -284,7 +286,7 @@ export class NativeProcess {
     this.exited = new Promise((resolve) => { this.resolveExit = resolve; });
     const [cols, rows] = options.size();
     this.lastSize = `${cols}x${rows}`;
-    void link.flush().then(() => link.request("spawn", { args: options.args, env: options.env, cwd: options.cwd, pty: options.pty, cols, rows }))
+    void link.flush().then(() => link.request("spawn", { args: options.args, env: options.env, cwd: options.cwd, pty: options.pty, cols, rows, shell: options.shell ?? false }))
       .then((r) => {
         this.proc = Number(r.proc);
         link.listen(this.proc, (m) => this.message(m));

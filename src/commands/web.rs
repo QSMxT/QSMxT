@@ -558,11 +558,23 @@ async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
         }
     }
     let pty = req.get("pty").and_then(Value::as_bool).unwrap_or(false);
+    // A real login shell: only with --shell full.
+    let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
+    if shell && s.policy.shell != policy::Shell::Full {
+        return Err("a shell is not offered on this server (qsmxt web --shell full)".into());
+    }
     if pty {
         let system = portable_pty::native_pty_system();
         let pair = system.openpty(pty_size(req)).map_err(|e| e.to_string())?;
-        let mut cmd = portable_pty::CommandBuilder::new(&s.exe);
-        cmd.args(&args);
+        let mut cmd = if shell {
+            let mut c = portable_pty::CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()));
+            c.arg("-l");
+            c
+        } else {
+            let mut c = portable_pty::CommandBuilder::new(&s.exe);
+            c.args(&args);
+            c
+        };
         cmd.cwd(&cwd);
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
