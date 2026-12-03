@@ -148,6 +148,7 @@ export default defineConfig({
 						{ label: 'Run QSMxT on your data', slug: 'how-to/run-qsm' },
 						{ label: 'Look at your results', slug: 'how-to/results' },
 						{ label: 'Save and reuse pipelines', slug: 'how-to/save-pipelines' },
+						{ label: 'Compare pipelines side by side', slug: 'how-to/compare-pipelines' },
 						{ label: 'Export results as DICOM', slug: 'how-to/export-dicom' },
 						{ label: 'Run on a cluster', slug: 'how-to/slurm' },
 						{ label: 'Update QSMxT', slug: 'how-to/update' },
