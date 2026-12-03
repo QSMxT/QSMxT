@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "check": "tsc --noEmit",
     "wasm": "bash scripts/build-qsmxt-wasm.sh",
-    "test": "rm -rf node_modules/.tests && tsc --ignoreConfig src/qsmxt/selection.ts src/qsmxt/selection.test.ts --outDir node_modules/.tests --module nodenext --moduleResolution nodenext --target es2022 --rewriteRelativeImportExtensions --types node --skipLibCheck && echo '{\"type\":\"module\"}' > node_modules/.tests/package.json && node node_modules/.tests/selection.test.js"
+    "test": "rm -rf .tests && tsc -p tsconfig.test.json && echo '{\"type\":\"module\"}' > .tests/package.json && node --test \".tests/**/*.test.js\""
   },
   "dependencies": {
     "@codemirror/commands": "6.11.2",
