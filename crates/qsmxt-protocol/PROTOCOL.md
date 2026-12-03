@@ -7,9 +7,10 @@ It does not parse QSMxT's internal files (`.pipeline_state.json`, `variant.json`
 `resources.json`, `prov/*`) and does not re-implement QSMxT's rules (status, output kinds, step
 names, pipeline names, slugs, error texts).
 
-Status: **v1 draft, 4 Dec 2026 (Phase B1).** Sections marked *(B1: implemented)* are on branch
-`qsmxt-web-protocol`; the rest is the agreed shape, implemented next. Changes to this file are
-how B1 (QSMxT) and B2 (the page) coordinate: B2 reads it, B1 keeps it true.
+Status: **v1, 4 Dec 2026 (Phase B1), implemented on branch `qsmxt-web-protocol`** except where
+§10 says otherwise. Changes to this file are how B1 (QSMxT) and B2 (the page) coordinate: B2
+reads it, B1 keeps it true. The Rust types in `crates/qsmxt-protocol/src/` are the authority on
+field names; this file explains them.
 
 ---
 
@@ -23,8 +24,9 @@ Three carriers, one message set.
 | Server push (§4) | the same WebSocket | the page's own process channel: a process's run and TUI events arrive through the host import `event`; the page wraps them as the same notices |
 | File bytes | HTTP: `GET/PUT /api/file?path=`, `GET /api/slice` (unchanged) | the page's Vfs |
 
-- A **request** is `{"id": <u64>, "method": "<name>", "params": {…}}`. `params` may be omitted
-  when the method takes none. `id` is chosen by the page and echoed in the reply.
+- A **request** is `{"id": <u64>, "method": "<name>", "params": {…}}`. `params` is omitted
+  for a method that takes none (`process.list`, `root.get`); optional params may be omitted or
+  `null`. `id` is chosen by the page and echoed in the reply.
 - A **reply** is `{"id", "ok": true, "method", "result"}` or `{"id", "ok": false, "error"}`
   (§3.1). `method` in a successful reply makes the result's type self-describing
   (`Reply` is a union tagged by `method`).
@@ -159,14 +161,14 @@ converts; the `--events` file on disk keeps absolute paths for scripts).
 | `step_cached` | `run`, `step`, `label`, `short`, `output_dir`, `outputs: OutputInfo[]`, `seconds_when_computed?` |
 | `step_finished` | `run`, `step`, `label`, `short`, `seconds?`, `output_dir` |
 | `output` | `OutputInfo` + `run`, `output_dir` |
-| `warning`, `error` | `message`, `target`, `output_dir?`, `run?` |
+| `warning`, `error` | `message`, `target` (the envelope's `folder` says which invocation) |
 | `run_done` | `run`, `ok`, `seconds`, `error?`, `output_dir` |
 | `run_finished` | `ok`, `seconds?`, `runs`, `output_dir`, `methods?` (path of `methods.md`), `error?`, `error_code?: ApiError`, `variant?`, `sweep?` |
 
 `PlannedStep` = `{step, label, short: StepShort, only_when?}`; `StepShort` = `{name, abbrev}`
 ("Inversion", "Inv"): the page's `SHORT` table moves to `qsmxt_engine::plan::Stage::short`.
 
-`OutputInfo` = `{path, step, kind: OutputKind, label, units?, published, echo?}`, `OutputKind` =
+`OutputInfo` = `{path, step?, kind: OutputKind, label, units?, published, echo?}`, `OutputKind` =
 `chi | field | magnitude | phase | relaxometry | mask | segmentation | swi | table | report |
 other`. The same type in `output` events, `step_cached` and `results.get`, all from
 `qsmxt_engine::items` (a file on disk is matched to its item by its BIDS name).
@@ -285,8 +287,11 @@ typed. `SettingDiff` = `{path, label, from, to}`.
 
 `RunArgs` = `{dataset, output_dir?, variant?, replace, keep_both, pipeline?, config?, include,
 exclude, flags, dry}`. `flags` are `qsmxt run`'s settings flags (no paths: a flag value with `/`
-is refused); every path is a typed field. `keep_both` makes QSMxT pick the next free name
-("Name (2)") itself. `terminal?` = `{cols, rows}` runs it in a pty; `link` asks for a page link.
+is refused, and so are `--events`, `--output-dir`, `--config`, `--run-id`, `--variant`,
+`--include`, `--exclude`: they are fields); every path is a typed field. `keep_both` makes the
+server pick the next free name ("Name (2)", `variants.check`'s `next_free`) when the variant
+holds other settings; it is not a command-line flag. `terminal?` = `{cols, rows}` runs it in a
+pty; `link` asks for a page link. `process.spawn` takes `{spawn: Spawn, terminal, link}`.
 
 ## 9. Code map
 
@@ -294,7 +299,30 @@ is refused); every path is a typed field. `keep_both` makes QSMxT pick the next 
   `CAPABILITIES`. No tokio, no file I/O; builds on WASI.
 - `qsmxt_io::events`: emits `RunEventEnvelope`s (typed), never `json!`.
 - `qsmxt_io::status`: the status files and `folder_status`.
-- `src/api/` (the binary): `dispatch(&Ctx, Request) -> Result<Reply, ApiError>`, the query
-  methods, shared by `qsmxt web` (in-process, `spawn_blocking`) and `qsmxt serve` (WASI).
-- `web/src/protocol/`: generated (`cargo test -p qsmxt-protocol --features ts export_bindings`,
-  `QSMXT_UPDATE_PROTOCOL=1`); never edited by hand, except `datapath.ts`.
+- `qsmxt_io::results`: reconstructions, runs, steps, outputs (classified by BIDS name from
+  `Item::meta`), resources.
+- `src/commands/api.rs` (the binary): `query(&Ctx, Request) -> Result<Reply, ApiError>`, the
+  query methods, shared by `qsmxt web` (in-process, `spawn_blocking`;
+  `src/commands/web/v1.rs` routes the rest) and `qsmxt serve` (WASI).
+- `web/src/protocol/generated/`: generated by `QSMXT_UPDATE_PROTOCOL=1 cargo test -p
+  qsmxt-protocol --features ts` (CI fails when stale); never edited by hand.
+  `web/src/protocol/index.ts` (re-exports, `Method`, `ParamsOf<M>`, `ResultOf<M>`, `PROTOCOL`)
+  and `datapath.ts` are hand-written.
+
+## 10. Not yet, and what B2 should know
+
+- **Untyped documents.** `dataset.inspect`'s report, `convert.plan`'s `plan`, `pipelines.show`'s
+  `graph` and `process.list`'s `jobs` are `JsonValue` in v1 (the CLI's documents, with their
+  paths made data paths). Typing them is additive (same protocol number).
+- **HTTP with data paths** (`?p=`, capability `http_data_path`): not yet; `/api/file` and
+  `/api/slice` still take `path=/data/…` (`toPage()`).
+- **`files.list`**: `depth: 1` lists a folder, more lists everything under it (as legacy `deep`);
+  entries carry no inline bytes in v1: read small files over HTTP.
+- **Terminal output** (`output` notices) keeps the server's `/data/…` rewriting.
+- **WASI page**: start each `qsmxt` process with `QSMXT_DATA_ROOT=/data` (its events then carry
+  data paths) and, for a run, `--run-id <page's id>`; run one `qsmxt serve` and send it v1 lines
+  (each reply is one line, no mark).
+- **Status**: a v1 page gets `status` notices natively; on WASI ask `status.get` / `results.list`
+  after a run's events (a status file is written at each step start and run end).
+- **Legacy ops** stay until the page has switched; then they and `qsmxt serve`'s `args` requests
+  are removed.

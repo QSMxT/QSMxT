@@ -91,6 +91,11 @@ fn answer_v1(line: &str, root: &std::path::Path) -> String {
                 free_bytes: None, policy: serde_json::json!({ "name": "open" }), browse: None,
             })))
         }
+        Ok(RequestEnvelope { id, request }) if !crate::commands::api::is_query(&request) => {
+            let method = request.method();
+            Response::of(id, Err(qsmxt_protocol::ApiError::new(qsmxt_protocol::ErrorKind::Unsupported { method: method.clone() },
+                format!("{method} is the page's own in the browser"))))
+        }
         Ok(RequestEnvelope { id, request }) => {
             let ctx = crate::commands::api::Ctx { root: qsmxt_io::results::Root(root.to_path_buf()), guard: None, also_alive: &|_| false };
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::commands::api::query(&ctx, request)));

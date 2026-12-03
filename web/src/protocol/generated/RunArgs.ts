@@ -14,8 +14,9 @@ variant: string | null,
  */
 replace: boolean, 
 /**
- * A variant holding results made with other settings: QSMxT picks the next free name
- * ("Name (2)") instead (`--keep-both`).
+ * A variant holding results made with other settings: the server picks the next free name
+ * ("Name (2)", `variants.check`'s `next_free`) instead. Not a command-line flag: [`RunArgs::argv`]
+ * leaves it out.
  */
 keep_both: boolean, 
 /**

@@ -95,7 +95,7 @@ fn a_typed_run_has_no_paths_in_its_flags() {
     let run = spawn::RunArgs { dataset: DataPath::new("ds").unwrap(), variant: Some("RTS".into()), keep_both: true,
         flags: vec!["--qsm-algorithm".into(), "rts".into()], ..Default::default() };
     let argv = run.argv(&|p| Ok(format!("/r/{p}"))).unwrap();
-    assert_eq!(argv, ["run", "/r/ds", "--variant", "RTS", "--keep-both", "--qsm-algorithm", "rts"]);
+    assert_eq!(argv, ["run", "/r/ds", "--variant", "RTS", "--qsm-algorithm", "rts"]);
     let bad = spawn::RunArgs { flags: vec!["--events=/etc/x".into()], ..run.clone() };
     assert!(bad.argv(&|p| Ok(p.to_string())).is_err());
     let bad = spawn::RunArgs { flags: vec!["--output-dir".into(), "x".into()], ..run };

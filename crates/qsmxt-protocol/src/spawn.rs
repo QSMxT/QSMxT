@@ -17,8 +17,9 @@ pub struct RunArgs {
     /// Replace a variant's results made with other settings (`--replace`).
     #[serde(default)]
     pub replace: bool,
-    /// A variant holding results made with other settings: QSMxT picks the next free name
-    /// ("Name (2)") instead (`--keep-both`).
+    /// A variant holding results made with other settings: the server picks the next free name
+    /// ("Name (2)", `variants.check`'s `next_free`) instead. Not a command-line flag: [`RunArgs::argv`]
+    /// leaves it out.
     #[serde(default)]
     pub keep_both: bool,
     /// `--pipeline`: a built-in id or a saved pipeline's name.
@@ -94,9 +95,6 @@ impl RunArgs {
         }
         if self.replace {
             a.push("--replace".into());
-        }
-        if self.keep_both {
-            a.push("--keep-both".into());
         }
         if let Some(p) = &self.pipeline {
             a.extend(["--pipeline".into(), p.clone()]);

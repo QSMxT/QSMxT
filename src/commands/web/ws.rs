@@ -181,6 +181,8 @@ fn proc_of(req: &Value) -> Result<u64, String> {
     req.get("proc").and_then(Value::as_u64).ok_or_else(|| "proc: missing".into())
 }
 
+/// A legacy (`op`) request. Deprecated: the page protocol v1 ([`super::v1`]) replaces these, and
+/// they go once the page no longer sends them. v1's process, file and root methods call them.
 pub(super) async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
     match str_of(req, "op")? {
         "hello" => {

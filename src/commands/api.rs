@@ -263,9 +263,8 @@ fn convert_plan(ctx: &Ctx<'_>, from: ConvertFrom, inputs: &[DataPath], target: D
 /// would be given (the command line's rules, without running anything).
 fn check_variant(ctx: &Ctx<'_>, run: &qsmxt_protocol::spawn::RunArgs) -> Result<VariantCheck> {
     use clap::Parser;
-    let mut argv = run.argv(&|p| ctx.path(p).map(|p| p.display().to_string()).map_err(|e| e.message))
+    let argv = run.argv(&|p| ctx.path(p).map(|p| p.display().to_string()).map_err(|e| e.message))
         .map_err(ApiError::invalid_params)?;
-    argv.retain(|a| a != "--keep-both");
     let cli = crate::cli::Cli::try_parse_from(std::iter::once("qsmxt".to_string()).chain(argv))
         .map_err(|e| ApiError::invalid_params(e.to_string()))?;
     let crate::cli::Command::Run(args) = cli.command else { return Err(ApiError::internal("not a run")) };
