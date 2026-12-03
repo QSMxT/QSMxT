@@ -891,3 +891,8 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .readme-body { max-width: 860px; }
 .readme-text { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; }
 .readme-editor { flex: 1; min-height: 260px; }
+/* The runs table's ticks: a narrow first column, and the bar that runs a pipeline on them. */
+.dataset-tick-cell { width: 22px; padding: 0 4px !important; text-align: center; }
+.dataset-tick { margin: 0; cursor: pointer; }
+.dataset-tickbar { display: flex; align-items: center; gap: 8px; padding: 3px 10px; font-size: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); border-bottom: 1px solid var(--line); }
+.dataset-tickbar[hidden] { display: none; }

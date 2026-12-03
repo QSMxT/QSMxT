@@ -146,6 +146,8 @@ export interface RunViewHost {
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
+  /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
+  runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
   /** Whether files may be written (the server's policy): the README tab's Edit. */
   canWrite?: boolean;
   /** Stops the run (its job), asked first. */
@@ -1419,6 +1421,7 @@ export class RunView implements View {
         this.showGrid();
       },
       hover: (run) => this.grid?.highlight(run),
+      ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
     }, s.bidsDir, report);
     this.tablePane.replaceChildren(this.table.tableOnly());
     // The grid's tiles select rows now: made again.

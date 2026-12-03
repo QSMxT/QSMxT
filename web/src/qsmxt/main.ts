@@ -387,6 +387,10 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     canWrite: !uploadsOff,
+    runOn: (bids, runs, anchor) => {
+      const found = recogniser.found.get(bids);
+      runMenu(pipelinesHost, anchor, bids, runs, found?.kind === "bids" ? found.report : undefined);
+    },
     report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
     slice: nativeSlicer,
     save: (bytes, name, type) => {

@@ -50,6 +50,8 @@ export interface DatasetViewHost {
   onSelect?(runs: string[]): void;
   /** A row hovered (undefined: none). */
   hover?(run: string | undefined): void;
+  /** Run pipeline… on the ticked runs (the tick column shows only with this). */
+  runOn?(runs: string[], anchor: HTMLElement): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -735,6 +737,9 @@ export class DatasetView implements View {
     }
   }
 
+  /** The runs ticked (to run a pipeline on): apart from the selection that drives the viewer. */
+  private readonly ticked = new Set<string>();
+
   /** Only the runs with problems (Details on a dataset's problems), their Problems column shown. */
   private problemsOnly = false;
 
@@ -754,6 +759,41 @@ export class DatasetView implements View {
       box.append(banner);
     }
     const bar = el("div", "qc-bar dataset-table-bar");
+    // Runs ticked: Run pipeline… on them (the same menu as elsewhere), or Clear.
+    const tickBar = el("div", "dataset-tickbar");
+    const ticks = !!this.host.runOn;
+    const headTick = el("input", "dataset-tick");
+    headTick.type = "checkbox";
+    headTick.title = "Tick every run shown (the filters' rows)";
+    headTick.setAttribute("aria-label", "Tick every run shown");
+    const tickedShown = () => this.shownKeys.filter((k) => this.ticked.has(k));
+    const syncTicks = () => {
+      const n = tickedShown().length;
+      headTick.checked = n > 0 && n === this.shownKeys.length;
+      headTick.indeterminate = n > 0 && n < this.shownKeys.length;
+      for (const box of tbody.querySelectorAll<HTMLInputElement>("input.dataset-tick")) box.checked = this.ticked.has(box.dataset.run ?? "");
+      tickBar.hidden = n === 0;
+      if (!n) return tickBar.replaceChildren();
+      const go = el("button", "run-head-button primary", `Run pipeline… on ${n} run${n === 1 ? "" : "s"}`);
+      go.type = "button";
+      go.title = `Choose a pipeline to run on the ${n} ticked run${n === 1 ? "" : "s"} (--include)`;
+      go.addEventListener("click", () => this.host.runOn?.(tickedShown(), go));
+      const clear = el("button", "run-copy", "Clear");
+      clear.type = "button";
+      clear.addEventListener("click", () => {
+        this.ticked.clear();
+        syncTicks();
+      });
+      tickBar.replaceChildren(el("span", "", `${n} ticked · `), go, clear);
+    };
+    headTick.addEventListener("change", () => {
+      for (const k of this.shownKeys) {
+        if (headTick.checked) this.ticked.add(k);
+        else this.ticked.delete(k);
+      }
+      syncTicks();
+    });
+    tickBar.hidden = true;
     const search = el("input", "dataset-filter");
     search.type = "search";
     search.placeholder = "Search runs (any column)";
@@ -788,6 +828,12 @@ export class DatasetView implements View {
     table.setAttribute("aria-multiselectable", "true");
     const headRow = el("tr");
     const filterRow = el("tr", "dataset-filters");
+    if (ticks) {
+      const th = el("th", "dataset-tick-cell");
+      th.append(headTick);
+      headRow.append(th);
+      filterRow.append(el("th", "dataset-tick-cell"));
+    }
     for (const c of visible) {
       const th = el("th", "", c);
       th.tabIndex = 0;
@@ -841,6 +887,27 @@ export class DatasetView implements View {
         tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: its images above (again: every run's) · Ctrl/Shift-click: several runs' tiles · ↑ ↓: the next run`;
         tr.tabIndex = 0;
         const more = this.host.extra?.values(r.run.key) ?? {};
+        if (ticks) {
+          const td = el("td", "dataset-tick-cell");
+          const box = el("input", "dataset-tick");
+          box.type = "checkbox";
+          box.dataset.run = r.run.key;
+          box.checked = this.ticked.has(r.run.key);
+          box.title = "Tick to run a pipeline on it (apart from the rows chosen for the viewer)";
+          box.setAttribute("aria-label", `Tick ${r.run.key}`);
+          // Ticking never chooses the row.
+          td.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (e.target !== box) box.click();
+          });
+          box.addEventListener("change", () => {
+            if (box.checked) this.ticked.add(r.run.key);
+            else this.ticked.delete(r.run.key);
+            syncTicks();
+          });
+          td.append(box);
+          tr.append(td);
+        }
         for (const c of visible) {
           let td: HTMLElement;
           if (COMPARED.includes(c)) td = el("td", this.rows.length > 2 && r.cells[c] !== most[c] && r.cells[c] !== "…" ? "odd" : "", r.cells[c]);
@@ -889,6 +956,7 @@ export class DatasetView implements View {
       differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;
       this.host.onRows?.(this.shownKeys);
       this.host.onSelect?.(this.selection);
+      syncTicks();
     };
     search.addEventListener("input", () => {
       this.filter = search.value;
@@ -898,7 +966,7 @@ export class DatasetView implements View {
     fill();
     table.append(thead, tbody);
     wrap.append(table);
-    box.append(bar, wrap);
+    box.append(bar, tickBar, wrap);
     // A click on the panel's empty space (not a row, the header, a filter or the toolbar): no row
     // chosen, every run again (as ← All runs or Esc).
     box.addEventListener("click", (e) => {
