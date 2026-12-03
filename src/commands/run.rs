@@ -179,7 +179,7 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, pipeline } = args;
+    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline } = args;
     // Absolute, so the paths the run records hold from any working directory.
     let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
@@ -282,11 +282,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         source_dicom,
         dicom_outputs,
         applied: accepted.per_run.clone(),
+        until,
     };
 
     if let Some(planned) = planned {
         let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
-        return run_sweep(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
+        return super::sweep::run(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
     }
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,
@@ -325,58 +326,15 @@ fn output_folder(
     })
 }
 
-/// Run every variant of a planned sweep, one after another: each claimed and tagged with the
-/// sweep, its recommendations accepted when asked (each variant's own), then run as a named
-/// variant is. A variant that fails is reported and the others still run.
-#[allow(clippy::too_many_arguments)]
-fn run_sweep(
-    worker: &Worker, base_dir: &std::path::Path, planned: &super::sweep::Planned, replace: bool,
-    runs: &[discovery::QsmRun], n_subjects: usize, exec_config: &executor::local::ExecutionConfig,
-    which: qsmxt_engine::recommendations::Accept,
-) -> qsmxt_io::Result<()> {
-    let dir = super::sweep::write_files(base_dir, planned)?;
-    info!("Sweep '{}': {} variant(s) × {} run(s); its files are in {}", planned.name, planned.variants.len(), runs.len(), dir.display());
-    let mut failed = Vec::new();
-    for (i, p) in planned.variants.iter().enumerate() {
-        let mut config = p.sweep.config.clone();
-        let accepted = if which.any() {
-            super::recommend::accept(&mut config, runs, which)
-        } else {
-            super::recommend::Accepted::default()
-        };
-        info!("Variant {}/{}: {}", i + 1, planned.variants.len(), p.variant.slug);
-        let result = qsmxt_io::variants::claim(base_dir, &p.variant, &config, replace)
-            .and_then(|_| qsmxt_io::variants::tag_sweep(base_dir, &p.variant, &planned.name, super::sweep::axis_values(&p.sweep)))
-            .and_then(|_| {
-                let w = Worker { variant: Some((base_dir, &p.variant)), ..*worker };
-                let mut exec = exec_config.clone();
-                exec.applied = accepted.per_run.clone();
-                run_pipelines(&w, &p.variant.dir(base_dir), &config, runs, n_subjects, exec, &accepted)
-            });
-        if let Err(e) = result {
-            error!("Variant {} failed: {e}", p.variant.slug);
-            failed.push(format!("{}: {e}", p.variant.slug));
-        }
-    }
-    if !failed.is_empty() {
-        return Err(qsmxt_io::error::QsmxtError::Algorithm {
-            stage: "sweep".to_string(),
-            message: format!("{} of {} variant(s) failed: {}", failed.len(), planned.variants.len(), failed.join("; ")),
-        });
-    }
-    info!("Sweep '{}' done: every variant's results are in {}", planned.name, qsmxt_io::variants::container(base_dir).display());
-    Ok(())
-}
-
 /// What [`run_pipelines`] needs of the command line: whether this is a worker, and how the
 /// dataset-level steps run.
-struct Worker<'a> {
-    bids_dir: &'a std::path::Path,
-    no_dataset_steps: bool,
-    force: bool,
-    clean_intermediates: bool,
+pub(crate) struct Worker<'a> {
+    pub bids_dir: &'a std::path::Path,
+    pub no_dataset_steps: bool,
+    pub force: bool,
+    pub clean_intermediates: bool,
     /// The named variant written, and the folder its container is under.
-    variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
+    pub variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
 }
 
 /// The execution parameters: how many runs at once, and the memory they share (with what

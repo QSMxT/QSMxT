@@ -31,34 +31,10 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
         command_line: std::env::args().collect::<Vec<_>>().join(" "),
         variant,
     };
-    // A sweep: one set of jobs per variant, a run's variants one after another (each finds the
-    // steps it shares with the ones before it), every variant claimed here.
+    // A sweep: its step graph as jobs, the steps its variants share one job each, every variant
+    // claimed here.
     if sweep.any() {
-        let planned = super::sweep::plan(&sweep, &dataset, &pipeline, &config, &runs)?;
-        let dir = super::sweep::write_files(dataset.base_dir(), &planned)?;
-        let mut all = Vec::new();
-        for p in &planned.variants {
-            let mut config = p.sweep.config.clone();
-            if which.any() {
-                super::recommend::accept(&mut config, &runs, which);
-            }
-            qsmxt_io::variants::claim(dataset.base_dir(), &p.variant, &config, sweep.replace_variants)?;
-            qsmxt_io::variants::tag_sweep(dataset.base_dir(), &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
-            all.push(qsmxt_io::executor::slurm::generate_all_slurm(
-                &runs, &dataset.bids_dir, dataset.base_dir(), &config, &options(Some(&p.variant)))?);
-        }
-        let submit_script = qsmxt_io::executor::slurm::write_sweep_submit(&dir, &all)?;
-        println!("Sweep '{}': {} variant(s), each with {} run job(s) and an aggregation job, in each variant's slurm/ folder",
-            planned.name, all.len(), runs.len());
-        if submit {
-            let ids = qsmxt_io::executor::slurm::submit_sweep(&all)?;
-            for (p, (runs, agg)) in planned.variants.iter().zip(ids) {
-                println!("  {}: run jobs {}, aggregation job {agg}", p.variant.slug, runs.join(" "));
-            }
-        } else {
-            println!("Submit them all with:\n  bash {}", submit_script.display());
-        }
-        return Ok(());
+        return sweep_jobs(&sweep, &dataset, &pipeline, &config, &runs, which, &options(None), submit);
     }
     // The variant is taken (and with --replace emptied) once, here: every job then finds it
     // holding this configuration.
@@ -86,6 +62,49 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
         println!("Submit them all with:\n  bash {}", jobs.submit_script.display());
     }
 
+    Ok(())
+}
+
+/// `qsmxt slurm` for a sweep: every variant claimed and tagged, its step graph
+/// ([`qsmxt_io::executor::sweep::plan`]) written as jobs with dependencies, and submitted when asked.
+#[allow(clippy::too_many_arguments)]
+fn sweep_jobs(
+    sweep: &crate::cli::SweepArgs, dataset: &crate::cli::DatasetArgs, pipeline: &crate::cli_settings::SettingsArgs,
+    config: &qsmxt_engine::PipelineConfig, runs: &[qsmxt_io::bids::discovery::QsmRun],
+    which: qsmxt_engine::recommendations::Accept, opts: &qsmxt_io::executor::slurm::SlurmOptions, submit: bool,
+) -> qsmxt_io::Result<()> {
+    let base = dataset.base_dir();
+    let planned = super::sweep::plan(sweep, dataset, pipeline, config, runs)?;
+    let dir = super::sweep::write_files(base, &planned)?;
+    let mut configs = Vec::new();
+    for p in &planned.variants {
+        let mut config = p.sweep.config.clone();
+        if which.any() {
+            super::recommend::accept(&mut config, runs, which);
+        }
+        qsmxt_io::variants::claim(base, &p.variant, &config, sweep.replace_variants)?;
+        qsmxt_io::variants::tag_sweep(base, &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
+        configs.push(config);
+    }
+    let variant_runs: Vec<qsmxt_io::executor::sweep::VariantRun> = planned.variants.iter().zip(&configs).map(|(p, config)| {
+        qsmxt_io::executor::sweep::VariantRun {
+            config, output: qsmxt_io::bids::derivatives::DerivativeOutputs::new(&p.variant.dir(base)),
+            name: p.variant.slug.clone(), applied: Default::default(),
+        }
+    }).collect();
+    let segments = qsmxt_io::executor::sweep::plan(runs, &variant_runs);
+    let variants: Vec<(&qsmxt_io::variants::Variant, &qsmxt_engine::PipelineConfig)> =
+        planned.variants.iter().map(|p| &p.variant).zip(&configs).collect();
+    let jobs = qsmxt_io::executor::slurm_sweep::generate_sweep_slurm(runs, &dataset.bids_dir, base, &variants, &segments, &dir, opts)?;
+    let shared = segments.iter().filter(|s| !s.is_leaf()).count();
+    println!("Sweep '{}': {} variant(s) × {} run(s) as {} job(s) ({shared} of steps the variants share) and {} aggregation job(s), \
+              in each variant's slurm/ folder", planned.name, configs.len(), runs.len(), segments.len(), configs.len());
+    if submit {
+        let (ids, aggs) = qsmxt_io::executor::slurm_sweep::submit_sweep(&segments, &jobs)?;
+        println!("Submitted {} job(s): {}; aggregation jobs {}", ids.len(), ids.join(" "), aggs.join(" "));
+    } else {
+        println!("Submit them all with:\n  bash {}", jobs.submit_script.display());
+    }
     Ok(())
 }
 
