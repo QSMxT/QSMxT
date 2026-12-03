@@ -12,6 +12,7 @@
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
 --variant value=NAME num_args=0..=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
+--from-pipeline value=NAME num_args=1 action=Set hidden
 --pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -951,6 +952,7 @@
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
 --variant value=NAME num_args=0..=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
+--from-pipeline value=NAME num_args=1 action=Set hidden
 --account value=ACCOUNT num_args=1 action=Set required
 --partition value=PARTITION num_args=1 action=Set
 --time value=TIME num_args=1 action=Set default=02:00:00
@@ -1389,6 +1391,7 @@
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
 --variant value=NAME num_args=0..=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
+--from-pipeline value=NAME num_args=1 action=Set hidden
 --pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false

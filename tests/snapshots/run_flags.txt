@@ -10,6 +10,8 @@
     (no change)
 --replace (with --variant)
     (no change)
+--from-pipeline 2 (with --variant)
+    (no change)
 --pipeline qsmxt-defaults
     (no change)
 --pipeline medi-toolbox

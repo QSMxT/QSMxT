@@ -110,6 +110,11 @@ pub struct VariantArgs {
     /// are removed first)
     #[arg(long, requires = "variant")]
     pub replace: bool,
+
+    /// With --variant: the saved pipeline the variant is run from, recorded in its variant.json
+    /// when it is not the variant's own name (the TUI's "Keep both")
+    #[arg(long, value_name = "NAME", requires = "variant", hide = true)]
+    pub from_pipeline: Option<String>,
 }
 
 #[derive(Parser, Debug)]

@@ -28,6 +28,10 @@ pub struct RunOptions {
     pub pipeline: RunSettings,
     /// The open custom pipeline's name: its results are kept as that named variant.
     pub variant: Option<String>,
+    /// Replace the variant's results made with other settings (`--replace`).
+    pub replace: bool,
+    /// The saved pipeline, when the variant is named otherwise ("Keep both").
+    pub from_pipeline: Option<String>,
 }
 
 /// A SLURM run the form starts: `qsmxt slurm`'s options, as plain data. The binary turns it into
@@ -49,6 +53,10 @@ pub struct SlurmOptions {
     pub pipeline: RunSettings,
     /// The open custom pipeline's name: its results are kept as that named variant.
     pub variant: Option<String>,
+    /// Replace the variant's results made with other settings (`--replace`).
+    pub replace: bool,
+    /// The saved pipeline, when the variant is named otherwise ("Keep both").
+    pub from_pipeline: Option<String>,
 }
 
 /// The command the form runs, as a shell takes it: [`command_words`], each quoted where a shell
@@ -73,8 +81,15 @@ pub fn command_words(app: &App) -> Vec<String> {
         say(&["--config", &form.config_file]);
     }
     // A custom pipeline open: its results are kept under its name, beside other pipelines'.
-    if let Some(name) = app.open_saved().map(|s| s.name().to_string()) {
-        say(&["--variant", &name]);
+    let (variant, replace, from) = run_variant(app);
+    if let Some(name) = &variant {
+        say(&["--variant", name]);
+        if replace {
+            say(&["--replace"]);
+        }
+        if let Some(from) = &from {
+            say(&["--from-pipeline", from]);
+        }
     }
 
     // Filters (from tree selection / include/exclude patterns)
@@ -143,6 +158,28 @@ pub fn command_words(app: &App) -> Vec<String> {
     words
 }
 
+/// The variant a run keeps its results as: the open custom pipeline's name, or the new name
+/// "Keep both" chose; whether it replaces results made with other settings; and the saved
+/// pipeline it comes from, when it is named otherwise.
+fn run_variant(app: &App) -> (Option<String>, bool, Option<String>) {
+    let Some(saved) = app.open_saved().map(|s| s.name().to_string()) else { return (None, false, None) };
+    let lib = &app.pipelines.library;
+    match &lib.run_as {
+        Some(other) => (Some(other.clone()), false, Some(saved)),
+        None => (Some(saved), lib.run_replace, None),
+    }
+}
+
+/// The configuration a run of the form is built with, as `qsmxt run` builds it from the same
+/// options: what a variant's settings are compared with.
+pub(crate) fn run_config(app: &App) -> qsmxt_io::Result<PipelineConfig> {
+    let settings = settings_args(app)?;
+    let bids = expand_tilde(&app.form.bids_dir);
+    let file = parse_optional_path(&app.form.config_file);
+    let (config, settings, _) = qsmxt_io::library::run_base(file.as_deref(), Some(&bids), &settings)?;
+    qsmxt_io::settings::build_config(config, &settings)
+}
+
 pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
     let form = &app.form;
     if form.bids_dir.is_empty() {
@@ -151,6 +188,7 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         ));
     }
 
+    let (variant, replace, from_pipeline) = run_variant(app);
     Ok(RunOptions {
         // The TUI resolves recommendations in its pop-up; the run applies none of its own.
         accept_recommendations: false,
@@ -176,7 +214,7 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         // The worker mode is what `qsmxt slurm` generates; the TUI's local run is a whole run.
         no_dataset_steps: false,
         pipeline: settings_args(app)?,
-        variant: app.open_saved().map(|s| s.name().to_string()),
+        variant, replace, from_pipeline,
     })
 }
 
@@ -276,6 +314,7 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
 
     let defaults = super::app::RunForm::default();
     let (include, exclude) = app.filter_state.get_include_exclude();
+    let (variant, replace, from_pipeline) = run_variant(app);
     Ok(SlurmOptions {
         accept_recommendations: false,
         accept_reference_settings: false,
@@ -297,7 +336,7 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
         exec: exec_options(app),
         source_dicom: if form.export_dicom { parse_optional_path(&form.source_dicom) } else { None },
         dicom_outputs: if form.export_dicom { app.dicom_outputs() } else { None },
-        variant: app.open_saved().map(|s| s.name().to_string()),
+        variant, replace, from_pipeline,
         pipeline: settings_args(app)?,
     })
 }
