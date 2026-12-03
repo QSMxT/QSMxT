@@ -2,6 +2,7 @@
 import type { ConvertFrom } from "./ConvertFrom.ts";
 import type { DataPath } from "./DataPath.ts";
 import type { HelloParams } from "./HelloParams.ts";
+import type { Inline } from "./Inline.ts";
 import type { PageMessage } from "./PageMessage.ts";
 import type { PipelineRef } from "./PipelineRef.ts";
 import type { RunArgs } from "./RunArgs.ts";
@@ -40,4 +41,8 @@ link: boolean, } } | { "method": "process.stdin", "params": { proc: number, data
 /**
  * How deep: 1 for the folder's own entries.
  */
-depth: number, } } | { "method": "files.stat", "params": { path: DataPath, } } | { "method": "files.mkdir", "params": { path: DataPath, } } | { "method": "files.rename", "params": { from: DataPath, to: DataPath, } } | { "method": "files.remove", "params": { path: DataPath, } } | { "method": "root.list_dirs", "params": { path: string, } } | { "method": "root.set", "params": { path: string, } } | { "method": "root.get" });
+depth: number, 
+/**
+ * What each entry carries besides its name, size and time (nothing when absent).
+ */
+inline?: Inline | null, } } | { "method": "files.stat", "params": { path: DataPath, } } | { "method": "files.mkdir", "params": { path: DataPath, } } | { "method": "files.rename", "params": { from: DataPath, to: DataPath, } } | { "method": "files.remove", "params": { path: DataPath, } } | { "method": "root.list_dirs", "params": { path: string, } } | { "method": "root.set", "params": { path: string, } } | { "method": "root.get" });

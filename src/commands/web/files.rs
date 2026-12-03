@@ -168,6 +168,23 @@ pub(super) fn entry(s: &Server, path: &Path, m: &std::fs::Metadata) -> Value {
     e
 }
 
+/// A NIfTI file's header (its first 352 bytes; a `.nii.gz` unpacked), base64; `None` for another
+/// file or one too short.
+pub(super) fn nifti_head(path: &Path) -> Option<String> {
+    let name = path.file_name()?.to_string_lossy().to_ascii_lowercase();
+    let file = std::fs::File::open(path).ok()?;
+    let mut head = [0u8; 352];
+    if name.ends_with(".nii.gz") {
+        flate2::read::GzDecoder::new(file).read_exact(&mut head).ok()?;
+    } else if name.ends_with(".nii") {
+        let mut file = file;
+        file.read_exact(&mut head).ok()?;
+    } else {
+        return None;
+    }
+    Some(base64::engine::general_purpose::STANDARD.encode(head))
+}
+
 /// The entries under `path` (all of them with `deep`), as the page's paths.
 pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, String> {
     let root = s.roots().root;

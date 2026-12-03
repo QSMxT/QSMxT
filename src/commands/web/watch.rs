@@ -53,6 +53,7 @@ pub(super) fn watch(s: Shared) {
 /// The entries the pages are told of for `paths` that changed: each as listed now, or gone.
 fn changed(s: &Server, paths: &[PathBuf]) -> Vec<Value> {
     let root = s.roots().root;
+    let heads = s.wants_nifti_heads();
     paths.iter()
         .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().ends_with(".upload")))
         .filter_map(|p| {
@@ -67,6 +68,15 @@ fn changed(s: &Server, paths: &[PathBuf]) -> Vec<Value> {
                 return Some(json!({ "path": page, "gone": true }));
             }
             // A link out of the root is not shown (nor its contents inlined).
-            paths::shown(&root, p).map(|(m, _)| entry(s, p, &m))
+            paths::shown(&root, p).map(|(m, _)| {
+                let mut e = entry(s, p, &m);
+                // A v1 page that asked for NIfTI headers gets them (legacy pages ignore it).
+                if heads && m.is_file() {
+                    if let Some(h) = files::nifti_head(p) {
+                        e["nifti_head"] = h.into();
+                    }
+                }
+                e
+            })
         }).collect()
 }

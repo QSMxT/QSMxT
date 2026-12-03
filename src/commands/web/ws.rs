@@ -20,6 +20,8 @@ pub(super) struct Outbox {
     ready: tokio::sync::Notify,
     /// The page said `hello` with protocol 1 or later: it gets v1 notices ([`super::v1`]).
     pub(super) v1: std::sync::atomic::AtomicBool,
+    /// What its `changed` notices carry of each file (v1's `hello`).
+    pub(super) inline: Mutex<qsmxt_protocol::notice::Inline>,
 }
 
 impl Outbox {

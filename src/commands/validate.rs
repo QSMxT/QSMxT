@@ -218,6 +218,24 @@ struct BringYourOwn {
     segmentation: Vec<String>,
 }
 
+/// A run's images, by echo.
+#[derive(Debug, Serialize)]
+struct RunImages {
+    phase: Vec<std::path::PathBuf>,
+    magnitude: Vec<std::path::PathBuf>,
+}
+
+/// A run's protocol and scanner, from its first echo's sidecar (the magnitude's, else the phase's).
+fn acquisition_text(run: &QsmRun) -> (Option<String>, Option<String>) {
+    let Some(first) = run.echoes.first() else { return (None, None) };
+    let read = |p: &std::path::Path| fs_err::read_to_string(p).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+    let Some(side) = first.magnitude_json.as_deref().and_then(read).or_else(|| read(&first.phase_json)) else { return (None, None) };
+    let text = |k: &str| side.get(k).and_then(|v| v.as_str()).map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+    let protocol = text("ProtocolName").or_else(|| text("SeriesDescription"));
+    let scanner = [text("Manufacturer"), text("ManufacturersModelName")].into_iter().flatten().collect::<Vec<_>>().join(" ");
+    (protocol, Some(scanner).filter(|s| !s.is_empty()))
+}
+
 #[derive(Debug, Serialize)]
 struct MeseReport {
     echoes: usize,
@@ -255,6 +273,11 @@ struct RunReport {
     obliquity_deg: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     b0_tilt_deg: Option<f64>,
+    /// The sidecar's `ProtocolName`, else its `SeriesDescription`.
+    protocol: Option<String>,
+    /// The sidecar's `Manufacturer` and `ManufacturersModelName`.
+    scanner: Option<String>,
+    images: RunImages,
     phase: bool,
     magnitude: bool,
     mese: Option<MeseReport>,
@@ -335,6 +358,7 @@ impl RunReport {
             },
         };
 
+        let (protocol, scanner) = acquisition_text(run);
         let mut problems = Vec::new();
         if !has_mag {
             problems.push("no magnitude images: some algorithms may not work".to_string());
@@ -351,6 +375,11 @@ impl RunReport {
             voxel_size_mm: gre_geometry.map(|((x, y, z), _)| [x, y, z]),
             field_strength_t: run.magnetic_field_strength,
             b0_direction, b0_direction_from, obliquity_deg, b0_tilt_deg,
+            protocol, scanner,
+            images: RunImages {
+                phase: run.echoes.iter().map(|e| e.phase_nifti.clone()).collect(),
+                magnitude: run.echoes.iter().filter_map(|e| e.magnitude_nifti.clone()).collect(),
+            },
             phase: true,
             magnitude: has_mag,
             mese: mese.map(|m| MeseReport { echoes: m.echo_times.len(), echo_times_s: m.echo_times.clone() }),

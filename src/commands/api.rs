@@ -119,7 +119,7 @@ pub fn query(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
             let dir = ctx.existing(&dataset)?;
             let mut report = super::validate::report_json(&dir);
             ctx.data_json(&mut report);
-            Reply::DatasetInspect(report)
+            Reply::DatasetInspect(serde_json::from_value(report).map_err(internal)?)
         }
         R::ConvertPlan { from, inputs, target, mapping } => Reply::ConvertPlan(convert_plan(ctx, from, &inputs, target, mapping)?),
         R::ConvertSaveMapping { target, mapping } => {

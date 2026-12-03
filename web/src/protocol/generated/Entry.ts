@@ -16,4 +16,13 @@ mtime: number,
 /**
  * It no longer exists (a change).
  */
-gone: boolean, };
+gone: boolean, 
+/**
+ * Its bytes (base64), when the page asked for files this small ([`Inline::max_bytes`]).
+ */
+data?: string, 
+/**
+ * Its first bytes (base64), when asked ([`Inline`]): a NIfTI file's header (352 bytes, a
+ * `.nii.gz` unpacked), or a file without a known extension's first 136 (to tell DICOM).
+ */
+head?: string, };

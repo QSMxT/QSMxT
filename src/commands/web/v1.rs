@@ -5,7 +5,7 @@
 
 use qsmxt_io::results::Root;
 use qsmxt_protocol::methods::{Hello, ProcessList, Reply, Request, RequestEnvelope, Response, Spawned};
-use qsmxt_protocol::notice::{Entry, Notice};
+use qsmxt_protocol::notice::{Entry, Inline, Notice, INLINE_MAX_BYTES};
 use qsmxt_protocol::spawn::Spawn;
 use qsmxt_protocol::{ApiError, DataPath, ErrorKind, RunEventEnvelope, ServerKind, TuiEvent};
 
@@ -70,6 +70,7 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
     Ok(match request {
         R::Hello(p) => {
             outbox.v1.store(p.protocol >= 1, Ordering::Relaxed);
+            *outbox.inline.lock().unwrap_or_else(|e| e.into_inner()) = p.inline.unwrap_or_default();
             let s2 = s.clone();
             Reply::Hello(tokio::task::spawn_blocking(move || hello(&s2)).await.map_err(|e| err(e.to_string()))?)
         }
@@ -104,13 +105,28 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
             }
             Reply::ProcessList(ProcessList { procs, jobs })
         }
-        R::FilesList { dir, depth } => {
+        R::FilesList { dir, depth, inline } => {
+            let inline = inline.unwrap_or_default();
             let v = legacy(s, json!({ "op": "list", "path": page(&dir), "deep": depth > 1 })).await?;
-            Reply::FilesList(qsmxt_protocol::methods::Listing { entries: entries(v.get("entries")) })
+            let s2 = s.clone();
+            let entries = tokio::task::spawn_blocking(move || {
+                let mut list = v.get("entries").cloned().unwrap_or_default();
+                // NIfTI headers, when asked: read here (a listing has none).
+                if inline.nifti_head {
+                    for e in list.as_array_mut().into_iter().flatten() {
+                        let native = e.get("path").and_then(Value::as_str).and_then(|p| s2.native(p).ok());
+                        if let Some(h) = native.as_deref().and_then(files::nifti_head) {
+                            e["nifti_head"] = h.into();
+                        }
+                    }
+                }
+                entries(Some(&list), &inline)
+            }).await.map_err(|e| err(e.to_string()))?;
+            Reply::FilesList(qsmxt_protocol::methods::Listing { entries })
         }
         R::FilesStat { path } => {
             let v = legacy(s, json!({ "op": "stat", "path": page(&path) })).await?;
-            Reply::FilesStat(v.get("entry").and_then(entry))
+            Reply::FilesStat(v.get("entry").and_then(|e| entry(e, &Inline::default())))
         }
         R::FilesMkdir { path } => {
             legacy(s, json!({ "op": "mkdir", "path": page(&path) })).await?;
@@ -198,17 +214,23 @@ async fn keep_both(s: &Shared, mut run: qsmxt_protocol::spawn::RunArgs) -> Resul
     Ok(run)
 }
 
-/// A legacy entry (`path` the page's, maybe inline `data`) as v1's.
-fn entry(v: &Value) -> Option<Entry> {
+/// A legacy entry (`path` the page's; its inline `data` and DICOM `head`, and a `nifti_head` when
+/// one was read) as v1's, carrying what `inline` asks for.
+fn entry(v: &Value, inline: &Inline) -> Option<Entry> {
     let path = DataPath::from_page(v.get("path")?.as_str()?).ok()?;
+    let size = v.get("size").and_then(Value::as_u64).unwrap_or(0);
+    let text = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    let data = text("data").filter(|_| size <= u64::from(inline.max_bytes.min(INLINE_MAX_BYTES)));
+    let head = if inline.nifti_head { text("nifti_head") } else { None }.or_else(|| if inline.sniff { text("head") } else { None });
     Some(Entry {
-        path, kind: v.get("kind").and_then(Value::as_str).unwrap_or("file").into(), size: v.get("size").and_then(Value::as_u64).unwrap_or(0),
+        path, kind: v.get("kind").and_then(Value::as_str).unwrap_or("file").into(), size,
         mtime: v.get("mtime").and_then(Value::as_f64).unwrap_or(0.0), gone: v.get("gone").and_then(Value::as_bool).unwrap_or(false),
+        data, head,
     })
 }
 
-fn entries(v: Option<&Value>) -> Vec<Entry> {
-    v.and_then(Value::as_array).map(|a| a.iter().filter_map(entry).collect()).unwrap_or_default()
+fn entries(v: Option<&Value>, inline: &Inline) -> Vec<Entry> {
+    v.and_then(Value::as_array).map(|a| a.iter().filter_map(|e| entry(e, inline)).collect()).unwrap_or_default()
 }
 
 /// A page path (`/data/…`) as a data path; other text as it is.
@@ -224,7 +246,7 @@ fn run_event(e: &Value) -> Option<RunEventEnvelope> {
 }
 
 /// What the server tells every page (`op`), as v1's notice; `None` when v1 has none for it.
-pub(super) fn notice(v: &Value) -> Option<Notice> {
+pub(super) fn notice(v: &Value, inline: &Inline) -> Option<Notice> {
     let proc = v.get("proc").and_then(Value::as_u64);
     Some(match v.get("op")?.as_str()? {
         "output" => Notice::Output { proc: proc?, fd: v.get("fd").and_then(Value::as_u64).unwrap_or(1) as u8, data: v.get("data")?.as_str()?.into() },
@@ -240,7 +262,7 @@ pub(super) fn notice(v: &Value) -> Option<Notice> {
         }
         "exit" => Notice::Exit { proc: proc?, code: v.get("code").and_then(Value::as_i64).unwrap_or(-1) },
         "memory" => Notice::Memory { proc: proc?, bytes: v.get("bytes").and_then(Value::as_u64)? },
-        "changed" => Notice::Changed { entries: entries(v.get("entries")) },
+        "changed" => Notice::Changed { entries: entries(v.get("entries"), inline) },
         "root" => Notice::Root { root_label: v.get("root").and_then(Value::as_str).unwrap_or_default().into() },
         _ => return None,
     })

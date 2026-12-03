@@ -26,6 +26,10 @@ pub struct HelloParams {
     /// Who asks (`qsmxt-page`), for the server's log.
     #[serde(default)]
     pub client: String,
+    /// What the `changed` notices carry of each file (natively): nothing unless given.
+    #[serde(default)]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
+    pub inline: Option<crate::notice::Inline>,
 }
 
 /// The server, and what it offers.
@@ -157,6 +161,10 @@ pub enum Request {
         /// How deep: 1 for the folder's own entries.
         #[serde(default = "one")]
         depth: u8,
+        /// What each entry carries besides its name, size and time (nothing when absent).
+        #[serde(default)]
+        #[cfg_attr(feature = "ts", ts(optional = nullable))]
+        inline: Option<crate::notice::Inline>,
     },
     #[serde(rename = "files.stat")]
     FilesStat { path: DataPath },
@@ -250,9 +258,8 @@ pub enum Reply {
     PipelinesShow(PipelineDetail),
     #[serde(rename = "pipelines.diff")]
     PipelinesDiff(Vec<SettingDiff>),
-    /// `qsmxt validate --json`'s report, paths as data paths.
     #[serde(rename = "dataset.inspect")]
-    DatasetInspect(serde_json::Value),
+    DatasetInspect(crate::dataset::DatasetReport),
     #[serde(rename = "convert.plan")]
     ConvertPlan(ConvertPlan),
     #[serde(rename = "convert.save_mapping")]
