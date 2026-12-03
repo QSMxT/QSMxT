@@ -21,7 +21,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt run`](#qsmxt-run) | Run the full QSM pipeline on a BIDS dataset |
 | [`qsmxt init`](#qsmxt-init) | Generate a pipeline configuration file |
 | [`qsmxt pipelines`](#qsmxt-pipelines) | List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs |
-| [`qsmxt variants`](#qsmxt-variants) | List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`) |
+| [`qsmxt variants`](#qsmxt-variants) | List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <name>`) |
 | [`qsmxt sweep`](#qsmxt-sweep) | Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`) |
 | [`qsmxt compare`](#qsmxt-compare) | Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
@@ -686,12 +686,13 @@ qsmxt pipelines save-to-dataset [OPTIONS] <NAME> <BIDS_DIR>
 
 <!-- generated:cli-variants start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
 
-List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
+List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <name>`)
 
 | Subcommand | Description |
 | --- | --- |
 | [`list`](#qsmxt-variants-list) | List a dataset's variants: name, status and runs |
 | [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
+| [`rename`](#qsmxt-variants-rename) | Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew |
 | [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
 | [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
@@ -725,6 +726,23 @@ qsmxt variants keep <DIR> <NAME>
 | --- | --- |
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
 | `<NAME>` | The variant's name. Required. |
+
+### `qsmxt variants rename`
+
+Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew
+
+```sh
+qsmxt variants rename [OPTIONS] <DIR> <OLD> <NEW>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `<OLD>` | The variant's name or slug. Required. |
+| `<NEW>` | Its new name. Required. |
+| `--dry` | Say what would change, and change nothing. |
+| `--force` | Rename a variant recorded as running when no run of it is going on (one stopped before finishing). A run in progress on this file system is refused regardless. |
+| `--json` | Print what was renamed and updated as JSON. |
 
 ### `qsmxt variants gc`
 

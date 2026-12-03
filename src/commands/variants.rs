@@ -48,12 +48,40 @@ pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
                 println!("  {}", d.display());
             }
         }
+        VariantsCommand::Rename { dir, old, new, dry, force, json } => {
+            let r = variants::rename(&dir, &old, &new, force, dry)?;
+            if json {
+                println!("{}", serde_json::to_string_pretty(&r).map_err(|e| qsmxt_io::error::QsmxtError::Config(e.to_string()))?);
+            } else {
+                print!("{}", renamed_text(&r));
+            }
+        }
         VariantsCommand::Rm { dir, name, dry } => {
             let path = variants::remove(&dir, &name, dry)?;
             println!("{} {}", if dry { "Would remove" } else { "Removed" }, path.display());
         }
     }
     Ok(())
+}
+
+/// What `qsmxt variants rename` prints.
+pub(crate) fn renamed_text(r: &variants::Renamed) -> String {
+    let (verb, update) = if r.dry { ("Would rename", "Would update") } else { ("Renamed", "Updated") };
+    let mut out = format!("{verb} variant '{}' ({}) to '{}' ({})", r.old_name, r.old_slug, r.name, r.slug);
+    if r.moved {
+        out.push_str(&format!(": {} → {}", r.container.join(&r.old_slug).display(), r.container.join(&r.slug).display()));
+    }
+    out.push_str(&format!("\n{update}, in {}:\n", r.container.display()));
+    for p in &r.updated {
+        out.push_str(&format!("  {}\n", p.display()));
+    }
+    if !r.stale_comparisons.is_empty() {
+        out.push_str(&format!("These comparisons still name it '{}': run `qsmxt compare` again to remake them\n", r.old_slug));
+        for p in &r.stale_comparisons {
+            out.push_str(&format!("  {}\n", p.display()));
+        }
+    }
+    out
 }
 
 /// `qsmxt variants list`.

@@ -162,3 +162,19 @@ fn a_run_given_relative_paths_records_absolute_ones() {
         assert!(outputs.iter().all(|p| std::path::Path::new(p).is_absolute()), "{outputs:?}");
     }
 }
+
+/// `qsmxt variants rename <dir> <old> <new>` renames the variant; `--dry` says what it would do.
+#[test]
+fn variants_rename_renames_the_variant() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = qsmxt_io::variants::Variant::new("tkd").unwrap();
+    qsmxt_io::variants::claim(dir.path(), &v, &qsmxt_engine::PipelineConfig::default(), false).unwrap();
+    qsmxt_io::variants::finish(dir.path(), &v, 1, 0).unwrap();
+    let d = dir.path().to_str().unwrap();
+    let Command::Variants { command } = parse(&["variants", "rename", d, "tkd", "TKD fast", "--json"]) else { panic!() };
+    execute(command).unwrap();
+    let container = qsmxt_io::variants::container(dir.path());
+    assert_eq!(qsmxt_io::variants::read(&container.join("tkd-fast")).unwrap().name, "TKD fast");
+    let text = renamed_text(&qsmxt_io::variants::rename(dir.path(), "TKD fast", "tkd", false, true).unwrap());
+    assert!(text.starts_with("Would rename variant 'TKD fast' (tkd-fast) to 'tkd' (tkd)") && text.contains("tkd/variant.json"), "{text}");
+}
