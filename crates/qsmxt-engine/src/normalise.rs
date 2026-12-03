@@ -532,6 +532,7 @@ mod tests {
             n_coils: 1, real_imaginary: false, field_strength: 3.0, nominal_field_strength: None, imaging_frequency: None, b0_dir: None, mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false,
             manufacturer: None, readout_polarity: None,
+            phase_in_radians: None,
         };
         assert_eq!(c.normalised_for(&facts).0, n, "nothing to measure from");
         facts.mese_echo_times = Some(vec![0.01, 0.02, 0.03, 0.04]);

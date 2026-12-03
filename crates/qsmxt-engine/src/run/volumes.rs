@@ -78,11 +78,13 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
 
     /// Echo `e`'s phase as the stages after motion correction read it.
     pub(crate) fn echo_phase(&self, e: usize) -> Item {
-        if self.plan.motion_corrected { Item::CorrectedPhase(e) } else { Item::Phase(e) }
+        if self.plan.motion_corrected { Item::CorrectedPhase(e) } else { self.chain().phase(e) }
     }
 
+    /// Echo `e`'s magnitude as the stages after motion correction read it (for a scan without
+    /// magnitude, an item the store does not have).
     pub(crate) fn echo_magnitude(&self, e: usize) -> Item {
-        if self.plan.motion_corrected { Item::CorrectedMagnitude(e) } else { Item::Magnitude(e) }
+        if self.plan.motion_corrected { Item::CorrectedMagnitude(e) } else { self.chain().magnitude(e).unwrap_or(Item::Magnitude(e)) }
     }
 
     /// Every echo's phase and, when there are any, magnitude, as the stages after motion

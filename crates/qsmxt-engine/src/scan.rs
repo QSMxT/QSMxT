@@ -65,6 +65,12 @@ pub struct ScanFacts {
     /// ([`crate::normalise`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readout_polarity: Option<ReadoutPolarity>,
+    /// Whether the phase (every coil's, for uncombined coils) is already in radians, so that phase
+    /// scaling would leave it as it is ([`crate::stages::phase::RadiansCheck`]), when the front end
+    /// knows. `None` (the usual case) leaves it to the load step, which reads the phase: the plan
+    /// then has phase scaling, and the run skips it for phase in radians.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase_in_radians: Option<bool>,
 }
 
 /// Whether the echoes of a multi-echo gradient echo were read out with the same gradient polarity
@@ -169,6 +175,7 @@ impl ScanFacts {
             custom_r2prime: false,
             manufacturer: sidecars[0].manufacturer.clone(),
             readout_polarity: sidecars.iter().find_map(|sc| sc.readout_polarity),
+            phase_in_radians: None,
         })
     }
 }
@@ -303,6 +310,11 @@ pub struct RunMetadata {
     /// resampled): the image geometry N4 is given is the one ITK reads from it ([`itk_geometry`]).
     #[serde(default)]
     pub orientation: Option<HeaderOrientation>,
+    /// The phase as given is already in radians (the load step's decision,
+    /// [`ScanFacts::phase_in_radians`]): phase scaling is skipped, and the steps after it read the
+    /// phase as given. Always false for real and imaginary parts.
+    #[serde(default)]
+    pub phase_in_radians: bool,
 }
 
 /// How far B0 may sit from the slice normal before an axial-only algorithm is given resampled
@@ -359,6 +371,7 @@ pub fn resolve_geometry(
         field_strength: facts.field_strength,
         has_magnitude: facts.has_magnitude,
         source_geometry: None, slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     };
 
     if obliquity > 0.01 {
@@ -761,6 +774,7 @@ mod tests {
             dims, voxel_size: read.voxel_size, affine: read.affine, n_echoes: 1, echo_times: vec![0.01],
             b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
             source_geometry: None, slice_geometry: None, orientation: None,
+            phase_in_radians: false,
         };
 
         meta.orientation = Some(HeaderOrientation::read(&file).unwrap());

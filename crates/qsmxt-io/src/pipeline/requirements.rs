@@ -81,6 +81,8 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
         custom_r2prime: found(s.custom_r2prime_tool.as_deref(), "*_R2primemap.nii*", &[]),
         manufacturer: sidecar.as_ref().and_then(|sc| sc.manufacturer.clone()),
         readout_polarity: sidecar.and_then(|sc| sc.readout_polarity),
+        // Read from the phase by the run's load step.
+        phase_in_radians: None,
     }
 }
 

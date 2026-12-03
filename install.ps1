@@ -148,7 +148,7 @@ if (-not (Test-Path $installDir)) {
 }
 Copy-Item -Path (Join-Path $tmpDir "qsmxt.exe") -Destination (Join-Path $installDir "qsmxt.exe") -Force
 
-# Install bundled dcm2niix (present for x86_64 Windows; ARM builds rely on PATH)
+# Install bundled dcm2niix (present in both Windows archives, x86_64 and ARM)
 $dcm = Join-Path $tmpDir "dcm2niix.exe"
 if (Test-Path $dcm) {
     Copy-Item -Path $dcm -Destination (Join-Path $installDir "dcm2niix.exe") -Force

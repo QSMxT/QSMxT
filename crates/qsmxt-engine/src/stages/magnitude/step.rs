@@ -12,12 +12,10 @@ use crate::store::{Data, Item, StageStore};
 impl<S: StageStore + ?Sized> Run<'_, S> {
     /// Echo `e`'s magnitude on the working grid, as the steps before the correction left it.
     pub(crate) fn current_magnitude(&mut self, e: usize) -> Result<Option<Vec<f64>>, S::Error> {
-        for item in [Item::Magnitude(e), Item::AcquiredMagnitude(e)] {
-            if self.store.has(&item) {
-                return self.store.real(&item).map(Some);
-            }
+        match self.chain().magnitude(e).filter(|item| self.store.has(item)) {
+            Some(item) => self.store.real(&item).map(Some),
+            None => Ok(None),
         }
-        Ok(None)
     }
 
     /// Echo `e`'s magnitude as the steps after the inhomogeneity correction read it: corrected

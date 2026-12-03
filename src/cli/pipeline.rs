@@ -41,6 +41,20 @@ pub struct DatasetArgs {
 }
 
 impl DatasetArgs {
+    /// The dataset, output and configuration paths made absolute against the working directory.
+    /// Every path a run records (its state file's outputs, the step store, provenance, Slurm
+    /// scripts) comes from these, so a later run from another directory, or another reader, finds
+    /// the same files. A path that cannot be made absolute is left as it is.
+    pub fn absolute(mut self) -> Self {
+        fn abs(p: std::path::PathBuf) -> std::path::PathBuf {
+            std::path::absolute(&p).unwrap_or(p)
+        }
+        self.bids_dir = abs(self.bids_dir);
+        self.output_dir = self.output_dir.map(abs);
+        self.config = self.config.map(abs);
+        self
+    }
+
     /// Where the outputs go: `<output_dir or bids_dir>/derivatives/qsmxt/`'s parent.
     pub fn base_dir(&self) -> &std::path::Path {
         self.output_dir.as_deref().unwrap_or(&self.bids_dir)

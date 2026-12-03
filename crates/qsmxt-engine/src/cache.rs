@@ -65,7 +65,8 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         m
     };
     match stage {
-        Stage::ScalePhase => json!({ "coil_combination_sigma": config.field_mapping.coil_combination_sigma }),
+        // The unwrapper and PRELUDE's settings it runs on the HIP are in its parameters.
+        Stage::CoilCombination => json!({ "coil_combination_sigma": config.field_mapping.coil_combination_sigma }),
         // Its taper ratio is in its parameters.
         Stage::TukeyWindow => json!({ "tukey_window": config.pipeline.tukey_window }),
         Stage::InhomogeneityCorrection | Stage::Magnitude => json!({
@@ -128,8 +129,10 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         Stage::OutputSpace => json!({ "output_space": config.pipeline.output_space }),
         // Keyed by their own parameters alone: R2*/T2* (ARLO has no settings), R2/R2′ (its
         // separation settings are in its parameters; keying the whole section would recompute the
-        // MESE fit whenever the χ-separation method changed) and the statistics.
-        Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial => serde_json::Value::Null,
+        // MESE fit whenever the χ-separation method changed), the statistics, and the conversion
+        // and phase scaling (no settings).
+        Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial | Stage::ComplexToMagPhase
+        | Stage::ScalePhase => serde_json::Value::Null,
     }
 }
 

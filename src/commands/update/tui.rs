@@ -17,7 +17,14 @@ impl qsmxt_tui::Installer for TuiInstaller {
         archive_name(tag, &self.target(), ARCHIVE_EXT)
     }
 
+    fn managed_by(&self) -> Option<String> {
+        super::managed_elsewhere(qsmxt_io::home::installed_with_winget()).map(str::to_string)
+    }
+
     fn install(&self, tag: &str, verified: bool, report: &mut dyn FnMut(InstallEvent)) -> Result<(), String> {
+        if let Some(message) = self.managed_by() {
+            return Err(message);
+        }
         // Without write access the installer falls back to sudo, whose password prompt the TUI
         // cannot show.
         let dir = install_dir().map_err(|e| e.to_string())?;

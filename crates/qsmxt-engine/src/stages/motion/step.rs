@@ -35,9 +35,10 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                  echo's magnitude; if the head moved, the mask is offset from the corrected echoes", m.reference));
         }
         let (mut phases, mut magnitudes) = (Vec::with_capacity(n), Vec::with_capacity(n));
+        let chain = self.chain();
         for e in 1..=n {
-            phases.push(self.store.real(&Item::Phase(e))?);
-            magnitudes.push(self.store.real(&Item::Magnitude(e))?);
+            phases.push(self.store.real(&chain.phase(e))?);
+            magnitudes.push(self.store.real(&chain.magnitude(e).unwrap_or(Item::Magnitude(e)))?);
         }
         let mask = self.store.mask(&Item::BrainMask)?;
         let phase_refs: Vec<&[f64]> = phases.iter().map(|v| v.as_slice()).collect();

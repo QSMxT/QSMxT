@@ -37,6 +37,9 @@ pub enum Topic {
     Grid,
     /// A gap between the acquisition's slices, reconstructed across.
     SliceGap,
+    /// Whether the phase was given in radians ([`Choice::Kept`]: used as it is) or rescaled to
+    /// them by phase scaling ([`Choice::Rescaled`]). Decided by the load step.
+    PhaseUnits,
     /// The sign of the phase converted from real and imaginary parts.
     PhaseSign,
     /// Slice-to-slice phase alternation found in real and imaginary input.
@@ -132,8 +135,10 @@ pub enum Choice {
     Padded,
     /// The whole grid: the box would not have changed it ([`Topic::ReconstructionBox`]).
     Full,
-    /// Kept on its own grid ([`Topic::OutputGrid`]).
+    /// Kept on its own grid ([`Topic::OutputGrid`]), or as given ([`Topic::PhaseUnits`]).
     Kept,
+    /// Rescaled to radians ([`Topic::PhaseUnits`]).
+    Rescaled,
     /// Summarised ([`Topic::AnalysisMaps`]).
     Summarised,
     /// Applied ([`Topic::MediCsf`], [`Topic::MotionCorrection`], [`Topic::OrientationGroup`]).

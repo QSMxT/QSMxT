@@ -218,3 +218,37 @@ fn the_window_captures_input_from_the_form() {
     assert_eq!(app.active_field, before, "the form must not move behind the window");
     assert_eq!(app.update.modal.as_ref().unwrap().cursor, 1);
 }
+
+/// An install winget owns (`qsmxt-io`'s `WINGET_UPGRADE`).
+struct WingetInstaller;
+
+impl Installer for WingetInstaller {
+    fn target(&self) -> String {
+        TARGET.to_string()
+    }
+    fn asset_name(&self, tag: &str) -> String {
+        format!("qsmxt-{tag}-{TARGET}.tar.gz")
+    }
+    fn install(&self, _tag: &str, _verified: bool, _report: &mut dyn FnMut(InstallEvent)) -> Result<(), String> {
+        panic!("an install winget owns is never updated in place");
+    }
+    fn managed_by(&self) -> Option<String> {
+        Some(qsmxt_io::home::WINGET_UPGRADE.to_string())
+    }
+}
+
+/// Under a winget install the window says to upgrade with winget, offers nothing to install,
+/// and installs nothing whatever is pressed.
+#[test]
+fn a_winget_install_is_upgraded_with_winget() {
+    let mut app = App::new();
+    app.update.state = UpdateState::disabled();
+    app.update.installer = Some(InstallerHandle(Arc::new(WingetInstaller)));
+    app.update.releases = Some(Ok(releases()));
+    app.open_update_window(Some("v12.2.0".into()));
+    assert_eq!(step(&app), UpdateStep::Problem(qsmxt_io::home::WINGET_UPGRADE.to_string()));
+    for k in [KeyCode::Enter, KeyCode::Down, KeyCode::Enter, KeyCode::Enter] {
+        app.handle_key(key(k));
+    }
+    assert!(app.update.modal.as_ref().is_none_or(|m| !matches!(m.step, UpdateStep::Installing { .. } | UpdateStep::Done { .. })));
+}
