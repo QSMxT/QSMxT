@@ -19,9 +19,9 @@
 │     [ ] HEIDI package                                                                                                │
 │     [ ] χ-separation toolbox · iLSQR  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' a│
 │     [ ] χ-separation toolbox · MEDI  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' as│
-│     [ ] χ-separation toolbox · χ-sepnet  cannot run: it runs a deep-learning model, which this build of QSMxT does no│
+│     [ ] χ-separation toolbox · χ-sepnet                                                                              │
 │     [ ] DECOMPOSE                                                                                                    │
-│     [ ] UK Biobank  cannot run: it runs a deep-learning model, which this build of QSMxT does not include            │
+│     [ ] UK Biobank                                                                                                   │
 │                                                                                                                      │
 │   No axes: F5 runs the Reconstruction settings once. Add an axis (a) or tick a pipeline under Also run to sweep.     │
 │                                                                                                                      │
