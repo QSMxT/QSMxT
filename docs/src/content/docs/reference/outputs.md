@@ -148,7 +148,7 @@ pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/comp
 | `<name>/variant.json` | The variant's name, the identity of its settings (`config_hash`), the toolbox pipeline they follow, its status (`running`, `done`, `failed: <n> run(s)`) and how many runs finished |
 | `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
 | `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
-| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided) and a `done` marker |
+| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided, its provenance record) and a `done` marker |
 | `compare/` | `qsmxt compare`'s tables and report over every variant (a sweep's comparison goes in its own folder): see [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/#compare-the-variants) |
 | `sweeps/<name>/` | A [sweep](/QSMxT/how-to/sweep/)'s folder: `sweep.toml` (the sweep as given), `variants.tsv` (each variant it expanded to, and whether it ran, was excluded, refused or merged as a duplicate), `methods.md` and `qsmxt.log` |
 
