@@ -1,6 +1,7 @@
 //! The Variants tab's keys ([`crate::variants`]): the name, the axes (`a`, Enter, `x`, and `v` on
-//! a Reconstruction row), the pipelines also run (`+`), the variants (`Space` leaves one out, `!`
-//! its advice, Enter its methods), saving (`s`/`S`) and the run's summary (F5).
+//! a Reconstruction row), the pipelines also run (`Space` or Enter ticks one), the variants
+//! (`Space` leaves one out, `!` its advice, Enter its methods), saving (`s`/`S`) and the run's
+//! summary (F5); and the mouse, a click doing what a row's key does.
 
 use super::*;
 use crate::variants::{axis_label, sweepable, value_name, Listed, Listing};
@@ -13,9 +14,9 @@ pub enum VRow {
     Name,
     Axis(usize),
     AddAxis,
-    /// A pipeline also run, by its place in the list.
-    Also(usize),
-    AddAlso,
+    /// A pipeline of the "Also run" list, ticked or not, by its place in
+    /// [`Listing::candidates`].
+    Pipeline(usize),
     SkipInvalid,
     MaxVariants,
     /// A variant of the listing, by its place.
@@ -36,8 +37,7 @@ impl App {
         let mut rows = vec![VRow::Name];
         rows.extend((0..v.axes.len()).map(VRow::Axis));
         rows.push(VRow::AddAxis);
-        rows.extend((0..v.also_run.len()).map(VRow::Also));
-        rows.push(VRow::AddAlso);
+        rows.extend((0..listing.candidates.len()).map(VRow::Pipeline));
         if v.sweeping() {
             rows.extend([VRow::SkipInvalid, VRow::MaxVariants]);
             rows.extend((0..listing.variants.len()).map(VRow::Variant));
@@ -64,7 +64,6 @@ impl App {
             KeyCode::Home => self.variants.focus = 0,
             KeyCode::End => self.variants.focus = n - 1,
             KeyCode::Char('a') => self.open_axis_picker(),
-            KeyCode::Char('+') => self.open_also_picker(),
             KeyCode::Char('s') => self.save_sweep(),
             KeyCode::Char('S') => {
                 self.variants.focus = 0;
@@ -81,15 +80,14 @@ impl App {
                     self.variants.set_axis(&key, vec![]);
                     self.status_message = Some(format!("{} is no longer swept", axis_label(&key)));
                 }
-                VRow::Also(i) => {
-                    let p = self.variants.also_run.remove(i);
-                    self.variants.confirmed = false;
-                    self.status_message = Some(format!("{p} is no longer run"));
+                VRow::Pipeline(i) if self.variants.also_run.contains(&listing.candidates[i].id) => {
+                    self.toggle_also(&listing.candidates[i].id);
                 }
                 _ => {}
             },
             KeyCode::Char(' ') => match row {
                 VRow::Variant(i) => self.toggle_excluded(&listing, i),
+                VRow::Pipeline(i) => self.toggle_also(&listing.candidates[i].id),
                 VRow::SkipInvalid => self.variants.skip_invalid = !self.variants.skip_invalid,
                 _ => {}
             },
@@ -104,7 +102,7 @@ impl App {
                     self.open_axis_modal(&key);
                 }
                 VRow::AddAxis => self.open_axis_picker(),
-                VRow::AddAlso => self.open_also_picker(),
+                VRow::Pipeline(i) => self.toggle_also(&listing.candidates[i].id),
                 VRow::SkipInvalid => self.variants.skip_invalid = !self.variants.skip_invalid,
                 VRow::Variant(i) => {
                     // Its methods and graph, on the Methods tab.
@@ -117,7 +115,6 @@ impl App {
                         None => self.status_message = Some("This variant does not run: nothing to show".into()),
                     }
                 }
-                VRow::Also(_) => {}
             },
             _ => {}
         }
@@ -162,7 +159,7 @@ impl App {
     /// `s`: write the sweep to the saved sweeps.
     fn save_sweep(&mut self) {
         if !self.variants.sweeping() {
-            self.error_message = Some("Nothing to save: add an axis (a) or a pipeline to run (+) first".into());
+            self.error_message = Some("Nothing to save: add an axis (a) or tick a pipeline under Also run first".into());
             return;
         }
         let listing = self.variant_listing();
@@ -173,11 +170,11 @@ impl App {
     }
 
     /// `Space` on a variant: leave its combination out, or back in. A pipeline also run is
-    /// removed with `x` instead.
+    /// unticked under Also run instead.
     fn toggle_excluded(&mut self, listing: &Listing, i: usize) {
         let v = &listing.variants[i];
         if v.also.is_some() {
-            self.status_message = Some("x on its line under Also run removes a pipeline".into());
+            self.status_message = Some("Untick it under Also run to stop running a pipeline".into());
             return;
         }
         let combo: std::collections::BTreeMap<String, Value> = v.axis_values.iter().cloned().collect();
@@ -281,22 +278,39 @@ impl App {
         });
     }
 
-    /// `+`: choose a pipeline to run as a variant too: a built-in, then a custom one.
-    fn open_also_picker(&mut self) {
-        let mut names: Vec<String> = qsmxt_engine::pipelines::pipelines().iter().map(|p| p.name.to_string()).collect();
-        names.extend(self.pipelines.library.saved.iter().map(|s| s.name().to_string()));
-        names.retain(|n| !self.variants.also_run.contains(n));
-        let help = vec![String::new(); names.len()];
-        self.algo_modal = Some(AlgoModal {
-            target: AlgoModalTarget::AlsoRun(names.clone()), title: "Also run".into(), options: names, help, cursor: 0, offset: Default::default(),
-        });
+    /// A click on row `i` of the tab: focus it, then do what its key does. A tick box ticks and
+    /// a value to edit opens on the first click; anything else (adding an axis, a variant's
+    /// methods) needs a second click, on the row already focused.
+    pub(crate) fn click_variant_row(&mut self, i: usize) {
+        if self.variants.editing.is_some() {
+            if self.variants.focus == i {
+                return;
+            }
+            // Typing elsewhere ends as Enter ends it, keeping the text.
+            self.handle_variants_tab_key(KeyEvent::from(KeyCode::Enter));
+        }
+        let listing = self.variant_listing();
+        let Some(&row) = self.variant_rows(&listing).get(i) else { return };
+        let again = self.variants.focus == i && !self.tab_focus;
+        self.tab_focus = false;
+        self.variants.focus = i;
+        let code = match row {
+            VRow::Pipeline(_) | VRow::SkipInvalid => Some(KeyCode::Char(' ')),
+            VRow::Name | VRow::MaxVariants | VRow::Axis(_) => Some(KeyCode::Enter),
+            VRow::AddAxis | VRow::Variant(_) => again.then_some(KeyCode::Enter),
+        };
+        if let Some(code) = code {
+            self.handle_variants_tab_key(KeyEvent::from(code));
+        }
     }
 
-    /// A pipeline chosen to run too.
-    pub(crate) fn add_also_run(&mut self, name: String) {
-        self.status_message = Some(format!("{name} runs as a variant too"));
-        self.variants.also_run.push(name);
-        self.variants.confirmed = false;
+    /// A click on choice `i` of the axis pop-up: it ticks, as `Space` on it does.
+    pub(crate) fn click_axis_choice(&mut self, i: usize) {
+        let Some(m) = self.axis_modal.as_mut() else { return };
+        if let Some(c) = m.choices.get_mut(i) {
+            c.2 = !c.2;
+            m.at = i;
+        }
     }
 
     /// `!` on a variant: the advice pop-up for that variant's settings (every rule they depart

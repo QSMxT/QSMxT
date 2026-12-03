@@ -103,10 +103,12 @@ pub struct Expansion {
 /// front end that knows the pipeline library passes its own; [`builtin_only`] knows the built-ins.
 pub type PipelineLookup<'a> = &'a dyn Fn(&PipelineConfig, &str) -> Result<PipelineConfig, String>;
 
-/// A [`PipelineLookup`] that knows only the built-in pipelines, chosen as `--pipeline` chooses them.
+/// A [`PipelineLookup`] that knows only the built-in pipelines, by id or display name, chosen as
+/// `--pipeline` chooses them.
 pub fn builtin_only(base: &PipelineConfig, name: &str) -> Result<PipelineConfig, String> {
     let mut c = base.clone();
-    crate::pipelines::choose(&mut c, name, &ViewFacts::default())?;
+    let id = crate::pipelines::id_of(name).unwrap_or(name);
+    crate::pipelines::choose(&mut c, id, &ViewFacts::default())?;
     Ok(c)
 }
 

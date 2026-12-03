@@ -127,6 +127,11 @@ pub fn find(arg: &str, bids: Option<&Path>) -> crate::Result<Found> {
         }
         return Ok(Found::Saved(Box::new(read(&path, Place::File)?)));
     }
+    // A built-in by its id or its display name: the name's slug is not always the id
+    // ("STI Suite · STAR-QSM" is `sti-suite-star`).
+    if let Some(id) = qsmxt_engine::pipelines::id_of(arg) {
+        return Ok(Found::BuiltIn(id));
+    }
     let slug = saved::slug(arg).map_err(err)?;
     if let Some(id) = qsmxt_engine::pipelines::ids().into_iter().find(|id| *id == slug) {
         return Ok(Found::BuiltIn(id));

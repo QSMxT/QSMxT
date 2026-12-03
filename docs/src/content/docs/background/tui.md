@@ -68,9 +68,14 @@ variant changes only its axes' settings.
 - **Add an axis** with `v` on any Reconstruction setting, or `a` on the Variants tab: tick the
   values of a choice or a switch, or type a number's values separated by commas. The setting's row
   then shows `⟲ 3 values`. `Enter` on an axis edits its values, `x` removes it.
-- **Also run** a saved or toolbox pipeline as a variant with `+`; `x` removes it.
+- **Also run** lists every pipeline in three groups (QSMxT's defaults, your custom pipelines
+  and the dataset's copies, and the toolbox pipelines): tick one with `Space`, `Enter` or a click
+  to run it as a variant of its own. A pipeline the data cannot run is dimmed, with the reason.
+  The sweep file, the variant's name and the command line name each pipeline by its id
+  (`sti-suite-star`), as `qsmxt pipelines list` shows it.
 - **The variants** are listed as they are expanded, on the first selected run's scan (a typical
-  scan until one is chosen): each one's name, what it changes from the base, its estimated peak
+  scan until one is chosen): each one's name, what it changes from the base (the pipeline it
+  runs, or its axis values, first), its estimated peak
   memory and its results (planned, done, or made with other settings). A variant that is left out,
   computes the same as another, or that the scan cannot run is dimmed, with the reason. `Space`
   leaves a variant out or brings it back. `⚑` marks a variant whose settings depart from a rule:
@@ -184,7 +189,8 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 | `A` | Reconstruction | show every setting (Advanced) or the basic ones (Basic) |
 | `P` | settings | go to the Pipeline tab |
 | `v` | Reconstruction settings | sweep this setting (an axis on the Variants tab) |
-| `a`, `+`, `x` | Variants | add an axis, add a pipeline to also run, remove the focused one |
+| `a`, `x` | Variants | add an axis; remove the focused axis or untick the focused pipeline |
+| `Space` | Variants › Also run | tick or untick a pipeline to run as a variant too |
 | `Space`, `!` | Variants › a variant | leave it out or bring it back; its advice |
 | `s`, `S` | Variants | save the sweep; save it under another name |
 | `↑` `↓`, `Enter` | Pipeline | choose a pipeline; preview its changes, then Apply or Cancel |
@@ -220,6 +226,9 @@ Everything can also be done with the mouse:
   entry and the second chooses it.
 - **Click the Methods tab's button** (*Copy methods text*, *Open graph*) to press it. A click
   anywhere on a Methods page goes into it.
+- **On the Variants tab**, a click ticks a pipeline under *Also run* or a tick box, opens a
+  name or an axis for editing, and focuses any other row (adding an axis, a variant), which the
+  second click presses. In an axis's pop-up, a click ticks a value.
 - **Click a pop-up's button** to press it. A click outside an open pop-up closes it, as `Esc`
   does, and does nothing else.
 - **The wheel** scrolls what is under the mouse. Over the methods text or the graph it scrolls
