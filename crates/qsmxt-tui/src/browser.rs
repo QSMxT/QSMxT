@@ -15,6 +15,9 @@
 //! - `"load_config": "<path>"`: the settings of that TOML file, set on the form's rows.
 //! - `"save_config": "<path>"`: the form's settings written to that TOML file (as `--config`
 //!   reads it).
+//! - `"load_pipeline": "<name>"`: a pipeline's settings on the form, as `--pipeline` names it (a
+//!   built-in id or name, a saved pipeline in the BIDS directory's `code/qsmxt/pipelines/` or the
+//!   library, or a file).
 //! - `"flags": ["--qsm-algorithm", "rts", "--do-r2starmap"]`: `qsmxt run`'s settings flags, as
 //!   the command line applies them (`--flag=value` works too), set on the form's rows.
 //! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
@@ -64,6 +67,9 @@
 //!   `--mask`, `--mask-combine` and `--mask-refine`'s grammar), `key` (a fingerprint of the mask's
 //!   settings, echoed in `mask_stats`), `config` (the whole configuration), or `error`, and
 //!   `include`/`exclude` (the runs selected, as `--include`/`--exclude` patterns, or null).
+//! - `tui_pipelines`, at the start and whenever the saved pipelines change: `library` (the
+//!   folder) and `pipelines`, each `slug`, `name`, `description`, `modified` and `place`
+//!   (`library` or `dataset`, the BIDS directory's).
 //! - `tui_preview`, once the page has said it shows previews, when the image in focus in the
 //!   NIfTI conversion changes: `magnitude` and `phase` (the paths of that scan's echo, or null)
 //!   and `label`.
@@ -89,6 +95,7 @@ pub(crate) enum Change {
     InputMode(InputMode),
     LoadConfig(String),
     SaveConfig(String),
+    LoadPipeline(String),
     Flags(Vec<String>),
     SetMask(MaskSpec),
     Tab(usize),
@@ -247,6 +254,12 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             None => m.errors.push("load_config: give the settings file's path".into()),
         }
     }
+    if let Some(v) = o.get("load_pipeline") {
+        match v.as_str() {
+            Some(name) => m.changes.push(Change::LoadPipeline(name.to_string())),
+            None => m.errors.push("load_pipeline: give the pipeline's name".into()),
+        }
+    }
     if let Some(v) = o.get("save_config") {
         match v.as_str() {
             Some(path) => m.changes.push(Change::SaveConfig(path.to_string())),
@@ -377,6 +390,13 @@ impl App {
                 let config = qsmxt_io::pipeline::config::load_config(Path::new(&path)).map_err(|e| e.to_string())?;
                 self.set_form_from_config(&config);
                 Ok(format!("settings from {path}"))
+            }
+            Change::LoadPipeline(name) => {
+                let bids = Some(self.form.bids_dir.trim()).filter(|b| !b.is_empty()).map(std::path::PathBuf::from);
+                let found = qsmxt_io::library::find(&name, bids.as_deref()).map_err(|e| e.to_string())?;
+                let config = qsmxt_io::library::config_of(&found).map_err(|e| e.to_string())?;
+                self.set_form_from_config(&config);
+                Ok(format!("pipeline {name}"))
             }
             Change::SaveConfig(path) => {
                 let config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
@@ -517,10 +537,26 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 16] = [
+pub(crate) const CAPABILITIES: [&str; 17] = [
     "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
-    "mask_error", "page_runs", "previews", "convert",
+    "mask_error", "page_runs", "previews", "convert", "load_pipeline",
 ];
+
+/// The saved pipelines, as `tui_pipelines` gives them: the library's, then the BIDS directory's.
+pub(crate) fn pipelines(app: &App) -> Value {
+    use qsmxt_io::library::{self, Place};
+    let bids = Some(app.form.bids_dir.trim()).filter(|b| !b.is_empty()).map(std::path::PathBuf::from);
+    let dir = library::library_dir().ok();
+    let mut saved = dir.as_deref().map(|d| library::list(d, Place::Library)).unwrap_or_default();
+    if let Some(b) = &bids {
+        saved.extend(library::list(&library::dataset_dir(b), Place::Dataset));
+    }
+    let list: Vec<Value> = saved.iter().map(|s| json!({
+        "slug": s.slug, "name": s.name(), "description": s.header.description, "modified": s.header.modified,
+        "place": if s.place == Place::Dataset { "dataset" } else { "library" },
+    })).collect();
+    json!({ "event": "tui_pipelines", "library": dir, "pipelines": list })
+}
 
 /// What the page is told the TUI has chosen (`tui_state`).
 pub(crate) fn state(app: &App) -> Value {
@@ -548,6 +584,9 @@ pub(crate) struct PageLink {
     /// changes (the form's configuration, the viewer's state), not on every pass of the loop.
     sent_mask: Option<Value>,
     mask_made_from: Option<(qsmxt_engine::PipelineConfig, MaskInputs)>,
+    /// The `tui_pipelines` last sent, and when the library was last looked at.
+    sent_pipelines: Option<Value>,
+    pipelines_checked: Option<std::time::Instant>,
     /// The `tui_preview` last sent.
     sent_preview: Option<Value>,
     /// The pointer last asked for (`tui_cursor`).
@@ -601,6 +640,16 @@ impl PageLink {
         } else {
             self.sent_mask = None;
             self.mask_made_from = None;
+        }
+        // The saved pipelines, looked at every two seconds at most (a page reads the same folder).
+        // Only where there is a page to tell (the browser build).
+        if cfg!(target_os = "wasi") && self.pipelines_checked.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(2)) {
+            self.pipelines_checked = Some(std::time::Instant::now());
+            let now = pipelines(app);
+            if self.sent_pipelines.as_ref() != Some(&now) {
+                send(&now);
+                self.sent_pipelines = Some(now);
+            }
         }
         // The NIfTI image in focus, for the page's viewer.
         if app.page_previews && app.input_mode == InputMode::NIfTI && app.active_tab == 0 {
@@ -802,5 +851,28 @@ mod tests {
         assert_eq!(app.nifti_state.preview().map(|p| p.2), Some("sub-01_acq-nifti echo 1".to_string()));
         let bad = parse(r#"{"convert": {"from": "bids", "inputs": []}}"#).unwrap();
         assert!(bad.changes.is_empty() && bad.errors.len() == 1);
+    }
+
+    #[test]
+    fn a_saved_pipeline_is_loaded_and_listed() {
+        // A pipeline the dataset carries (its code/qsmxt/pipelines/).
+        let bids = tempfile::tempdir().unwrap();
+        let dir = qsmxt_io::library::dataset_dir(bids.path());
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut config = qsmxt_engine::PipelineConfig::default();
+        qsmxt_engine::schema::set(&mut config, "inversion.algorithm", json!("tv")).unwrap();
+        let header = qsmxt_engine::saved_pipeline::Header { name: "TV test".into(), description: "for the page".into(), ..Default::default() };
+        let toml = qsmxt_engine::saved_pipeline::render(&header, &config).unwrap();
+        std::fs::write(dir.join("tv-test.toml"), toml).unwrap();
+        let mut app = app();
+        app.form.bids_dir = bids.path().to_string_lossy().into_owned();
+        app.apply_page_message(parse(r#"{"load_pipeline": "TV test"}"#).unwrap());
+        let got = serde_json::to_value(crate::command::config_from_app(&app).unwrap()).unwrap();
+        assert_eq!(got["inversion"]["algorithm"], "tv", "{:?}", app.error_message);
+        let listed = pipelines(&app);
+        let ours = listed["pipelines"].as_array().unwrap().iter().find(|p| p["slug"] == "tv-test").cloned().unwrap();
+        assert_eq!((ours["name"].as_str(), ours["place"].as_str()), (Some("TV test"), Some("dataset")));
+        app.apply_page_message(parse(r#"{"load_pipeline": "no such pipeline"}"#).unwrap());
+        assert!(app.error_message.is_some());
     }
 }
