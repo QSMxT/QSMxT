@@ -704,3 +704,6 @@ body.no-upload #upload, body.no-upload #upload-folder, body.no-upload [data-acti
 .analysis-chart .dot.out { fill: #ff6b6b; }
 .analysis-empty { color: var(--muted); }
 @media (max-width: 900px) { .analysis-body { grid-template-columns: 1fr; } }
+.analysis .qc-bar { flex-wrap: wrap; }
+.analysis .qc-bar > select, .analysis .qc-bar > input { width: auto; max-width: 260px; flex: 0 1 auto; }
+.analysis-chart { max-width: 860px; }

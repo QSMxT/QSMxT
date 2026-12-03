@@ -44,6 +44,8 @@ interface Entry {
   size: number;
   mtime: number;
   head?: string;
+  /** A small text file's bytes (base64), sent with it. */
+  data?: string;
   gone?: boolean;
 }
 
@@ -188,6 +190,13 @@ export class NativeLink {
     if (node?.kind === "file" && node.size === e.size && Math.abs(node.mtime - e.mtime) < 2) return;
     if (node?.kind === "dir") return;
     const path = e.path;
+    if (e.data !== undefined) {
+      // Small: here at once, read synchronously as stored small files are.
+      this.originals.writeFile(path, b64(e.data));
+      const made = vfs.lookup(path);
+      if (made?.kind === "file") made.mtime = e.mtime;
+      return;
+    }
     vfs.addStored(path, { read: () => this.read(path), size: e.size, mtime: e.mtime }, e.head ? b64(e.head) : undefined);
   }
 

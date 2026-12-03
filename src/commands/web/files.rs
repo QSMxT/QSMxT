@@ -121,6 +121,16 @@ pub(super) fn entry(s: &Server, path: &Path, m: &std::fs::Metadata) -> Value {
     let mut e = json!({ "path": s.page_path(&path.display().to_string()), "kind": if m.is_dir() { "dir" } else { "file" }, "size": m.len(), "mtime": mtime_ms(m) });
     let known = path.extension().and_then(|x| x.to_str()).is_some_and(|x| matches!(x.to_ascii_lowercase().as_str(),
         "nii" | "gz" | "json" | "toml" | "tsv" | "md" | "txt" | "svg" | "html" | "log" | "csv" | "mmd" | "png" | "jpg" | "zip"));
+    // Small text files come with their bytes: the page reads them at once, synchronously (run
+    // states, sidecars, tables), as it does its stored files.
+    let small_text = path.extension().and_then(|x| x.to_str()).is_some_and(|x| matches!(x.to_ascii_lowercase().as_str(),
+        "json" | "tsv" | "toml" | "md" | "txt" | "mmd" | "csv" | "bval" | "bvec"));
+    if m.is_file() && small_text && m.len() <= 256 * 1024 {
+        let page = e["path"].as_str().unwrap_or("").to_string();
+        if let Ok(bytes) = std::fs::read(path) {
+            e["data"] = base64::engine::general_purpose::STANDARD.encode(s.policy.filter(&page, bytes)).into();
+        }
+    }
     if m.is_file() && m.len() > 132 && !known {
         let mut head = [0u8; 136];
         if std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() {
