@@ -77,12 +77,18 @@ pub struct NameEditor {
     pub text: String,
 }
 
-/// What an in-page question about a custom pipeline will do when answered yes.
+/// What an in-page question about a custom pipeline does with its answer.
 #[derive(Debug, Clone)]
 pub enum Pending {
     Delete(PathBuf),
     DiscardDraft,
     Undo,
+    /// A built-in was edited while the draft holds other edits: Save as… (the draft, first),
+    /// Discard (the draft) or Cancel (the edit). The new edits started from `start`, on `from`.
+    ReplaceDraft { from: &'static str, start: Box<PipelineConfig> },
+    /// F5 with the open saved pipeline's variant holding results made with other settings:
+    /// Replace results, Keep both (a new variant) or Cancel.
+    VariantConflict,
 }
 
 /// The custom pipelines' state.
@@ -102,6 +108,13 @@ pub struct Library {
     changed_at: Option<Instant>,
     pub editor: Option<NameEditor>,
     pub pending: Option<Pending>,
+    /// The draft to make of the new edits once the old one is saved ("Save as…" in
+    /// [`Pending::ReplaceDraft`]).
+    replace_after: Option<Draft>,
+    /// The next run replaces the variant's results (`--replace`), or keeps them and runs as this
+    /// new variant ("Keep both"): the answers to [`Pending::VariantConflict`].
+    pub run_replace: bool,
+    pub run_as: Option<String>,
     /// The library folder, when not the user's (tests); the tests of other things see none.
     pub dir: Option<PathBuf>,
 }
@@ -201,6 +214,9 @@ impl App {
     /// After each key: the draft when a built-in was edited, and an open saved pipeline saved a
     /// second after the form stopped changing (at once with `now`, on the way out).
     pub fn track_pipeline(&mut self, now: bool) {
+        if self.pipelines.library.pending.is_some() || self.pipelines.library.replace_after.is_some() {
+            return;
+        }
         let Ok(config) = super::command::config_from_app(self) else { return };
         let hash = qsmxt_engine::cache::config_hash(&config);
         let lib = &mut self.pipelines.library;
@@ -219,12 +235,15 @@ impl App {
         match open {
             Opened::BuiltIn(from) => {
                 let start = lib.snapshot.clone().unwrap_or_default();
-                let replaced = lib.draft.is_some();
+                if lib.draft.is_some() {
+                    // Never replaced silently: the draft holds other edits.
+                    self.ask(Pending::ReplaceDraft { from, start: Box::new(start) },
+                        "You have an untitled pipeline with unsaved changes. Save the untitled pipeline first?",
+                        &["Save as…", "Discard", "Cancel"]);
+                    return;
+                }
                 lib.draft = Some(Draft { from, config, start });
                 lib.open = Some(Opened::Draft);
-                if replaced {
-                    self.status_message = Some("A new untitled pipeline replaced the earlier one".into());
-                }
             }
             Opened::Draft => {}
             Opened::Saved(path) => {
@@ -251,6 +270,8 @@ impl App {
         lib.baseline = None;
         lib.snapshot = None;
         lib.changed_at = None;
+        lib.run_replace = false;
+        lib.run_as = None;
     }
 
     /// The settings of custom entry `e` (the draft's, or a saved pipeline's), and its name.
@@ -343,13 +364,18 @@ impl App {
         self.choice_modal = Some(ChoiceModal::new(Choice::CustomPipeline, "Pipeline", question.to_string(), buttons));
     }
 
-    /// The answer to a question about a custom pipeline: the first button does it.
-    pub fn answer_custom(&mut self, yes: bool) {
+    /// The answer to a question about a custom pipeline, by button: for a yes-or-no question the
+    /// first does it.
+    pub fn answer_custom(&mut self, answer: usize) {
         let Some(pending) = self.pipelines.library.pending.take() else { return };
-        if !yes {
-            return;
+        match pending {
+            Pending::ReplaceDraft { from, start } => return self.answer_replace_draft(answer, from, *start),
+            Pending::VariantConflict => return self.answer_variant_conflict(answer),
+            _ if answer != 0 => return,
+            _ => {}
         }
         match pending {
+            Pending::ReplaceDraft { .. } | Pending::VariantConflict => {}
             Pending::Delete(path) => {
                 let Some(s) = self.pipelines.library.saved.iter().find(|s| s.path == path).cloned() else { return };
                 match library::delete(&s) {
@@ -384,6 +410,73 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Save as… (the draft, with a name typed on the Pipeline tab; then the new edits are the
+    /// draft), Discard (the draft; the new edits are the draft) or Cancel (the edit: back to the
+    /// built-in's settings).
+    fn answer_replace_draft(&mut self, answer: usize, from: &'static str, start: PipelineConfig) {
+        let config = super::command::config_from_app(self).unwrap_or_default();
+        let new = Draft { from, config, start: start.clone() };
+        match answer {
+            0 => {
+                self.pipelines.library.replace_after = Some(new);
+                self.active_tab = super::app::TAB_PIPELINE;
+                self.tab_focus = false;
+                let k = self.custom_entries().iter().position(|e| *e == CustomEntry::Draft).unwrap_or(0);
+                self.pipelines.cursor = pipelines::pipelines().len() + 1 + k;
+                self.pipelines.library.editor = Some(NameEditor { naming: Naming::SaveDraft, text: String::new() });
+            }
+            1 => {
+                let lib = &mut self.pipelines.library;
+                lib.draft = Some(new);
+                lib.open = Some(Opened::Draft);
+                self.status_message = Some("The earlier untitled pipeline was discarded".into());
+            }
+            _ => {
+                if let Err(e) = self.load_into_form(&start) {
+                    self.error_message = Some(e);
+                }
+            }
+        }
+    }
+
+    /// F5 with a saved pipeline open whose variant holds results made with other settings: the
+    /// in-page question, or `false` when there is nothing to ask (no saved pipeline open, a new
+    /// variant, the same settings, or already answered).
+    pub fn ask_variant_conflict(&mut self) -> bool {
+        let lib = &self.pipelines.library;
+        if lib.run_replace || lib.run_as.is_some() {
+            return false;
+        }
+        let Some(name) = self.open_saved().map(|s| s.name().to_string()) else { return false };
+        let base = if self.form.output_dir.trim().is_empty() { &self.form.bids_dir } else { &self.form.output_dir };
+        let base = qsmxt_io::home::expand_tilde(base.trim());
+        let (Ok(variant), Ok(config)) = (qsmxt_io::variants::Variant::new(&name), super::command::run_config(self)) else { return false };
+        let Some(differs) = qsmxt_io::variants::conflict(&base, &variant, &config) else { return false };
+        let what = if differs.is_empty() { String::new() } else { format!(" ({differs})") };
+        self.ask(Pending::VariantConflict,
+            &format!("{name}'s results were made with different settings{what}."),
+            &["Replace results", "Keep both", "Cancel"]);
+        true
+    }
+
+    /// Replace results (run with `--replace`), Keep both (run as the next free "<name> (n)"
+    /// variant, from the same saved pipeline) or Cancel.
+    fn answer_variant_conflict(&mut self, answer: usize) {
+        let Some(name) = self.open_saved().map(|s| s.name().to_string()) else { return };
+        match answer {
+            0 => self.pipelines.library.run_replace = true,
+            1 => {
+                let base = if self.form.output_dir.trim().is_empty() { &self.form.bids_dir } else { &self.form.output_dir };
+                match qsmxt_io::variants::next_free(&qsmxt_io::home::expand_tilde(base.trim()), &name) {
+                    Ok(v) => self.pipelines.library.run_as = Some(v.name),
+                    Err(e) => return self.error_message = Some(e.to_string()),
+                }
+            }
+            _ => return,
+        }
+        self.try_run();
     }
 
     fn copy_to_dataset(&mut self, s: &Saved) {
@@ -422,7 +515,15 @@ impl App {
     pub fn handle_name_key(&mut self, key: KeyEvent) {
         let Some(ed) = self.pipelines.library.editor.as_mut() else { return };
         match key.code {
-            KeyCode::Esc => self.pipelines.library.editor = None,
+            KeyCode::Esc => {
+                self.pipelines.library.editor = None;
+                // Leaving Save as… of the question about the draft is its Cancel: the edit goes.
+                if let Some(d) = self.pipelines.library.replace_after.take() {
+                    if let Err(e) = self.load_into_form(&d.start) {
+                        self.error_message = Some(e);
+                    }
+                }
+            }
             KeyCode::Enter => {
                 let ed = self.pipelines.library.editor.take().expect("checked above");
                 if let Err(e) = self.use_name(ed.naming.clone(), ed.text.trim()) {
@@ -461,7 +562,11 @@ impl App {
                 let Some(d) = self.pipelines.library.draft.clone() else { return Ok(()) };
                 let (s, _) = library::save_in(&self.library_dir()?, text, "", &d.config, false).map_err(e)?;
                 self.pipelines.library.draft = None;
-                if self.pipelines.library.open == Some(Opened::Draft) {
+                if let Some(new) = self.pipelines.library.replace_after.take() {
+                    // The question about the draft: saved, the new edits are the draft now.
+                    self.pipelines.library.draft = Some(new);
+                    self.pipelines.library.open = Some(Opened::Draft);
+                } else if self.pipelines.library.open == Some(Opened::Draft) {
                     self.pipelines.library.open = Some(Opened::Saved(s.path.clone()));
                 }
                 self.refresh_custom(true);

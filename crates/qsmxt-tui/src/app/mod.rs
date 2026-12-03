@@ -283,6 +283,11 @@ impl App {
             return;
         }
 
+        // A saved pipeline whose variant holds results made with other settings asks first.
+        if self.ask_variant_conflict() {
+            return;
+        }
+
         self.should_run = true;
     }
 

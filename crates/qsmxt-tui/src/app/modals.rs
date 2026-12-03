@@ -277,7 +277,7 @@ impl App {
             let m = self.choice_modal.take().expect("checked above");
             match m.choice {
                 Choice::RestoreSession => self.answer_last_session(i == 0),
-                Choice::CustomPipeline => self.answer_custom(i == 0),
+                Choice::CustomPipeline => self.answer_custom(i),
             }
         }
     }

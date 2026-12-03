@@ -15,7 +15,9 @@ pub(crate) fn resolve(
 ) -> qsmxt_io::Result<Option<Variant>> {
     let Some(name) = args.variant.as_deref() else { return Ok(None) };
     if !name.trim().is_empty() {
-        return Variant::new(name).map(Some);
+        let mut v = Variant::new(name)?;
+        v.from_pipeline = args.from_pipeline.clone();
+        return Ok(Some(v));
     }
     let pipeline = settings.given.iter().find(|g| g.flag.long == "pipeline").and_then(|g| g.values.first());
     let Some(pipeline) = pipeline else {

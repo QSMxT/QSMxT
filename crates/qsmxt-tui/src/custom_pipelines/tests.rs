@@ -137,3 +137,77 @@ fn the_draft_survives_through_the_last_session() {
     let d = again.pipelines.library.draft.as_ref().expect("the draft");
     assert_eq!((d.from, d.config.bg_removal.algorithm), (pipelines::QSMXT_DEFAULTS, BfAlgorithm::Pdf));
 }
+
+/// Editing a built-in while the draft holds other edits asks first: Cancel takes the edit back,
+/// Discard makes the new edits the draft, Save as… names the old draft and then makes the new
+/// edits the draft. The draft is never replaced silently.
+#[test]
+fn editing_a_built_in_with_a_draft_asks_first() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    edit(&mut app, BfAlgorithm::Pdf);
+    // Back to a built-in (as Apply on it does), then edit it.
+    app.opened(Opened::BuiltIn(pipelines::QSMXT_DEFAULTS));
+    let built_in = PipelineConfig::default();
+    app.load_into_form(&built_in).unwrap();
+    app.track_pipeline(true);
+    let ask = |app: &mut App| {
+        edit(app, BfAlgorithm::Lbv);
+        assert!(app.choice_modal.as_ref().is_some_and(|m| m.text.contains("Save the untitled pipeline first?")));
+        assert_eq!(app.pipelines.library.draft.as_ref().unwrap().config.bg_removal.algorithm, BfAlgorithm::Pdf, "not replaced");
+    };
+    ask(&mut app);
+    app.handle_key(KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE)); // Cancel
+    app.track_pipeline(true);
+    assert_eq!(config(&app).bg_removal.algorithm, built_in.bg_removal.algorithm, "Cancel takes the edit back");
+    assert_eq!(app.pipelines.library.draft.as_ref().unwrap().config.bg_removal.algorithm, BfAlgorithm::Pdf);
+
+    ask(&mut app);
+    app.choice_modal.as_mut().unwrap().cursor = 0; // Save as…
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(app.active_tab, super::super::app::TAB_PIPELINE, "the name is typed on the Pipeline tab");
+    typed(&mut app, "Old draft");
+    key(&mut app, KeyCode::Enter);
+    assert_eq!(library_files(dir.path()), 1, "the old draft is saved");
+    assert_eq!(app.pipelines.library.draft.as_ref().unwrap().config.bg_removal.algorithm, BfAlgorithm::Lbv);
+    assert_eq!(app.open_pipeline_name().as_deref(), Some("Untitled pipeline"));
+}
+
+/// F5 with a saved pipeline open whose variant holds results made with other settings asks:
+/// Replace results runs with --replace; Keep both runs as "<name> (2)" from the same pipeline.
+#[test]
+fn f5_on_an_edited_saved_pipeline_asks_what_to_do_with_its_results() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = app_in(dir.path());
+    edit(&mut app, BfAlgorithm::Pdf);
+    highlight(&mut app, CustomEntry::Draft);
+    key(&mut app, KeyCode::Char('s'));
+    typed(&mut app, "Mine");
+    key(&mut app, KeyCode::Enter);
+    let bids = dir.path().join("bids");
+    fs_err::create_dir_all(&bids).unwrap();
+    app.form.bids_dir = bids.display().to_string();
+    // Results of "Mine" made with other settings.
+    let v = qsmxt_io::variants::Variant::new("Mine").unwrap();
+    let vdir = qsmxt_io::variants::claim(&bids, &v, &PipelineConfig::default(), false).unwrap();
+    fs_err::write(vdir.join("pipeline_config.toml"), PipelineConfig::default().to_toml().unwrap()).unwrap();
+
+    app.try_run();
+    assert!(!app.should_run);
+    let m = app.choice_modal.as_ref().expect("asked");
+    assert!(m.text.starts_with("Mine's results were made with different settings") && m.text.contains("PDF"), "{}", m.text);
+    app.choice_modal.as_mut().unwrap().cursor = 1; // Keep both
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.should_run);
+    let cmd = super::super::command::build_command_string(&app);
+    assert!(cmd.contains("--variant 'Mine (2)'") && cmd.contains("--from-pipeline Mine"), "{cmd}");
+
+    app.should_run = false;
+    app.pipelines.library.run_as = None;
+    app.try_run();
+    app.choice_modal.as_mut().unwrap().cursor = 0; // Replace results
+    app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+    assert!(app.should_run);
+    let cmd = super::super::command::build_command_string(&app);
+    assert!(cmd.contains("--variant Mine --replace"), "{cmd}");
+}

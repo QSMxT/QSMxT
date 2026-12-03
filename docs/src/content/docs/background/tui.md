@@ -40,8 +40,10 @@ PDF, 7T`).
 - **Changing a setting while a built-in pipeline is open** makes the one *Untitled pipeline*, at
   the top of your pipelines, and the header says so. It is not saved anywhere until you press
   `s` on it and give it a name; `x` discards it (asked first), going back to the settings you
-  started from. Changing a built-in pipeline again later replaces it. It is kept with your
-  [last session](#your-last-session).
+  started from. It is kept with your [last session](#your-last-session). Changing a built-in
+  pipeline while the untitled pipeline holds other changes asks *Save the untitled pipeline
+  first?*: **Save as…** names it (then your new changes are the untitled pipeline), **Discard**
+  drops it, and **Cancel** takes your new change back.
 - **Opening** one of your pipelines (`Enter`) shows the changes it makes first, as for a toolbox
   pipeline; nothing changes before **Apply**. The settings that belong to your data (orientation
   groups, the tools whose derivatives are used) stay as they are.
@@ -51,6 +53,10 @@ PDF, 7T`).
   opened it. `i` imports a pipeline file.
 - Running with one of your pipelines open keeps its results as a named variant
   (`--variant <name>`, see [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/)).
+  When you have changed the pipeline since its results were made, `F5` asks first, naming up to
+  three settings that differ (*My pipeline's results were made with different settings (QSM
+  inversion: RTS → TV).*): **Replace results** runs it over them (`--replace`), **Keep both** runs
+  it as a new variant, *My pipeline (2)* (the next free number), and **Cancel** runs nothing.
 
 ## Basic and Advanced settings
 
