@@ -5,7 +5,7 @@
  * `<prefix>_runrecord.json` (the steps' names); the outputs' names and kinds follow from their
  * BIDS file names, as `qsmxt run` names them in its events.
  */
-import { datasetOf, variantName } from "./datamodel.ts";
+import { datasetOf, resultsSources, variantName } from "./datamodel.ts";
 import type { Output, RunState } from "./runview.ts";
 import { describe } from "./outputs.ts";
 import { workflowDir } from "./resources.ts";
@@ -83,4 +83,35 @@ export function cachedStep(vfs: Vfs, deriv: string, run: string, step: string): 
     outputs.push({ run, step, path, ...describe(path, step), published: !path.includes("/workflow/") });
   }
   return { outputs, seconds: json<{ duration_secs?: number }>(vfs, `${dir}/${step}/provenance.json`)?.duration_secs };
+}
+
+/**
+ * A dataset's results sets together, as one run view's state (the Dataset view): the plain
+ * results, then each variant's, their steps and outputs tagged with their folder (`source`). The
+ * runs: the dataset's (`runs`, its inputs) and any with results; with no results, those alone.
+ * `active`: the set first shown (else the one written last).
+ */
+export function datasetFromDisk(vfs: Vfs, bids: string, runs: string[], active?: string): { state: RunState; active?: string } {
+  const state: RunState = { bidsDir: bids, outputDir: `${bids}/derivatives/qsmxt`, runs: [...runs], steps: [], outputs: [], warnings: [], saved: true, sources: [] };
+  let latest: [number, string] | undefined;
+  for (const src of resultsSources(vfs, bids)) {
+    const part = resultsFromDisk(vfs, src.deriv);
+    if (!part) continue;
+    const name = src.variant ?? "QSMxT defaults";
+    state.sources!.push({ deriv: src.deriv, name, state: { ...part, saved: true, variant: name } });
+    for (const r of part.runs) if (!state.runs.includes(r)) state.runs.push(r);
+    state.steps.push(...part.steps.map((x) => ({ ...x, source: src.deriv })));
+    state.outputs.push(...part.outputs.map((o) => ({ ...o, source: src.deriv })));
+    for (const [r, d] of Object.entries(part.done ?? {})) if (!d.ok) (state.done ??= {})[r] = d;
+    let when = 0;
+    try {
+      for (const [path, node] of vfs.walk(`${src.deriv}/workflow`)) if (path.endsWith("/.pipeline_state.json")) when = Math.max(when, node.mtime);
+    } catch {}
+    if (!latest || when > latest[0]) latest = [when, src.deriv];
+  }
+  if (state.sources!.length) {
+    state.finished = { ok: true, seconds: state.steps.reduce((n, x) => n + (x.seconds ?? 0), 0) };
+    state.outputDir = (active && state.sources!.some((x) => x.deriv === active) ? active : latest?.[1]) ?? state.sources![0].deriv;
+  }
+  return { state, active: state.sources!.length ? state.outputDir : undefined };
 }

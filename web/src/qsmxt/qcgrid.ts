@@ -203,7 +203,7 @@ export class QcGrid implements View {
   private shownOutput(run: string): Output | undefined {
     const label = this.settings.output;
     if (!label) return chiMap(this.state, run);
-    const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path));
+    const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, this.source));
     const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
     if (echoed.length && (this.echo !== undefined || all.length === echoed.length)) {
       const e = this.echo ?? 1;
@@ -212,6 +212,15 @@ export class QcGrid implements View {
     const matches = all.filter((o) => !/_echo-\d+_/.test(o.path));
     return matches.find((o) => o.published) ?? matches.pop();
   }
+
+  /** Whether an output is from the chosen results folder (any, if none chosen or an input). */
+  private fromSource(o: Output, source: string | undefined): boolean {
+    return !source || o.input === true || (o.source ?? this.state.outputDir) === source;
+  }
+
+  /** The results folder (pipeline) the chosen output and overlay are from, in a view of several. */
+  private source: string | undefined;
+  private overlaySource: string | undefined;
 
   /** The echo per-echo outputs show (the sidebar's chips). */
   private echo: number | undefined;
@@ -222,7 +231,8 @@ export class QcGrid implements View {
    * What every tile shows, from the steps sidebar: an output (by label) and, for one per echo, the
    * echo. Its own window (χ's and a mask's fixed, others from the first tile drawn).
    */
-  setOutput(label: string, echo?: number): void {
+  setOutput(label: string, echo?: number, source?: string): void {
+    this.source = source || undefined;
     if (this.settings.output !== label) {
       const sample = this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
       const w = sample ? defaultWindow(sample) : undefined;
@@ -237,15 +247,16 @@ export class QcGrid implements View {
   }
 
   /** A mask (by label) outlined over every tile, or none. */
-  setOverlay(label: string | undefined): void {
+  setOverlay(label: string | undefined, source?: string): void {
     this.overlay = label;
+    this.overlaySource = source || undefined;
     this.settings.outline = !!label;
     this.changed();
   }
 
   /** The output shown and the mask over it (for the sidebar's marks). */
-  get choice(): { output?: string; echo?: number; overlay?: string } {
-    return { output: this.settings.output, echo: this.echo, overlay: this.overlay };
+  get choice(): { output?: string; echo?: number; overlay?: string; source?: string; overlaySource?: string } {
+    return { output: this.settings.output, echo: this.echo, overlay: this.overlay, source: this.source, overlaySource: this.overlaySource };
   }
 
   private changed(): void {
@@ -341,7 +352,7 @@ export class QcGrid implements View {
 
   private brainMask(run: string): Output | undefined {
     if (this.overlay) {
-      const chosen = this.state.outputs.filter((o) => o.run === run && o.label === this.overlay && NIFTI.test(o.path)).pop();
+      const chosen = this.state.outputs.filter((o) => o.run === run && o.label === this.overlay && NIFTI.test(o.path) && this.fromSource(o, this.overlaySource)).pop();
       if (chosen) return chosen;
     }
     return this.state.outputs.filter((o) => o.run === run && o.kind === "mask" && /\.nii(\.gz)?$/.test(o.path)).find((o) => o.step === "mask")

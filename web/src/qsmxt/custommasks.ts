@@ -43,6 +43,11 @@ export class CustomMaskButton {
     return bids ? customMasks(this.host.vfs, bids) : new Map();
   }
 
+  /** How many custom masks the dataset has. */
+  get count(): number {
+    return this.masks().size;
+  }
+
   render(): void {
     const n = this.masks().size;
     this.element.hidden = n === 0;
@@ -65,7 +70,7 @@ export class CustomMaskButton {
     this.host.changed?.();
   }
 
-  private showList(): void {
+  showList(anchor: HTMLElement = this.element): void {
     document.querySelector(".custom-masks-pop")?.remove();
     const masks = this.masks();
     const pop = el("div", "custom-masks-pop run-selector-pop");
@@ -91,11 +96,11 @@ export class CustomMaskButton {
     foot.append(all);
     pop.append(list, foot);
     document.body.append(pop);
-    const box = this.element.getBoundingClientRect();
+    const box = anchor.getBoundingClientRect();
     pop.style.left = `${Math.max(8, Math.min(box.right - pop.offsetWidth, innerWidth - pop.offsetWidth - 8))}px`;
     pop.style.top = `${box.bottom + 4}px`;
     const outside = (event: Event) => {
-      if (!pop.contains(event.target as Node) && event.target !== this.element) {
+      if (!pop.contains(event.target as Node) && event.target !== anchor) {
         pop.remove();
         document.removeEventListener("pointerdown", outside, true);
       }

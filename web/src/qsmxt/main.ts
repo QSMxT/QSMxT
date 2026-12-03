@@ -24,7 +24,7 @@ import type { Spawn } from "./mask/server.ts";
 import { DataStore, storageUse } from "./persist.ts";
 import { niftiOf, Recogniser, type QuietResult } from "./recognise.ts";
 import { overlayKind } from "./outputs.ts";
-import { resultsFromDisk } from "./results.ts";
+import { datasetFromDisk, resultsFromDisk } from "./results.ts";
 import { gb, lineOf, MEMORY_WARN_BYTES, planOf, splitScript, splittable } from "./split.ts";
 import { RunView, runStatus, type RunEvent, type RunState, type RunViewHost } from "./runview.ts";
 import { ActivityIndicator, type Task } from "./activity.ts";
@@ -37,7 +37,6 @@ import { PipelinesPanel } from "./pipelinespanel.ts";
 import { sampleProcess, workflowDir } from "./resources.ts";
 import { QuietServer } from "./quietserver.ts";
 import { DatasetsView } from "./datasets.ts";
-import { DatasetView } from "./datasetview.ts";
 import { TuiPreviewView, type TuiPreview } from "./tuipreview.ts";
 import { Shell, words } from "./shell.ts";
 import { fitWhole, tokens, terminalOptions, useWebgl, whenFontReady } from "./termstyle.ts";
@@ -388,66 +387,44 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     },
-    variants: (bids) => datasetSources(bids),
-    switchResults: (from, to, run) => {
-      if (from !== to) return viewDataset(datasetOf(from), run, to);
-      viewResults(to, run);
-      if (from !== to && dock.has(`results:${to}`)) dock.close(`results:${from}`);
-    },
   };
 }
 
 /** Natively, tiles' slices are cut on the server. */
 const nativeSlicer = nativeLink ? (path: string, plane: string, fraction: number, mask?: string, outline?: boolean) => nativeLink.slice(path, plane, fraction, mask, outline) : undefined;
 
-/** View dataset (datasetview.ts): a BIDS dataset's inputs, on run `run` when given. */
 /**
- * The Dataset tab (one per dataset): its inputs (datasetview.ts) or one of its results sets
- * (runview.ts), chosen in its header's Results ▾. `source`: a results folder, "" for the inputs
- * only; by default the plain results when there are any, else the inputs.
+ * The Dataset tab (one per dataset): its inputs, and every results set it has (the plain results,
+ * then each variant's) as sections of one view (runview.ts). `source`: the results set to open
+ * on (else the one written last); "" for no particular one. `run`: the run to show.
  */
 function viewDataset(bids: string, run?: string, source?: string): void {
   const id = `dataset:${bids}`;
-  const sources = resultsSources(vfs, bids);
-  const chosen = source ?? (openSources.get(bids) ?? sources[0]?.deriv ?? "");
+  const sig = resultsSources(vfs, bids).map((x) => x.deriv).join("|");
   const open = openDatasets.get(bids)?.deref();
-  if (open && dock.has(id) && openSources.get(bids) === chosen) {
+  if (open && dock.has(id) && openSources.get(bids) === sig) {
     dock.focus(id);
+    if (source) open.showSource(source);
     if (run) open.selectRun(run);
     return;
   }
   const name = bids.replace(/^\/data\/?/, "");
-  let view: DatasetView | RunView;
-  if (chosen) {
-    const state = resultsFromDisk(vfs, chosen);
-    if (!state) return viewDataset(bids, run, "");
-    const rv = new RunView({ ...resultsHost(), changed: () => {} }, { ...state, saved: true });
-    lastResults = new WeakRef(rv);
-    view = rv;
-  } else {
-    const found = recogniser.found.get(bids);
-    if (found?.kind !== "bids" || !found.report) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
-    view = new DatasetView({
-      vfs, viewResults: (deriv, r) => viewResults(deriv, r), openFile: (path) => openFile(path), slice: nativeSlicer,
-      sources: () => datasetSources(bids), switchTo: (to, r) => viewDataset(bids, r, to),
-    }, bids, found.report, run);
-  }
-  // In place of what the tab showed (another results set, or the inputs).
+  const found = recogniser.found.get(bids);
+  const inputs = found?.kind === "bids" && found.report ? found.report.runs.map((r) => r.key) : [];
+  const { state } = datasetFromDisk(vfs, bids, inputs, source || undefined);
+  if (!state.runs.length) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
+  const view = new RunView({ ...resultsHost(), changed: () => {} }, state);
+  lastResults = new WeakRef(view);
+  // In place of what the tab showed (the dataset before its results changed).
   if (dock.has(id)) dock.close(id);
   openDatasets.set(bids, new WeakRef(view));
-  openSources.set(bids, chosen);
+  openSources.set(bids, sig);
   openView(id, `Dataset · ${name}`, view, bids);
-  if (run && view instanceof RunView) view.selectRun(run);
+  if (run) view.selectRun(run);
 }
 const openSources = new Map<string, string>();
 
-/** The Results ▾ choices of a dataset: its inputs only, then its results sets. */
-function datasetSources(bids: string): { label: string; deriv: string }[] {
-  const sets = resultsSources(vfs, bids);
-  if (!sets.length) return [];
-  return [{ label: "Inputs only", deriv: "" }, ...sets.map((r) => ({ label: r.variant ?? "QSMxT results", deriv: r.deriv }))];
-}
-const openDatasets = new Map<string, WeakRef<DatasetView | RunView>>();
+const openDatasets = new Map<string, WeakRef<RunView>>();
 
 /**
  * Runs `runs` again with the settings the results were made with (the derivatives folder's

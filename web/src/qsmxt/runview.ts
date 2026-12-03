@@ -19,7 +19,7 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
-import { popupMenu, runLabel, RunSelector } from "./runhead.ts";
+import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { QcGrid } from "./qcgrid.ts";
@@ -44,6 +44,8 @@ export interface Output {
   published: boolean;
   /** One of the run's input images (the BIDS files), listed under Load. */
   input?: boolean;
+  /** The results folder (pipeline) it is from, in a view of several (else the state's). */
+  source?: string;
 }
 
 export interface Step {
@@ -59,6 +61,8 @@ export interface Step {
   stopped?: boolean;
   /** A cached step: how long it took when it ran, if known. */
   was?: number;
+  /** The results folder (pipeline) it is from, in a view of several (else the state's). */
+  source?: string;
   /** What it is doing, while it runs ("Rescaling phase to radians"). */
   what?: string;
 }
@@ -97,6 +101,11 @@ export interface RunState {
    * are keyed by dataset, variant and run. Undefined for a plain run.
    */
   variant?: string;
+  /**
+   * A dataset's results sets shown together (the Dataset view): each folder and its pipeline's
+   * name, the steps and outputs tagged with theirs (`source`). Undefined: one, `outputDir`.
+   */
+  sources?: { deriv: string; name: string; state?: RunState }[];
 }
 
 /** Outputs a viewer shows as the run goes. */
@@ -121,10 +130,6 @@ export interface RunViewHost {
   rerun?(state: RunState, runs: string[]): void;
   /** What the custom masks' list needs (custommasks.ts). */
   masks?: CustomMaskHost;
-  /** The dataset's results folders (the plain one and each variant's), for the header's picker. */
-  variants?(bids: string): { label: string; deriv: string }[];
-  /** Shows results folder `deriv` in this view's place, on run `run`. */
-  switchResults?(from: string, to: string, run?: string): void;
   /** The dataset's runs (`qsmxt validate`), for the Table tab. */
   report?(bids: string): import("./recognise.ts").ValidateReport | undefined;
   /** A tile's slice cut elsewhere (qsmxt web): the grid reads no volumes. */
@@ -410,9 +415,10 @@ export class RunView implements View {
    * one), with ← All runs back.
    */
   private renderPipeline(): void {
-    const several = this.state.runs.length > 1;
+    const st = this.activeState();
+    const several = st.runs.length > 1;
     if (several && !this.pipelineRun) {
-      this.panels.pipeline.replaceChildren(pipelineOverview(this.host.vfs, this.state, (run) => {
+      this.fill("pipeline", pipelineOverview(this.host.vfs, st, (run) => {
         this.pipelineRun = run;
         this.renderPipeline();
       }));
@@ -430,8 +436,8 @@ export class RunView implements View {
       children.push(el("div", "run-pipeline-bar"));
       children[0].append(back, el("strong", "", runLabel(run ?? "")));
     }
-    children.push(pipelinePanel(this.host.vfs, this.state, run));
-    this.panels.pipeline.replaceChildren(...children);
+    children.push(pipelinePanel(this.host.vfs, st, run));
+    this.fill("pipeline", ...children);
   }
 
   /** One run's images and steps, from the grid (or a link to that run). */
@@ -446,6 +452,18 @@ export class RunView implements View {
     this.shown();
   }
 
+  /** A tab's contents, under the name of the pipeline they are of (in a view of several). */
+  private fill(tab: "pipeline" | "analysis" | "methods", ...children: HTMLElement[]): void {
+    const s = this.state;
+    if (s.sources && s.sources.length) {
+      const name = s.sources.find((x) => x.deriv === this.activeSource)?.name ?? s.sources[0].name;
+      const head = el("p", "run-tab-pipeline", name);
+      head.title = `${this.activeSource ?? ""}: click an output of another pipeline in the sidebar to see its`;
+      children.unshift(head);
+    }
+    this.panels[tab].replaceChildren(...children);
+  }
+
   private showTab(tab: Tab): void {
     this.tab = tab;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) {
@@ -455,15 +473,15 @@ export class RunView implements View {
     }
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
     if (tab === "pipeline") this.renderPipeline();
-    if (tab === "methods") this.panels.methods.replaceChildren(methodsPanel(this.host.vfs, this.state, (t) => this.host.note?.(t)));
+    if (tab === "methods") this.fill("methods", methodsPanel(this.host.vfs, this.activeState(), (t) => this.host.note?.(t)));
     if (tab === "table") this.renderTable();
     if (tab === "analysis") {
       // One run's statistics in its detail; every run's from the grid.
       const panel = new AnalysisPanel({
         vfs: this.host.vfs, tuiSection: this.host.tuiSection, openRun: (run) => this.selectRun(run),
         save: (bytes, name, type) => this.host.save?.(bytes, name, type),
-      }, this.state, this.mode === "detail" && this.state.runs.length > 1 ? this.selected : undefined);
-      this.panels.analysis.replaceChildren(panel.element);
+      }, this.activeState(), this.mode === "detail" && this.state.runs.length > 1 ? this.selected : undefined);
+      this.fill("analysis", panel.element);
     }
     if (tab === "images") {
       if (this.mode === "grid") return;
@@ -485,21 +503,7 @@ export class RunView implements View {
       back.addEventListener("click", () => this.showGrid());
       parts.unshift(back);
     }
-    // Results of a dataset with several variants: which one, as a picker (Phase 8).
-    const variants = s.saved ? this.host.variants?.(s.bidsDir) ?? [] : [];
-    if (variants.length > 0 && this.host.switchResults) {
-      const pick = el("select", "run-variant");
-      pick.setAttribute("aria-label", "Which results (variant)");
-      pick.title = "This dataset's results: the plain ones and each named variant's";
-      for (const v of variants) {
-        const o = el("option", "", v.label);
-        o.value = v.deriv;
-        pick.append(o);
-      }
-      pick.value = s.outputDir;
-      pick.addEventListener("change", () => this.host.switchResults?.(s.outputDir, pick.value, this.selected));
-      parts.splice(1, 0, pick);
-    } else if (s.variant) parts.splice(1, 0, el("span", "run-badge", s.variant));
+    if (s.variant && !s.sources) parts.splice(1, 0, el("span", "run-badge", s.variant));
     const statuses = s.runs.map((r) => runStatus(s, r));
     const failed = statuses.filter((x) => x === "failed").length;
     const done = statuses.filter((x) => x === "done").length;
@@ -515,7 +519,7 @@ export class RunView implements View {
     if (est || peak) parts.push(el("span", "run-memory", [est ? `est. ${gb(est)}` : "", peak ? `took ${gb(peak)}` : ""].filter(Boolean).join(" · ")));
     parts.push(el("span", "run-head-gap"));
     const failedRuns = s.runs.filter((r) => runStatus(s, r) === "failed");
-    if (failedRuns.length && (s.finished || s.saved) && this.host.rerun) {
+    if (failedRuns.length && (s.finished || s.saved) && this.host.rerun && !s.sources) {
       const label = s.finished?.stopped ? (s.runs.length > 1 ? `Re-run (${failedRuns.length})` : "Re-run") : `Re-run failed (${failedRuns.length})`;
       const again = el("button", "run-head-button", label);
       again.type = "button";
@@ -530,12 +534,27 @@ export class RunView implements View {
       log.addEventListener("click", () => this.host.showLog?.());
       parts.push(log);
     }
-    if (this.maskButton) {
+    if (this.maskButton && !s.sources) {
       this.maskButton.render();
       parts.push(this.maskButton.element);
     }
 
-    if (s.outputDir && s.finished) {
+    if (s.sources?.length) {
+      const download = el("button", "run-head-button", "Download ▾");
+      download.type = "button";
+      download.setAttribute("aria-haspopup", "menu");
+      download.addEventListener("click", () => {
+        const items: MenuEntry[] = [];
+        const active = s.sources?.find((x) => x.deriv === this.activeSource) ?? s.sources![0];
+        if (run && this.host.downloadRun) {
+          items.push([`This run (${runLabel(run)}, all pipelines)`, () => { for (const src of s.sources ?? []) if (s.steps.some((x) => x.run === run && this.srcOf(x) === src.deriv)) this.host.downloadRun?.({ ...s, outputDir: src.deriv }, run); }]);
+          items.push([`${active.name} · this run`, () => this.host.downloadRun?.({ ...s, outputDir: active.deriv }, run)]);
+        }
+        items.push([`${active.name} · all runs`, () => this.host.download(active.deriv)]);
+        popupMenu(download, items);
+      });
+      parts.push(download);
+    } else if (s.outputDir && s.finished) {
       const download = el("button", "run-head-button", "Download ▾");
       download.type = "button";
       download.setAttribute("aria-haspopup", "menu");
@@ -549,6 +568,8 @@ export class RunView implements View {
     }
     this.head.replaceChildren(...parts);
     this.selector.render();
+    // Pipeline, Analysis and Methods: only with results.
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) if (["pipeline", "analysis", "methods"].includes(b.dataset.tab ?? "")) b.hidden = !s.steps.length;
     // Why each failed run failed (or the run as a whole, without per-run events).
     const errors = s.runs.map((r) => [r, s.done?.[r]?.error] as const).filter(([, e]) => e);
     const lines = errors.map(([r, e]) => el("p", "run-error", `${runLabel(r)}: ${e}`));
@@ -591,6 +612,17 @@ export class RunView implements View {
     this.renderSteps();
   }
 
+  /** Opens the section of results folder `deriv` (View results), on its χ map. */
+  showSource(deriv: string): void {
+    if (!this.state.sources?.some((x) => x.deriv === deriv)) return;
+    this.collapsed.delete(deriv);
+    this.setActive(deriv);
+    const chi = chiMap(this.activeState(), this.selected);
+    if (this.mode === "grid" && this.grid && chi) this.grid.setOutput(chi.label, undefined, deriv);
+    else if (chi) this.show(chi);
+    this.renderSteps();
+  }
+
   /** Shows run `run`'s images and steps (from outside: the Datasets tab, a link to a run). */
   selectRun(run: string): void {
     if (this.state.runs.includes(run)) this.openDetail(run);
@@ -598,7 +630,8 @@ export class RunView implements View {
 
   /** The output of run `run` like `o` (the same step, name, echo and units). */
   private sameIn(run: string, o: Output | undefined): Output | undefined {
-    return o && this.state.outputs.find((x) => x.run === run && x.step === o.step && x.label === o.label && echoOf(x.path) === echoOf(o.path) && x.units === o.units);
+    if (o?.input) return this.inputsOf(run).find((x) => x.label === o.label && echoOf(x.path) === echoOf(o.path));
+    return o && this.state.outputs.find((x) => x.run === run && x.step === o.step && x.label === o.label && echoOf(x.path) === echoOf(o.path) && x.units === o.units && this.srcOf(x) === this.srcOf(o));
   }
 
   get niivue(): View["niivue"] {
@@ -702,6 +735,7 @@ export class RunView implements View {
    * or off over the image.
    */
   show(output: Output, followed = false): void {
+    if (!output.input && this.state.sources) this.setActive(this.srcOf(output));
     if (output.run !== this.selected && this.state.runs.length > 1) {
       // Another run's output (following a run of several): its run is the one shown now.
       if (this.base?.run !== output.run) this.base = undefined;
@@ -847,55 +881,155 @@ export class RunView implements View {
   }
 
   /** The steps, each with the outputs it made (per-echo ones as one row with echo chips). */
+  /** The results sets this view shows (one, its own, unless the dataset view gave several). */
+  private sources(): { deriv: string; name: string }[] {
+    return this.state.sources ?? [{ deriv: this.state.outputDir, name: this.state.variant ?? "QSMxT defaults" }];
+  }
+
+  /** The results folder a step or output is from. */
+  private srcOf(x: { source?: string }): string {
+    return x.source ?? this.state.outputDir;
+  }
+
+  /** The section shown in Pipeline, Analysis and Methods: the selected output's (else the first). */
+  private activeSource: string | undefined;
+  private readonly collapsed = new Set<string>();
+
+  /**
+   * The sidebar: the inputs on top, then a section per pipeline with results (the active one open,
+   * the others closed until opened), each its steps and outputs; in the grid, every run's at once
+   * (a step once with its median time, an output once with how many runs have it).
+   */
   private renderSteps(): void {
     const s = this.state;
     const shown = new Set([this.base?.path, ...this.masks.map((m) => m.path)].filter(Boolean));
     const compared = new Set(this.compared.map((o) => o.path));
-    const used = new Set<Output>();
-    const only = s.runs.length > 1 && this.mode !== "grid" ? this.selected : undefined;
-    // Outputs by step, once (not a scan of every output per step).
+    const grid = this.mode === "grid" && !this.gridBox.hidden;
+    const only = s.runs.length > 1 && !grid ? this.selected : undefined;
     const byStep = new Map<string, Output[]>();
-    // Each run's inputs (its BIDS images) under its Load step, before what Load wrote.
-    for (const step of s.steps) {
-      if (step.step === "load" && (!only || step.run === only)) byStep.set(`${step.run}|load`, this.inputsOf(step.run));
-    }
     for (const o of s.outputs) {
-      const key = `${o.run}|${o.step}`;
+      const key = `${this.srcOf(o)}|${o.run}|${o.step}`;
       byStep.set(key, [...(byStep.get(key) ?? []), o]);
     }
-    const kept = new Map<string, { sig: string; item: HTMLElement }>();
-    // A step's row is made again only when what it shows changed (its state, time, outputs, the
-    // outputs shown or compared, an echo picked); otherwise the row already on the page is kept.
-    const item = (key: string, step: Step | undefined, outputs: Output[]) => {
-      const sig = JSON.stringify([step?.label, step?.seconds, step?.failed, step?.stopped, step?.cached, outputs.map((o) => o.path),
-        outputs.filter((o) => shown.has(o.path) || compared.has(o.path)).map((o) => [o.path, shown.has(o.path), compared.has(o.path)]),
-        outputs.map((o) => this.echoes.get(`${o.step}:${o.label}`)), this.selectedOutput && outputs.includes(this.selectedOutput)]);
-      const old = this.rows.get(key);
-      const made = old?.sig === sig ? old : { sig, item: this.stepItem(step, outputs, shown, compared) };
-      kept.set(key, made);
-      return made.item;
-    };
-    // The grid: every run's steps as one list (a step once, its median time; an output once, with
-    // how many runs have it), what is chosen there shown on every tile.
-    if (this.mode === "grid" && s.runs.length > 1) return this.renderGridSteps(byStep);
-    const items = s.steps.filter((step) => !only || step.run === only).map((step, i) => {
-      const outputs = byStep.get(`${step.run}|${step.step}`) ?? [];
-      outputs.forEach((o) => used.add(o));
-      return item(`${step.run}|${step.step}|${i}`, step, outputs);
-    });
-    const rest = s.outputs.filter((o) => !used.has(o) && (!only || o.run === only));
-    if (rest.length) items.push(item(`rest|${only ?? ""}`, undefined, rest));
-    this.rows = kept;
-    if (only && !items.length) {
-      const status = runStatus(s, only);
-      const waiting = el("li", "run-step queued");
-      const head = el("div", "run-step-head");
-      head.append(el("span", "run-dot"), el("span", "run-step-label", status === "failed" ? "This run did not start" : "Waiting to start: the runs go one after another"));
-      waiting.append(head);
-      items.push(waiting);
+    const choice = this.grid?.choice ?? {};
+    const same = (o: Output, src: string | undefined) => o.input || !src || this.srcOf(o) === src;
+    const mark = (outs: Output[]) => new Set(outs.filter((o) => shown.has(o.path) || (grid && ((o.label === choice.output && same(o, choice.source)) || (o.label === choice.overlay && same(o, choice.overlaySource))))).map((o) => o.path));
+    const items: HTMLElement[] = [];
+    // The inputs: always there.
+    const runsHere = only ? [only] : s.runs.length ? s.runs : [];
+    const inputs = grid ? this.inputsOf(runsHere[0] ?? "") : this.inputsOf(only ?? s.runs[0] ?? "");
+    if (inputs.length) {
+      const li = this.stepItem({ run: "", step: "inputs", label: "Inputs", started: 0, seconds: undefined, cached: false } as unknown as Step, inputs, mark(inputs), compared);
+      li.classList.add("run-inputs");
+      li.querySelector(".run-step-time")?.replaceChildren();
+      items.push(li);
     }
+    const sources = this.sources();
+    this.activeSource ??= s.sources?.length ? s.outputDir : sources[0]?.deriv;
+    for (const src of sources) {
+      const steps = s.steps.filter((x) => this.srcOf(x) === src.deriv);
+      if (!steps.length && sources.length > 1) continue;
+      const open = !this.collapsed.has(src.deriv) && (sources.length === 1 || src.deriv === this.activeSource || this.opened.has(src.deriv));
+      items.push(this.sectionHead(src, steps, open, grid));
+      if (!open) continue;
+      if (grid && s.runs.length > 1) {
+        items.push(...this.gridItems(byStep, src.deriv, mark, compared));
+        continue;
+      }
+      const mine = steps.filter((x) => !only || x.run === only);
+      for (const step of mine) items.push(this.stepItem(step, byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? [], mark(byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? []), compared));
+      if (only && !mine.length) {
+        const status = runStatus(s, only);
+        const waiting = el("li", "run-step queued");
+        const head = el("div", "run-step-head");
+        head.append(el("span", "run-dot"), el("span", "run-step-label", status === "failed" ? "This run did not run here" : "Waiting to start: the runs go one after another"));
+        waiting.append(head);
+        items.push(waiting);
+      }
+    }
+    this.rows = new Map();
     this.timeline.replaceChildren(...items);
     this.renderDetails();
+  }
+
+  /** Sections opened by hand (besides the active one). */
+  private readonly opened = new Set<string>();
+
+  /** A pipeline's section head: its name, its total time, open or closed, its ⋯ menu. */
+  private sectionHead(src: { deriv: string; name: string }, steps: Step[], open: boolean, grid: boolean): HTMLElement {
+    const li = el("li", `run-section${src.deriv === this.activeSource ? " active" : ""}`);
+    const toggle = el("button", "run-section-toggle", `${open ? "▾" : "▸"} ${src.name}`);
+    toggle.type = "button";
+    toggle.title = src.deriv;
+    toggle.addEventListener("click", () => {
+      if (open) {
+        this.collapsed.add(src.deriv);
+        this.opened.delete(src.deriv);
+      } else {
+        this.collapsed.delete(src.deriv);
+        this.opened.add(src.deriv);
+      }
+      this.renderSteps();
+    });
+    // Its time: the run's total, or (the grid) the median run's.
+    const perRun = new Map<string, number>();
+    for (const x of steps) if (!x.cached) perRun.set(x.run, (perRun.get(x.run) ?? 0) + (x.seconds ?? 0));
+    const totals = [...perRun.values()].sort((a, b) => a - b);
+    const total = grid || !this.selected ? totals[Math.floor(totals.length / 2)] : perRun.get(this.selected);
+    const more = el("button", "run-section-more", "⋯");
+    more.type = "button";
+    more.title = `${src.name}: download, re-run`;
+    more.addEventListener("click", () => popupMenu(more, this.sectionMenu(src, more)));
+    li.append(toggle, el("span", "run-section-time", total ? seconds(total) : ""), more);
+    return li;
+  }
+
+  /** A pipeline's menu: its downloads, and Re-run failed when some of its runs failed. */
+  private sectionMenu(src: { deriv: string; name: string }, anchor: HTMLElement): MenuEntry[] {
+    const s = this.state;
+    const run = this.selected ?? s.runs[0];
+    const items: MenuEntry[] = [];
+    if (run && this.host.downloadRun) items.push([`Download ${src.name} · this run`, () => this.host.downloadRun?.({ ...s, outputDir: src.deriv }, run)]);
+    items.push([`Download ${src.name} · all runs`, () => this.host.download(src.deriv)]);
+    const part = this.state.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
+    const failed = part.runs.filter((r) => runStatus(part, r) === "failed");
+    if (failed.length && this.host.rerun) items.push([`Re-run failed (${failed.length})`, () => this.host.rerun?.({ ...s, outputDir: src.deriv }, failed)]);
+    const masks = this.maskButton?.count ?? 0;
+    if (masks) items.push([`Custom masks (${masks})…`, () => this.maskButton?.showList(anchor)]);
+    return items;
+  }
+
+  /** The grid's steps of one pipeline: a step once (median time), an output once with its count. */
+  private gridItems(byStep: Map<string, Output[]>, source: string, mark: (o: Output[]) => Set<string>, compared: Set<string>): HTMLElement[] {
+    const s = this.state;
+    const order: string[] = [];
+    const steps = new Map<string, Step[]>();
+    for (const st of s.steps.filter((x) => this.srcOf(x) === source)) {
+      if (!steps.has(st.step)) order.push(st.step);
+      steps.set(st.step, [...(steps.get(st.step) ?? []), st]);
+    }
+    return order.map((id) => {
+      const these = steps.get(id)!;
+      const times = these.filter((x) => x.seconds !== undefined && !x.cached).map((x) => x.seconds!).sort((a, b) => a - b);
+      const median = times.length ? times[Math.floor(times.length / 2)] : undefined;
+      const agg: Step = { ...these[0], seconds: median ?? (these.every((x) => x.cached) ? 0 : these[0].seconds), cached: these.every((x) => x.cached), failed: these.some((x) => x.failed) && these.every((x) => x.failed) };
+      const byLabel = new Map<string, Output[]>();
+      for (const run of s.runs) for (const o of byStep.get(`${source}|${run}|${id}`) ?? []) byLabel.set(o.label, [...(byLabel.get(o.label) ?? []), o]);
+      const reps: Output[] = [];
+      const counts = new Map<string, number>();
+      for (const [label, outs] of byLabel) {
+        const first = outs[0].run;
+        reps.push(...outs.filter((o) => o.run === first));
+        counts.set(label, new Set(outs.map((o) => o.run)).size);
+      }
+      const li = this.stepItem(agg, reps, mark(reps), compared);
+      li.querySelector(".run-step-time")?.setAttribute("title", median !== undefined ? `Median over ${times.length} runs` : "");
+      for (const row of li.querySelectorAll<HTMLElement>(".run-output")) {
+        const n = counts.get(row.dataset.label ?? "");
+        if (n !== undefined && n < s.runs.length) row.querySelector(".run-output-label")?.append(el("span", "run-output-count", ` ${n}/${s.runs.length}`));
+      }
+      return li;
+    });
   }
 
   /** Run `run`'s input images, as outputs of its Load step: magnitude and phase per echo, and
@@ -952,50 +1086,31 @@ export class RunView implements View {
     this.panels.table.replaceChildren(table.tableOnly());
   }
 
-  /** The steps across every run (the grid): one row per step, outputs once with their counts. */
-  private renderGridSteps(byStep: Map<string, Output[]>): void {
-    const s = this.state;
-    const order: string[] = [];
-    const steps = new Map<string, Step[]>();
-    for (const st of s.steps) {
-      if (!steps.has(st.step)) order.push(st.step);
-      steps.set(st.step, [...(steps.get(st.step) ?? []), st]);
-    }
-    const shown = this.grid?.choice ?? {};
-    const items = order.map((id) => {
-      const these = steps.get(id)!;
-      const times = these.filter((x) => x.seconds !== undefined && !x.cached).map((x) => x.seconds!).sort((a, b) => a - b);
-      const median = times.length ? times[Math.floor(times.length / 2)] : undefined;
-      const agg: Step = { ...these[0], seconds: median ?? (these.every((x) => x.cached) ? 0 : these[0].seconds), cached: these.every((x) => x.cached), failed: these.some((x) => x.failed) && these.every((x) => x.failed) };
-      // One output per label (the first run's), and how many runs have it.
-      const byLabel = new Map<string, Output[]>();
-      for (const run of s.runs) for (const o of byStep.get(`${run}|${id}`) ?? []) byLabel.set(o.label, [...(byLabel.get(o.label) ?? []), o]);
-      const reps: Output[] = [];
-      const counts = new Map<string, number>();
-      for (const [label, outs] of byLabel) {
-        const first = outs[0].run;
-        reps.push(...outs.filter((o) => o.run === first));
-        counts.set(label, new Set(outs.map((o) => o.run)).size);
-      }
-      const li = this.stepItem(agg, reps, new Set([...reps.filter((o) => o.label === shown.output || o.label === shown.overlay).map((o) => o.path)]), new Set());
-      li.querySelector(".run-step-time")?.setAttribute("title", median !== undefined ? `Median over ${times.length} runs` : "");
-      for (const row of li.querySelectorAll<HTMLElement>(".run-output")) {
-        const n = counts.get(row.dataset.label ?? "");
-        if (n !== undefined && n < s.runs.length) row.querySelector(".run-output-label")?.append(el("span", "run-output-count", ` ${n}/${s.runs.length}`));
-      }
-      return li;
-    });
-    this.rows = new Map();
-    this.timeline.replaceChildren(...items);
-    this.renderDetails();
-  }
-
   /** The grid: an output chosen in the sidebar is what every tile shows; a mask, their outline. */
   private gridPick(output: Output, echo?: number): void {
     if (!this.grid) return;
-    if (output.kind === "mask") this.grid.setOverlay(this.grid.choice.overlay === output.label ? undefined : output.label);
-    else this.grid.setOutput(output.label, echo);
+    const source = output.input ? "" : this.srcOf(output);
+    if (!output.input) this.setActive(source);
+    if (output.kind === "mask") this.grid.setOverlay(this.grid.choice.overlay === output.label ? undefined : output.label, source);
+    else this.grid.setOutput(output.label, echo, source);
     this.renderSteps();
+  }
+
+  /** The pipeline Pipeline, Analysis and Methods show. */
+  private setActive(source: string): void {
+    if (source === this.activeSource) return;
+    this.activeSource = source;
+    if (this.tab !== "images") this.showTab(this.tab);
+  }
+
+  /** The state of the active pipeline alone (for Pipeline, Analysis and Methods). */
+  private activeState(): RunState {
+    const s = this.state;
+    if (!s.sources) return s;
+    const src = this.activeSource ?? s.sources[0]?.deriv;
+    const part = s.sources.find((x) => x.deriv === src);
+    if (part?.state) return part.state;
+    return { ...s, outputDir: src ?? s.outputDir, variant: part?.name, steps: s.steps.filter((x) => this.srcOf(x) === src), outputs: s.outputs.filter((o) => this.srcOf(o) === src), sources: undefined };
   }
 
   private renderDetails(): void {
@@ -1131,9 +1246,12 @@ export class RunView implements View {
   }
 
   private finish(): void {
-    const s = this.state;
+    const s = this.activeState();
     this.renderHead();
     const chi = chiMap(s, s.runs.length > 1 ? this.selected : undefined);
+    // No results (the dataset view): the last echo's magnitude.
+    const magnitude = !chi && this.selected ? this.inputsOf(this.selected).filter((o) => o.label === "Magnitude (input)").pop() : undefined;
+    if (magnitude) this.show(magnitude);
     // The run lands on its χ map (the run shown's).
     if (chi) {
       this.following = true;
@@ -1147,6 +1265,17 @@ export class RunView implements View {
     if (!s.saved && s.finished?.ok) this.captionText.textContent = `Finished: ${this.captionText.textContent}`;
     if (this.tab !== "images") this.showTab(this.tab);
     // Results of several runs open on their tiles; one run (or a run that just ran) on its images.
-    if (s.saved && s.runs.length > 1) this.showGrid();
+    if (s.saved && s.runs.length > 1) {
+      this.showGrid();
+      if (this.state.sources && this.grid && this.grid.choice.source === undefined) {
+        const first = chiMap(s, s.runs[0]) ?? s.outputs.find((o) => o.kind === "chi");
+        if (first) this.grid.setOutput(first.label, undefined, this.activeSource);
+        else {
+          const last = this.inputsOf(s.runs[0]).filter((o) => o.label === "Magnitude (input)").pop();
+          if (last) this.grid.setOutput(last.label, echoOf(last.path), "");
+        }
+        this.renderSteps();
+      }
+    }
   }
 }

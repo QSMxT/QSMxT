@@ -32,14 +32,27 @@ export function variantOf(deriv: string): string | undefined {
   return deriv.match(/\/derivatives\/qsmxt-variants\/([^/]+)$/)?.[1];
 }
 
-/** A variant's name, from its `variant.json` (else its slug). */
+/** The built-in pipelines' names, by id (QSM.rs's reference pipelines). */
+const PIPELINE_NAMES: Record<string, string> = {
+  "qsmxt-defaults": "QSMxT defaults", "medi-toolbox": "MEDI toolbox", "sti-suite-ilsqr": "STI Suite · iLSQR",
+  "sti-suite-star": "STI Suite · STAR-QSM", qsmart: "QSMART", heidi: "HEIDI package",
+  "chi-sep-ilsqr": "χ-separation toolbox · iLSQR", "chi-sep-medi": "χ-separation toolbox · MEDI",
+  "chi-sepnet": "χ-separation toolbox · χ-sepnet", decompose: "DECOMPOSE", "uk-biobank": "UK Biobank",
+};
+
+/**
+ * A variant's name, from its `variant.json`: its pipeline's display name when it is named after
+ * one (`--pipeline sti-suite-star`), else the name it was given (else its slug).
+ */
 export function variantName(vfs: Vfs, deriv: string): string | undefined {
   const slug = variantOf(deriv);
   if (!slug) return undefined;
   try {
-    return (JSON.parse(new TextDecoder().decode(vfs.readFile(`${deriv}/variant.json`))) as { name?: string }).name || slug;
+    const v = JSON.parse(new TextDecoder().decode(vfs.readFile(`${deriv}/variant.json`))) as { name?: string; base_pipeline?: string };
+    const name = v.name || slug;
+    return PIPELINE_NAMES[name] ?? (v.base_pipeline && name === slug && name === v.base_pipeline ? PIPELINE_NAMES[v.base_pipeline] : undefined) ?? name;
   } catch {
-    return slug;
+    return PIPELINE_NAMES[slug] ?? slug;
   }
 }
 

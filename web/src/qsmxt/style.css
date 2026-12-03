@@ -775,3 +775,15 @@ dialog.folder-picker { width: min(560px, calc(100vw - 32px)); max-width: none; }
 .run-grid[hidden], .run-main[hidden] { display: none !important; }
 .run-table-panel { padding: 0; display: flex; flex-direction: column; }
 .run-table-panel[hidden] { display: none; }
+
+/* The dataset view's sidebar: the inputs, then a section per pipeline */
+.run-step.run-inputs .run-dot { background: #3d4a5c; }
+.run-step.run-inputs::before { display: none; }
+.run-section { display: flex; align-items: center; gap: 6px; margin: 8px 8px 2px; padding: 4px 4px 4px 6px; border-top: 1px solid var(--line); }
+.run-section-toggle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; cursor: pointer; }
+.run-section.active .run-section-toggle { color: #cdb4ff; }
+.run-section-toggle:hover { color: var(--text); }
+.run-section-time { flex: none; color: #7c8390; font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.run-section-more { flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.run-section-more:hover, .run-section-more:focus-visible { background: var(--raised); color: var(--text); }
+.run-tab-pipeline { margin: 0 0 8px; color: #cdb4ff; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
