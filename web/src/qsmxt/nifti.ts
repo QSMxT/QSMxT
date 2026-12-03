@@ -25,8 +25,28 @@ const READERS: Record<number, [number, (v: DataView, o: number, le: boolean) => 
   768: [4, (v, o, le) => v.getUint32(o, le)],
 };
 
-/** The volume in `bytes` (its first 3D frame). */
-export function readNifti(bytes: Uint8Array): Volume {
+/** A NIfTI's header, read: the grid (native and RAS), scaling, where the voxels start. */
+export interface NiftiHeader {
+  raw: Uint8Array;
+  view: DataView;
+  le: boolean;
+  /** Native size. */
+  n: number[];
+  /** RAS-ordered size and voxel size. */
+  dims: [number, number, number];
+  pixdim: [number, number, number];
+  /** Native axis a is RAS axis perm[a], flipped where flip[a]. */
+  perm: number[];
+  flip: boolean[];
+  bytesPer: number;
+  get: (v: DataView, o: number, le: boolean) => number;
+  start: number;
+  slope: number;
+  inter: number;
+}
+
+/** The header of `bytes` (gzipped bytes are inflated first). */
+export function niftiHeader(bytes: Uint8Array): NiftiHeader {
   const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes;
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   let le = view.getInt32(0, true) === 348 || view.getInt32(0, true) === 540;
@@ -73,9 +93,16 @@ export function readNifti(bytes: Uint8Array): Volume {
     dims[perm[i]] = n[i];
     pixdim[perm[i]] = pix(i + 1);
   }
+  const start = Math.round(voxOffset) || (two ? 544 : 352);
+  return { raw, view, le, n, dims, pixdim, perm, flip, bytesPer, get, start, slope, inter };
+}
+
+/** The volume in `bytes` (its first 3D frame). */
+export function readNifti(bytes: Uint8Array): Volume {
+  const h = niftiHeader(bytes);
+  const { raw, view, le, n, dims, perm, flip, bytesPer, get, start, slope, inter } = h;
   const data = new Float32Array(dims[0] * dims[1] * dims[2]);
   const strideRas = [1, dims[0], dims[0] * dims[1]];
-  const start = Math.round(voxOffset) || (two ? 544 : 352);
   // Each native index's place along its RAS axis, once per axis.
   const offsets = [0, 1, 2].map((ax) => Int32Array.from({ length: n[ax] }, (_, c) => (flip[ax] ? n[ax] - 1 - c : c) * strideRas[perm[ax]]));
   const [ox, oy, oz] = offsets;
@@ -89,7 +116,46 @@ export function readNifti(bytes: Uint8Array): Volume {
       }
     }
   }
-  return { dims, data, pixdim };
+  return { dims, data, pixdim: h.pixdim };
+}
+
+/**
+ * One slice of the volume `h` describes, read straight from its bytes (no whole volume): as
+ * `sliceAt` gives it, by RAS plane and index.
+ */
+export function headerSlice(h: NiftiHeader, plane: Plane, index: number): ReturnType<typeof sliceAt> {
+  const [nx, ny, nz] = h.dims;
+  const { view, le, n, perm, flip, bytesPer, get, start, slope, inter } = h;
+  const limit = h.raw.byteLength;
+  // RAS (x, y, z) → the voxel's byte offset.
+  const at = (r: number[]) => {
+    let off = 0;
+    let stride = 1;
+    for (let a = 0; a < 3; a++) {
+      const c = flip[a] ? n[a] - 1 - r[perm[a]] : r[perm[a]];
+      off += c * stride;
+      stride *= n[a];
+    }
+    const o = start + off * bytesPer;
+    return o + bytesPer <= limit ? get(view, o, le) * slope + inter : 0;
+  };
+  const vol = { dims: h.dims, pixdim: h.pixdim, data: new Float32Array(0) };
+  if (plane === "axial") {
+    const z = Math.min(nz - 1, Math.max(0, index));
+    const values = new Float32Array(nx * ny);
+    for (let r = 0; r < ny; r++) for (let c = 0; c < nx; c++) values[r * nx + c] = at([c, ny - 1 - r, z]);
+    return { width: nx, height: ny, values, aspect: vol.pixdim[1] / vol.pixdim[0], place: (p) => [p[0], ny - 1 - p[1]] };
+  }
+  if (plane === "coronal") {
+    const y = Math.min(ny - 1, Math.max(0, index));
+    const values = new Float32Array(nx * nz);
+    for (let r = 0; r < nz; r++) for (let c = 0; c < nx; c++) values[r * nx + c] = at([c, y, nz - 1 - r]);
+    return { width: nx, height: nz, values, aspect: vol.pixdim[2] / vol.pixdim[0], place: (p) => [p[0], nz - 1 - p[2]] };
+  }
+  const x = Math.min(nx - 1, Math.max(0, index));
+  const values = new Float32Array(ny * nz);
+  for (let r = 0; r < nz; r++) for (let c = 0; c < ny; c++) values[r * ny + c] = at([x, c, nz - 1 - r]);
+  return { width: ny, height: nz, values, aspect: vol.pixdim[2] / vol.pixdim[1], place: (p) => [p[1], nz - 1 - p[2]] };
 }
 
 export type Plane = "axial" | "coronal" | "sagittal";

@@ -162,8 +162,14 @@ export class Welcome {
 
     const foot = el("div", "welcome-foot");
     const links = el("p", "welcome-links");
-    links.append(link("QSMxT documentation", "https://qsmxt.github.io/QSMxT/"), document.createTextNode(" · "),
-      link("qsmbly", "https://qsmbly.neurodesk.org/"), document.createTextNode(" (a simpler browser QSM app) · Works best in Chrome or Edge, which can also mount a folder from your computer."));
+    links.append(link("QSMxT documentation", "https://qsmxt.github.io/QSMxT/"));
+    if (this.host.intro) {
+      // qsmxt web: QSMxT is this computer's own.
+    } else {
+      links.append(document.createTextNode(" · For no memory limit and full speed, install QSMxT and run "),
+        link("qsmxt web", "https://qsmxt.github.io/QSMxT/reference/cli/#qsmxt-web"),
+        document.createTextNode(" on your computer · Works best in Chrome or Edge."));
+    }
     const skip = el("label", "welcome-skip");
     const box = el("input");
     box.type = "checkbox";

@@ -9,7 +9,7 @@
  */
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { runMenu, type PipelinesHost } from "./pipelines.ts";
-import { customMasks, datasetOf, keyParts, runResults, type RunResult } from "./datamodel.ts";
+import { customMasks, datasetOf, keyParts, resultsSources, runResults, type RunResult } from "./datamodel.ts";
 import type { DataCard, Guide } from "./guide.ts";
 import type { Found, Recogniser, ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
@@ -60,6 +60,8 @@ export class DatasetsView {
   readonly element = el("div", "datasets");
   private readonly search = el("input", "datasets-search");
   private readonly chips = el("div", "datasets-filters");
+  private readonly searchRow = el("div", "datasets-search-row");
+  private readonly filterButton = el("button", "icon-button datasets-filter-button");
   private readonly list = el("div", "datasets-list");
   private readonly bar = el("div", "datasets-bar");
   private filter: Filter = "all";
@@ -76,18 +78,18 @@ export class DatasetsView {
     this.search.placeholder = "Filter subjects and runs";
     this.search.setAttribute("aria-label", "Filter subjects and runs");
     this.search.addEventListener("input", () => this.render());
-    for (const [f, label] of FILTERS) {
-      const b = el("button", "datasets-chip", label);
-      b.type = "button";
-      b.dataset.filter = f;
-      b.addEventListener("click", () => {
-        this.filter = f;
-        this.render();
-      });
-      this.chips.append(b);
-    }
+    // The filters behind one small button beside the search; the one set shows as a chip.
+    this.filterButton.type = "button";
+    this.filterButton.title = "Show only…";
+    this.filterButton.setAttribute("aria-label", "Filter runs");
+    this.filterButton.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16l-6 7v6l-4 2v-8z"/></svg>';
+    this.filterButton.addEventListener("click", () => popupMenu(this.filterButton, FILTERS.map(([f, label]): MenuEntry => [f === this.filter ? `✓ ${label}` : label, () => {
+      this.filter = f;
+      this.render();
+    }])));
+    this.searchRow.append(this.search, this.filterButton);
     this.bar.hidden = true;
-    this.element.append(this.search, this.chips, this.list, this.bar);
+    this.element.append(this.searchRow, this.chips, this.list, this.bar);
     host.recogniser.onUpdate(() => this.soon());
     this.render();
   }
@@ -127,10 +129,24 @@ export class DatasetsView {
   }
 
   render(): void {
-    for (const b of this.chips.querySelectorAll<HTMLButtonElement>(".datasets-chip")) b.classList.toggle("on", b.dataset.filter === this.filter);
     const sets = this.datasets();
+    // The search and filter only with enough runs to need them; the filter set shows as a chip.
+    const runs = sets.reduce((n, s) => n + (s.found.kind === "bids" ? s.found.report?.runs.length ?? 0 : 0), 0);
+    this.searchRow.hidden = runs <= 8 && !this.search.value && this.filter === "all";
+    this.chips.replaceChildren();
+    if (this.filter !== "all") {
+      const chip = el("button", "datasets-chip on", `${FILTERS.find(([f]) => f === this.filter)?.[1]} ×`);
+      chip.type = "button";
+      chip.title = "Show all runs";
+      chip.addEventListener("click", () => {
+        this.filter = "all";
+        this.render();
+      });
+      this.chips.append(chip);
+    }
+    this.chips.hidden = this.filter === "all";
     if (!sets.length) {
-      this.list.replaceChildren(el("p", "datasets-empty", "Nothing recognised in /data yet: add a BIDS dataset, DICOM folder or NIfTI images, or get the example."));
+      this.list.replaceChildren(el("p", "datasets-empty", "No datasets yet."));
       this.renderBar();
       return;
     }
@@ -156,19 +172,27 @@ export class DatasetsView {
     name.title = f.path;
     // A dataset's name opens View dataset (its arrow opens its runs here); others, their first action.
     name.addEventListener("click", () => (f.kind === "bids" && f.report?.runs.length && this.host.viewDataset ? this.host.viewDataset(f.path) : expandable ? this.toggle(f.path) : card.actions[0]?.run()));
-    const kind = el("span", "datasets-kind", KIND[f.kind] ?? f.kind);
+    // One small count and one status glyph; the full status on hover.
+    const count = f.kind === "bids" ? `${f.report?.runs.length ?? 0} run${f.report?.runs.length === 1 ? "" : "s"}` : f.kind === "dicom" ? `${f.files} files` : KIND[f.kind] ?? f.kind;
+    const kind = el("span", "datasets-count", f.kind === "results" || f.status === "done" ? count : "");
+    const glyph = el("span", `datasets-glyph ${card.tone}`, card.tone === "ok" ? "✓" : card.tone === "warn" ? "⚠" : "");
+    if (card.tone === "busy") glyph.append(el("span", "datasets-spin"));
+    head.title = `${f.path.replace(/^\/data\/?/, "")} · ${KIND[f.kind] ?? f.kind}\n${card.detail}`;
+    const icon = el("span", `datasets-icon ${f.kind}`);
+    icon.innerHTML = f.kind === "results"
+      ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5M4 19h16"/><path d="M8 15l3-4 3 2 4-6"/></svg>'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
     const more = el("button", "datasets-more", "⋯");
     more.type = "button";
     more.title = "Actions";
     more.setAttribute("aria-label", `Actions on ${name.textContent}`);
     more.addEventListener("click", () => popupMenu(more, this.actions(f, card, more, results)));
-    head.append(twisty, name, kind, more);
+    head.append(twisty, icon, name, kind, glyph, more);
     head.addEventListener("contextmenu", (event) => {
       event.preventDefault();
       popupMenu(more, this.actions(f, card, more, results));
     });
-    const status = el("div", `datasets-status ${card.tone}`, card.detail);
-    entry.append(head, status);
+    entry.append(head);
     if (opened && f.kind === "bids" && f.report) entry.append(this.subjects(f.path, f.report, results));
     return entry;
   }
@@ -194,24 +218,43 @@ export class DatasetsView {
       const sub = keyParts(r.key).subject;
       bySubject.set(sub, [...(bySubject.get(sub) ?? []), r]);
     }
+    // The dataset's results (and its variants) as one child, not repeated per run.
+    const sources = resultsSources(this.host.vfs, bids);
+    if (sources.length) {
+      const id = `${bids}#results`;
+      const opened = this.open.has(id);
+      const many = sources.length > 1;
+      const row = this.plainRow(many ? (opened ? "▾" : "▸") : "", "Results", many ? `${sources.length}` : "", () => (many ? this.toggle(id) : this.host.viewResults(sources[0].deriv)), "results");
+      box.append(row);
+      if (many && opened) {
+        for (const src of sources) box.append(this.plainRow("", src.variant ?? "QSMxT results", "", () => this.host.viewResults(src.deriv), "variant"));
+      }
+    }
     if (!bySubject.size) box.append(el("p", "datasets-empty", "No run matches."));
     for (const [sub, runs] of bySubject) {
       const id = `${bids}#sub-${sub}`;
       const opened = this.open.has(id) || !!needle || bySubject.size === 1;
       const counts = runs.filter((r) => done.get(r.key) === "done").length;
       const failed = runs.filter((r) => done.get(r.key) === "failed").length;
-      const row = this.row(id, `sub-${sub}`, `${runs.length} run${runs.length === 1 ? "" : "s"}${counts ? ` · ${counts} ✓` : ""}${failed ? ` · ${failed} ✗` : ""}`,
+      // Only when there are results: how many runs have them.
+      const progress = counts || failed ? `${counts}/${runs.length}${failed ? ` · ${failed} ✗` : ""}` : "";
+      const row = this.row(id, `sub-${sub}`, progress,
         { bids, include: `sub-${sub}_*`, label: `sub-${sub}` }, () => this.toggle(id), opened ? "▾" : "▸");
+      row.classList.add("subject");
+      // A run's shortest label: its entities less those every run of the subject shares.
+      const tokens = runs.map((r) => r.key.split("_").slice(1, -1));
+      const shared = tokens[0]?.filter((t) => tokens.every((ts) => ts.includes(t))) ?? [];
       box.append(row);
       if (!opened) continue;
       for (const r of runs) {
-        const parts = keyParts(r.key);
-        const tes = r.echo_times_s.length ? `TE ${Math.round(r.echo_times_s[0] * 1000)}–${Math.round(r.echo_times_s[r.echo_times_s.length - 1] * 1000)} ms` : "";
-        const what = [`${r.echoes} echo${r.echoes === 1 ? "" : "es"}`, r.magnitude ? "mag+phase" : "phase", tes, `${+r.field_strength_t.toFixed(1)} T`].filter(Boolean).join(" · ");
+        const tes = r.echo_times_s.length ? `TE ${r.echo_times_s.map((t) => +(t * 1000).toFixed(1)).join("/")} ms` : "";
+        const what = [`${r.echoes} echo${r.echoes === 1 ? "" : "es"}`, r.magnitude ? "magnitude and phase" : "phase only", tes, `${+r.field_strength_t.toFixed(1)} T`].filter(Boolean).join(" · ");
         const result = done.get(r.key);
-        const label = `${parts.session ? `ses-${parts.session} · ` : ""}${parts.rest}`;
-        const runRow = this.row(`${bids}#${r.key}`, label, what, { bids, include: r.key, label: r.key }, () => this.openRun(bids, r, results), undefined, result, masks.has(r.key));
+        const own = r.key.split("_").slice(1, -1).filter((t) => !shared.includes(t));
+        const label = own.join(" · ") || r.key.split("_").pop() || r.key;
+        const runRow = this.row(`${bids}#${r.key}`, label, "", { bids, include: r.key, label: r.key }, () => this.openRun(bids, r, results), undefined, result, masks.has(r.key));
         runRow.classList.add("run");
+        runRow.title = `${r.key.replace(/_/g, " · ")}\n${what}${result === "done" ? "\nHas results" : result === "failed" ? "\nIts run failed" : ""}`;
         box.append(runRow);
       }
     }
@@ -221,7 +264,8 @@ export class DatasetsView {
   /** A subject's or run's row: Ctrl/Shift-click selects it, right-click (⋯) runs it. */
   private row(id: string, label: string, detail: string, pick: Picked, open: () => void, twisty?: string, result?: RunResult, mask = false): HTMLElement {
     const row = el("div", `datasets-row${this.picked.has(id) ? " picked" : ""}`);
-    const mark = el("span", `datasets-mark ${result ?? (twisty ? "twisty" : "none")}`, twisty ?? (result === "done" ? "✓" : result === "failed" ? "✗" : "–"));
+    const mark = el("span", `datasets-mark ${twisty ? "twisty" : "none"}`, twisty ?? "");
+    const status = el("span", `datasets-glyph ${result ?? ""}`, result === "done" ? "✓" : result === "failed" ? "✗" : "");
     mark.title = result === "done" ? "Has results" : result === "failed" ? "Its run failed" : twisty ? "" : "No results yet";
     const main = el("button", "datasets-row-main");
     main.type = "button";
@@ -232,6 +276,7 @@ export class DatasetsView {
       dot.title = "Has a mask edited by hand";
       main.append(dot);
     }
+    main.append(status);
     main.addEventListener("click", (event) => {
       if (event.ctrlKey || event.metaKey || event.shiftKey) {
         if (!this.picked.delete(id)) this.picked.set(id, pick);
@@ -248,6 +293,17 @@ export class DatasetsView {
         ...(one && this.host.viewDataset ? [["View inputs", () => this.host.viewDataset?.(pick.bids, pick.include)] as MenuEntry] : []),
         ...(one && result && this.host.deleteRunResults ? [["Delete this run's results…", () => this.host.deleteRunResults?.(`${pick.bids}/derivatives/qsmxt`, pick.include), { danger: true }] as MenuEntry] : [])]);
     });
+    row.append(main);
+    return row;
+  }
+
+  /** A row with no selection or run actions (the Results child and its variants). */
+  private plainRow(twisty: string, label: string, detail: string, open: () => void, kind: string): HTMLElement {
+    const row = el("div", `datasets-row ${kind}`);
+    const main = el("button", "datasets-row-main");
+    main.type = "button";
+    main.append(el("span", `datasets-mark ${twisty ? "twisty" : "none"}`, twisty), el("span", "datasets-row-label", label), el("span", "datasets-row-detail", detail));
+    main.addEventListener("click", open);
     row.append(main);
     return row;
   }

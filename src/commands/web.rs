@@ -492,7 +492,10 @@ fn proc_of(req: &Value) -> Result<u64, String> {
 async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
     match str_of(req, "op")? {
         "hello" => Ok(hello(s)),
-        "list_dirs" => browse::list_dirs(s, str_of(req, "path")?),
+        "list_dirs" => {
+            s.policy.record("page", "list folders", str_of(req, "path")?, "");
+            browse::list_dirs(s, str_of(req, "path")?)
+        }
         "set_root" => browse::set_root(s, str_of(req, "path")?),
         // The processes still running (a page that reconnected keeps their tabs).
         "procs" => Ok(json!({ "procs": s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect::<Vec<u64>>() })),
@@ -541,6 +544,7 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
             Ok(json!({}))
         }
         "list" => {
+            s.policy.record("page", "list", str_of(req, "path")?, if req.get("deep").and_then(Value::as_bool).unwrap_or(false) { "deep" } else { "" });
             let path = s.native(str_of(req, "path")?)?;
             let deep = req.get("deep").and_then(Value::as_bool).unwrap_or(false);
             let s2 = s.clone();
@@ -548,6 +552,7 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
             Ok(json!({ "entries": entries }))
         }
         "stat" => {
+            s.policy.record("page", "stat", str_of(req, "path")?, "");
             let path = s.native(str_of(req, "path")?)?;
             Ok(json!({ "entry": stat(s, &path) }))
         }

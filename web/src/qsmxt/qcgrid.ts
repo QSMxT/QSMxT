@@ -13,7 +13,7 @@
 import type { NativeSlice } from "./native.ts";
 import type { View } from "../app/viewers.ts";
 import { customMasks } from "./datamodel.ts";
-import { axisOf, maskExtent, outerEdge, readNifti, sliceAt, type Plane, type Volume } from "./nifti.ts";
+import { axisOf, headerSlice, maskExtent, niftiHeader, outerEdge, readNifti, sliceAt, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
 import { runLabel } from "./runhead.ts";
 import { chiMap, runStatus, type Output, type RunState } from "./runview.ts";
 
@@ -273,6 +273,27 @@ export class QcGrid implements View {
     return v ?? undefined;
   }
 
+  /** An image's header and (inflated) bytes, kept among the last few used. */
+  private async header(path: string | undefined): Promise<NiftiHeader | undefined> {
+    if (!path) return undefined;
+    const known = this.headers.get(path);
+    if (known) {
+      this.headers.delete(path);
+      this.headers.set(path, known);
+      return known;
+    }
+    try {
+      const h = niftiHeader(await this.host.vfs.load(path));
+      this.headers.set(path, h);
+      while (this.headers.size > KEEP) this.headers.delete(this.headers.keys().next().value!);
+      return h;
+    } catch {
+      return undefined;
+    }
+  }
+
+  private readonly headers = new Map<string, NiftiHeader>();
+
   private brainMask(run: string): Output | undefined {
     return this.state.outputs.filter((o) => o.run === run && o.kind === "mask" && /\.nii(\.gz)?$/.test(o.path)).find((o) => o.step === "mask")
       ?? this.state.outputs.filter((o) => o.run === run && o.kind === "mask").pop();
@@ -285,12 +306,13 @@ export class QcGrid implements View {
     const run = tile.dataset.run!;
     const canvas = tile.querySelector<HTMLCanvasElement>("canvas");
     if (this.host.slice) return this.drawNative(tile, canvas, run);
-    const chi = await this.volume(this.shownOutput(run)?.path);
+    // The image's slice straight from its bytes (no whole volume); the mask read whole (small).
+    const chi = await this.header(this.shownOutput(run)?.path);
     if (!canvas || !chi) return;
     const { plane, fraction, outline } = this.settings;
     const maskVolume = await this.volume(this.brainMask(run)?.path);
     const mask = maskVolume && maskVolume.dims.join() === chi.dims.join() ? maskVolume : undefined;
-    const tile_ = tileSlice(chi, mask, plane, fraction);
+    const tile_ = tileSliceOf({ dims: chi.dims, slice: (p, i) => headerSlice(chi, p, i) }, mask, plane, fraction);
     if (this.autoWindow) {
       const w = percentileWindow(tile_.slice.values);
       if (w) {
@@ -335,18 +357,24 @@ export class QcGrid implements View {
   dispose(): void {
     this.observer.disconnect();
     this.volumes.clear();
+    this.headers.clear();
   }
 }
 
 /** A tile's slice of `image`: across `plane` at the mask's centre (else the middle) moved by
  * `fraction` through the volume, and its crop (the mask's box with a 5% margin, else all). */
 export function tileSlice(image: Volume, mask: Volume | undefined, plane: Plane, fraction: number) {
+  return tileSliceOf({ dims: image.dims, slice: (p, i) => sliceAt(image, p, i) }, mask, plane, fraction);
+}
+
+/** `tileSlice` of an image that gives its slices itself (read straight from its bytes). */
+export function tileSliceOf(image: { dims: [number, number, number]; slice: (plane: Plane, index: number) => ReturnType<typeof sliceAt> }, mask: Volume | undefined, plane: Plane, fraction: number) {
   const extent = mask && maskExtent(mask);
   const axis = axisOf(plane);
   const n = image.dims[axis];
   const centre = extent ? extent.centre[axis] : (n - 1) / 2;
   const index = Math.max(0, Math.min(n - 1, Math.round(centre + (fraction - 0.5) * n)));
-  const s = sliceAt(image, plane, index);
+  const s = image.slice(plane, index);
   let [c0, r0, c1, r1] = [0, 0, s.width - 1, s.height - 1];
   if (extent) {
     const [a, b] = [s.place(extent.min), s.place(extent.max)];

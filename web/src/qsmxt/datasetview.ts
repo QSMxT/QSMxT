@@ -14,9 +14,9 @@
 import { Gunzip } from "fflate";
 import type { View } from "../app/viewers.ts";
 import { customMasks, keyParts, runResults } from "./datamodel.ts";
-import { readNifti, type Plane, type Volume } from "./nifti.ts";
+import { headerSlice, niftiHeader, readNifti, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
 import type { NativeSlice } from "./native.ts";
-import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice } from "./qcgrid.ts";
+import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice, tileSliceOf } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { layeredView, layerStyle } from "./volumes.ts";
 import type { FileNode, Vfs } from "./vfs.ts";
@@ -539,6 +539,23 @@ export class DatasetView implements View {
         } finally {
           tile.classList.remove("loading");
         }
+        return;
+      }
+      // A run with a mask file: the image's slice straight from its bytes (no whole volume).
+      const maskFile = this.maskPath(key);
+      if (this.content !== "combined" && maskFile && canvas) {
+        const path = this.content === "phase" ? files.phase[0] : this.content === "last" ? files.magnitude[files.magnitude.length - 1] : files.magnitude[0];
+        let h: NiftiHeader | undefined;
+        try {
+          h = path ? niftiHeader(await this.host.vfs.load(path)) : undefined;
+        } catch {}
+        if (!h) return void tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
+        const header = h;
+        const m = await this.volume(maskFile);
+        const t = tileSliceOf({ dims: header.dims, slice: (p, i) => headerSlice(header, p, i) }, m && m.dims.join() === header.dims.join() ? m : undefined, this.place.plane, this.place.fraction);
+        this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
+        const [min, max] = this.window ?? [0, 1];
+        paintTile(canvas, t, min, max);
         return;
       }
       const image = await this.image(key);
