@@ -115,14 +115,8 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // A two-pass run inverts each pass without HEIDI and fills the combined map ("twopass"),
         // so HEIDI's settings leave its passes as they are. (Where the plan drops two-pass, the
         // inversion's own parameters carry them: `stages::inversion::params`.)
-        Stage::Inversion(_) if config.masking.two_pass => {
-            let mut inversion = serde_json::to_value(&config.inversion).unwrap_or_default();
-            if let Some(o) = inversion.as_object_mut() {
-                o.remove("heidi");
-            }
-            json!({ "inversion": inversion, "crop": crop })
-        }
-        Stage::Inversion(_) | Stage::Tgv(_) | Stage::Qsmart(_) => json!({ "inversion": config.inversion, "crop": crop }),
+        Stage::Inversion(_) if config.masking.two_pass => json!({ "inversion": inversion_read(config, false), "crop": crop }),
+        Stage::Inversion(_) | Stage::Tgv(_) | Stage::Qsmart(_) => json!({ "inversion": inversion_read(config, true), "crop": crop }),
         // A two-pass run's HEIDI fills the combined map here (left out when off, so the keys of
         // runs from before it existed still match).
         Stage::TwoPassCombination if config.inversion.heidi.enabled => json!({ "masking": masking(), "heidi": config.inversion.heidi }),
@@ -137,6 +131,31 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // MESE fit whenever the χ-separation method changed) and the statistics.
         Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial => serde_json::Value::Null,
     }
+}
+
+/// The part of the `inversion` section an inversion step reads: the algorithm, its own settings
+/// (QSMART's, its inner inversion's and iLSQR's, whose tolerance its inner solves take), the
+/// deep-learning tiling and, when on and `heidi` is asked for, HEIDI's. Another algorithm's
+/// settings are left out, so changing them recomputes nothing.
+fn inversion_read(config: &PipelineConfig, heidi: bool) -> serde_json::Value {
+    use crate::enums::QsmAlgorithm as A;
+    let inv = &config.inversion;
+    let all = serde_json::to_value(inv).unwrap_or_default();
+    let section = |a: A| match a {
+        A::FansiTgv => "fansi".to_string(),
+        a => a.to_string().replace('-', "_"),
+    };
+    let mut keys = vec!["algorithm".to_string(), "tile_size".into(), "tile_halo".into(), section(inv.algorithm)];
+    if inv.algorithm == A::Qsmart {
+        keys.extend(["ilsqr".to_string(), section(inv.qsmart.inversion)]);
+    }
+    if heidi && inv.heidi.enabled {
+        keys.push("heidi".into());
+    }
+    let read: serde_json::Map<String, serde_json::Value> = keys.iter()
+        .filter_map(|k| all.get(k).map(|v| (k.clone(), v.clone())))
+        .collect();
+    serde_json::Value::Object(read)
 }
 
 /// A step's cache key: its algorithm and recorded parameters, plus the configuration it reads.
@@ -191,7 +210,7 @@ mod tests {
         let base = PipelineConfig::default();
         let base_json = serde_json::to_value(&base).unwrap();
         let params = serde_json::json!({});
-        for (section, step) in [("inversion", "invert"), ("bg_removal", "bgremove"),
+        for (section, step) in [("bg_removal", "bgremove"),
                                 ("field_mapping", "unwrap"), ("separation", "chi_separation"),
                                 ("masking", "mask-reliable"), ("swi", "swi"), ("smwi", "smwi")] {
             let mut paths = Vec::new();
@@ -208,6 +227,61 @@ mod tests {
             }
             assert!(tested * 2 >= paths.len().min(4), "{section}: only {tested} of {} leaves exercised", paths.len());
         }
+    }
+
+    /// The inversion step reads only the chosen algorithm's settings: every leaf of its
+    /// subsection (and the algorithm, the tiling and, when on, HEIDI's) keys the step, and a leaf
+    /// of another algorithm's does not. Generated from the serialised config for every algorithm
+    /// with settings of its own, so one added later is covered.
+    #[test]
+    fn the_inversion_is_keyed_on_the_chosen_algorithms_settings_only() {
+        use crate::enums::QsmAlgorithm as A;
+        let params = serde_json::json!({});
+        let base_json = serde_json::to_value(PipelineConfig::default()).unwrap();
+        let subsections: Vec<String> = base_json["inversion"].as_object().unwrap().iter()
+            .filter(|(_, v)| v.is_object()).map(|(k, _)| k.clone()).collect();
+        let mut algorithms = 0;
+        for sub in subsections.iter().filter(|s| *s != "heidi") {
+            let Ok(algorithm) = serde_json::from_value::<A>(serde_json::json!(sub.replace('_', "-"))) else { continue };
+            algorithms += 1;
+            let step = match algorithm { A::Tgv => "tgv", A::Qsmart => "qsmart", _ => "invert" };
+            // HEIDI's leaves with HEIDI on, once: they are the same for every seed.
+            for heidi in [false, true].into_iter().filter(|h| !h || sub == "rts") {
+                let mut cfg = PipelineConfig::default();
+                cfg.inversion.algorithm = algorithm;
+                cfg.inversion.heidi.enabled = heidi;
+                let j = serde_json::to_value(&cfg).unwrap();
+                let key = |c: &PipelineConfig| step_cache_key(st(step), None, &params, c);
+                let mut paths = Vec::new();
+                leaves(&j["inversion"], "/inversion".into(), &mut paths);
+                // Another algorithm's subsection is checked on its first leaf that can change.
+                let mut others_seen: Vec<&str> = Vec::new();
+                for p in paths.iter().filter(|p| !heidi || p.starts_with("/inversion/heidi/")) {
+                    let owner = p.split('/').nth(2).unwrap_or_default();
+                    let own = owner == sub.as_str() || owner == "heidi" || (algorithm == A::Qsmart && owner == "ilsqr")
+                        || !subsections.iter().any(|s| s == owner);
+                    if !own && others_seen.contains(&owner) {
+                        continue;
+                    }
+                    let Some(new) = changed(j.pointer(p).unwrap()) else { continue };
+                    if !own {
+                        others_seen.push(owner);
+                    }
+                    let mut k = j.clone();
+                    *k.pointer_mut(p).unwrap() = new;
+                    let Ok(edited) = serde_json::from_value::<PipelineConfig>(k) else { continue };
+                    let read = owner == sub.as_str() || (owner == "heidi" && (heidi || p.ends_with("/enabled")))
+                        || (algorithm == A::Qsmart && owner == "ilsqr")
+                        || !subsections.iter().any(|s| s == owner);
+                    if read {
+                        assert_ne!(key(&edited), key(&cfg), "{sub}: changing {p} leaves {step} cached");
+                    } else {
+                        assert_eq!(key(&edited), key(&cfg), "{sub}: changing {p} recomputes {step}");
+                    }
+                }
+            }
+        }
+        assert!(algorithms >= 15, "only {algorithms} algorithms exercised");
     }
 
     /// The inhomogeneity correction's method and N4's settings key the steps that correct the
@@ -240,10 +314,14 @@ mod tests {
     fn qsmarts_input_choices_are_keyed() {
         let p = serde_json::json!({});
         let base = PipelineConfig::default();
+        let mut qsmart = base.clone();
+        qsmart.inversion.algorithm = crate::enums::QsmAlgorithm::Qsmart;
         let changed = |edit: fn(&mut PipelineConfig), step: &str| {
+            // The QSMART step reads QSMART's settings when it is the inversion.
+            let base = if step == "qsmart" { &qsmart } else { &base };
             let mut c = base.clone();
             edit(&mut c);
-            step_cache_key(st(step), None, &p, &c) != step_cache_key(st(step), None, &p, &base)
+            step_cache_key(st(step), None, &p, &c) != step_cache_key(st(step), None, &p, base)
         };
         assert!(changed(|c| c.field_mapping.qsmart_fit_threshold = 30.0, "unwrap"));
         assert!(changed(|c| c.field_mapping.qsmart_fit_threshold_mode = crate::enums::QsmartFitThresholdMode::Percentile, "unwrap"));
