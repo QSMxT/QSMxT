@@ -43,15 +43,18 @@ fn chopped_real_imag_matches_mag_phase() {
     let (ri_run, ri) = run_on(&complex, &dir.path().join("ri-out"));
     let (mp_run, mp) = run_on(&twin, &dir.path().join("mp-out"));
 
+    // The twin's phase is in radians, so its echoes are read as given: no step rewrites them.
+    assert!(!mp.phase_scaled_path(&mp_run.key, 1).exists() && !mp.mag_path(&mp_run.key, 1).exists());
     for e in 1..=3 {
+        let given = &mp_run.echoes[e - 1];
         let a = load_volume(&ri.phase_scaled_path(&ri_run.key, e)).unwrap();
-        let b = load_volume(&mp.phase_scaled_path(&mp_run.key, e)).unwrap();
+        let b = load_volume(&given.phase_nifti).unwrap();
         let worst = a.iter().zip(&b)
             .map(|(x, y)| { let d = (x - y).rem_euclid(2.0 * std::f64::consts::PI); d.min(2.0 * std::f64::consts::PI - d) })
             .fold(0.0, f64::max);
         assert!(worst < 1e-6, "echo {e} phase differs by up to {worst} rad");
         let a = load_volume(&ri.mag_path(&ri_run.key, e)).unwrap();
-        let b = load_volume(&mp.mag_path(&mp_run.key, e)).unwrap();
+        let b = load_volume(given.magnitude_nifti.as_ref().unwrap()).unwrap();
         assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-3 * y.abs().max(1.0)), "echo {e} magnitude differs");
     }
     let chi_ri = load_volume(&ri.qsm_path(&ri_run.key)).unwrap();
@@ -60,7 +63,7 @@ fn chopped_real_imag_matches_mag_phase() {
     assert!(worst < 1e-4, "χ differs by up to {worst} ppm");
 
     let prov: serde_json::Value = serde_json::from_str(
-        &fs_err::read_to_string(ri.provenance_path(&ri_run.key, "scale_phase")).unwrap()).unwrap();
+        &fs_err::read_to_string(ri.provenance_path(&ri_run.key, "complex_to_mag_phase")).unwrap()).unwrap();
     let params = &prov["parameters"];
     assert_eq!(params["input"], "real_imaginary");
     let conv = &params["real_imaginary_conversion"];
@@ -90,7 +93,7 @@ fn ge_real_imag_phase_is_negated() {
         .fold(0.0, f64::max);
     assert!(worst < 1e-6, "GE phase is not the negation: up to {worst} rad off");
     let prov: serde_json::Value = serde_json::from_str(
-        &fs_err::read_to_string(ge_out.provenance_path(&ge_run.key, "scale_phase")).unwrap()).unwrap();
+        &fs_err::read_to_string(ge_out.provenance_path(&ge_run.key, "complex_to_mag_phase")).unwrap()).unwrap();
     assert_eq!(prov["parameters"]["negate_phase"], true);
 }
 
@@ -101,12 +104,12 @@ fn unchopped_real_imag_is_not_corrected_and_caches() {
     let dir = tempfile::tempdir().unwrap();
     let complex = testutils::create_real_imag_bids(&dir.path().join("ri"), false);
     let (run, output) = run_on(&complex, &dir.path().join("out"));
-    let prov_path = output.provenance_path(&run.key, "scale_phase");
+    let prov_path = output.provenance_path(&run.key, "complex_to_mag_phase");
     let prov: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(&prov_path).unwrap()).unwrap();
     assert_eq!(prov["parameters"]["real_imaginary_conversion"]["corrected"],
         serde_json::json!({ "x": false, "y": false, "z": false }));
 
     let before = fs_err::metadata(&prov_path).unwrap().modified().unwrap();
     run_pipeline_cached(&run, &config(), &output, false, &|_| {}).unwrap();
-    assert_eq!(fs_err::metadata(&prov_path).unwrap().modified().unwrap(), before, "scale_phase re-ran");
+    assert_eq!(fs_err::metadata(&prov_path).unwrap().modified().unwrap(), before, "complex_to_mag_phase re-ran");
 }

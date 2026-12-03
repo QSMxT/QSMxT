@@ -373,7 +373,7 @@ impl DerivativeOutputs {
         self.workflow_nifti_path(key, "twopass", naming::unreferenced_chimap())
     }
 
-    // Per-echo intermediates (in scale_phase step directory)
+    // Per-echo intermediates of the phase steps
     /// MCPC-3D-S combined phase of one echo, exported next to the other derivatives
     /// (`<basename>_rec-mcpc3ds_echo-N_part-phase_MEGRE.nii`; `rec-mcpc3ds` replaces the run's
     /// `rec-uncombined`).
@@ -386,7 +386,7 @@ impl DerivativeOutputs {
     }
     /// Robust mask used for the MCPC-3D-S phase-offset estimation (workflow intermediate).
     pub fn combine_mask_path(&self, key: &AcquisitionKey) -> PathBuf {
-        self.workflow_nifti_path(key, "scale_phase", naming::mcpc3ds_mask())
+        self.workflow_nifti_path(key, "combine_coils", naming::mcpc3ds_mask())
     }
 
     /// A per-echo QSM's intermediates, in the steps' own directories, each with its echo: the
@@ -436,6 +436,11 @@ impl DerivativeOutputs {
     pub fn acquired_grid_phase_path(&self, key: &AcquisitionKey, step: &str, echo: usize) -> PathBuf {
         self.workflow_nifti_path(key, step, naming::acquired_grid_echo(echo, "phase", &key.suffix))
     }
+    /// Coil `coil`'s echo `echo` phase in radians, from phase scaling, for the coil combination.
+    pub fn scaled_coil_phase_path(&self, key: &AcquisitionKey, coil: usize, echo: usize) -> PathBuf {
+        self.workflow_nifti_path(key, "scale_phase",
+            naming::acquired_grid_echo(echo, "phase", &key.suffix).with("desc", format!("coil{coil}")))
+    }
     pub fn acquired_grid_mag_path(&self, key: &AcquisitionKey, step: &str, echo: usize) -> PathBuf {
         self.workflow_nifti_path(key, step, naming::acquired_grid_echo(echo, "mag", &key.suffix))
     }
@@ -464,8 +469,8 @@ impl DerivativeOutputs {
 
 /// `graph` as Mermaid at `path` (`*.mmd`) and as SVG beside it (`*.svg`).
 pub fn write_graph(path: &Path, graph: &qsmxt_engine::pipeline_graph::PipelineGraph) -> std::io::Result<()> {
-    fs_err::write(path, graph.to_mermaid())?;
-    fs_err::write(path.with_extension("svg"), graph.to_svg())
+    crate::write_atomic(path, graph.to_mermaid())?;
+    crate::write_atomic(&path.with_extension("svg"), graph.to_svg())
 }
 
 /// Remove the graph [`write_graph`] wrote at `path`, if it is there.

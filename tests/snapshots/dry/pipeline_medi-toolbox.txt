@@ -13,28 +13,29 @@ Memory: 4.0 GB available (--mem-limit-gb), max 1 concurrent run(s)
 Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and .svg):
  1 Load
  2 Phase scaling
+     only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
  3 Combined magnitude · root sum of squares
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Combined magnitude (part-mag_T2starw)
  4 Brain mask
      magnitude: BET
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Brain mask (mask)
  5 Field map · MEDI region growing
      B0 by complex fit
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      ← 4 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)
  6 Background-field removal · PDF
      ← 5 Field map: Total field, Field mask
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
  7 Dipole inversion · MEDI
      ← 6 Background-field removal: Local field, Local field mask
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
  8 Referencing · none
      ← 7 Dipole inversion: Unreferenced susceptibility
      ← 6 Background-field removal: Local field mask

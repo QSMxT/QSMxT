@@ -22,6 +22,8 @@ step gives the same result here as in a pipeline.
 | [`qsmxt init`](#qsmxt-init) | Generate a pipeline configuration file |
 | [`qsmxt pipelines`](#qsmxt-pipelines) | List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs |
 | [`qsmxt variants`](#qsmxt-variants) | List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`) |
+| [`qsmxt sweep`](#qsmxt-sweep) | Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`) |
+| [`qsmxt compare`](#qsmxt-compare) | Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
 | [`qsmxt nifti-convert`](#qsmxt-nifti-convert) | Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset |
@@ -73,6 +75,13 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--num-echoes <NUM_ECHOES>` | Limit number of echoes to process (if omitted: every echo) |
 | `--variant <NAME>` | Keep the results as a named variant, in &lt;dir&gt;/derivatives/qsmxt-variants/&lt;name&gt;/, beside other variants of the same dataset. Without a name, the name of the pipeline given with --pipeline. A name already holding results made with other settings is refused (if omitted: the results go to derivatives/qsmxt/) |
 | `--replace` | With --variant: replace a variant of the same name made with other settings (its results are removed first) |
+| `--sweep <SETTING=VALUES>` | Sweep a setting over these values, each value one variant: the setting by its qsmxt run option or path, as --sweep qsm-algorithm=rts,tv. Several --sweep flags form a product. The variants are kept in &lt;dir&gt;/derivatives/qsmxt-variants/ (if omitted: no sweep) |
+| `--sweep-name <NAME>` | The name of a --sweep sweep: its variants' name prefix and its folder in qsmxt-variants/sweeps/ (if omitted: sweep) |
+| `--sweep-file <FILE>` | Run the sweep in this file: a base pipeline, axes, variants given outright and combinations left out (`qsmxt sweep init` prints a template) (if omitted: no sweep) |
+| `--variants <PIPELINES>` | Run each of these saved or built-in pipelines as a variant of its own name, comma-separated (if omitted: no variants) |
+| `--max-variants <N>` | The most variants a sweep may have (if omitted: the sweep file's max_variants, else 32) |
+| `--skip-invalid` | Drop the variants the data cannot run, listing them, rather than refuse the sweep. |
+| `--replace-variants` | Replace variants of the same names made with other settings (their results are removed first) |
 | `--pipeline <PIPELINE>` | Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting. |
 | `--orientation-group <PATTERN>` | Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own) |
 | `--axial-resampling` | Resample oblique acquisitions onto an axial grid when their obliquity exceeds --obliquity-threshold. Off by default (methods that only work on axial data resample regardless) |
@@ -579,7 +588,7 @@ Save settings to your library under a name: a configuration file, or the setting
 qsmxt pipelines save [OPTIONS] <NAME>
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--events`, `--exclude`, `--force`, `--include`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--source-dicom`, `--variant`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--events`, `--exclude`, `--force`, `--include`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variant`, `--variants`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -678,8 +687,9 @@ List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
 | Subcommand | Description |
 | --- | --- |
 | [`list`](#qsmxt-variants-list) | List a dataset's variants: name, status and runs |
-| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there) |
-| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results |
+| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
+| [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
+| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
 <!-- generated:cli-variants end -->
 
@@ -701,7 +711,7 @@ qsmxt variants list <DIR>
 
 ### `qsmxt variants keep`
 
-Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there)
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/
 
 ```sh
 qsmxt variants keep <DIR> <NAME>
@@ -712,9 +722,22 @@ qsmxt variants keep <DIR> <NAME>
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
 | `<NAME>` | The variant's name. Required. |
 
+### `qsmxt variants gc`
+
+Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
+
+```sh
+qsmxt variants gc [OPTIONS] <DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--dry` | Say what would be removed, and remove nothing. |
+
 ### `qsmxt variants rm`
 
-Remove a variant and its results
+Remove a variant and its results, and the shared steps only it used
 
 ```sh
 qsmxt variants rm [OPTIONS] <DIR> <NAME>
@@ -727,6 +750,54 @@ qsmxt variants rm [OPTIONS] <DIR> <NAME>
 | `--dry` | Say what would be removed, and remove nothing. |
 
 <!-- generated:cli-variants-subcommands end -->
+
+## `qsmxt sweep`
+
+<!-- generated:cli-sweep start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`)
+
+| Subcommand | Description |
+| --- | --- |
+| [`init`](#qsmxt-sweep-init) | Print a commented sweep file to start from |
+
+<!-- generated:cli-sweep end -->
+
+<!-- generated:cli-sweep-subcommands start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+### `qsmxt sweep init`
+
+Print a commented sweep file to start from
+
+```sh
+qsmxt sweep init [OPTIONS]
+```
+
+| Argument | Description |
+| --- | --- |
+| `-o, --output <OUTPUT>` | Write it to this file instead of printing it (an existing file is refused) |
+
+<!-- generated:cli-sweep-subcommands end -->
+
+## `qsmxt compare`
+
+<!-- generated:cli-compare start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map
+
+```sh
+qsmxt compare [OPTIONS] <DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--variants <VARIANTS>` | Compare these variants, comma-separated, by name (if omitted: every variant, or the sweep's) |
+| `--sweep <NAME>` | Compare the variants this sweep made, into its folder (if omitted: into qsmxt-variants/compare/) |
+
+<!-- generated:cli-compare end -->
+
+How to read what it writes is in [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/).
 
 ## `qsmxt validate`
 
@@ -832,7 +903,7 @@ Run the dataset-level steps over runs already processed with `qsmxt run --no-dat
 qsmxt aggregate [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--events`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--source-dicom`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--events`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variants`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |

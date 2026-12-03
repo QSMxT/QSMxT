@@ -1,5 +1,5 @@
-  QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Execution   5 Methods
-── QSMxT <version> · QSM.rs <version> ─────────────━━━━━━━━━━━── Pipeline: QSMxT defaults ──
+  QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Variants   5 Execution   6 Methods
+── QSMxT <version> · QSM.rs <version> ──────────────────────────━━━━━━━━━━━── Pipeline: QSMxT defaults ──
 ╭ Methods › Graph ────┬────────────────────────────────────────────────────────────────────────────────────────────────╮
 │   Methods text      │   Open graph   Enter or s                                                                      │
 │ ▸ Graph             │                                                                                                │
@@ -11,10 +11,11 @@
 │                     │  Steps, in run order                                                                           │
 │                     │  1 Load                                                                                        │
 │                     │  2 Phase scaling                                                                               │
+│                     │      only when the phase is not in radians                                                     │
 │                     │      ← 1 Load: Phase (as acquired)                                                             │
 │                     │  3 Inhomogeneity correction · makehomogeneous                                                  │
 │                     │      each echo                                                                                 │
-│                     │      ← 1 Load: Magnitude                                                                       │
+│                     │      ← 1 Load: Magnitude (as acquired)                                                         │
 │                     │  4 Combined magnitude · root sum of squares                                                    │
 │                     │      of the corrected echoes                                                                   │
 │                     │      ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude                           │
@@ -28,7 +29,7 @@
 │                     │      phase offsets removed                                                                     │
 │                     │      B0 by weighted average                                                                    │
 │                     │      ← 2 Phase scaling: Phase                                                                  │
-│                     │      ← 1 Load: Magnitude                                                                       │
+│                     │      ← 1 Load: Magnitude (as acquired)                                                         │
 │                     │      ← 5 Brain mask: Brain mask                                                                │
 │                     │      → Total field (desc-total_fieldmap)                                                       │
 │                     │      → Field map magnitude (desc-total_magnitude)                                              │
@@ -92,9 +93,8 @@
 │                     │                                                                                                │
 │                     │                                                                                                │
 │                     │                                                                                                │
-│                     │                                                                                                │
 ╰─────────────────────┴────────────────────────────────────────────────────────────────────────────────────────────────╯
 ┌ Command preview ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │qsmxt run <bids_dir>                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- 1-5:Tabs  ←:Sidebar  ↑↓:Scroll  Enter/s:Open graph  F5:Run  ?:Tip  q:Quit
+ 1-6:Tabs  ←:Sidebar  ↑↓:Scroll  Enter/s:Open graph  F5:Run  ?:Tip  q:Quit

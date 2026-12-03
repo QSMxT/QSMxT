@@ -148,11 +148,25 @@ pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/comp
 | `<name>/variant.json` | The variant's name, the identity of its settings (`config_hash`), the toolbox pipeline they follow, its status (`running`, `done`, `failed: <n> run(s)`) and how many runs finished |
 | `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
 | `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
+| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided) and a `done` marker |
+| `compare/` | `qsmxt compare`'s tables and report over every variant (a sweep's comparison goes in its own folder): see [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/#compare-the-variants) |
+| `sweeps/<name>/` | A [sweep](/QSMxT/how-to/sweep/)'s folder: `sweep.toml` (the sweep as given), `variants.tsv` (each variant it expanded to, and whether it ran, was excluded, refused or merged as a duplicate), `methods.md` and `qsmxt.log` |
+
+Variants share the steps they have in common. Each step is keyed on its own settings and on the
+keys of the steps it reads from, so two variants that differ only in the dipole inversion compute
+the mask, field map and background removal once, and the second finds them in `steps/`. Each
+variant's published maps (`<name>/sub-*/anat/`) are hard links to the files in `steps/` (copies
+where the file system cannot link them), and their JSON sidecars are copies. Do not edit a
+published map in place: the same file is every variant's that shares the step. A step being
+computed is locked (`<key>.lock`), so a second variant reaching it at the same time waits for it.
+`qsmxt variants rm` removes the steps only that variant used; `qsmxt variants gc [--dry]` removes
+every step no variant uses.
 
 A variant keeps the settings it was made with: running the same name with other settings is
 refused, before anything is computed, with what differs; `--replace` removes its results first.
 `qsmxt variants keep <dir> <name>` moves existing `derivatives/qsmxt/` results into a variant,
-rewriting the paths its state files record so its runs stay cached. The names `steps`, `sweeps`
+rewriting the paths its state files record. They stay in its own folder, not in the shared
+`steps/`: a later run of that variant computes its steps again, into `steps/`. The names `steps`, `sweeps`
 and `compare` are reserved in the container. `--use-custom-masks '*'` (and the other
 bring-your-own options) never search QSMxT's own folders, these included.
 
@@ -420,8 +434,22 @@ given a run's basename as the prefix they write exactly the pipeline's names:
 
 ## The methods text and pipeline graph
 
-`methods.md` and `pipeline.svg` are written once every run is done, from what the runs did,
-not only from the settings. Some things are only decided as a run goes: a mask supplied with
+`methods.md` and `pipeline.svg` (with `pipeline.mmd`) are written before any step runs, as
+planned from the settings and each run's scan, and so are each run's methods text and graph in
+its `workflow/` directory; `qsmxt slurm` writes them with the job scripts. While runs are going,
+a methods text's first line is
+
+```
+<!-- qsmxt: provisional -->
+```
+
+(an HTML comment, so it does not show where the Markdown is rendered). The dataset's
+`methods.md` is rewritten from the runs finished so far as each run finishes, still marked; a
+run's own text loses the mark when that run is done. Once every run is done (or `qsmxt
+aggregate` runs), the dataset's files are written again, unmarked, from what the runs did,
+not only from the settings. Every rewrite replaces the file whole (written beside it, then
+renamed), so a reader watching the file never sees half of one. A named variant's folder gets
+the same files. A run that fails leaves its text provisional. Some things are only decided as a run goes: a mask supplied with
 `--use-custom-masks` that cannot be used is computed instead, and R2′ is measured where a
 multi-echo spin-echo scan allows and estimated otherwise. A choice every run made is stated as
 done, and the graph's boxes say how many runs skipped a step or decided something in it. They

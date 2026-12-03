@@ -427,6 +427,8 @@ fn tab_switching_and_quitting_work_from_the_sidebar() {
     assert_eq!(app.active_tab, TAB_RECONSTRUCTION);
     assert!(app.on_subtabs());
     app.handle_key(key(KeyCode::Tab));
+    assert_eq!(app.active_tab, crate::app::TAB_VARIANTS);
+    app.handle_key(key(KeyCode::Tab));
     assert_eq!(app.active_tab, TAB_EXECUTION);
     app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(app.active_tab, TAB_RECONSTRUCTION);
@@ -570,6 +572,8 @@ fn arrows_walk_the_main_tabs_from_the_tab_bar() {
     assert!(app.tab_focus);
     assert!(!app.on_subtabs(), "the sidebar must not look focused under the tab bar");
     app.handle_key(key(KeyCode::Right));
+    assert_eq!(app.active_tab, crate::app::TAB_VARIANTS);
+    app.handle_key(key(KeyCode::Right));
     assert_eq!(app.active_tab, TAB_EXECUTION);
     for _ in 0..TAB_EXECUTION + 1 {
         app.handle_key(key(KeyCode::Left));
@@ -620,7 +624,7 @@ fn the_tab_bar_is_reachable_from_every_tab() {
 #[test]
 fn setting_keys_do_nothing_on_the_tab_bar() {
     let mut app = App::new();
-    app.handle_key(key(KeyCode::Char('4')));
+    app.handle_key(key(KeyCode::Char('5')));
     app.handle_key(key(KeyCode::Up));
     assert!(app.tab_focus);
     let before = crate::command::build_command_string(&app);

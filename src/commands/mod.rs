@@ -31,6 +31,8 @@ pub mod tui;
 pub mod unwrap;
 pub mod update;
 pub mod validate;
+pub mod compare;
+pub mod sweep;
 pub mod variants;
 #[cfg(not(target_os = "wasi"))]
 pub mod web;

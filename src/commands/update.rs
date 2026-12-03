@@ -51,25 +51,27 @@ fn install_dir() -> qsmxt_io::Result<std::path::PathBuf> {
 
 /// Detects OS/arch target triple (matching install.sh conventions).
 fn detect_target() -> qsmxt_io::Result<&'static str> {
-    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
-    { return Ok("x86_64-unknown-linux-musl"); }
-    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
-    { return Ok("aarch64-unknown-linux-gnu"); }
-    #[cfg(all(target_os = "macos", target_arch = "x86_64"))]
-    { return Ok("x86_64-apple-darwin"); }
-    #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-    { return Ok("aarch64-apple-darwin"); }
-    #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
-    { return Ok("x86_64-pc-windows-msvc"); }
-
-    #[allow(unreachable_code)]
-    Err(QsmxtError::Update(format!(
+    target_for(env::consts::OS, env::consts::ARCH).ok_or_else(|| QsmxtError::Update(format!(
         "Unsupported platform: {} {}",
         env::consts::OS,
         env::consts::ARCH,
     )))
 }
 
+/// The release target (`release.yml`'s matrix) whose archive runs on `os`/`arch`
+/// (`std::env::consts`). An archive without a bundled dcm2niix (ARM Linux's) is installed
+/// without one ([`install_bundled_dcm2niix`] skips it).
+fn target_for(os: &str, arch: &str) -> Option<&'static str> {
+    Some(match (os, arch) {
+        ("linux", "x86_64") => "x86_64-unknown-linux-musl",
+        ("linux", "aarch64") => "aarch64-unknown-linux-gnu",
+        ("macos", "x86_64") => "x86_64-apple-darwin",
+        ("macos", "aarch64") => "aarch64-apple-darwin",
+        ("windows", "x86_64") => "x86_64-pc-windows-msvc",
+        ("windows", "aarch64") => "aarch64-pc-windows-msvc",
+        _ => return None,
+    })
+}
 
 /// Where a release's assets are downloaded from.
 fn release_download_base(tag: &str) -> String {
@@ -397,6 +399,12 @@ pub fn execute(args: UpdateArgs) -> qsmxt_io::Result<()> {
     if args.list {
         return version::list(current_version(), detect_target()?);
     }
+    // winget owns a winget install's files: updating them in place breaks its uninstall and
+    // upgrades, so the update is winget's to make.
+    if let Some(message) = managed_elsewhere(qsmxt_io::home::installed_with_winget()) {
+        println!("{message}");
+        return Ok(());
+    }
     if let Some(requested) = &args.version {
         return version::install(requested, &args, current_version(), detect_target()?);
     }
@@ -406,6 +414,12 @@ pub fn execute(args: UpdateArgs) -> qsmxt_io::Result<()> {
         });
     }
     execute_with(args, current_version(), fetch_latest_release, |tag| install_release(tag, true))
+}
+
+/// What `qsmxt update` says instead of updating, for an install another package manager owns
+/// (winget: [`qsmxt_io::home::installed_with_winget`]); `None` for one it updates itself.
+pub(crate) fn managed_elsewhere(winget: bool) -> Option<&'static str> {
+    winget.then_some(qsmxt_io::home::WINGET_UPGRADE)
 }
 
 /// Finds `cargo`: on `PATH`, or where rustup puts it (`~/.cargo/bin`), which a shell
@@ -686,6 +700,30 @@ fn execute_with(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every platform `qsmxt update` knows installs an archive the release workflow builds,
+    /// Windows on ARM's included.
+    #[test]
+    fn every_platform_maps_to_a_released_target() {
+        let workflow = include_str!("../../.github/workflows/release.yml");
+        let platforms = [("linux", "x86_64"), ("linux", "aarch64"), ("macos", "x86_64"), ("macos", "aarch64"),
+                         ("windows", "x86_64"), ("windows", "aarch64")];
+        for (os, arch) in platforms {
+            let target = target_for(os, arch).unwrap_or_else(|| panic!("{os} {arch}"));
+            assert!(workflow.contains(&format!("- target: {target}\n")), "{target} is not released");
+        }
+        assert_eq!(target_for("windows", "aarch64"), Some("aarch64-pc-windows-msvc"));
+        assert_eq!(target_for("freebsd", "x86_64"), None);
+    }
+
+    /// `qsmxt update` leaves a winget install to winget, saying how to upgrade it, and updates
+    /// any other install itself.
+    #[test]
+    fn a_winget_install_is_left_to_winget() {
+        assert_eq!(managed_elsewhere(true), Some(qsmxt_io::home::WINGET_UPGRADE));
+        assert!(managed_elsewhere(true).unwrap().contains("winget upgrade QSMxT"));
+        assert_eq!(managed_elsewhere(false), None);
+    }
 
     /// A loopback HTTP server serving a fixed body, so the download path can be
     /// exercised without reaching the network. Mirrors the one in `example::download`.

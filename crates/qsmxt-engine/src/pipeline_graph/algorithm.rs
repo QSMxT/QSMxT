@@ -22,7 +22,7 @@ impl Ctx<'_> {
     pub(super) fn algorithm(&self, stage: Stage) -> (Option<String>, Option<String>, Vec<String>) {
         let c = self.config;
         let ((id, label), settings) = match stage {
-            Stage::ScalePhase if self.facts.n_coils > 1 => (some("mcpc3ds", "MCPC-3D-S"), vec![]),
+            Stage::CoilCombination => (some("mcpc3ds", "MCPC-3D-S"), vec![]),
             Stage::InhomogeneityCorrection => self.homogeneity_algorithm(),
             Stage::Magnitude => {
                 let s = if self.plan.homogeneity.echoes.is_empty() { vec![] } else { vec!["of the corrected echoes".to_string()] };
@@ -98,7 +98,7 @@ impl Ctx<'_> {
                 ((Some("synthseg".into()), Some(label)), s)
             }
             Stage::TukeyWindow => ((None, None), vec![format!("taper ratio {}", c.pipeline.tukey_window)]),
-            Stage::Load | Stage::ScalePhase | Stage::ResampleAxial | Stage::Analysis
+            Stage::Load | Stage::ComplexToMagPhase | Stage::ScalePhase | Stage::ResampleAxial | Stage::Analysis
             | Stage::OutputSpace => ((None, None), vec![]),
         };
         (id, label, settings)

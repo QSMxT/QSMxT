@@ -1,5 +1,4 @@
 use log::{error, info, warn};
-use rayon::prelude::*;
 
 use crate::bids::derivatives::DerivativeOutputs;
 use crate::bids::discovery::QsmRun;
@@ -8,6 +7,7 @@ use crate::pipeline::runner;
 use qsmxt_engine::memory;
 
 /// Configuration for local execution.
+#[derive(Clone)]
 pub struct ExecutionConfig {
     /// Maximum number of threads (from --n-procs or auto-detected)
     pub n_procs: usize,
@@ -25,6 +25,9 @@ pub struct ExecutionConfig {
     /// The recommendations `--accept-recommendations` applied that each run had, by run key: its
     /// run record keeps them.
     pub applied: std::collections::HashMap<String, Vec<qsmxt_engine::recommendations::Recommendation>>,
+    /// Stop each run after this step (`qsmxt run --until`, a Slurm job of the steps several
+    /// variants share: [`super::graph`]); `None` runs the whole plan.
+    pub until: Option<String>,
 }
 
 /// Execute pipeline runs in parallel using Rayon.
@@ -45,88 +48,31 @@ pub fn execute_local(
         .ok();
 
     let total_start = std::time::Instant::now();
+    // What each run will do, before any step: its methods text and graph as planned.
+    runner::write_planned_runs(runs, config, output);
 
     let results = in_parallel(runs, in_flight, |run| {
             info!("Processing {}", run.key);
             let run_start = std::time::Instant::now();
-
-            let result = runner::run_pipeline_applied(
+            let result = runner::run_pipeline_until(
                 run,
                 config,
                 output,
                 exec_config.force,
                 exec_config.applied.get(&run.key.to_string()).map_or(&[], |a| a.as_slice()),
                 &|msg| { info!("{}: {}", run.key, msg); },
+                exec_config.until.as_deref(),
             );
-
-            let elapsed = run_start.elapsed();
-            match &result {
-                Ok(()) => {
-                    info!("{}: Done ({:.1}s)", run.key, elapsed.as_secs_f64());
-                    // Log final output paths
-                    let published = &output.published(&run.key);
-                    let final_paths: Vec<_> = [
-                        published.qsm_path(&run.key),
-                        published.mask_path(&run.key),
-                        published.magnitude_path(&run.key),
-                        published.swi_path(&run.key),
-                        published.swi_mip_path(&run.key),
-                        published.swi_phase_path(&run.key),
-                        published.t2star_path(&run.key),
-                        published.r2star_path(&run.key),
-                    ]
-                    .into_iter()
-                    .filter(|p| p.exists())
-                    .collect();
-                    for path in &final_paths {
-                        info!("{}: -> {}", run.key, path.display());
-                    }
-
-                    // Optional DICOM export (best-effort: never fails the run).
-                    if config.pipeline.export_dicom {
-                        // The maps asked for: χ-sepnet's toolbox route measures R2′ (and R2) on
-                        // the scans that can without publishing them, so they are not exported.
-                        let facts = crate::pipeline::requirements::scan_facts(run, config);
-                        let normalised = config;
-                        let opts = crate::dicom::export::DicomExportOptions {
-                            export_swi: normalised.pipeline.do_swi,
-                            export_swi_phase: normalised.pipeline.do_swi && normalised.swi.filtered_phase,
-                            export_smwi: normalised.pipeline.do_smwi,
-                            export_t2star: normalised.pipeline.do_t2starmap,
-                            export_r2star: normalised.pipeline.do_r2starmap,
-                            export_r2: normalised.pipeline.do_r2map,
-                            export_r2prime: normalised.pipeline.do_r2primemap,
-                            export_chisep: normalised.pipeline.do_chi_separation,
-                            source_dicom: exec_config.source_dicom.as_deref(),
-                            outputs_filter: exec_config.dicom_outputs.as_deref(),
-                            segmentation: segmentation_export(normalised, facts.custom_dseg),
-                        };
-                        let exported = match crate::dicom::export::export_run_dicoms(run, output, &opts) {
-                            Ok(0) => {
-                                warn!("{}: DICOM export wrote nothing: no map it was set to export was found", run.key);
-                                false
-                            }
-                            Ok(_) => true,
-                            Err(e) => {
-                                error!("{}: DICOM export failed - {}", run.key, e);
-                                false
-                            }
-                        };
-                        // The methods say it only of a run that did it. The record is the one the
-                        // run wrote, of the settings it was given.
-                        if let Err(e) = runner::record_dicom_export(run, config, output, exported) {
-                            warn!("{}: could not record its DICOM export: {}", run.key, e);
-                        }
-                    }
-                }
-                Err(e) => error!("{}: FAILED after {:.1}s - {}", run.key, elapsed.as_secs_f64(), e),
+            match &exec_config.until {
+                None => after_run(run, config, output, exec_config, &result, run_start.elapsed(), &run.key.to_string()),
+                Some(step) if result.is_ok() => info!("{}: stopped after {step}, as asked", run.key),
+                Some(_) => after_run(run, config, output, exec_config, &result, run_start.elapsed(), &run.key.to_string()),
             }
             // Each run's end, for a front end following several ([`crate::events`]).
             crate::events::emit("run_done", serde_json::json!({
                 "run": run.key.to_string(), "ok": result.is_ok(),
-                "error": result.as_ref().err().map(|e| e.to_string()), "seconds": elapsed.as_secs_f64(),
+                "error": result.as_ref().err().map(|e| e.to_string()), "seconds": run_start.elapsed().as_secs_f64(),
             }));
-
             result
         });
 
@@ -140,6 +86,82 @@ pub fn execute_local(
     }
 
     results
+}
+
+/// What follows a run's pipeline: its published maps listed, its DICOM export when asked for, or
+/// its failure logged. `name` is how the log names it (`sub-01`, or `sub-01 [rts]` in a sweep).
+pub(crate) fn after_run(
+    run: &QsmRun, config: &PipelineConfig, output: &DerivativeOutputs, exec_config: &ExecutionConfig,
+    result: &crate::Result<()>, elapsed: std::time::Duration, name: &str,
+) {
+    match result {
+        Ok(()) => {
+            info!("{name}: Done ({:.1}s)", elapsed.as_secs_f64());
+            // The dataset's methods text from the runs finished so far (still provisional).
+            if let Err(e) = crate::dataset::update_methods_so_far(&output.output_dir, config) {
+                log::debug!("{name}: the dataset's methods text was not updated: {e}");
+            }
+            let published = &output.published(&run.key);
+            let final_paths: Vec<_> = [
+                published.qsm_path(&run.key),
+                published.mask_path(&run.key),
+                published.magnitude_path(&run.key),
+                published.swi_path(&run.key),
+                published.swi_mip_path(&run.key),
+                published.swi_phase_path(&run.key),
+                published.t2star_path(&run.key),
+                published.r2star_path(&run.key),
+            ]
+            .into_iter()
+            .filter(|p| p.exists())
+            .collect();
+            for path in &final_paths {
+                info!("{name}: -> {}", path.display());
+            }
+            // Optional DICOM export (best-effort: never fails the run).
+            if config.pipeline.export_dicom {
+                export_dicom(run, config, output, exec_config);
+            }
+        }
+        Err(e) => error!("{name}: FAILED after {:.1}s - {}", elapsed.as_secs_f64(), e),
+    }
+}
+
+/// A run's DICOM export, recorded in its run record (best-effort).
+fn export_dicom(run: &QsmRun, config: &PipelineConfig, output: &DerivativeOutputs, exec_config: &ExecutionConfig) {
+    // The maps asked for: χ-sepnet's toolbox route measures R2′ (and R2) on the scans that can
+    // without publishing them, so they are not exported.
+    let facts = crate::pipeline::requirements::scan_facts(run, config);
+    let normalised = config;
+    let opts = crate::dicom::export::DicomExportOptions {
+        export_swi: normalised.pipeline.do_swi,
+        export_swi_phase: normalised.pipeline.do_swi && normalised.swi.filtered_phase,
+        export_smwi: normalised.pipeline.do_smwi,
+        export_t2star: normalised.pipeline.do_t2starmap,
+        export_r2star: normalised.pipeline.do_r2starmap,
+        export_r2: normalised.pipeline.do_r2map,
+        export_r2prime: normalised.pipeline.do_r2primemap,
+        export_chisep: normalised.pipeline.do_chi_separation,
+        source_dicom: exec_config.source_dicom.as_deref(),
+        outputs_filter: exec_config.dicom_outputs.as_deref(),
+        segmentation: segmentation_export(normalised, facts.custom_dseg),
+    };
+    let exported = match crate::dicom::export::export_run_dicoms(run, output, &opts) {
+        Ok(0) => {
+            warn!("{}: DICOM export wrote nothing: no map it was set to export was found", run.key);
+            false
+        }
+        Ok(_) => true,
+        Err(e) => {
+            error!("{}: DICOM export failed - {}", run.key, e);
+            false
+        }
+    };
+    // The methods say it only of a run that did it. The record is the one the run wrote, of the
+    // settings it was given.
+    if let Err(e) = runner::record_dicom_export(run, config, output, exported) {
+        warn!("{}: could not record its DICOM export: {}", run.key, e);
+    }
 }
 
 /// Compute the effective number of concurrent threads based on memory constraints.
@@ -173,24 +195,17 @@ pub struct Concurrency {
     pub threads: usize,
 }
 
-/// Up to `in_flight` calls of `f` at once, one per run, on the global pool; the results in the
-/// runs' order. Each call runs on a pool thread, and its algorithms' parallel work spreads over
-/// the whole pool, so fewer runs at once leaves more threads to each.
-fn in_parallel<T: Send>(runs: &[QsmRun], in_flight: usize, f: impl Fn(&QsmRun) -> T + Sync) -> Vec<T> {
-    if in_flight >= runs.len() {
-        return runs.par_iter().map(&f).collect();
-    }
-    let next = std::sync::atomic::AtomicUsize::new(0);
+/// Up to `in_flight` calls of `f` at once, one per run ([`super::graph::schedule`], each run a
+/// segment of its own); the results in the runs' order. Each call's algorithms spread their
+/// parallel work over the whole pool, so fewer runs at once leaves more threads to each.
+pub(crate) fn in_parallel<T: Send>(runs: &[QsmRun], in_flight: usize, f: impl Fn(&QsmRun) -> T + Sync) -> Vec<T> {
+    let segments: Vec<super::graph::Segment> = (0..runs.len()).map(|r| super::graph::Segment {
+        run: r, variant: 0, variants: vec![0], until: None, steps: vec![], parent: None, memory: 0,
+    }).collect();
     let slots: Vec<std::sync::Mutex<Option<T>>> = runs.iter().map(|_| std::sync::Mutex::new(None)).collect();
-    rayon::scope(|s| {
-        for _ in 0..in_flight.max(1) {
-            s.spawn(|_| loop {
-                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let Some(run) = runs.get(i) else { break };
-                let result = f(run);
-                *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(result);
-            });
-        }
+    super::graph::schedule(&segments, None, in_flight, |i| {
+        *slots[i].lock().unwrap_or_else(|e| e.into_inner()) = Some(f(&runs[i]));
+        Ok(())
     });
     slots.into_iter().map(|m| m.into_inner().unwrap_or_else(|e| e.into_inner()).expect("every run ran")).collect()
 }
@@ -313,6 +328,7 @@ mod tests {
         let runs = vec![dummy_run((64, 64, 64), 3)];
         let config = PipelineConfig::default();
         let exec = ExecutionConfig {
+            until: None,
             n_procs: 8,
             mem_limit_bytes: None,
             mem_limit_source: String::new(),
@@ -328,6 +344,7 @@ mod tests {
     fn test_compute_concurrency_empty_runs() {
         let config = PipelineConfig::default();
         let exec = ExecutionConfig {
+            until: None,
             n_procs: 8,
             mem_limit_bytes: Some(1024 * 1024 * 1024),
             mem_limit_source: String::new(),
@@ -346,6 +363,7 @@ mod tests {
         let per_run = peak(&runs[0], &config, 16);
         // Allow exactly 2 runs: two at once, each on the whole pool
         let exec = ExecutionConfig {
+            until: None,
             n_procs: 16,
             mem_limit_bytes: Some(per_run * 2),
             mem_limit_source: String::new(),
@@ -364,6 +382,7 @@ mod tests {
         let per_run = peak(&runs[0], &config, 16);
         // Allow only 1 run worth of memory, but request 16 procs: one run, on all 16 threads
         let exec = ExecutionConfig {
+            until: None,
             n_procs: 16,
             mem_limit_bytes: Some(per_run),
             mem_limit_source: String::new(),

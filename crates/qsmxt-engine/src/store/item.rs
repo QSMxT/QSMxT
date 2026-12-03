@@ -25,14 +25,27 @@ pub enum Item {
     CombinedEchoMagnitude(usize),
     /// The mask the coil combination estimated each coil's phase offset in, on the acquired grid.
     CoilCombinationMask,
+    /// Coil `c`'s echo `n` phase in radians, from phase scaling, for the coil combination: every
+    /// coil and echo rescaled with one conversion.
+    ScaledCoilPhase(usize, usize),
+    /// Echo `n`'s phase in radians and magnitude, converted from the real and imaginary parts
+    /// (the `complex_to_mag_phase` step), on the acquired grid, when the Tukey window or the
+    /// resampling to an axial grid comes after it (otherwise it writes [`Item::Phase`] and
+    /// [`Item::Magnitude`] itself).
+    ConvertedPhase(usize),
+    /// Echo `n`'s magnitude from the real and imaginary parts (see [`Item::ConvertedPhase`]).
+    ConvertedMagnitude(usize),
     /// Echo `n`'s phase in radians on the acquired grid, from phase scaling, when the Tukey window
     /// or the resampling to an axial grid comes after it (otherwise phase scaling writes
     /// [`Item::Phase`] itself).
     ScaledPhase(usize),
-    /// Echo `n`'s magnitude on the acquired grid, from phase scaling, when phase scaling makes one
-    /// (from real and imaginary parts, or combined from uncombined coils) and another step comes
-    /// after it.
-    ScaledMagnitude(usize),
+    /// Echo `n`'s phase combined from the uncombined coils (the `combine_coils` step), on the
+    /// acquired grid, when the Tukey window or the resampling to an axial grid comes after it
+    /// (otherwise it writes [`Item::Phase`] and [`Item::Magnitude`] itself, and publishes them as
+    /// [`Item::CombinedEchoPhase`] and [`Item::CombinedEchoMagnitude`]).
+    CoilCombinedPhase(usize),
+    /// Echo `n`'s magnitude combined from the uncombined coils (see [`Item::CoilCombinedPhase`]).
+    CoilCombinedMagnitude(usize),
     /// Echo `n`'s phase after the k-space Tukey window, on the acquired grid, when the run is
     /// resampled to an axial grid after it.
     WindowedPhase(usize),
@@ -166,10 +179,11 @@ impl Item {
     /// ([`Data::Same`]) is the input file's, already exact. The inhomogeneity correction's
     /// outputs, which masking and QSMART's vessel detection read, are kept in double for the same
     /// reason: those steps corrected the echoes themselves, in double, before the correction was a
-    /// step of its own.
+    /// step of its own. Every coil's rescaled phase is kept in double too: the coil combination
+    /// read it as rescaled, in double, when phase scaling was part of it.
     pub fn kept_in_double(&self) -> bool {
-        matches!(self, Item::ScaledMagnitude(_) | Item::WindowedMagnitude(_) | Item::Magnitude(_)
-            | Item::HomogeneousMagnitude(_) | Item::VesselMagnitude)
+        matches!(self, Item::ConvertedMagnitude(_) | Item::CoilCombinedMagnitude(_) | Item::WindowedMagnitude(_)
+            | Item::Magnitude(_) | Item::HomogeneousMagnitude(_) | Item::VesselMagnitude | Item::ScaledCoilPhase(..))
     }
 
     /// The name a front end keeps the item under: as Rust writes it (`AcquiredPhase(1)`,
@@ -209,8 +223,12 @@ impl Item {
             ("CoilMagnitude", a) => { let (c, e) = pair(a)?; Item::CoilMagnitude(c, e) }
             ("CombinedEchoPhase", a) => Item::CombinedEchoPhase(echo(a)?),
             ("CombinedEchoMagnitude", a) => Item::CombinedEchoMagnitude(echo(a)?),
+            ("ScaledCoilPhase", a) => { let (c, e) = pair(a)?; Item::ScaledCoilPhase(c, e) }
+            ("ConvertedPhase", a) => Item::ConvertedPhase(echo(a)?),
+            ("ConvertedMagnitude", a) => Item::ConvertedMagnitude(echo(a)?),
             ("ScaledPhase", a) => Item::ScaledPhase(echo(a)?),
-            ("ScaledMagnitude", a) => Item::ScaledMagnitude(echo(a)?),
+            ("CoilCombinedPhase", a) => Item::CoilCombinedPhase(echo(a)?),
+            ("CoilCombinedMagnitude", a) => Item::CoilCombinedMagnitude(echo(a)?),
             ("WindowedPhase", a) => Item::WindowedPhase(echo(a)?),
             ("WindowedMagnitude", a) => Item::WindowedMagnitude(echo(a)?),
             ("Phase", a) => Item::Phase(echo(a)?),

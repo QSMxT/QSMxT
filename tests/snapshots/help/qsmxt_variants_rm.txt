@@ -1,4 +1,4 @@
-Remove a variant and its results
+Remove a variant and its results, and the shared steps only it used
 
 Usage: qsmxt variants rm [OPTIONS] <DIR> <NAME>
 

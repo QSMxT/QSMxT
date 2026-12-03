@@ -1,5 +1,5 @@
-//! The phase steps of a run ([`crate::run`]): each echo read from the store, scaled, combined,
-//! windowed or resampled ([`super`]), and kept.
+//! The phase steps of a run ([`crate::run`]): each echo read from the store, converted, scaled,
+//! combined, windowed or resampled ([`super`]), and kept.
 
 use log::Level;
 
@@ -12,12 +12,15 @@ use crate::store::{Data, Item, StageStore};
 impl<S: StageStore + ?Sized> Run<'_, S> {
     /// Where the phase steps read and write each echo in this run ([`stages::phase::Chain`]).
     pub(crate) fn chain(&self) -> stages::phase::Chain {
+        let coils = self.facts.n_coils > 1;
+        let real_imaginary = self.facts.real_imaginary && !coils;
         stages::phase::Chain {
-            makes_magnitude: self.facts.n_coils > 1 || self.facts.real_imaginary,
-            has_magnitude: self.meta.has_magnitude || self.facts.n_coils > 1 || self.facts.real_imaginary,
+            real_imaginary,
+            scaled: self.plan.has(Stage::ScalePhase) && !self.meta.phase_in_radians,
+            coils,
+            has_magnitude: self.meta.has_magnitude || coils || real_imaginary,
             windowed: self.plan.has(Stage::TukeyWindow),
             resampled: self.meta.source_geometry.is_some(),
-            coils: self.facts.n_coils > 1,
         }
     }
 
@@ -57,13 +60,31 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         Ok(())
     }
 
-    /// Every echo's phase in radians, on the acquired grid. Each echo is read, rescaled and kept
-    /// before the next is read. The magnitude given is kept as it is, unread, when nothing comes
-    /// after.
+    /// A volume as given, checked to be on the acquired grid.
+    fn acquired_volume(&mut self, item: &Item) -> Result<Vec<f64>, S::Error> {
+        let acquired = stages::phase::acquired_grid(&self.meta).n_total();
+        let v = self.store.real(item)?;
+        if v.len() != acquired {
+            let what = self.store.identity(item);
+            return Err(crate::EngineError::DimensionMismatch(format!(
+                "{} has {} voxels, expected {acquired}", what.as_str().unwrap_or_default(), v.len())).into());
+        }
+        Ok(v)
+    }
+
+    /// Phase scaling: every echo's phase rescaled to radians, on the acquired grid, with one
+    /// conversion for every echo (and every coil, for uncombined coils, whose rescaled phase the
+    /// coil combination reads). Skipped for phase the load step found already in radians.
     pub(crate) fn scale_phase(&mut self) -> Result<(), S::Error> {
         self.check_resampling_planned()?;
         let chain = self.chain();
-        let params = stages::phase::params(&self.meta, None, &chain);
+        if !chain.scaled {
+            return Ok(());
+        }
+        if chain.coils {
+            return self.scale_coil_phases();
+        }
+        let params = stages::phase::params(&self.meta, &chain);
         let Some(key) = self.begin(Stage::ScalePhase, None, &params, "Skipping scale_phase (cached)",
                                    "Rescaling phase to radians") else { return Ok(()) };
         let n = self.n_echoes();
@@ -73,37 +94,58 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let mut phases = (1..=n).map(|e| self.store.real(&Item::AcquiredPhase(e))).collect::<Result<Vec<_>, _>>()?;
         qsm_core::pipeline::scale_phases_to_pi(&mut phases);
         for (e, phase) in (1..=n).zip(&phases) {
-            self.put_echo(e, (chain.scaled_phase(e), phase), None, &mut outputs)?;
-        }
-        drop(phases);
-        // Raw (uncorrected) per-echo magnitudes as they are, for MCPC-3D-S, linear fit and ROMEO.
-        if chain.copies_magnitude() {
-            for e in 1..=n {
-                if self.store.has(&Item::AcquiredMagnitude(e)) {
-                    self.put(Item::Magnitude(e), Data::Same(Item::AcquiredMagnitude(e)))?;
-                    outputs.push(Item::Magnitude(e));
-                }
-            }
+            self.put_echo(e, (chain.first_phase(e), phase), None, &mut outputs)?;
         }
         self.complete(Done {
             stage: Stage::ScalePhase, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
         })
     }
 
-    /// `scale_phase` for a scan given as real and imaginary parts: they become magnitude and
-    /// phase ([`stages::phase::real_imaginary`]) before anything else sees them, kept on the
-    /// acquired grid as any other scan's phase is. The sign convention follows from the scanner's
-    /// manufacturer, so it is a parameter (and keys the cache).
-    pub(crate) fn scale_real_imaginary(&mut self) -> Result<(), S::Error> {
+    /// Phase scaling of uncombined coils: every coil's echoes rescaled to radians with one
+    /// conversion, on the acquired grid, and kept (in double precision) for the coil combination.
+    fn scale_coil_phases(&mut self) -> Result<(), S::Error> {
+        let coils = self.store.coils();
+        let params = stages::phase::coil_scale_params(&self.meta, &coils);
+        let Some(key) = self.begin(Stage::ScalePhase, None, &params, "Skipping scale_phase (cached)",
+                                   "Rescaling every coil's phase to radians") else { return Ok(()) };
+        let n = self.n_echoes();
+        let mut phases = Vec::with_capacity(coils.len() * n);
+        for c in 1..=coils.len() {
+            for e in 1..=n {
+                phases.push(self.acquired_volume(&Item::CoilPhase(c, e))?);
+            }
+        }
+        // One conversion for every coil and echo (qsm_core::pipeline::scale_phases_to_pi).
+        qsm_core::pipeline::scale_phases_to_pi(&mut phases);
+        let mut outputs = Vec::with_capacity(phases.len());
+        let grid = self.meta.source_geometry.map(|(dims, affine)| stages::output_space::acquired(dims, &affine));
+        let items = (1..=coils.len()).flat_map(|c| (1..=n).map(move |e| Item::ScaledCoilPhase(c, e)));
+        for (item, phase) in items.zip(&phases) {
+            // Every coil's phase is kept for the coil combination, not shown.
+            match &grid {
+                Some(g) => self.store.put(item, Data::OnGrid(phase, g))?,
+                None => self.store.put(item, Data::Real(phase))?,
+            }
+            outputs.push(item);
+        }
+        self.complete(Done {
+            stage: Stage::ScalePhase, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
+        })
+    }
+
+    /// Complex to magnitude/phase, for a scan given as real and imaginary parts: they become
+    /// magnitude and phase in radians ([`stages::phase::real_imaginary`]) before anything else sees
+    /// them, kept on the acquired grid as any other scan's phase is. The sign convention follows
+    /// from the scanner's manufacturer, so it is a parameter (and keys the cache).
+    pub(crate) fn complex_to_mag_phase(&mut self) -> Result<(), S::Error> {
         self.check_resampling_planned()?;
         let chain = self.chain();
         let manufacturer = self.store.sidecar()?.and_then(|s| s.manufacturer);
         let negate_phase = stages::phase::negates_real_imaginary_phase(manufacturer.as_deref());
-        let params = stages::phase::params(&self.meta, Some(negate_phase), &chain);
-        let Some(key) = self.begin(Stage::ScalePhase, None, &params, "Skipping scale_phase (cached)",
+        let params = stages::phase::complex_params(&self.meta, negate_phase, &chain);
+        let Some(key) = self.begin(Stage::ComplexToMagPhase, None, &params, "Skipping complex_to_mag_phase (cached)",
                                    "Converting real/imaginary to magnitude/phase") else { return Ok(()) };
         let n = self.n_echoes();
-        let acquired = stages::phase::acquired_grid(&self.meta).n_total();
         let (mut real, mut imaginary) = (Vec::with_capacity(n), Vec::with_capacity(n));
         for e in 1..=n {
             for (item, out) in [(Item::AcquiredReal(e), &mut real), (Item::AcquiredImaginary(e), &mut imaginary)] {
@@ -112,13 +154,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                     return Err(crate::EngineError::Config(format!(
                         "echo {e}: a real/imaginary run without the echo's {part} part")).into());
                 }
-                let v = self.store.real(&item)?;
-                if v.len() != acquired {
-                    let what = self.store.identity(&item);
-                    return Err(crate::EngineError::DimensionMismatch(format!(
-                        "{} has {} voxels, expected {acquired}", what.as_str().unwrap_or_default(), v.len())).into());
-                }
-                out.push(v);
+                out.push(self.acquired_volume(&item)?);
             }
         }
         let (converted, lines) = stages::phase::real_imaginary(&real, &imaginary, &self.meta, negate_phase);
@@ -142,18 +178,19 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let mut outputs = Vec::new();
         for (i, (phase, mag)) in converted.phases.iter().zip(&converted.magnitudes).enumerate() {
             let e = i + 1;
-            let magnitude = chain.scaled_magnitude(e).map(|item| (item, mag.as_slice()));
-            self.put_echo(e, (chain.scaled_phase(e), phase), magnitude, &mut outputs)?;
+            let magnitude = chain.first_magnitude(e).map(|item| (item, mag.as_slice()));
+            self.put_echo(e, (chain.first_phase(e), phase), magnitude, &mut outputs)?;
         }
         self.complete(Done {
-            stage: Stage::ScalePhase, algorithm: None, params: &params, outcome, key: &key, outputs: &outputs,
+            stage: Stage::ComplexToMagPhase, algorithm: None, params: &params, outcome, key: &key, outputs: &outputs,
         })
     }
 
-    /// `scale_phase` for uncombined coils: every coil's echoes combined by MCPC-3D-S
-    /// ([`stages::phase::combine_coils`]) on the acquired grid into the per-echo phase (radians,
-    /// coil offsets removed) and magnitude the later steps read. The combined echoes are also
-    /// published, as they are on the working grid, by the last of the phase steps.
+    /// Coil combination: every coil's echoes, phase in radians (rescaled by phase scaling, or as
+    /// given) and magnitude, combined by MCPC-3D-S ([`stages::phase::combine_coils`]) on the
+    /// acquired grid into the per-echo phase (coil offsets removed) and magnitude the later steps
+    /// read. The combined echoes are also published, as they are on the working grid, by the last
+    /// of the phase steps.
     pub(crate) fn combine_coils(&mut self) -> Result<(), S::Error> {
         self.check_resampling_planned()?;
         let chain = self.chain();
@@ -168,48 +205,30 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                 coils.len())).into());
         }
         let params = stages::phase::coil_params(self.config, &self.meta, &coils, &chain);
-        let Some(key) = self.begin(Stage::ScalePhase, Some("mcpc3ds"), &params, "Skipping coil combination (cached)",
+        let Some(key) = self.begin(Stage::CoilCombination, Some("mcpc3ds"), &params, "Skipping coil combination (cached)",
                                    "MCPC-3D-S coil combination") else { return Ok(()) };
         self.log(Level::Info, &format!("Coil combination (MCPC-3D-S): {} coils x {n} echoes", coils.len()));
-        let acquired = stages::phase::acquired_grid(&self.meta).n_total();
         let (mut phases, mut magnitudes) = (Vec::new(), Vec::new());
         for (c, number) in coils.iter().enumerate().map(|(i, &number)| (i + 1, number)) {
             let (mut cp, mut cm) = (Vec::with_capacity(n), Vec::with_capacity(n));
             for e in 1..=n {
-                let (phase_item, mag_item) = (Item::CoilPhase(c, e), Item::CoilMagnitude(c, e));
-                let p = self.store.real(&phase_item)?;
-                if p.len() != acquired {
-                    let what = self.store.identity(&phase_item);
-                    return Err(crate::EngineError::DimensionMismatch(format!(
-                        "{} has {} voxels, expected {acquired}", what.as_str().unwrap_or_default(), p.len())).into());
-                }
+                cp.push(self.acquired_volume(&chain.coil_phase(c, e))?);
+                let mag_item = Item::CoilMagnitude(c, e);
                 if !self.store.has(&mag_item) {
                     return Err(crate::EngineError::Config(format!(
                         "coil {number} echo {e}: magnitude required for MCPC-3D-S")).into());
                 }
-                let m = self.store.real(&mag_item)?;
-                if m.len() != acquired {
-                    let what = self.store.identity(&mag_item);
-                    return Err(crate::EngineError::DimensionMismatch(format!(
-                        "{} has {} voxels, expected {acquired}", what.as_str().unwrap_or_default(), m.len())).into());
-                }
-                cp.push(p);
-                cm.push(m);
+                cm.push(self.acquired_volume(&mag_item)?);
             }
             phases.push(cp);
             magnitudes.push(cm);
-        }
-        // One conversion for every coil and echo (qsm_core::pipeline::scale_phases_to_pi).
-        {
-            let mut all: Vec<&mut Vec<f64>> = phases.iter_mut().flatten().collect();
-            qsm_core::pipeline::scale_phases_to_pi(&mut all);
         }
         let combined = stages::phase::combine_coils(&phases, &magnitudes, &self.meta, self.config)?;
         drop((phases, magnitudes));
         let mut outputs = Vec::new();
         for e in 1..=n {
-            let magnitude = chain.scaled_magnitude(e).map(|item| (item, combined.magnitudes[e - 1].as_slice()));
-            self.put_echo(e, (chain.scaled_phase(e), &combined.phases[e - 1]), magnitude, &mut outputs)?;
+            let magnitude = chain.first_magnitude(e).map(|item| (item, combined.magnitudes[e - 1].as_slice()));
+            self.put_echo(e, (chain.first_phase(e), &combined.phases[e - 1]), magnitude, &mut outputs)?;
         }
         // Where the offsets were estimated: on the acquired grid, which all coils share.
         if self.meta.source_geometry.is_some() {
@@ -220,15 +239,16 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         outputs.push(Item::CoilCombinationMask);
         self.complete(Done {
-            stage: Stage::ScalePhase, algorithm: Some("mcpc3ds"), params: &params, outcome: None, key: &key,
+            stage: Stage::CoilCombination, algorithm: Some("mcpc3ds"), params: &params, outcome: None, key: &key,
             outputs: &outputs,
         })
     }
 
-    /// The k-space Tukey window on every echo, on the acquired grid: phase scaling's phase and the
-    /// magnitude beside it ([`stages::phase::Chain::acquired_magnitude`]), each echo read, windowed
-    /// and kept before the next.
+    /// The k-space Tukey window on every echo, on the acquired grid: the phase in radians and the
+    /// magnitude beside it ([`stages::phase::Chain::first_phase`], [`stages::phase::Chain::first_magnitude`]),
+    /// each echo read, windowed and kept before the next.
     pub(crate) fn tukey_window(&mut self) -> Result<(), S::Error> {
+        self.check_resampling_planned()?;
         let chain = self.chain();
         let params = stages::phase::tukey_params(&self.meta, self.config, &chain);
         let Some(key) = self.begin(Stage::TukeyWindow, None, &params, "Skipping tukey_window (cached)",
@@ -239,11 +259,11 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let mut outputs = Vec::new();
         for e in 1..=self.n_echoes() {
             // The plan refuses the window without magnitude; this covers a direct caller.
-            let Some(mag_item) = chain.acquired_magnitude(e).filter(|i| self.store.has(i)) else {
+            let Some(mag_item) = chain.first_magnitude(e).filter(|i| self.store.has(i)) else {
                 return Err(crate::EngineError::Config(format!(
                     "echo {e}: the Tukey window (--tukey-window) needs the echo's magnitude")).into());
             };
-            let mut phase = self.store.real(&chain.scaled_phase(e))?;
+            let mut phase = self.store.real(&chain.first_phase(e))?;
             let mut mag = self.store.real(&mag_item)?;
             stages::phase::tukey_window(&mut mag, &mut phase, &self.meta, self.config);
             let (phase_item, mag_item) = chain.windowed(e);

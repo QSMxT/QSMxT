@@ -9,6 +9,7 @@
 pub mod bids;
 #[cfg(target_os = "wasi")]
 pub mod browser;
+pub mod compare;
 pub mod dataset;
 pub mod dicom;
 pub mod error;
@@ -58,5 +59,27 @@ pub fn temp_dir() -> std::path::PathBuf {
     #[cfg(not(target_os = "wasi"))]
     {
         std::env::temp_dir()
+    }
+}
+
+/// Write `contents` to `path` through a temporary file of this process and call, so a reader (a
+/// browser page watching the file, or another worker writing the same) never sees half a file.
+pub fn write_atomic(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::io::Result<()> {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let tmp = path.with_file_name(format!(".{name}.tmp{}-{n}", process_tag()));
+    fs_err::write(&tmp, contents)?;
+    fs_err::rename(&tmp, path)
+}
+
+#[cfg(test)]
+mod process_tag_tests {
+    /// The tag names this process's files: the same every time it is asked for.
+    #[test]
+    fn the_process_tag_is_the_same_for_the_whole_process() {
+        assert!(!super::process_tag().is_empty());
+        assert_eq!(super::process_tag(), super::process_tag());
+        assert_eq!(super::process_tag(), std::process::id().to_string());
     }
 }

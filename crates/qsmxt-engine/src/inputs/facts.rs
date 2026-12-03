@@ -129,6 +129,7 @@ impl ScanInputs {
                     custom_r2prime: false,
                     manufacturer: manufacturer.clone(),
                     readout_polarity,
+                    phase_in_radians: None,
                 };
                 (Some(facts), sidecars)
             }

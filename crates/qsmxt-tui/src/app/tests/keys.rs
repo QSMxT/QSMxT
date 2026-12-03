@@ -387,7 +387,7 @@ fn brackets_switch_sub_tabs_and_reset_focus() {
     assert_eq!(app.page(), Some(Page::Geometry));
     // The section is remembered per tab; a main-tab switch resets focus too.
     app.handle_key(key(KeyCode::Down));
-    app.handle_key(key(KeyCode::Char('4')));
+    app.handle_key(key(KeyCode::Char('5')));
     assert_eq!(app.active_tab, TAB_EXECUTION);
     assert_eq!(app.focus(), 0);
     app.handle_key(key(KeyCode::Char('3')));

@@ -35,6 +35,13 @@ the maps of the one before. A **named variant** keeps its own folder,
    variant is a complete derivatives dataset with its own `methods.md`, `pipeline_config.toml`
    and statistics.
 
+## Shared steps
+
+Variants share what they compute alike: the second of two variants that differ only in the
+inversion reuses the first one's mask, field map and background removal from
+`derivatives/qsmxt-variants/steps/`, and computes only the inversion and what follows it. See
+[Output files](/QSMxT/reference/outputs/#named-variants-derivativesqsmxt-variants).
+
 ## A name keeps its settings
 
 Running a name again with the same settings reuses its finished steps, as a plain re-run does.
@@ -55,13 +62,38 @@ To make an earlier run's `derivatives/qsmxt/` the first variant before adding ot
 qsmxt variants keep study/bids first
 ```
 
-The results move into `derivatives/qsmxt-variants/first/` and stay cached there.
+The results move into `derivatives/qsmxt-variants/first/`, where they are kept as they are. A later
+run of `first` computes its steps again, into the shared step store, so that other variants can
+reuse them.
 
 ## Remove a variant
 
 ```sh
 qsmxt variants rm study/bids tv --dry   # what would go
 qsmxt variants rm study/bids tv
+qsmxt variants gc study/bids            # shared steps no variant uses any more
 ```
 
+Removing a variant keeps the shared steps the others still use.
+
 Every file is described in [Output files](/QSMxT/reference/outputs/#named-variants-derivativesqsmxt-variants).
+
+## Compare the variants
+
+`qsmxt compare` puts the variants' results side by side:
+
+```sh
+qsmxt compare study/bids                        # every variant, into qsmxt-variants/compare/
+qsmxt compare study/bids --variants rts,tv      # these
+qsmxt compare study/bids --sweep inv            # a sweep's, into its folder (a sweep does this itself)
+```
+
+| File | What it holds |
+|---|---|
+| `desc-variants_stats.tsv` | Every variant's `desc-segmentation_stats.tsv`, stacked, with a leading `variant` column and an `axis-<setting>` column for each value a sweep varied. It is in long format, so it pivots in one line of pandas or R |
+| `desc-variants_reference.tsv` | Every variant's `desc-reference_summary.tsv`, stacked the same way |
+| `desc-variants_summary.tsv` | One row per variant: its name, settings hash, sweep, status, runs done and failed, the seconds its steps took, and its axis values |
+| `report.html` | One self-contained page: the variants with links to their methods text, a dot plot of each structure's mean χ per variant (one dot per subject), and every variant's χ map through the middle slice at ±0.1 ppm |
+
+The comparison shows results; it does not rank or score the variants. Without a reference there is
+no ground truth to measure them against.

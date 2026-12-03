@@ -47,6 +47,11 @@ pub(crate) fn attach_log_file(mut file: fs_err::File) -> std::io::Result<()> {
     Ok(())
 }
 
+/// What the deep-learning engine's kernel library may log: errors only. Off Linux it warns, once
+/// per process, that it cannot read `/proc/cpuinfo`, which says nothing about the run (it detects
+/// the CPU's features another way).
+pub(crate) const TRACT_LINALG_LEVEL: log::LevelFilter = log::LevelFilter::Error;
+
 /// Route `log` records to stderr (through the progress-bar multiplexer) and to `sink`
 /// (`derivatives/qsmxt/qsmxt.log` for a real run).
 pub(crate) fn init_logging(sink: LogSink, debug: bool) {
@@ -54,6 +59,7 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
     let log_level = if debug { log::LevelFilter::Debug } else { log::LevelFilter::Info };
     env_logger::Builder::new()
         .filter_level(log_level)
+        .filter_module("tract_linalg", TRACT_LINALG_LEVEL)
         .format_timestamp(None)
         .format(move |_buf, record| {
             use env_logger::fmt::style::{AnsiColor, Style};
@@ -180,7 +186,9 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, variant, dicom, dry, accept, exec, local, no_dataset_steps, pipeline, events } = args;
+    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline, events } = args;
+    // Absolute, so the paths the run records hold from any working directory.
+    let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let LocalRunOptions { n_procs, mem_limit_gb, no_mem_limit } = local;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
@@ -195,9 +203,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
             return Err(e);
         }
     };
-    let derivatives_dir = match &variant {
-        Some(v) => v.dir(dataset.base_dir()),
-        None => dataset.base_dir().join("derivatives").join("qsmxt"),
+    let derivatives_dir = match output_folder(&variant, &sweep, dataset.base_dir()) {
+        Ok(d) => d,
+        Err(e) => {
+            init_logging(LogSink::Discard, debug);
+            return Err(e);
+        }
     };
 
     // The logger goes up before the config is built, because building it is the step that
@@ -212,16 +223,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         init_logging(LogSink::Discard, debug);
         return Err(e);
     }
-    if dry {
-        init_logging(LogSink::Discard, debug);
-    } else if no_dataset_steps {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        init_logging(LogSink::Buffer(Vec::new()), debug);
-    } else {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        let log_file = fs_err::File::create(derivatives_dir.join("qsmxt.log"))?;
-        init_logging(LogSink::File(log_file), debug);
-    }
+    start_log(dry, no_dataset_steps, &derivatives_dir, debug)?;
 
     // The events start with the log: a run refused before it starts still says so (a dry run's
     // too: a front end planning a run learns why it would be refused).
@@ -275,6 +277,14 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     let (n_procs, mem_limit_bytes, mem_limit_source) = execution_parameters(n_procs, mem_limit_gb, no_mem_limit);
 
+    // A sweep: every variant checked before the first runs, then run one after another, each
+    // finding the steps it shares with the variants before it in the shared step store.
+    let planned = if sweep.any() {
+        Some(super::sweep::plan(&sweep, &dataset, &pipeline, &config, &runs)?)
+    } else {
+        None
+    };
+
     if dry {
         // With --events, the plan as data too: what a front end needs to run each run as a
         // process of its own and aggregate them (as `qsmxt slurm` does), and how much memory each
@@ -284,7 +294,10 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
             run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
         }
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
-        print_planned(&derivatives_dir, &config, &runs);
+        match &planned {
+            Some(p) => super::sweep::print_dry(dataset.base_dir(), p, &runs, n_procs),
+            None => print_planned(&derivatives_dir, &config, &runs),
+        }
         super::recommend::print_dry(&as_configured, &runs, which);
         return Ok(());
     }
@@ -299,8 +312,13 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         source_dicom,
         dicom_outputs,
         applied: accepted.per_run.clone(),
+        until,
     };
 
+    if let Some(planned) = planned {
+        let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
+        return super::sweep::run(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
+    }
     qsmxt_io::events::emit("run_started", serde_json::json!({
         "bids_dir": qsmxt_io::events::absolute(&dataset.bids_dir),
         "output_dir": qsmxt_io::events::absolute(&derivatives_dir),
@@ -389,15 +407,45 @@ fn variant_event(variant: Option<&qsmxt_io::variants::Variant>) -> serde_json::V
     variant.map_or(serde_json::Value::Null, |v| serde_json::json!({ "slug": v.slug, "name": v.name }))
 }
 
+/// Start the log: stderr only for a dry run, held for a worker until it knows its runs, and
+/// `qsmxt.log` in `dir` otherwise.
+fn start_log(dry: bool, no_dataset_steps: bool, dir: &std::path::Path, debug: bool) -> qsmxt_io::Result<()> {
+    if dry {
+        init_logging(LogSink::Discard, debug);
+        return Ok(());
+    }
+    fs_err::create_dir_all(dir)?;
+    if no_dataset_steps {
+        init_logging(LogSink::Buffer(Vec::new()), debug);
+    } else {
+        init_logging(LogSink::File(fs_err::File::create(dir.join("qsmxt.log"))?), debug);
+    }
+    Ok(())
+}
+
+/// Where a run writes (and logs): `derivatives/qsmxt/`, a named variant's folder, or a sweep's own
+/// folder (each of its variants then writes its own).
+fn output_folder(
+    variant: &Option<qsmxt_io::variants::Variant>, sweep: &crate::cli::SweepArgs, base: &std::path::Path,
+) -> qsmxt_io::Result<std::path::PathBuf> {
+    if sweep.any() {
+        return Ok(qsmxt_io::variants::sweep_dir(base, &super::sweep::sweep_name(sweep)?));
+    }
+    Ok(match variant {
+        Some(v) => v.dir(base),
+        None => base.join("derivatives").join("qsmxt"),
+    })
+}
+
 /// What [`run_pipelines`] needs of the command line: whether this is a worker, and how the
 /// dataset-level steps run.
-struct Worker<'a> {
-    bids_dir: &'a std::path::Path,
-    no_dataset_steps: bool,
-    force: bool,
-    clean_intermediates: bool,
+pub(crate) struct Worker<'a> {
+    pub bids_dir: &'a std::path::Path,
+    pub no_dataset_steps: bool,
+    pub force: bool,
+    pub clean_intermediates: bool,
     /// The named variant written, and the folder its container is under.
-    variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
+    pub variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
 }
 
 /// The threads a run computes on without `--n-procs`: the machine's. A WebAssembly build cannot
@@ -519,6 +567,11 @@ fn run_pipelines(
 
     let output = DerivativeOutputs::new(derivatives_dir);
 
+    if args.no_dataset_steps && !derivatives_dir.join("methods.md").exists() {
+        // A worker's: the dataset's methods and graph as planned, until the first worker's runs
+        // finish (`qsmxt aggregate` writes the final ones).
+        qsmxt_io::dataset::write_planned(derivatives_dir, config, runs)?;
+    }
     if !args.no_dataset_steps {
         write_dataset_files(derivatives_dir, args.bids_dir, config, runs)?;
         if let Some((_, v)) = args.variant {

@@ -65,7 +65,8 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         m
     };
     match stage {
-        Stage::ScalePhase => json!({ "coil_combination_sigma": config.field_mapping.coil_combination_sigma }),
+        // The unwrapper and PRELUDE's settings it runs on the HIP are in its parameters.
+        Stage::CoilCombination => json!({ "coil_combination_sigma": config.field_mapping.coil_combination_sigma }),
         // Its taper ratio is in its parameters.
         Stage::TukeyWindow => json!({ "tukey_window": config.pipeline.tukey_window }),
         Stage::InhomogeneityCorrection | Stage::Magnitude => json!({
@@ -128,8 +129,10 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         Stage::OutputSpace => json!({ "output_space": config.pipeline.output_space }),
         // Keyed by their own parameters alone: R2*/T2* (ARLO has no settings), R2/R2′ (its
         // separation settings are in its parameters; keying the whole section would recompute the
-        // MESE fit whenever the χ-separation method changed) and the statistics.
-        Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial => serde_json::Value::Null,
+        // MESE fit whenever the χ-separation method changed), the statistics, and the conversion
+        // and phase scaling (no settings).
+        Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial | Stage::ComplexToMagPhase
+        | Stage::ScalePhase => serde_json::Value::Null,
     }
 }
 
@@ -156,6 +159,27 @@ fn inversion_read(config: &PipelineConfig, heidi: bool) -> serde_json::Value {
         .filter_map(|k| all.get(k).map(|v| (k.clone(), v.clone())))
         .collect();
     serde_json::Value::Object(read)
+}
+
+/// A key's 16-hex-digit hash: what names a chained key's entry in a shared store
+/// ([`chained_key`]); the full key text decides reuse.
+pub fn key_hash(key: &str) -> String {
+    format!("{:016x}", md5_simple(key))
+}
+
+/// A step's key chained to what it reads: its own key ([`step_cache_key`]), then each item it
+/// reads (in the plan's order) with the hash ([`key_hash`]) of the chained key of the step that
+/// wrote it, or of the load step for what the scan supplies.
+///
+/// A store shared between configurations (`qsmxt run --variant`'s step store) keys on this: any
+/// change upstream gives every step downstream a new key, without the invalidation walk a single
+/// state file uses ([`crate::graph::readers`]).
+pub fn chained_key(own: &str, inputs: &[(String, String)]) -> String {
+    let mut text = own.to_string();
+    for (item, producer) in inputs {
+        text.push_str(&format!("|{item}={producer}"));
+    }
+    text
 }
 
 /// A step's cache key: its algorithm and recorded parameters, plus the configuration it reads.
@@ -282,6 +306,18 @@ mod tests {
             }
         }
         assert!(algorithms >= 15, "only {algorithms} algorithms exercised");
+    }
+
+    /// A chained key changes with its own key and with the key of anything it reads, so any change
+    /// upstream gives every step downstream a new key.
+    #[test]
+    fn a_chained_key_follows_what_it_reads() {
+        let k = |own: &str, producer: &str| chained_key(own, &[("phase".into(), key_hash(producer))]);
+        assert_eq!(k("a", "p"), k("a", "p"));
+        assert_ne!(k("a", "p"), k("b", "p"));
+        assert_ne!(k("a", "p"), k("a", "q"), "a new producer key is a new key");
+        assert_eq!(chained_key("a", &[]), "a");
+        assert_eq!(key_hash("x").len(), 16);
     }
 
     /// The inhomogeneity correction's method and N4's settings key the steps that correct the

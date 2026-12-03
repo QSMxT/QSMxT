@@ -34,10 +34,21 @@ use crate::store::{Completed, Data, Item, StageStore, Supplied};
 pub fn run<S: StageStore + ?Sized>(
     plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer,
 ) -> Result<RunRecord, S::Error> {
+    run_until(plan, config, facts, store, observer, None)
+}
+
+/// [`run`], stopping after the step named `until` ([`crate::plan::Stage::name`]) when one is
+/// given: the steps a scheduler runs once for several variants that share them, before each
+/// variant's own steps. The plan is the whole run's, so every step is keyed as in a full run; the
+/// record lists the steps taken. A name the plan does not have runs the whole plan.
+pub fn run_until<S: StageStore + ?Sized>(
+    plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, store: &mut S, observer: &mut dyn Observer,
+    until: Option<&str>,
+) -> Result<RunRecord, S::Error> {
     let config = &config.normalised_as_planned(plan);
     // Every front end's config is held to the settings' ranges (qsmxt checks them earlier too).
     crate::schema::check_ranges(config)?;
-    let (meta, load_record, _) = load(config, facts, store, observer)?;
+    let (meta, load_record, load_key) = load(config, facts, store, observer)?;
     check_supplied_grids(plan, &meta, store)?;
     store.begin(&meta)?;
     let mut record = RunRecord {
@@ -56,8 +67,12 @@ pub fn run<S: StageStore + ?Sized>(
         observer.log(Level::Info, "QSM processing disabled — skipping reconstruction");
     }
     let mut r = Run::new(plan, config, facts, meta, store, observer);
+    r.load_key = crate::cache::key_hash(&load_key);
     for step in plan.steps.iter().filter(|s| s.stage != Stage::Load) {
         record.steps.push(r.take(step)?);
+        if until == Some(step.name.as_str()) {
+            break;
+        }
     }
     r.store.finish()?;
     Ok(record)
@@ -255,6 +270,9 @@ fn load<S: StageStore + ?Sized>(
         // Replacing an input in place (a re-export, a corrected sidecar) changes everything
         // computed from it; nothing else would notice.
         "inputs": store.input_identity(),
+        // The load step decides whether the phase is in radians ([`phase_in_radians`]), as the
+        // front end said or from the phase itself.
+        "phase_units": facts.phase_in_radians.map_or(json!("checked"), |r| json!(r)),
     });
     let key = crate::cache::step_params_hash(None, &geometry);
     let done = |meta: &RunMetadata, state: StepState, mut decisions: Vec<Decision>| {
@@ -278,6 +296,14 @@ fn load<S: StageStore + ?Sized>(
         meta.orientation = header.orientation;
     }
     let mut decisions = Vec::new();
+    if let Some(radians) = phase_in_radians(facts, meta.n_echoes, store)? {
+        meta.phase_in_radians = radians;
+        decisions.push(if radians {
+            Decision::new(Topic::PhaseUnits, Choice::Kept, "The phase was given in radians, so it is used as it is.")
+        } else {
+            Decision::new(Topic::PhaseUnits, Choice::Rescaled, "The phase was not in radians, so phase scaling rescales it.")
+        });
+    }
     meta.slice_geometry = match &header.sidecar {
         Some(sc) => {
             let (geometry, gap) = crate::scan::check_slice_gap(sc, header.dims, header.voxel_size, &meta, config)?;
@@ -297,6 +323,38 @@ fn load<S: StageStore + ?Sized>(
     observer.stage("load", None, StageEvent::Finished("Load"));
     let record = done(&meta, StepState::Computed, decisions);
     Ok((meta, record, key))
+}
+
+/// Whether the scan's phase (every coil's, for uncombined coils) is already in radians, so that
+/// phase scaling would leave it as it is ([`stages::phase::RadiansCheck`]): as the front end said
+/// ([`ScanFacts::phase_in_radians`]), or read from the phase, each echo in turn until one says it
+/// is not. `None` for a scan given as real and imaginary parts, whose phase is made in radians.
+/// A dry run reads it too (from the scan its shadow is of), so that it says what the run does.
+fn phase_in_radians<S: StageStore + ?Sized>(
+    facts: &ScanFacts, n_echoes: usize, store: &mut S,
+) -> Result<Option<bool>, S::Error> {
+    if facts.real_imaginary && facts.n_coils <= 1 {
+        return Ok(None);
+    }
+    if let Some(radians) = facts.phase_in_radians {
+        return Ok(Some(radians));
+    }
+    let items: Vec<Item> = if facts.n_coils > 1 {
+        let coils = store.coils().len();
+        (1..=coils).flat_map(|c| (1..=n_echoes).map(move |e| Item::CoilPhase(c, e))).collect()
+    } else {
+        (1..=n_echoes).map(Item::AcquiredPhase).collect()
+    };
+    let mut check = stages::phase::RadiansCheck::default();
+    for item in items {
+        if !store.has(&item) {
+            continue;
+        }
+        if !check.add(&store.real(&item)?) {
+            return Ok(Some(false));
+        }
+    }
+    Ok(Some(check.in_radians()))
 }
 
 /// Refuse a map supplied with the scan that the run reads and that cannot be brought onto its
@@ -347,6 +405,10 @@ pub(crate) struct Run<'r, S: StageStore + ?Sized> {
     pub(crate) dry: bool,
     /// What the steps taken so far decided.
     pub(crate) decided: Vec<Decision>,
+    /// For a store with chained keys ([`StageStore::chained_keys`]): the hash of the load step's
+    /// key, and of the chained key of the step that wrote each item so far, by [`Item::key`].
+    pub(crate) load_key: String,
+    pub(crate) produced: std::collections::HashMap<String, String>,
 }
 
 /// A computed step, as a step of the run hands it to [`Run::record`]: [`Completed`] without what
@@ -367,7 +429,7 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         observer: &'r mut dyn Observer,
     ) -> Self {
         Run { plan, config, facts, meta, store, observer, state: None, decisions: Vec::new(), computing_from: 0, dry: false,
-              decided: Vec::new() }
+              decided: Vec::new(), load_key: String::new(), produced: Default::default() }
     }
 
     /// Take `step`, and say what it did.
@@ -404,9 +466,9 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
     fn step(&mut self, step: &Step) -> Result<(), S::Error> {
         match step.stage {
             Stage::Load => Ok(()),
-            Stage::ScalePhase if self.facts.n_coils > 1 => self.combine_coils(),
-            Stage::ScalePhase if self.facts.real_imaginary => self.scale_real_imaginary(),
+            Stage::ComplexToMagPhase => self.complex_to_mag_phase(),
             Stage::ScalePhase => self.scale_phase(),
+            Stage::CoilCombination => self.combine_coils(),
             Stage::TukeyWindow => self.tukey_window(),
             Stage::ResampleAxial => self.resample_axial(),
             Stage::InhomogeneityCorrection => self.homogeneity(),
@@ -460,10 +522,11 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
     /// The key `step` is cached under, unless its earlier output is still valid (then `None`, with
     /// `skipping` logged). Otherwise the step starts, `doing` being what it does.
     pub(crate) fn begin(&mut self, stage: Stage, algorithm: Option<&str>, params: &Value, skipping: &str, doing: &str) -> Option<String> {
-        let key = step_cache_key(stage, algorithm, params, self.config);
+        let key = self.cache_key(stage, algorithm, params);
         // The store and the observer know a step by its name.
         let step = &stage.name();
         if self.store.cached(step, &key) {
+            self.produced_by(stage, &key);
             self.observer.log(Level::Info, skipping);
             self.observer.stage(step, algorithm, StageEvent::Cached);
             self.reuse(stage);
@@ -477,6 +540,33 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         self.store.start(step);
         self.computing_from = self.decisions.len();
         Some(key)
+    }
+
+    /// The key `stage` is cached under: [`step_cache_key`], chained to what it reads when the store
+    /// is shared ([`StageStore::chained_keys`]).
+    pub(crate) fn cache_key(&mut self, stage: Stage, algorithm: Option<&str>, params: &Value) -> String {
+        let key = step_cache_key(stage, algorithm, params, self.config);
+        if !self.store.chained_keys() {
+            return key;
+        }
+        let inputs: Vec<(String, String)> = self.reads(stage).iter().map(|i| {
+            let k = i.key();
+            let producer = self.produced.get(&k).cloned().unwrap_or_else(|| self.load_key.clone());
+            (k, producer)
+        }).collect();
+        crate::cache::chained_key(&key, &inputs)
+    }
+
+    /// `stage`, cached or computed under `key`, wrote what the plan says it writes: what reads
+    /// them is keyed on it.
+    pub(crate) fn produced_by(&mut self, stage: Stage, key: &str) {
+        if !self.store.chained_keys() {
+            return;
+        }
+        let hash = crate::cache::key_hash(key);
+        for item in self.details(stage).map(|d| d.writes).unwrap_or_default() {
+            self.produced.insert(item.key(), hash.clone());
+        }
     }
 
     /// In a dry run, record `step` as computed under `key`, with the outputs the plan says it
@@ -521,6 +611,12 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         let Done { stage, algorithm, params, outcome, key, outputs } = c;
         let step = &stage.name();
         self.store.record(&Completed { step, algorithm, params, outcome, key, inputs: &inputs, outputs, decisions: &decisions })?;
+        if self.store.chained_keys() {
+            let hash = crate::cache::key_hash(key);
+            for item in outputs {
+                self.produced.insert(item.key(), hash.clone());
+            }
+        }
         self.state = Some(StepState::Computed);
         Ok(())
     }
@@ -535,10 +631,12 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
 
     /// What `step` reads and writes in this run: the plan's, drawn again from the facts as the
     /// run's decisions so far left them, and knowing whether the run is resampled (a run that is
-    /// not writes its working echoes before the resampling step, which it skips).
+    /// not writes its working echoes before the resampling step, which it skips) and whether its
+    /// phase is in radians (then phase scaling is skipped, and the steps after it read the phase
+    /// as given).
     fn details(&self, stage: Stage) -> Option<crate::pipeline_graph::StepDetails> {
         let decided = self.decided.iter().chain(&self.decisions);
-        let ran = crate::pipeline_graph::as_decided(self.facts, decided);
+        let ran = crate::pipeline_graph::with_phase_units(&crate::pipeline_graph::as_decided(self.facts, decided), &self.meta);
         let resampled = Some(self.meta.source_geometry.is_some());
         crate::pipeline_graph::step_details(self.plan, self.config, &ran, resampled).into_iter().zip(&self.plan.steps)
             .find(|(_, s)| s.stage == stage).map(|(d, _)| d)

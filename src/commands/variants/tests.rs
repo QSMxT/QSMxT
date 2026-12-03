@@ -77,3 +77,88 @@ fn slurm_jobs_write_the_variant() {
     let agg = fs_err::read_to_string(vdir.join("slurm/qsmxt_aggregate.sh")).unwrap();
     assert!(agg.contains("--variant 'My run'"), "{agg}");
 }
+
+/// The steps' state in a run's record.
+fn step_states(vdir: &std::path::Path) -> std::collections::HashMap<String, String> {
+    let record = glob::glob(&format!("{}/workflow/**/*_runrecord.json", vdir.display())).unwrap().next().unwrap().unwrap();
+    let json: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(record).unwrap()).unwrap();
+    json["steps"].as_array().unwrap().iter()
+        .map(|s| (s["id"].as_str().unwrap().to_string(), s["state"].as_str().unwrap_or_default().to_string())).collect()
+}
+
+/// Two variants that differ only in the inversion share the steps before it: the second finds them
+/// in the step store and computes only the inversion and what reads it. Its published maps are
+/// links into the store. Removing a variant keeps the steps the other still uses.
+#[test]
+fn variants_share_the_steps_they_have_in_common() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bids, out) = (dir.path().join("bids"), dir.path().join("out"));
+    testutils::create_single_echo_bids(&bids);
+    let (b, o) = (bids.to_str().unwrap(), out.to_str().unwrap());
+    let cheap = ["--unwrapping-algorithm", "laplacian", "--masking-input", "magnitude-first"];
+    let mut first = vec!["run", b, o, "--n-procs", "1", "--variant", "tkd", "--qsm-algorithm", "tkd"];
+    first.extend(cheap);
+    run(&first).unwrap();
+    let mut second = vec!["run", b, o, "--n-procs", "1", "--variant", "tsvd", "--qsm-algorithm", "tsvd"];
+    second.extend(cheap);
+    run(&second).unwrap();
+
+    let container = out.join("derivatives/qsmxt-variants");
+    let states = step_states(&container.join("tsvd"));
+    for step in ["mask", "unwrap", "bgremove"] {
+        assert_eq!(states.get(step).map(String::as_str), Some("cached"), "{step}: {states:?}");
+    }
+    assert_eq!(states.get("invert").map(String::as_str), Some("computed"), "{states:?}");
+    assert!(container.join("steps").is_dir());
+    let chi = |v: &str| glob::glob(&format!("{}/{v}/sub-*/anat/*_Chimap.nii", container.display())).unwrap().next().unwrap().unwrap();
+    assert!(chi("tkd").exists() && chi("tsvd").exists());
+
+    // The second run of the same variant reuses everything.
+    run(&second).unwrap();
+    assert!(step_states(&container.join("tsvd")).values().all(|s| s != "computed"));
+
+    let before = qsmxt_io::variants::gc(&out, true).unwrap();
+    assert!(before.is_empty(), "every step is used: {before:?}");
+    qsmxt_io::variants::remove(&out, "tkd", false).unwrap();
+    assert!(chi("tsvd").exists(), "the shared steps the other variant uses stay");
+    assert!(step_states(&container.join("tsvd")).contains_key("mask"));
+    run(&second).unwrap();
+    assert!(step_states(&container.join("tsvd")).values().all(|s| s != "computed"), "still all in the store");
+}
+
+/// A path relative to the working directory, without changing it (tests share the process).
+fn relative_to_cwd(abs: &std::path::Path) -> std::path::PathBuf {
+    let cwd = std::env::current_dir().unwrap();
+    let up = cwd.components().count() - 1;
+    let mut rel = std::path::PathBuf::new();
+    for _ in 0..up {
+        rel.push("..");
+    }
+    rel.join(abs.strip_prefix("/").unwrap_or(abs))
+}
+
+/// A run given relative paths records absolute ones: its state file's outputs and its variant's
+/// folder hold from any working directory, so a later run from elsewhere finds them.
+#[test]
+fn a_run_given_relative_paths_records_absolute_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bids, out) = (dir.path().join("bids"), dir.path().join("out"));
+    testutils::create_single_echo_bids(&bids);
+    let (b, o) = (relative_to_cwd(&bids), relative_to_cwd(&out));
+    assert!(b.is_relative());
+    let mut argv = vec!["run", b.to_str().unwrap(), o.to_str().unwrap(), "--n-procs", "1"];
+    argv.extend(CHEAP);
+    run(&argv).unwrap();
+    let states = glob::glob(&format!("{}/derivatives/qsmxt/workflow/**/.pipeline_state.json", out.display())).unwrap()
+        .flatten().collect::<Vec<_>>();
+    assert!(!states.is_empty());
+    for state in states {
+        let json: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(&state).unwrap()).unwrap();
+        let mut outputs = Vec::new();
+        for step in json["completed_steps"].as_object().unwrap().values() {
+            outputs.extend(step["outputs"].as_array().into_iter().flatten().filter_map(|p| p.as_str().map(str::to_string)));
+        }
+        assert!(!outputs.is_empty(), "{json}");
+        assert!(outputs.iter().all(|p| std::path::Path::new(p).is_absolute()), "{outputs:?}");
+    }
+}

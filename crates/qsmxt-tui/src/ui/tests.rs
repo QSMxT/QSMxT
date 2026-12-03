@@ -293,7 +293,7 @@ fn a_list_scrolls_only_when_the_cursor_leaves_it() {
 fn the_methods_and_pipeline_tabs_have_sidebars() {
     use crossterm::event::{KeyCode, KeyEvent};
     let mut app = App::new();
-    app.handle_key(KeyEvent::from(KeyCode::Char('5')));
+    app.handle_key(KeyEvent::from(KeyCode::Char('6')));
     let text = screen_text(&render_app_sized(&mut app, 120, 40));
     assert!(text.contains("▸ Methods text") && text.contains("   Graph"), "{text}");
     assert!(!text.contains("sub-tab"), "no pills beside a sidebar:\n{text}");

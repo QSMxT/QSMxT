@@ -531,7 +531,7 @@ fn only_the_last_inversion_is_named_the_raw_maps_maker() {
                 run: &run, config: &config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(&state_path, &config, k, false), state_path: state_path.clone(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
-                working_grid_kept: false,
+                working_grid_kept: false, shared: None,
             };
             let mut record = |step: &qsmxt_engine::plan::Step, key: &str| {
                 store.start(&step.name);
@@ -597,7 +597,7 @@ fn asking_for_the_r2prime_map_reuses_chi_separation_unless_it_reads_it() {
                 run, config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(state_path, config, &run.key, false), state_path: state_path.to_path_buf(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
-                working_grid_kept: false,
+                working_grid_kept: false, shared: None,
             }
         }
         let record = |store: &mut FileStore, step: &qsmxt_engine::plan::Step, key: &str| {
@@ -712,6 +712,13 @@ fn a_new_obliquity_threshold_is_honoured_on_a_rerun() {
 fn the_phase_steps_leave_the_acquired_grid_echoes_in_files() {
     let dir = tempfile::tempdir().unwrap();
     let run = oblique_run(dir.path(), "a", 2);
+    // In a scanner's units, so that phase scaling has something to do (the fixture's phase is in
+    // radians, which the load step finds, and phase scaling is skipped).
+    for echo in &run.echoes {
+        let nii = io::read_nifti_file(&echo.phase_nifti).unwrap();
+        let units: Vec<f64> = nii.data.iter().map(|v| (v * 1000.0).round()).collect();
+        io::save_nifti_to_file(&echo.phase_nifti, &units, nii.dims, nii.voxel_size, &nii.affine).unwrap();
+    }
     let output = DerivativeOutputs::new(&dir.path().join("out"));
     let mut config = resampling_config();
     config.pipeline.tukey_window = 0.2;
@@ -856,4 +863,39 @@ fn an_oblique_cosmos_group_lands_on_the_acquired_grid_referenced_and_cached() {
     run_pipeline_cached(&runs[1], &other, &output, false, &|_| {}).unwrap();
     combine(&config);
     assert_ne!(mtime(), first, "a member's new local field did not recompute the group");
+}
+
+/// The methods text and graphs exist before any step runs, marked provisional; the dataset's
+/// stays provisional as runs finish (the runs so far) and is final once the dataset's steps
+/// describe it; each run's is final once that run is done.
+#[test]
+fn methods_and_graphs_are_written_before_the_runs_provisional_until_they_are_done() {
+    use crate::dataset::{is_provisional, update_methods_so_far, write_dataset_files, write_dataset_summary, PROVISIONAL};
+    let dir = tempfile::tempdir().unwrap();
+    let runs: Vec<QsmRun> = ["a", "b"].iter().map(|acq| oblique_run(dir.path(), acq, 2)).collect();
+    let config = fast_config();
+    let derivatives = dir.path().join("out");
+    let output = DerivativeOutputs::new(&derivatives);
+    fs_err::create_dir_all(&derivatives).unwrap();
+    write_dataset_files(&derivatives, dir.path(), &config, &runs).unwrap();
+    super::super::write_planned_runs(&runs, &config, &output);
+    let methods = derivatives.join("methods.md");
+    assert!(is_provisional(&methods));
+    assert!(fs_err::read_to_string(&methods).unwrap().starts_with(&format!("{PROVISIONAL}\n")));
+    assert!(output.dataset_graph_path().with_extension("svg").exists());
+    for run in &runs {
+        assert!(is_provisional(&output.run_methods_path(&run.key)), "{}", run.key);
+        assert!(output.run_graph_path(&run.key, false).with_extension("svg").exists(), "{}", run.key);
+        assert!(!output.run_record_path(&run.key).exists(), "no step has run");
+    }
+    run_pipeline_cached(&runs[0], &config, &output, true, &|_| {}).unwrap();
+    assert!(!is_provisional(&output.run_methods_path(&runs[0].key)), "a finished run's text is final");
+    update_methods_so_far(&derivatives, &config).unwrap();
+    assert!(is_provisional(&methods), "one run of two done: still provisional");
+    run_pipeline_cached(&runs[1], &config, &output, true, &|_| {}).unwrap();
+    write_dataset_summary(&derivatives, &config).unwrap();
+    assert!(!is_provisional(&methods), "final after the dataset's steps");
+    // No temporary file is left behind by the atomic writes.
+    let stray: Vec<_> = glob::glob(&derivatives.join("**/.*.tmp*").to_string_lossy()).unwrap().flatten().collect();
+    assert!(stray.is_empty(), "{stray:?}");
 }

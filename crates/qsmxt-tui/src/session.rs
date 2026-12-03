@@ -41,6 +41,9 @@ pub struct Paths {
     pub draft_config: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub draft_start: String,
+    /// The Variants tab's sweep or variant name (JSON), when one is set.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub variants: String,
 }
 
 /// A last session as read back.
@@ -95,6 +98,11 @@ fn current(app: &App) -> Option<(Paths, PipelineConfig)> {
         draft_from: lib.draft.as_ref().map(|d| d.from.to_string()).unwrap_or_default(),
         draft_config: lib.draft.as_ref().map(|d| toml(&d.config)).unwrap_or_default(),
         draft_start: lib.draft.as_ref().map(|d| toml(&d.start)).unwrap_or_default(),
+        variants: if app.variants.sweeping() || !app.variants.name.trim().is_empty() {
+            serde_json::to_string(&app.variants).unwrap_or_default()
+        } else {
+            String::new()
+        },
     };
     Some((paths, config))
 }
@@ -135,7 +143,7 @@ impl App {
         let Some(s) = load() else { return };
         let changed = qsmxt_engine::saved_pipeline::differences(&PipelineConfig::default(), &s.config).len();
         let p = &s.paths;
-        if changed == 0 && p.bids_dir.is_empty() && p.output_dir.is_empty() && p.config_file.is_empty() {
+        if changed == 0 && p.bids_dir.is_empty() && p.output_dir.is_empty() && p.config_file.is_empty() && p.variants.is_empty() {
             return;
         }
         let when = chrono::DateTime::parse_from_rfc3339(&p.saved).ok()
@@ -168,6 +176,11 @@ impl App {
         self.form.output_dir = s.paths.output_dir.clone();
         self.form.config_file = s.paths.config_file.clone();
         self.restore_pipeline(&s.paths);
+        if let Ok(v) = serde_json::from_str::<crate::variants::VariantsState>(&s.paths.variants) {
+            let dir = self.variants.dir.take();
+            self.variants = v;
+            self.variants.dir = dir;
+        }
         self.status_message = Some("Settings from your last session restored".into());
     }
 

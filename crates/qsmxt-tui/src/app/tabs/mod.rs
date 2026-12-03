@@ -4,6 +4,9 @@ use super::*;
 
 mod methods;
 mod rows;
+mod variants;
+
+pub use variants::{SweepRun, VRow};
 
 impl App {
     /// Main-tab switching, the same in every tab's key handler: the digits `1`..=`N` (one per
@@ -34,6 +37,7 @@ impl App {
             Some(ModalKind::Update) => return self.handle_update_modal_key(key),
             Some(ModalKind::News) => return self.handle_news_modal_key(key),
             Some(ModalKind::Choice) => return self.handle_choice_modal_key(key),
+            Some(ModalKind::Axis) => return self.handle_axis_modal_key(key),
             Some(ModalKind::Tip) => return self.handle_tip_modal_key(key),
             Some(ModalKind::Recommendations) => return self.handle_rec_modal_key(key),
             Some(ModalKind::References) => return self.handle_ref_modal_key(key),
@@ -42,6 +46,11 @@ impl App {
         }
         if key.code == KeyCode::Char('!') && !self.is_typing() && Self::is_rows_tab(self.active_tab) {
             self.review_recommendations();
+            return;
+        }
+        // v: sweep the focused setting (the Variants tab lists what that runs).
+        if key.code == KeyCode::Char('v') && !self.is_typing() && self.active_tab == TAB_RECONSTRUCTION && !self.tab_focus && !self.on_subtabs() {
+            self.sweep_focused_row();
             return;
         }
         // A: Basic or Advanced mode, on the Reconstruction tab (its sidebar or a section).
@@ -82,6 +91,10 @@ impl App {
         }
         if self.active_tab == TAB_PIPELINE {
             self.handle_pipeline_tab_key(key);
+            return;
+        }
+        if self.active_tab == TAB_VARIANTS {
+            self.handle_variants_tab_key(key);
             return;
         }
         // The row-based tabs share one handler (the page is synced first).
@@ -156,6 +169,7 @@ impl App {
             || fs.orientation_editing
             || self.nifti_state.editing
             || self.dicom_state.label_editing
+            || self.variants.editing.is_some()
     }
 
     /// Keys while the main tab bar has focus: ←/→ switch tabs (wrapping), ↓ or Enter go into

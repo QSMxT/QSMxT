@@ -24,6 +24,7 @@ fn default_run_args(bids_dir: PathBuf, output_dir: PathBuf) -> RunArgs {
     RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir: Some(output_dir), ..Default::default() },
         variant: Default::default(),
+        sweep: Default::default(),
         pipeline: Default::default(),
         dicom: Default::default(),
         dry: true,
@@ -32,6 +33,7 @@ fn default_run_args(bids_dir: PathBuf, output_dir: PathBuf) -> RunArgs {
         local: crate::cli::LocalRunOptions { n_procs: Some(1), mem_limit_gb: None, no_mem_limit: false },
         no_dataset_steps: false,
         events: None,
+        until: None,
     }
 }
 

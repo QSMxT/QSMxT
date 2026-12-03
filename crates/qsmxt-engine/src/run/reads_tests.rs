@@ -26,6 +26,9 @@ fn dry_recorded(config: &PipelineConfig, facts: &ScanFacts, store: &MemoryStore)
 #[test]
 fn every_step_records_reading_what_the_plan_says_it_reads() {
     let check = |config: &PipelineConfig, facts: &ScanFacts, store: &MemoryStore| {
+        // The phantom's phase is in radians: said up front, so the plan, which the reads are
+        // compared with, has no phase scaling either.
+        let facts = &ScanFacts { phase_in_radians: Some(true), ..facts.clone() };
         let (plan, recorded) = dry_recorded(config, facts, store);
         let computed: Vec<&str> = recorded.iter().map(|(s, _)| s.as_str()).collect();
         // The phantom is axial: the run is not resampled, and does not take the steps that
@@ -77,7 +80,8 @@ fn every_step_records_reading_what_the_plan_says_it_reads() {
     c.inversion.algorithm = QsmAlgorithm::Tgv;
     let (_, recorded) = dry_recorded(&c, &facts, &store);
     let tgv = recorded.iter().find(|(s, _)| s == "tgv").unwrap();
-    assert_eq!(tgv.1, [Item::BrainMask, Item::Phase(1)]);
+    // The phantom's phase is in radians, so that is echo 1's phase as given.
+    assert_eq!(tgv.1, [Item::BrainMask, Item::AcquiredPhase(1)]);
 
     // iQFM, motion correction, and every other output: SWI, SMWI, R2*, R2, R2′,
     // χ-separation, the segmentation and the statistics over it.

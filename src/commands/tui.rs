@@ -3,7 +3,7 @@
 //! command would.
 
 use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, RunArgs, RunFilterArgs, SlurmArgs, UpdateArgs};
-use qsmxt_tui::{Outcome, RunOptions, SlurmOptions};
+use qsmxt_tui::{Outcome, RunOptions, SlurmOptions, SweepOptions};
 
 pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller), bids_dir)? {
@@ -25,14 +25,15 @@ pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
 pub fn run_args(o: RunOptions) -> RunArgs {
     let RunOptions {
         accept_recommendations, accept_reference_settings, bids_dir, output_dir, config, include, exclude,
-        num_echoes, source_dicom, dicom_outputs, dry, local, exec, no_dataset_steps, pipeline, variant,
+        num_echoes, source_dicom, dicom_outputs, dry, local, exec, no_dataset_steps, pipeline, variant, replace, from_pipeline, sweep,
     } = o;
     RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps, events: None,
-        variant: crate::cli::VariantArgs { variant, replace: false },
+        exec, local, no_dataset_steps, until: None, events: None,
+        variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
+        sweep: sweep_args(sweep),
     }
 }
 
@@ -40,13 +41,20 @@ pub fn run_args(o: RunOptions) -> RunArgs {
 pub fn slurm_args(o: SlurmOptions) -> SlurmArgs {
     let SlurmOptions {
         accept_recommendations, accept_reference_settings, bids_dir, output_dir, config, job, include, exclude,
-        num_echoes, exec, source_dicom, dicom_outputs, pipeline, variant,
+        num_echoes, exec, source_dicom, dicom_outputs, pipeline, variant, replace, from_pipeline, sweep,
     } = o;
     SlurmArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         job, exec,
         dicom: DicomExportArgs { source_dicom, dicom_outputs },
         accept: AcceptArgs { accept_recommendations, accept_reference_settings }, pipeline: pipeline.into(),
-        variant: crate::cli::VariantArgs { variant, replace: false },
+        variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
+        sweep: sweep_args(sweep),
     }
+}
+
+/// `qsmxt run`'s (or `slurm`'s) sweep arguments for the TUI's sweep.
+fn sweep_args(o: SweepOptions) -> crate::cli::SweepArgs {
+    let SweepOptions { sweep, sweep_name, sweep_file, max_variants, skip_invalid, replace_variants } = o;
+    crate::cli::SweepArgs { sweep, sweep_name, sweep_file, variants: vec![], max_variants, skip_invalid, replace_variants }
 }

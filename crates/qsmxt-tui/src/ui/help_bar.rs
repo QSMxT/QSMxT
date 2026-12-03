@@ -19,7 +19,7 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
     }
 
     let tabs = format!("1-{}", TAB_NAMES.len());
-    let typing = app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
+    let typing = app.variants.editing.is_some() || app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
         || (app.active_tab == TAB_PIPELINE && app.pipelines.library.editor.is_some());
     let keys: Vec<(&str, &str)> = if typing {
         vec![("Esc", "Cancel"), ("Enter", "Confirm")]
@@ -27,6 +27,8 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
         vec![("\u{2190}\u{2192}", "Tabs"), ("\u{2193}/Enter", "Open tab"), ("F5", "Run"), ("?", "Tip"), ("n", "News"), ("q", "Quit")]
     } else if app.active_tab == TAB_PIPELINE {
         pipeline_keys(app, &tabs)
+    } else if app.active_tab == crate::app::TAB_VARIANTS {
+        variants_keys(app, &tabs)
     } else if app.active_tab == TAB_METHODS && app.on_subtabs() && app.sidebar() {
         vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}/[ ]", "Pages"), ("\u{2192}/Enter", "Open"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
     } else if app.active_tab == TAB_METHODS && app.on_subtabs() {
@@ -166,4 +168,22 @@ fn pipeline_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
     } else {
         vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Preview and apply"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
     }
+}
+
+/// The Variants tab's keys, for the focused row.
+fn variants_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
+    use crate::app::VRow;
+    let rows = app.variant_rows(&Default::default());
+    let row = rows.get(app.variants.focus).copied();
+    let mut keys = vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Navigate")];
+    match row {
+        Some(VRow::Name | VRow::MaxVariants) => keys.push(("Enter", "Edit")),
+        Some(VRow::Axis(_)) => keys.extend([("Enter", "Edit values"), ("x", "Remove")]),
+        Some(VRow::Also(_)) => keys.push(("x", "Remove")),
+        Some(VRow::SkipInvalid) => keys.push(("Space", "Toggle")),
+        None if app.variants.sweeping() => keys.extend([("Space", "Exclude/include"), ("!", "Advice"), ("Enter", "Methods")]),
+        _ => {}
+    }
+    keys.extend([("a", "Add axis"), ("+", "Add pipeline"), ("s/S", "Save/Save as"), ("F5", "Run"), ("q", "Quit")]);
+    keys
 }

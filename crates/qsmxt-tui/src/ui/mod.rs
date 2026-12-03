@@ -8,6 +8,7 @@ mod methods;
 mod modals;
 mod update_window;
 mod rows;
+mod variants;
 mod widgets;
 #[cfg(test)]
 pub(super) mod tests;
@@ -94,6 +95,7 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
             },
             M::Tip => if let Some(ref modal) = app.tip_modal { draw_tip_modal(f, modal, area, &app.hits) },
             M::Choice => if let Some(ref modal) = app.choice_modal { draw_choice_modal(f, modal, area, &app.hits) },
+            M::Axis => if let Some(ref modal) = app.axis_modal { variants::draw_axis_modal(f, modal, area, &app.hits) },
             M::News => if let Some(ref mut modal) = app.announcements.modal { draw_news_modal(f, modal, area, &app.hits) },
             M::Update => update_window::draw_update_window(f, &app.update, area, &app.hits),
         }
@@ -107,6 +109,10 @@ fn draw_form(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
     }
     if app.active_tab == TAB_PIPELINE {
         super::pipelines_tab::draw(f, app, area);
+        return;
+    }
+    if app.active_tab == super::app::TAB_VARIANTS {
+        variants::draw_variants_tab(f, app, area);
         return;
     }
     if App::is_rows_tab(app.active_tab) {

@@ -22,8 +22,11 @@ pub enum SectionState {
 
 /// Every reconstruction setting, its sections ([`Page::RECONSTRUCTION`]) in a sidebar.
 pub const TAB_RECONSTRUCTION: usize = 2;
-pub const TAB_EXECUTION: usize = 3;
-pub const TAB_METHODS: usize = 4;
+/// The sweep: axes over the Reconstruction form, pipelines also run, the variants
+/// ([`crate::variants`]).
+pub const TAB_VARIANTS: usize = 3;
+pub const TAB_EXECUTION: usize = 4;
+pub const TAB_METHODS: usize = 5;
 
 /// A page of a tab: a section of the Reconstruction tab's sidebar, or a sub-tab, switched with
 /// `[` and `]`. A tab with a single page (Execution) shows neither. The Methods tab's two pages
@@ -122,10 +125,11 @@ impl Page {
     ];
 }
 
-pub const TAB_NAMES: [&str; 5] = [
+pub const TAB_NAMES: [&str; 6] = [
     "Input",
     "Pipeline",
     "Reconstruction",
+    "Variants",
     "Execution",
     "Methods",
 ];

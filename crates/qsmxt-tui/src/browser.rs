@@ -23,7 +23,7 @@
 //! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
 //!   "and", "refine": [...]}`: the mask recipe, in `--mask`, `--mask-combine` and `--mask-refine`'s
 //!   grammar (`phase-quality,threshold:otsu,erode:1`).
-//! - `"tab": "input" | "pipeline" | "reconstruction" | "execution" | "methods"`.
+//! - `"tab": "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods"`.
 //! - `"section": "masking"`: a Reconstruction section (its name in the sidebar), opened with focus
 //!   on its settings.
 //! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
@@ -468,7 +468,7 @@ impl App {
                     return Err("there is no untitled pipeline to discard".into());
                 }
                 self.pipelines.library.pending = Some(crate::custom_pipelines::Pending::DiscardDraft);
-                self.answer_custom(true);
+                self.answer_custom(0);
                 Ok("untitled pipeline discarded".into())
             }
             Change::Run => {

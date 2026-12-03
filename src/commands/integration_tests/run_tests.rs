@@ -70,6 +70,7 @@ fn a_missing_bids_dir_is_an_error_everywhere() {
     expect(super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: missing.clone(), output_dir: None, config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "a".to_string(),
             partition: None,
@@ -467,7 +468,7 @@ fn niftis_with_mtime(dir: &std::path::Path) -> Vec<(PathBuf, std::time::SystemTi
 }
 
 /// `--clean-intermediates` deleted published outputs recorded under a non-final step (the
-/// combined `rec-mcpc3ds` echoes, under `scale_phase`) and the state file, so the next run
+/// combined `rec-mcpc3ds` echoes, then under `scale_phase`, now `combine_coils`) and the state file, so the next run
 /// recomputed everything (#271). Now it removes only `workflow/` images, keeps the state, and
 /// an immediate re-run with the same configuration recomputes nothing.
 #[test]

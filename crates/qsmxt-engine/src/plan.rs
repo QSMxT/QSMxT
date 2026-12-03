@@ -42,9 +42,17 @@ impl Pass {
 pub enum Stage {
     /// The grid the run is processed on, from the first echo's header.
     Load,
-    /// Every echo's phase in radians on the acquired grid (and, for uncombined coils or
-    /// real/imaginary input, their combination or conversion first).
+    /// Every echo's magnitude and phase (radians) from the real and imaginary parts, on the
+    /// acquired grid: planned for a scan given as those.
+    ComplexToMagPhase,
+    /// Every echo's phase (every coil's, for uncombined coils) rescaled to radians on the acquired
+    /// grid: planned unless the phase is known to be in radians
+    /// ([`crate::scan::ScanFacts::phase_in_radians`]), and doing anything only when the load step
+    /// finds it is not. Never for real and imaginary parts, whose phase is made in radians.
     ScalePhase,
+    /// Uncombined receive coils combined by MCPC-3D-S into every echo's phase and magnitude, on
+    /// the acquired grid: planned for a scan of uncombined coils, after phase scaling.
+    CoilCombination,
     /// The k-space Tukey window on every echo's complex image, on the acquired grid
     /// (`pipeline.tukey_window`, only when it is on).
     TukeyWindow,
@@ -96,8 +104,8 @@ pub enum Stage {
 
 impl Stage {
     /// Every step a run can have, each pass of a two-pass step.
-    pub const ALL: [Stage; 29] = [
-        Stage::Load, Stage::ScalePhase, Stage::TukeyWindow, Stage::ResampleAxial, Stage::InhomogeneityCorrection,
+    pub const ALL: [Stage; 31] = [
+        Stage::Load, Stage::ComplexToMagPhase, Stage::ScalePhase, Stage::CoilCombination, Stage::TukeyWindow, Stage::ResampleAxial, Stage::InhomogeneityCorrection,
         Stage::Magnitude, Stage::Mask(Pass::Main), Stage::Mask(Pass::Reliable), Stage::Motion, Stage::Swi,
         Stage::Segmentation, Stage::Relaxometry, Stage::R2, Stage::FieldMap, Stage::BackgroundRemoval(Pass::Main),
         Stage::BackgroundRemoval(Pass::Reliable), Stage::Inversion(Pass::Main), Stage::Inversion(Pass::Reliable),
@@ -115,7 +123,9 @@ impl Stage {
     pub fn name(&self) -> String {
         let (base, pass) = match *self {
             Stage::Load => ("load", Pass::Main),
+            Stage::ComplexToMagPhase => ("complex_to_mag_phase", Pass::Main),
             Stage::ScalePhase => ("scale_phase", Pass::Main),
+            Stage::CoilCombination => ("combine_coils", Pass::Main),
             Stage::TukeyWindow => ("tukey_window", Pass::Main),
             Stage::ResampleAxial => ("resample_axial", Pass::Main),
             Stage::InhomogeneityCorrection => ("inhomog", Pass::Main),
@@ -144,12 +154,20 @@ impl Stage {
 }
 
 impl Stage {
+    /// One of the steps that make the echoes every later step reads ([`crate::stages::phase`]).
+    pub fn makes_echoes(&self) -> bool {
+        matches!(self, Stage::ComplexToMagPhase | Stage::ScalePhase | Stage::CoilCombination | Stage::TukeyWindow
+            | Stage::ResampleAxial)
+    }
+
     /// What the step is called where a front end lists the steps (qsmbly's plan view), the pass
     /// named for a two-pass run's second one.
     pub fn label(&self) -> String {
         let (base, pass) = match *self {
             Stage::Load => ("Load", Pass::Main),
+            Stage::ComplexToMagPhase => ("Complex to magnitude/phase", Pass::Main),
             Stage::ScalePhase => ("Phase scaling", Pass::Main),
+            Stage::CoilCombination => ("Coil combination", Pass::Main),
             Stage::TukeyWindow => ("Tukey window", Pass::Main),
             Stage::ResampleAxial => ("Resample to an axial grid", Pass::Main),
             Stage::InhomogeneityCorrection => ("Inhomogeneity correction", Pass::Main),
@@ -375,7 +393,7 @@ pub fn plan_for(config: &PipelineConfig, facts: &ScanFacts, profile: &MemoryProf
     let has = |stage: Stage| steps.iter().any(|s| s.stage == stage);
     let homogeneity = crate::stages::magnitude::targets(config, facts, has, motion_corrected, supplied_mask);
     if !homogeneity.is_empty() {
-        let at = steps.iter().rposition(|s| matches!(s.stage, Stage::ScalePhase | Stage::TukeyWindow | Stage::ResampleAxial))
+        let at = steps.iter().rposition(|s| s.stage.makes_echoes())
             .map_or(1, |i| i + 1);
         steps.insert(at, Step::new(Stage::InhomogeneityCorrection, vec![]));
     }
@@ -419,8 +437,18 @@ fn planned_steps(config: &PipelineConfig, facts: &ScanFacts, supplied_mask: bool
     let mut steps = vec![Step::new(Stage::Load, vec![])];
     let mut add = |stage: Stage, models: Vec<&'static str>| steps.push(Step::new(stage, models));
     if needs_phase {
-        add(Stage::ScalePhase, vec![]);
-        // On the acquired grid, after phase scaling and before resampling.
+        // In the order the maths needs: real and imaginary parts give phase in radians; uncombined
+        // coils are combined from phase in radians; the Tukey window works on the complex image
+        // the phase in radians and the magnitude make, on the acquired grid; the resampling last.
+        if facts.real_imaginary && facts.n_coils <= 1 {
+            add(Stage::ComplexToMagPhase, vec![]);
+        } else if facts.phase_in_radians != Some(true) {
+            add(Stage::ScalePhase, vec![]);
+        }
+        if facts.n_coils > 1 {
+            add(Stage::CoilCombination, vec![]);
+        }
+        // On the acquired grid, after the echoes are made and before resampling.
         if p.tukey_window > 0.0 {
             add(Stage::TukeyWindow, vec![]);
         }
@@ -587,8 +615,8 @@ pub(crate) mod tests {
     #[test]
     fn every_stage_is_listed_once() {
         let passes = |s: Stage| match s {
-            Stage::Load | Stage::ScalePhase | Stage::TukeyWindow | Stage::ResampleAxial | Stage::InhomogeneityCorrection
-            | Stage::Magnitude | Stage::Motion | Stage::Swi | Stage::Segmentation | Stage::Relaxometry | Stage::R2
+            Stage::Load | Stage::ComplexToMagPhase | Stage::ScalePhase | Stage::CoilCombination | Stage::TukeyWindow
+            | Stage::ResampleAxial | Stage::InhomogeneityCorrection | Stage::Magnitude | Stage::Motion | Stage::Swi | Stage::Segmentation | Stage::Relaxometry | Stage::R2
             | Stage::FieldMap | Stage::TwoPassCombination | Stage::Reference | Stage::SinglePassReference | Stage::Smwi
             | Stage::ChiSeparation | Stage::Analysis | Stage::OutputSpace => 1,
             Stage::Mask(_) | Stage::BackgroundRemoval(_) | Stage::Inversion(_) | Stage::Tgv(_) | Stage::Qsmart(_) => 2,
@@ -597,8 +625,8 @@ pub(crate) mod tests {
         names.sort();
         names.dedup();
         assert_eq!(names.len(), Stage::ALL.len(), "a stage is listed twice");
-        // Each one-pass step once and each pass step twice: 19 and 5.
-        assert_eq!(Stage::ALL.iter().map(|s| 2 / passes(*s)).sum::<usize>(), 19 * 2 + 5 * 2);
+        // Each one-pass step once and each pass step twice: 21 and 5.
+        assert_eq!(Stage::ALL.iter().map(|s| 2 / passes(*s)).sum::<usize>(), 21 * 2 + 5 * 2);
         for s in Stage::ALL {
             assert_eq!(Stage::from_name(&s.name()), Some(s));
         }
@@ -623,6 +651,7 @@ pub(crate) mod tests {
             custom_r2prime: false,
             manufacturer: None,
             readout_polarity: None,
+            phase_in_radians: None,
         }
     }
 

@@ -4,7 +4,6 @@
 use log::Level;
 use serde_json::Value;
 
-use crate::cache::step_cache_key;
 use crate::plan::Stage;
 use crate::observe::StageEvent;
 use crate::record::{Choice, Decision, Topic};
@@ -34,7 +33,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         let identities: Vec<(&str, Value)> = maps.iter().map(|(i, name, _)| (*name, self.store.identity(i))).collect();
         let params = a::params(self.config.segmentation.version, self.store.identity(&seg_item), &identities);
-        let key = step_cache_key(Stage::Analysis, None, &params, self.config);
+        let key = self.cache_key(Stage::Analysis, None, &params);
         if self.store.cached("analysis", &key) {
             self.log(Level::Info, "Skipping analysis (cached)");
             self.observer.stage("analysis", None, StageEvent::Cached);

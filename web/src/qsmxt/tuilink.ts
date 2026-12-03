@@ -16,7 +16,7 @@
  *   { "flags": ["--qsm-algorithm", "rts", "--do-r2starmap"] } qsmxt run's flags onto the rows
  *   { "set_mask": "phase-quality,threshold:otsu,erode:1" }    or [sections], or
  *   { "set_mask": { "sections": [...], "combine": "or" | "and", "refine": ["erode:1"] } }
- *   { "tab": "input" | "pipeline" | "reconstruction" | "execution" | "methods" }
+ *   { "tab": "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods" }
  *   { "section": "masking" }                                  a Reconstruction section, focus on its rows
  *   { "run": true }                                           as the TUI's own Run (F5)
  *
@@ -40,7 +40,7 @@ export interface TuiMessage {
   save_config?: string;
   flags?: string[];
   set_mask?: string | string[] | { sections?: string[]; combine?: "or" | "and"; refine?: string[] };
-  tab?: "input" | "pipeline" | "reconstruction" | "execution" | "methods";
+  tab?: "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods";
   section?: string;
   run?: boolean;
   viewer?: boolean | { live?: boolean; busy?: boolean; preview?: boolean };

@@ -28,6 +28,27 @@ Options:
       --replace
           With --variant: replace a variant of the same name made with other settings (its results are removed first)
 
+      --sweep <SETTING=VALUES>
+          Sweep a setting over these values, each value one variant: the setting by its qsmxt run option or path, as --sweep qsm-algorithm=rts,tv. Several --sweep flags form a product. The variants are kept in <dir>/derivatives/qsmxt-variants/ (if omitted: no sweep)
+
+      --sweep-name <NAME>
+          The name of a --sweep sweep: its variants' name prefix and its folder in qsmxt-variants/sweeps/ (if omitted: sweep)
+
+      --sweep-file <FILE>
+          Run the sweep in this file: a base pipeline, axes, variants given outright and combinations left out (`qsmxt sweep init` prints a template) (if omitted: no sweep)
+
+      --variants <PIPELINES>
+          Run each of these saved or built-in pipelines as a variant of its own name, comma-separated (if omitted: no variants)
+
+      --max-variants <N>
+          The most variants a sweep may have (if omitted: the sweep file's max_variants, else 32)
+
+      --skip-invalid
+          Drop the variants the data cannot run, listing them, rather than refuse the sweep
+
+      --replace-variants
+          Replace variants of the same names made with other settings (their results are removed first)
+
       --pipeline <PIPELINE>
           Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting
 

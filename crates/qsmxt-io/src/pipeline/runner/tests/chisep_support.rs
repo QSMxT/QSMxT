@@ -24,6 +24,11 @@ fn sep_meta(config: &PipelineConfig) -> RunMetadata {
     m
 }
 
+/// Where echo `e`'s magnitude is given, beside the fixture's outputs.
+fn given_magnitude(f: &Fixture, e: usize) -> PathBuf {
+    f.output.output_dir.join(format!("given_mag{e}.nii"))
+}
+
 /// Echo `e`'s magnitude (from 1): a decay over the brain mask.
 fn magnitude(f: &Fixture, e: usize) -> Vec<f64> {
     f.brain.iter().enumerate()
@@ -43,15 +48,19 @@ fn separate(f: &Fixture, config: &PipelineConfig) -> [Vec<f64>; 3] {
     };
     save_volume(&f.output.r2star_path(k), &over(&f.brain, 20.0), &m).unwrap();
     save_volume(&f.output.r2prime_path(k), &over(&f.brain, 5.0), &m).unwrap();
-    for e in 1..=m.n_echoes {
-        save_volume(&f.output.mag_path(k, e), &magnitude(f, e), &m).unwrap();
-    }
+    // The magnitude as given, which no step rewrites.
+    let mut run = f.run.clone();
+    run.echoes = (1..=m.n_echoes).map(|e| {
+        let given = given_magnitude(f, e);
+        save_volume(&given, &magnitude(f, e), &m).unwrap();
+        crate::bids::discovery::EchoFiles { echo_number: e as u32, magnitude_nifti: Some(given), ..f.run.echoes[0].clone() }
+    }).collect();
     let field: Vec<f64> = over(&f.support, 0.0).iter().zip(&f.support)
         .map(|(&v, &s)| if s != 0 { 0.01 + 0.001 * v } else { 0.0 }).collect();
     save_volume(&f.output.local_field_path(k), &field, &m).unwrap();
 
     super::reference_support::reference(f, config);
-    run_engine_step(&f.run, config, &f.output, &m, Stage::ChiSeparation).unwrap();
+    run_engine_step(&run, config, &f.output, &m, Stage::ChiSeparation).unwrap();
     [f.output.chi_para_path(k), f.output.chi_dia_path(k), f.output.chi_sep_total_path(k)]
         .map(|p| load_volume(&p).unwrap())
 }
@@ -87,7 +96,7 @@ fn direct(f: &Fixture, config: &PipelineConfig, mask: &[u8]) -> [Vec<f64>; 3] {
     let r2prime = relaxation(f.output.r2prime_path(k));
     let r2star = relaxation(f.output.r2star_path(k));
     let n_echoes = m.echo_times.len();
-    let echoes: Vec<Vec<f64>> = (1..=n_echoes).map(|e| load_volume(&f.output.mag_path(k, e)).unwrap()).collect();
+    let echoes: Vec<Vec<f64>> = (1..=n_echoes).map(|e| load_volume(&given_magnitude(f, e)).unwrap()).collect();
     let echo_major: Vec<f64> = echoes.concat();
     let multi: Vec<f64> = (0..mask.len()).flat_map(|v| echoes.iter().map(move |m| m[v])).collect();
     let rss: Vec<f64> = (0..mask.len()).map(|v| echoes.iter().map(|m| m[v] * m[v]).sum::<f64>().sqrt()).collect();

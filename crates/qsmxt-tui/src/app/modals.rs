@@ -12,6 +12,8 @@ pub enum ModalKind {
     News,
     /// A question with a few answers ([`ChoiceModal`]), such as restoring the last session.
     Choice,
+    /// A swept setting's values ([`AxisModal`]).
+    Axis,
     /// A "Did you know?" tip.
     Tip,
     /// The recommendations to review.
@@ -26,8 +28,8 @@ pub enum ModalKind {
 
 impl ModalKind {
     /// Every pop-up, the one on top first.
-    pub const ON_TOP_FIRST: [ModalKind; 8] = [
-        ModalKind::Update, ModalKind::News, ModalKind::Choice, ModalKind::Tip, ModalKind::Recommendations, ModalKind::References,
+    pub const ON_TOP_FIRST: [ModalKind; 9] = [
+        ModalKind::Update, ModalKind::News, ModalKind::Choice, ModalKind::Axis, ModalKind::Tip, ModalKind::Recommendations, ModalKind::References,
         ModalKind::Options, ModalKind::PipelinePreview,
     ];
 }
@@ -39,6 +41,7 @@ impl App {
             ModalKind::Update => self.update.modal.is_some(),
             ModalKind::News => self.announcements.modal.is_some(),
             ModalKind::Choice => self.choice_modal.is_some(),
+            ModalKind::Axis => self.axis_modal.is_some(),
             ModalKind::Tip => self.tip_modal.is_some(),
             ModalKind::Recommendations => self.rec_modal.is_some(),
             ModalKind::References => self.refs.modal.is_some(),
@@ -87,6 +90,26 @@ pub enum Choice {
     RestoreSession,
     /// Delete, discard or undo on a custom pipeline ([`crate::custom_pipelines::Pending`]).
     CustomPipeline,
+    /// The sweep's summary before it runs (Run, or the run's own question, and Cancel).
+    RunSweep,
+    /// The variant named on the Variants tab holds results made with other settings.
+    NamedVariant,
+}
+
+/// The values of a setting to sweep (`v` on a Reconstruction row, or an axis of the Variants
+/// tab): ticks for a choice or a switch, a comma-separated list for a number or text.
+#[derive(Debug, Clone)]
+pub struct AxisModal {
+    /// The setting, by registry path.
+    pub path: String,
+    pub title: String,
+    /// A choice's options: name, value, ticked. Empty for a list typed.
+    pub choices: Vec<(String, serde_json::Value, bool)>,
+    /// The values typed, and the cursor.
+    pub text: String,
+    pub cursor: usize,
+    /// The highlighted option.
+    pub at: usize,
 }
 
 /// A question with a row of answers, the first selected. Esc takes the last answer.
@@ -165,6 +188,10 @@ pub enum AlgoModalTarget {
     MaskInsertStep { section: usize, at: usize },
     /// The starting point of a new custom pipeline: a built-in, then a custom one, by index.
     NewPipelineFrom,
+    /// A setting to sweep, of these (registry paths), on the Variants tab.
+    AddAxis(Vec<String>),
+    /// A pipeline to run as a variant too, of these names.
+    AlsoRun(Vec<String>),
     /// The type of the focused DICOM series (Input tab, DICOM mode), in [`qsmxt_engine::dicom::SeriesType::ALL`]'s order.
     DicomSeriesType,
 }
@@ -277,7 +304,9 @@ impl App {
             let m = self.choice_modal.take().expect("checked above");
             match m.choice {
                 Choice::RestoreSession => self.answer_last_session(i == 0),
-                Choice::CustomPipeline => self.answer_custom(i == 0),
+                Choice::CustomPipeline => self.answer_custom(i),
+                Choice::RunSweep => self.answer_sweep(i),
+                Choice::NamedVariant => self.answer_named_variant(i),
             }
         }
     }
@@ -352,6 +381,8 @@ impl App {
                 }
             }
             AlgoModalTarget::NewPipelineFrom => self.new_pipeline_from(m.cursor),
+            AlgoModalTarget::AddAxis(paths) => if let Some(p) = paths.get(m.cursor) { self.open_axis_modal(p) },
+            AlgoModalTarget::AlsoRun(names) => if let Some(n) = names.get(m.cursor) { self.add_also_run(n.clone()) },
             AlgoModalTarget::DicomSeriesType => {
                 if let Some(&t) = qsmxt_engine::dicom::SeriesType::ALL.get(m.cursor) { self.set_focused_unique_series_type(t); }
             }

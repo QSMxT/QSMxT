@@ -18,6 +18,7 @@ mod pipelines_tab;
 mod recommend;
 mod settings_rows;
 mod tabs;
+mod variants;
 pub(crate) mod tips;
 mod prefs;
 mod session;
@@ -83,7 +84,7 @@ pub enum Outcome {
     Slurm(command::SlurmOptions),
 }
 
-pub use command::{RunOptions, SlurmOptions};
+pub use command::{RunOptions, SlurmOptions, SweepOptions};
 pub use app::Installer;
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window

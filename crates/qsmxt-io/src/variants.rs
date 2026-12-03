@@ -41,6 +41,9 @@ pub struct Variant {
     pub slug: String,
     /// What it is called ("RTS, PDF, 7T"): the name given, or the pipeline's.
     pub name: String,
+    /// The saved pipeline it was run from, when that is not its name (the TUI's "Keep both": "My
+    /// pipeline (2)" from "My pipeline"), recorded in `variant.json`.
+    pub from_pipeline: Option<String>,
 }
 
 impl Variant {
@@ -51,7 +54,7 @@ impl Variant {
             return Err(err(format!("'{name}' cannot name a variant: {} are QSMxT's own folders in {CONTAINER}/",
                 RESERVED.join(", "))));
         }
-        Ok(Variant { slug, name: name.trim().to_string() })
+        Ok(Variant { slug, name: name.trim().to_string(), from_pipeline: None })
     }
 
     /// Its folder under `base` (the BIDS directory, or the output directory given to `qsmxt run`).
@@ -76,6 +79,9 @@ pub struct Record {
     /// The toolbox pipeline the settings follow, if any (`reference_pipeline`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub base_pipeline: Option<String>,
+    /// The saved pipeline it was run from, when that is not its own name ([`Variant::from_pipeline`]).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pipeline: Option<String>,
     /// The sweep that made it, and its axis values (sweeps).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sweep: Option<String>,
@@ -97,10 +103,7 @@ pub fn read(dir: &Path) -> Option<Record> {
 /// Write `text` to `path` through a temporary file of this process, so a reader (or another
 /// worker writing the same) never sees half a file.
 fn write_atomic(path: &Path, text: &str) -> crate::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", crate::process_tag()));
-    fs_err::write(&tmp, text)?;
-    fs_err::rename(&tmp, path)?;
-    Ok(())
+    Ok(crate::write_atomic(path, text)?)
 }
 
 fn write(dir: &Path, record: &Record) -> crate::Result<()> {
@@ -133,13 +136,40 @@ pub fn write_index(base: &Path) -> crate::Result<()> {
 /// Where `config` differs from the settings `dir`'s results were made with, as the refusal says it
 /// ("Inversion: iLSQR → RTS"), when the variant's `pipeline_config.toml` can be read.
 fn what_differs(dir: &Path, config: &PipelineConfig) -> String {
+    let parts = differences_listed(dir, config);
+    if parts.is_empty() { String::new() } else { format!(" ({parts})") }
+}
+
+/// Up to three settings `config` differs in from the variant in `dir`, as "QSM inversion: RTS →
+/// TV; …; 2 more"; empty when its settings file cannot be read.
+fn differences_listed(dir: &Path, config: &PipelineConfig) -> String {
     let Ok(old) = crate::pipeline::config::load_config(&dir.join("pipeline_config.toml")) else { return String::new() };
     let d = qsmxt_engine::saved_pipeline::differences(&old, config);
     let mut parts: Vec<String> = d.iter().take(3).map(|d| format!("{}: {} → {}", d.label, d.from, d.to)).collect();
     if d.len() > 3 {
         parts.push(format!("{} more", d.len() - 3));
     }
-    if parts.is_empty() { String::new() } else { format!(" ({})", parts.join("; ")) }
+    parts.join("; ")
+}
+
+/// When `variant` under `base` holds results made with settings other than `config` (what
+/// [`check`] refuses), what differs, as [`what_differs`] lists it (possibly empty); `None` when it
+/// is new or holds results made with these settings. For a front end that asks rather than refuses.
+pub fn conflict(base: &Path, variant: &Variant, config: &PipelineConfig) -> Option<String> {
+    let dir = variant.dir(base);
+    let record = read(&dir)?;
+    (record.config_hash != qsmxt_engine::cache::config_hash(config)).then(|| differences_listed(&dir, config))
+}
+
+/// The first of "`name` (2)", "`name` (3)", … that names no variant under `base` yet.
+pub fn next_free(base: &Path, name: &str) -> crate::Result<Variant> {
+    for n in 2.. {
+        let v = Variant::new(&format!("{} ({n})", name.trim()))?;
+        if read(&v.dir(base)).is_none() {
+            return Ok(v);
+        }
+    }
+    unreachable!("an unbounded range ends only by returning")
 }
 
 /// Check that `variant` under `base` can take results made with `config`: it is new, or holds
@@ -179,7 +209,7 @@ pub fn claim(base: &Path, variant: &Variant, config: &PipelineConfig, replace: b
     }
     let record = Record {
         slug: variant.slug.clone(), name: variant.name.clone(), config_hash: hash,
-        base_pipeline: config.reference_pipeline.clone(), status: "running".into(),
+        base_pipeline: config.reference_pipeline.clone(), pipeline: variant.from_pipeline.clone(), status: "running".into(),
         created: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
         ..Default::default()
     };
@@ -197,6 +227,22 @@ pub fn finish(base: &Path, variant: &Variant, runs_ok: usize, runs_failed: usize
     r.status = if runs_failed == 0 { "done".into() } else { format!("failed: {runs_failed} run(s)") };
     write(&dir, &r)?;
     write_index(base)
+}
+
+/// Record that `variant` was made by sweep `sweep`, with the values its axes took (`variant.json`'s
+/// `sweep` and `axis_values`), and index it.
+pub fn tag_sweep(base: &Path, variant: &Variant, sweep: &str, axis_values: BTreeMap<String, serde_json::Value>) -> crate::Result<()> {
+    let dir = variant.dir(base);
+    let mut r = read(&dir).unwrap_or_default();
+    r.sweep = Some(sweep.to_string());
+    r.axis_values = axis_values;
+    write(&dir, &r)?;
+    write_index(base)
+}
+
+/// The folder of sweep `name` under `base`: its spec, the variants it expanded to and its methods.
+pub fn sweep_dir(base: &Path, name: &str) -> PathBuf {
+    container(base).join("sweeps").join(name)
 }
 
 /// Name the variant in its `dataset_description.json`, so a tool reading the outputs can tell
@@ -239,8 +285,12 @@ fn state_files(dir: &Path) -> Vec<PathBuf> {
 
 /// `qsmxt variants keep`: make the results in `derivatives/qsmxt/` the variant `variant`, moving
 /// them into the container. The state files record outputs by absolute path; those under the old
-/// folder are rewritten to the new one, so the runs stay cached.
+/// folder are rewritten to the new one. They are not in the shared step store: a later run of the
+/// variant computes its steps again, into it.
 pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
+    // The state files record absolute paths: rewrite them from the absolute folder, whatever
+    // directory `base` was given relative to.
+    let base = &std::path::absolute(base)?;
     let from = base.join("derivatives").join("qsmxt");
     let config = crate::pipeline::config::load_config(&from.join("pipeline_config.toml")).map_err(|_| err(format!(
         "{} holds no results to keep: it has no pipeline_config.toml", from.display())))?;
@@ -271,8 +321,43 @@ pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
     Ok(record)
 }
 
-/// `qsmxt variants rm`: remove a variant's folder and its line in the index. With `dry`, only say
-/// what would go.
+/// The step-store folders no variant's state file refers to: what [`gc`] removes.
+fn unreferenced_steps(base: &Path) -> Vec<PathBuf> {
+    let c = container(base);
+    let steps = c.join(crate::pipeline::runner::step_store::STEPS);
+    let mut referenced = std::collections::HashSet::new();
+    for r in list(base) {
+        for state in state_files(&c.join(&r.slug)) {
+            let Ok(text) = fs_err::read_to_string(&state) else { continue };
+            let Ok(s) = serde_json::from_str::<crate::pipeline::graph::PipelineState>(&text) else { continue };
+            for p in s.completed_steps.values().flat_map(|r| r.outputs.iter()) {
+                if let (true, Some(dir)) = (p.starts_with(&steps), p.parent()) {
+                    referenced.insert(dir.to_path_buf());
+                }
+            }
+        }
+    }
+    crate::pipeline::runner::step_store::unreferenced(&c, &referenced)
+}
+
+/// `qsmxt variants gc`: remove the step-store folders no variant refers to (and their locks).
+/// With `dry`, only say which. Returns them.
+pub fn gc(base: &Path, dry: bool) -> crate::Result<Vec<PathBuf>> {
+    let gone = unreferenced_steps(base);
+    if !dry {
+        for dir in &gone {
+            fs_err::remove_dir_all(dir)?;
+            let lock = dir.with_extension("lock");
+            if lock.exists() {
+                fs_err::remove_file(lock)?;
+            }
+        }
+    }
+    Ok(gone)
+}
+
+/// `qsmxt variants rm`: remove a variant's folder and its line in the index, then the step-store
+/// folders only it referred to ([`gc`]). With `dry`, only say what would go.
 pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     let variant = Variant::new(slug)?;
     let dir = variant.dir(base);
@@ -282,6 +367,7 @@ pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     if !dry {
         fs_err::remove_dir_all(&dir)?;
         write_index(base)?;
+        gc(base, false)?;
     }
     Ok(dir)
 }

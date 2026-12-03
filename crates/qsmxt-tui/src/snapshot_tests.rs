@@ -125,3 +125,16 @@ fn the_frames_config_is_the_forms() {
     app.prepare_frame();
     assert_eq!(app.config, fresh(&app));
 }
+
+/// The Variants tab with a sweep set: two axes, a pipeline also run, one combination left out.
+#[test]
+fn the_variants_tab_with_a_sweep() {
+    let mut app = app_on(super::app::TAB_VARIANTS, None, false);
+    app.variants.name = "inv".into();
+    app.variants.dir = Some("/sweeps".into());
+    app.variants.set_axis("inversion.algorithm", vec!["rts".into(), "tv".into()]);
+    app.variants.set_axis("bg_removal.algorithm", vec!["vsharp".into(), "pdf".into()]);
+    app.variants.also_run.push("medi-toolbox".into());
+    app.variants.exclude.push([("inversion.algorithm".to_string(), serde_json::json!("tv")), ("bg_removal.algorithm".to_string(), serde_json::json!("pdf"))].into());
+    snapshot::check(DIR, "variants_sweep.txt", &screen(&mut app));
+}

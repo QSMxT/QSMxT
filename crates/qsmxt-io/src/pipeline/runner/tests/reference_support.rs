@@ -13,6 +13,7 @@ pub(super) fn meta() -> RunMetadata {
         dims: DIMS, voxel_size: (1.0, 1.0, 1.0), affine: IDENTITY, n_echoes: 1,
         echo_times: vec![0.004], b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0,
         has_magnitude: true, source_geometry: None, slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     }
 }
 

@@ -35,6 +35,7 @@ fn main() {
     if !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui { .. }) {
         env_logger::Builder::new()
             .filter_level(log::LevelFilter::Info)
+            .filter_module("tract_linalg", commands::run::TRACT_LINALG_LEVEL)
             .format_timestamp(None)
             .init();
     }
@@ -54,6 +55,8 @@ pub(crate) fn dispatch(command: Command) -> qsmxt_io::Result<()> {
         Command::Init(args) => commands::init::execute(args),
         Command::Pipelines { command } => commands::pipelines::execute(command),
         Command::Variants { command } => commands::variants::execute(command),
+        Command::Sweep { command } => commands::sweep::execute(command),
+        Command::Compare(args) => commands::compare::execute(args),
         Command::Validate(args) => commands::validate::execute(args),
         Command::DicomConvert(args) => commands::dicom::execute(args),
         Command::NiftiConvert(args) => commands::nifti_convert::execute(args),

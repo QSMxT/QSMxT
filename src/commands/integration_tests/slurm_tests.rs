@@ -12,6 +12,7 @@ fn test_slurm_command() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "testacct".to_string(),
             partition: Some("gpu".to_string()),
@@ -41,6 +42,7 @@ fn test_slurm_writes_requested_pipeline_config() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "testacct".to_string(),
             partition: None,
@@ -187,6 +189,7 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids.clone(), output_dir: Some(dist.clone()), config: None, num_echoes: Some(1), filter: RunFilterArgs { include, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "acct".into(),
             partition: None,
@@ -209,12 +212,14 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     for s in &run_scripts {
         run_job(s);
     }
-    // The workers wrote nothing at dataset level: each left only its own log.
+    // The workers wrote nothing at dataset level but the methods text, still provisional: each
+    // left only its own log.
     let deriv = dist.join("derivatives/qsmxt");
     for f in ["qsmxt.log", "desc-reference_summary.tsv", "desc-segmentation_stats.tsv",
-              "dataset_description.json", "methods.md", "prov"] {
+              "dataset_description.json", "prov"] {
         assert!(!deriv.join(f).exists(), "a per-run job wrote {f}");
     }
+    assert!(qsmxt_io::dataset::is_provisional(&deriv.join("methods.md")), "provisional until the aggregation job");
     assert!(!deriv.join("sub-1/ses-1/anat/sub-1_ses-1_desc-cosmos_Chimap.nii").exists());
     let logs: Vec<String> = fs_err::read_dir(deriv.join("logs")).unwrap().flatten()
         .map(|e| e.file_name().to_string_lossy().into_owned()).collect();
@@ -222,6 +227,7 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     assert!(logs.contains(&"sub-1_ses-1_acq-dir1_MEGRE.log".to_string()), "{logs:?}");
 
     run_job(&slurm_dir.join("qsmxt_aggregate.sh"));
+    assert!(!qsmxt_io::dataset::is_provisional(&deriv.join("methods.md")), "final after the aggregation job");
 
     let local_deriv = local.join("derivatives/qsmxt");
     let (want, got) = (derivative_files(&local_deriv), derivative_files(&deriv));

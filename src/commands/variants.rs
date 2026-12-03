@@ -15,7 +15,9 @@ pub(crate) fn resolve(
 ) -> qsmxt_io::Result<Option<Variant>> {
     let Some(name) = args.variant.as_deref() else { return Ok(None) };
     if !name.trim().is_empty() {
-        return Variant::new(name).map(Some);
+        let mut v = Variant::new(name)?;
+        v.from_pipeline = args.from_pipeline.clone();
+        return Ok(Some(v));
     }
     let pipeline = settings.given.iter().find(|g| g.flag.long == "pipeline").and_then(|g| g.values.first());
     let Some(pipeline) = pipeline else {
@@ -37,6 +39,14 @@ pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
             let r = variants::keep(&dir, &Variant::new(&name)?)?;
             println!("The results in {} are now variant '{}' ({})", dir.join("derivatives/qsmxt").display(), r.name,
                 Variant::new(&name)?.dir(&dir).display());
+        }
+        VariantsCommand::Gc { dir, dry } => {
+            let gone = variants::gc(&dir, dry)?;
+            let verb = if dry { "Would remove" } else { "Removed" };
+            println!("{verb} {} unused step(s) from the step store", gone.len());
+            for d in gone {
+                println!("  {}", d.display());
+            }
         }
         VariantsCommand::Rm { dir, name, dry } => {
             let path = variants::remove(&dir, &name, dry)?;

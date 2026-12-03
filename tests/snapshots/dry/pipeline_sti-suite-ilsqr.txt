@@ -15,21 +15,22 @@ Memory: 4.0 GB available (--mem-limit-gb), max 1 concurrent run(s)
 Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and .svg):
  1 Load
  2 Phase scaling
+     only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
  3 Combined magnitude · root sum of squares
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Combined magnitude (part-mag_T2starw)
  4 Brain mask
      last-echo magnitude: STI Suite threshold, the largest connected component kept, every hole filled
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      → Brain mask (mask)
  5 Field map · Laplacian
      fft solver
      raw phase over the whole volume
      B0 by weighted average
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      ← 4 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)

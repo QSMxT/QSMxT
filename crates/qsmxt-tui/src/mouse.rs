@@ -356,7 +356,7 @@ impl App {
                     m.button = i;
                 }
             }
-            Some(M::Update | M::News | M::Options) | None => return,
+            Some(M::Update | M::News | M::Options | M::Axis) | None => return,
         }
         self.handle_key(key(KeyCode::Enter));
     }
@@ -521,7 +521,7 @@ mod tests {
         // A group's heading opens its first section.
         click(&mut app, " OTHER OUTPUTS");
         assert_eq!(app.page(), Some(Page::Magnitude));
-        click(&mut app, "4 Execution");
+        click(&mut app, "5 Execution");
         assert_eq!(app.active_tab, crate::app::TAB_EXECUTION);
     }
 
@@ -638,7 +638,7 @@ mod tests {
         let mut app = App::new_for_trial();
         app.pipeline_view.svg_dir = dir.path().to_path_buf();
         app.pipeline_view.opener = |_| Ok(super::super::pipeline_view::Opened::Viewer);
-        click(&mut app, "5 Methods");
+        click(&mut app, "6 Methods");
         assert_eq!(app.active_tab, TAB_METHODS);
         assert!(app.on_subtabs() && app.sidebar(), "focus on the sidebar");
         assert!(draw(&mut app).iter().any(|r| r.contains(" Copy methods text   c")), "the button and its key");

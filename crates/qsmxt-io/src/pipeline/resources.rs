@@ -15,7 +15,7 @@
 //! that had the process to itself (a Slurm job, the browser page's one process per run, a local
 //! run of one run at a time) gets the samples of its window in its own file. A run that shared the
 //! process gets none there, and `process_file` and `process_t0` say where they are: every sample of
-//! the process is also written to `workflow/resources-<pid>.json` (with no steps), on a clock that
+//! the process is also written to `workflow/resources-<pid>.json` (`<pid>`: [`crate::process_tag`]) (with no steps), on a clock that
 //! starts when the process's first run started, and the run started `process_t0` seconds into it.
 //!
 //! Sampling never touches the run: a background thread, every error ignored, nothing written until
@@ -204,7 +204,7 @@ mod tests {
             Some(first) => assert!(first["t"].as_f64().unwrap() >= 0.0),
             None => assert!(json["process_file"].is_string()),
         }
-        let process = dir.path().join(format!("workflow/resources-{}.json", std::process::id()));
+        let process = dir.path().join(format!("workflow/resources-{}.json", crate::process_tag()));
         assert!(fs_err::read_to_string(process).unwrap().contains("\"samples\""));
     }
 

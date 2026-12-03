@@ -110,6 +110,12 @@ toml.workspace = true
 #
 # Debug info is most of a debug build's size and much of its link time. The workspace crates keep
 # line tables, so backtraces and panics still name file and line; dependencies keep none.
+# Release binaries are stripped of their symbol table: about 26 MB of an ~84 MB binary.
+# Backtraces from a release build then show addresses rather than function names; build
+# with `--config profile.release.strip=false` for a symbolised binary when debugging.
+[profile.release]
+strip = true
+
 [profile.dev]
 debug = "line-tables-only"
 

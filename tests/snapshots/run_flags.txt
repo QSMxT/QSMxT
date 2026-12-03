@@ -10,6 +10,22 @@
     (no change)
 --replace (with --variant)
     (no change)
+--from-pipeline 2 (with --variant)
+    (no change)
+--sweep 2
+    (no change)
+--sweep-name 2 (with --sweep)
+    clap: error: a value is required for '--sweep <SETTING=VALUES>' but none was supplied
+--sweep-file 2
+    (no change)
+--variants 2
+    (no change)
+--max-variants 2
+    (no change)
+--skip-invalid
+    (no change)
+--replace-variants
+    (no change)
 --pipeline qsmxt-defaults
     (no change)
 --pipeline medi-toolbox
@@ -1346,4 +1362,6 @@
 --no-dataset-steps
     (no change)
 --events 2
+    (no change)
+--until 2 (with --no-dataset-steps)
     (no change)

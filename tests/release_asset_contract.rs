@@ -68,8 +68,9 @@ fn release_builds_every_target_old_updaters_request() {
 fn current_updater_targets_are_built() {
     // The updater in this tree must also only ask for archives the release publishes.
     let mut found = 0;
-    for line in UPDATE_RS.lines() {
-        if let Some(rest) = line.split("return Ok(\"").nth(1) {
+    // `target_for`'s arms: `("windows", "aarch64") => "aarch64-pc-windows-msvc",`.
+    for line in UPDATE_RS.lines().filter(|l| l.trim_start().starts_with("(\"")) {
+        if let Some(rest) = line.split(") => \"").nth(1) {
             let target = rest.split('"').next().unwrap();
             found += 1;
             assert!(
@@ -78,7 +79,7 @@ fn current_updater_targets_are_built() {
             );
         }
     }
-    assert!(found >= OLD_UPDATER_TARGETS.len(), "could not find detect_target() in update.rs");
+    assert!(found >= OLD_UPDATER_TARGETS.len(), "could not find target_for() in update.rs");
 }
 
 #[test]
@@ -139,4 +140,19 @@ fn archive_name_in_updater_matches_release() {
         "src/commands/update.rs archive_name() changed; release.yml and every v9.x \
          updater use qsmxt-<tag>-<target>.<ext>"
     );
+}
+
+#[test]
+fn windows_builds_are_full_featured_and_link_the_c_runtime_statically() {
+    // Windows on ARM: built natively, deep-learning models in, dcm2niix built from source.
+    assert!(
+        RELEASE_YML.contains("- target: aarch64-pc-windows-msvc\n            os: windows-11-arm\n            dcm2niix_asset: source\n"),
+        "the arm64 Windows release is built natively with dcm2niix from source"
+    );
+    assert!(!RELEASE_YML.contains("--no-default-features"), "every release target has the deep-learning models");
+    let windows_build = step_body("Build release binary (Windows, static C runtime)");
+    assert!(windows_build.contains("RUSTFLAGS: -C target-feature=+crt-static"), "{windows_build}");
+    assert!(step_body("Check the deep-learning models are in (Windows)").contains("deep-learning models: enabled"));
+    // A target dcm2niix is built for is not also downloaded.
+    assert!(step_body("Bundle dcm2niix (Windows)").contains("matrix.dcm2niix_asset == 'win'"));
 }

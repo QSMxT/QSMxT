@@ -76,3 +76,23 @@ fn keep_moves_results_and_rewrites_their_paths_and_rm_removes_them() {
     assert_eq!(fs_err::read_to_string(container(base).join(INDEX)).unwrap().lines().count(), 1);
     assert!(remove(base, "first", false).is_err());
 }
+
+/// What a front end asks about: other settings under the name (with what differs), and the next
+/// free "<name> (n)".
+#[test]
+fn a_conflict_names_what_differs_and_the_next_free_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path();
+    let v = Variant::new("Mine").unwrap();
+    assert_eq!(conflict(base, &v, &rts()), None, "a new name");
+    let vdir = claim(base, &v, &rts(), false).unwrap();
+    fs_err::write(vdir.join("pipeline_config.toml"), rts().to_toml().unwrap()).unwrap();
+    assert_eq!(conflict(base, &v, &rts()), None, "the same settings");
+    assert!(conflict(base, &v, &PipelineConfig::default()).unwrap().contains("RTS"));
+    assert_eq!(next_free(base, "Mine").unwrap().name, "Mine (2)");
+    let mut two = next_free(base, "Mine").unwrap();
+    two.from_pipeline = Some("Mine".into());
+    claim(base, &two, &rts(), false).unwrap();
+    assert_eq!(read(&two.dir(base)).unwrap().pipeline.as_deref(), Some("Mine"));
+    assert_eq!(next_free(base, "Mine").unwrap().name, "Mine (3)");
+}

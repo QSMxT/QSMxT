@@ -8,7 +8,7 @@ use qsmxt_engine::PipelineConfig;
 
 /// Shell-quote a string for safe interpolation into bash scripts.
 /// Uses single quotes and escapes any embedded single quotes.
-fn shell_quote(s: &str) -> String {
+pub(super) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
@@ -57,7 +57,7 @@ const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Memory to request for a job whose pipeline peaks at about `estimate_bytes`: the estimate
 /// plus a quarter and a GB for the process itself, in whole GB, at least 2.
-fn mem_gb_for(estimate_bytes: u64) -> usize {
+pub(super) fn mem_gb_for(estimate_bytes: u64) -> usize {
     (((estimate_bytes as f64 * 1.25) / GIB).ceil() as usize + 1).max(2)
 }
 
@@ -72,7 +72,7 @@ fn run_estimate(run: &QsmRun, config: &PipelineConfig, cpus: usize) -> u64 {
 
 /// The aggregation job's estimate: a multi-orientation group holds every member's field and
 /// mask at once, so its largest group's members together; otherwise one run's.
-fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> u64 {
+pub(super) fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> u64 {
     let largest_run = runs.iter().map(|r| run_estimate(r, config, cpus)).max().unwrap_or(0);
     let groups = if config.multi_orientation.enabled() {
         crate::bids::orientation::parse_pattern(&config.multi_orientation.group_by).ok().flatten()
@@ -85,7 +85,7 @@ fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> 
         .max().unwrap_or(0).max(largest_run)
 }
 
-fn sbatch_header(job_name: &str, slurm_dir: &Path, opts: &SlurmOptions, mem_gb: usize) -> String {
+pub(super) fn sbatch_header(job_name: &str, slurm_dir: &Path, opts: &SlurmOptions, mem_gb: usize) -> String {
     let mut h = format!("#!/bin/bash\n#SBATCH --job-name={job_name}\n#SBATCH --account={}\n", opts.account);
     if let Some(p) = opts.partition {
         h.push_str(&format!("#SBATCH --partition={p}\n"));
@@ -119,6 +119,9 @@ pub fn generate_all_slurm(
 
     // The jobs all run against this file, so they cannot disagree about the configuration.
     let config_path = crate::dataset::write_pipeline_config(&derivatives_dir, config)?;
+    // The methods text (provisional) and graphs as planned, while the jobs wait and run.
+    crate::dataset::write_planned(&derivatives_dir, config, runs)?;
+    crate::pipeline::runner::write_planned_runs(runs, config, &crate::bids::derivatives::DerivativeOutputs::new(&derivatives_dir));
 
     let qsmxt_bin = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("qsmxt"));
     let q = |p: &Path| shell_quote(&p.display().to_string());
@@ -221,7 +224,7 @@ pub fn generate_all_slurm(
 }
 
 /// `sbatch --parsable [extra] script`, returning the job id.
-fn sbatch(sbatch_bin: &std::ffi::OsStr, extra: &[String], script: &Path) -> crate::Result<String> {
+pub(super) fn sbatch(sbatch_bin: &std::ffi::OsStr, extra: &[String], script: &Path) -> crate::Result<String> {
     info!("Submitting {}", script.display());
     let output = Command::new(sbatch_bin)
         .arg("--parsable")

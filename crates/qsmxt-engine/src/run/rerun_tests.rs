@@ -16,8 +16,8 @@ fn a_plan_runs_end_to_end_in_memory_and_reruns_only_what_changed() {
     let (facts, mut store) = phantom();
     let mut config = config();
     let first = run_once(&config, &facts, &mut store);
-    assert_eq!(first.computed, ["load", "scale_phase", "magnitude", "mask", "unwrap", "bgremove",
-                                "invert", "reference"]);
+    // The phantom's phase is in radians: phase scaling is skipped.
+    assert_eq!(first.computed, ["load", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
     assert!(first.outputs.contains(&Item::Chi) && first.outputs.contains(&Item::ChiSupport));
     let (Some(VolumeData::Real(chi)), Some(VolumeData::Mask(support))) =
         (store.get(&Item::Chi), store.get(&Item::ChiSupport)) else { panic!("no final map") };
@@ -27,8 +27,8 @@ fn a_plan_runs_end_to_end_in_memory_and_reruns_only_what_changed() {
     assert!(chi.iter().zip(support).all(|(&c, &s)| s != 0 || c == 0.0), "χ is 0 outside its support");
     assert!(chi.iter().all(|c| c.is_finite()));
     assert!(store.annotations(&Item::Chi).is_some_and(|a| a.contains_key("QsmReferenceOffsetPpm")));
-    // The magnitude of a run that is not resampled is kept as it was given.
-    assert_eq!(store.get(&Item::Magnitude(2)), store.get(&Item::AcquiredMagnitude(2)));
+    // The magnitude of a run that is not resampled is read as it was given, and not copied.
+    assert!(!store.has(&Item::Magnitude(2)) && store.has(&Item::AcquiredMagnitude(2)));
 
     let again = run_once(&config, &facts, &mut store);
     assert!(again.computed.is_empty(), "nothing changed, nothing to compute: {:?}", again.computed);
@@ -52,7 +52,7 @@ fn an_axial_only_inversion_on_axial_data_keeps_the_steps_before_it() {
     run_once(&config, &facts, &mut store);
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
     let events = run_until_done_or_failed(&config, &facts, &mut store);
-    assert_eq!(events.cached, ["load", "scale_phase", "magnitude", "mask", "unwrap", "bgremove"]);
+    assert_eq!(events.cached, ["load", "magnitude", "mask", "unwrap", "bgremove"]);
     assert_eq!(events.computed.first().map(String::as_str), Some("invert"), "{:?}", events.computed);
 }
 
@@ -69,10 +69,11 @@ fn an_axial_only_inversion_on_oblique_data_recomputes_from_the_load_step() {
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
     let events = run_until_done_or_failed(&config, &facts, &mut store);
     assert!(events.cached.is_empty(), "{:?}", events.cached);
-    // The same steps, with the echoes resampled after phase scaling.
+    // The same steps, with the echoes resampled before anything reads them (the phantom's phase
+    // is in radians: phase scaling is skipped).
     let mut resampled = first.computed.clone();
-    resampled.insert(2, "resample_axial".to_string());
-    assert_eq!(first.computed[1], "scale_phase");
+    resampled.insert(1, "resample_axial".to_string());
+    assert_eq!(first.computed[1], "magnitude");
     assert_eq!(events.computed[..resampled.len() - 2], resampled[..resampled.len() - 2]);
     assert!(store.grid().is_some_and(|m| m.source_geometry.is_some()), "resampled for xQSM");
 }
@@ -118,6 +119,9 @@ fn the_load_key_of_a_run_without_axial_only_algorithms_is_unchanged() {
         "registration": None::<()>,
         "axial_only": Vec::<String>::new(),
         "inputs": json!("phantom-1"),
+        // Added when the load step began deciding whether the phase is in radians: every cache
+        // from before that is computed again once.
+        "phase_units": "checked",
     });
     let key = crate::cache::step_params_hash(None, &geometry);
     assert!(store.cached_scan(&key).is_some(), "the load step is recorded under the key earlier releases used");
