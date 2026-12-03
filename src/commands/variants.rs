@@ -40,6 +40,14 @@ pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
             println!("The results in {} are now variant '{}' ({})", dir.join("derivatives/qsmxt").display(), r.name,
                 Variant::new(&name)?.dir(&dir).display());
         }
+        VariantsCommand::Gc { dir, dry } => {
+            let gone = variants::gc(&dir, dry)?;
+            let verb = if dry { "Would remove" } else { "Removed" };
+            println!("{verb} {} unused step(s) from the step store", gone.len());
+            for d in gone {
+                println!("  {}", d.display());
+            }
+        }
         VariantsCommand::Rm { dir, name, dry } => {
             let path = variants::remove(&dir, &name, dry)?;
             println!("{} {}", if dry { "Would remove" } else { "Removed" }, path.display());

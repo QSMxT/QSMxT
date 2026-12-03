@@ -1,4 +1,4 @@
-Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/<name>/ (they stay cached there)
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/<name>/
 
 Usage: qsmxt variants keep <DIR> <NAME>
 

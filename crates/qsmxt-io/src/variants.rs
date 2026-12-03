@@ -272,7 +272,8 @@ fn state_files(dir: &Path) -> Vec<PathBuf> {
 
 /// `qsmxt variants keep`: make the results in `derivatives/qsmxt/` the variant `variant`, moving
 /// them into the container. The state files record outputs by absolute path; those under the old
-/// folder are rewritten to the new one, so the runs stay cached.
+/// folder are rewritten to the new one. They are not in the shared step store: a later run of the
+/// variant computes its steps again, into it.
 pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
     let from = base.join("derivatives").join("qsmxt");
     let config = crate::pipeline::config::load_config(&from.join("pipeline_config.toml")).map_err(|_| err(format!(
@@ -304,8 +305,43 @@ pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
     Ok(record)
 }
 
-/// `qsmxt variants rm`: remove a variant's folder and its line in the index. With `dry`, only say
-/// what would go.
+/// The step-store folders no variant's state file refers to: what [`gc`] removes.
+fn unreferenced_steps(base: &Path) -> Vec<PathBuf> {
+    let c = container(base);
+    let steps = c.join(crate::pipeline::runner::step_store::STEPS);
+    let mut referenced = std::collections::HashSet::new();
+    for r in list(base) {
+        for state in state_files(&c.join(&r.slug)) {
+            let Ok(text) = fs_err::read_to_string(&state) else { continue };
+            let Ok(s) = serde_json::from_str::<crate::pipeline::graph::PipelineState>(&text) else { continue };
+            for p in s.completed_steps.values().flat_map(|r| r.outputs.iter()) {
+                if let (true, Some(dir)) = (p.starts_with(&steps), p.parent()) {
+                    referenced.insert(dir.to_path_buf());
+                }
+            }
+        }
+    }
+    crate::pipeline::runner::step_store::unreferenced(&c, &referenced)
+}
+
+/// `qsmxt variants gc`: remove the step-store folders no variant refers to (and their locks).
+/// With `dry`, only say which. Returns them.
+pub fn gc(base: &Path, dry: bool) -> crate::Result<Vec<PathBuf>> {
+    let gone = unreferenced_steps(base);
+    if !dry {
+        for dir in &gone {
+            fs_err::remove_dir_all(dir)?;
+            let lock = dir.with_extension("lock");
+            if lock.exists() {
+                fs_err::remove_file(lock)?;
+            }
+        }
+    }
+    Ok(gone)
+}
+
+/// `qsmxt variants rm`: remove a variant's folder and its line in the index, then the step-store
+/// folders only it referred to ([`gc`]). With `dry`, only say what would go.
 pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     let variant = Variant::new(slug)?;
     let dir = variant.dir(base);
@@ -315,6 +351,7 @@ pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     if !dry {
         fs_err::remove_dir_all(&dir)?;
         write_index(base)?;
+        gc(base, false)?;
     }
     Ok(dir)
 }

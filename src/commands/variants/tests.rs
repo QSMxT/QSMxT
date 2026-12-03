@@ -77,3 +77,51 @@ fn slurm_jobs_write_the_variant() {
     let agg = fs_err::read_to_string(vdir.join("slurm/qsmxt_aggregate.sh")).unwrap();
     assert!(agg.contains("--variant 'My run'"), "{agg}");
 }
+
+/// The steps' state in a run's record.
+fn step_states(vdir: &std::path::Path) -> std::collections::HashMap<String, String> {
+    let record = glob::glob(&format!("{}/workflow/**/*_runrecord.json", vdir.display())).unwrap().next().unwrap().unwrap();
+    let json: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(record).unwrap()).unwrap();
+    json["steps"].as_array().unwrap().iter()
+        .map(|s| (s["id"].as_str().unwrap().to_string(), s["state"].as_str().unwrap_or_default().to_string())).collect()
+}
+
+/// Two variants that differ only in the inversion share the steps before it: the second finds them
+/// in the step store and computes only the inversion and what reads it. Its published maps are
+/// links into the store. Removing a variant keeps the steps the other still uses.
+#[test]
+fn variants_share_the_steps_they_have_in_common() {
+    let dir = tempfile::tempdir().unwrap();
+    let (bids, out) = (dir.path().join("bids"), dir.path().join("out"));
+    testutils::create_single_echo_bids(&bids);
+    let (b, o) = (bids.to_str().unwrap(), out.to_str().unwrap());
+    let cheap = ["--unwrapping-algorithm", "laplacian", "--masking-input", "magnitude-first"];
+    let mut first = vec!["run", b, o, "--n-procs", "1", "--variant", "tkd", "--qsm-algorithm", "tkd"];
+    first.extend(cheap);
+    run(&first).unwrap();
+    let mut second = vec!["run", b, o, "--n-procs", "1", "--variant", "tsvd", "--qsm-algorithm", "tsvd"];
+    second.extend(cheap);
+    run(&second).unwrap();
+
+    let container = out.join("derivatives/qsmxt-variants");
+    let states = step_states(&container.join("tsvd"));
+    for step in ["mask", "unwrap", "bgremove"] {
+        assert_eq!(states.get(step).map(String::as_str), Some("cached"), "{step}: {states:?}");
+    }
+    assert_eq!(states.get("invert").map(String::as_str), Some("computed"), "{states:?}");
+    assert!(container.join("steps").is_dir());
+    let chi = |v: &str| glob::glob(&format!("{}/{v}/sub-*/anat/*_Chimap.nii", container.display())).unwrap().next().unwrap().unwrap();
+    assert!(chi("tkd").exists() && chi("tsvd").exists());
+
+    // The second run of the same variant reuses everything.
+    run(&second).unwrap();
+    assert!(step_states(&container.join("tsvd")).values().all(|s| s != "computed"));
+
+    let before = qsmxt_io::variants::gc(&out, true).unwrap();
+    assert!(before.is_empty(), "every step is used: {before:?}");
+    qsmxt_io::variants::remove(&out, "tkd", false).unwrap();
+    assert!(chi("tsvd").exists(), "the shared steps the other variant uses stay");
+    assert!(step_states(&container.join("tsvd")).contains_key("mask"));
+    run(&second).unwrap();
+    assert!(step_states(&container.join("tsvd")).values().all(|s| s != "computed"), "still all in the store");
+}

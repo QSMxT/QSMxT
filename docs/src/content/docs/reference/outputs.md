@@ -148,11 +148,23 @@ pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/comp
 | `<name>/variant.json` | The variant's name, the identity of its settings (`config_hash`), the toolbox pipeline they follow, its status (`running`, `done`, `failed: <n> run(s)`) and how many runs finished |
 | `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
 | `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
+| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided) and a `done` marker |
+
+Variants share the steps they have in common. Each step is keyed on its own settings and on the
+keys of the steps it reads from, so two variants that differ only in the dipole inversion compute
+the mask, field map and background removal once, and the second finds them in `steps/`. Each
+variant's published maps (`<name>/sub-*/anat/`) are hard links to the files in `steps/` (copies
+where the file system cannot link them), and their JSON sidecars are copies. Do not edit a
+published map in place: the same file is every variant's that shares the step. A step being
+computed is locked (`<key>.lock`), so a second variant reaching it at the same time waits for it.
+`qsmxt variants rm` removes the steps only that variant used; `qsmxt variants gc [--dry]` removes
+every step no variant uses.
 
 A variant keeps the settings it was made with: running the same name with other settings is
 refused, before anything is computed, with what differs; `--replace` removes its results first.
 `qsmxt variants keep <dir> <name>` moves existing `derivatives/qsmxt/` results into a variant,
-rewriting the paths its state files record so its runs stay cached. The names `steps`, `sweeps`
+rewriting the paths its state files record. They stay in its own folder, not in the shared
+`steps/`: a later run of that variant computes its steps again, into `steps/`. The names `steps`, `sweeps`
 and `compare` are reserved in the container. `--use-custom-masks '*'` (and the other
 bring-your-own options) never search QSMxT's own folders, these included.
 

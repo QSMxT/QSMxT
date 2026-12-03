@@ -674,8 +674,9 @@ List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
 | Subcommand | Description |
 | --- | --- |
 | [`list`](#qsmxt-variants-list) | List a dataset's variants: name, status and runs |
-| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there) |
-| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results |
+| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
+| [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
+| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
 <!-- generated:cli-variants end -->
 
@@ -697,7 +698,7 @@ qsmxt variants list <DIR>
 
 ### `qsmxt variants keep`
 
-Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there)
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/
 
 ```sh
 qsmxt variants keep <DIR> <NAME>
@@ -708,9 +709,22 @@ qsmxt variants keep <DIR> <NAME>
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
 | `<NAME>` | The variant's name. Required. |
 
+### `qsmxt variants gc`
+
+Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
+
+```sh
+qsmxt variants gc [OPTIONS] <DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--dry` | Say what would be removed, and remove nothing. |
+
 ### `qsmxt variants rm`
 
-Remove a variant and its results
+Remove a variant and its results, and the shared steps only it used
 
 ```sh
 qsmxt variants rm [OPTIONS] <DIR> <NAME>

@@ -531,7 +531,7 @@ fn only_the_last_inversion_is_named_the_raw_maps_maker() {
                 run: &run, config: &config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(&state_path, &config, k, false), state_path: state_path.clone(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
-                working_grid_kept: false,
+                working_grid_kept: false, shared: None,
             };
             let mut record = |step: &qsmxt_engine::plan::Step, key: &str| {
                 store.start(&step.name);
@@ -597,7 +597,7 @@ fn asking_for_the_r2prime_map_reuses_chi_separation_unless_it_reads_it() {
                 run, config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(state_path, config, &run.key, false), state_path: state_path.to_path_buf(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
-                working_grid_kept: false,
+                working_grid_kept: false, shared: None,
             }
         }
         let record = |store: &mut FileStore, step: &qsmxt_engine::plan::Step, key: &str| {

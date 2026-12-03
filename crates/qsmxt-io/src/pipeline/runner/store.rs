@@ -54,11 +54,48 @@ pub(super) struct FileStore<'a> {
     /// The working-grid copies of the run's published volumes are kept aside for the return to the
     /// acquired grid being computed.
     pub(super) working_grid_kept: bool,
+    /// A named variant's run: its steps in the store shared between variants
+    /// ([`super::step_store`]), keyed on what they read. `None` for `derivatives/qsmxt/`.
+    pub(super) shared: Option<super::step_store::StepStore>,
+}
+
+/// What the scan supplies rather than a step writes: where it is never changes.
+fn is_input(item: &Item) -> bool {
+    matches!(item, Item::AcquiredPhase(_) | Item::AcquiredMagnitude(_) | Item::AcquiredReal(_) | Item::AcquiredImaginary(_)
+        | Item::CoilPhase(..) | Item::CoilMagnitude(..) | Item::SuppliedMask | Item::MeseMagnitude(_) | Item::SuppliedR2
+        | Item::SuppliedR2prime | Item::SuppliedChi | Item::SuppliedSegmentation)
 }
 
 impl FileStore<'_> {
-    /// Where `item` is kept, when it has a place.
+    /// Where `item` is kept, when it has a place: in a variant's run, where the step store has it
+    /// once the run has written or reused it; otherwise its place among the run's outputs.
     pub(super) fn path(&self, item: &Item) -> Option<PathBuf> {
+        if let Some(p) = self.shared.as_ref().filter(|_| !is_input(item)).and_then(|s| s.located(item)) {
+            return Some(p.clone());
+        }
+        self.default_path(item)
+    }
+
+    /// Where `item` is published, when it is among the run's published outputs (not under
+    /// `workflow/`).
+    fn published_path(&self, item: &Item) -> Option<PathBuf> {
+        let p = self.default_path(item)?;
+        let rel = p.strip_prefix(&self.output.output_dir).ok()?;
+        (!rel.starts_with("workflow")).then_some(p)
+    }
+
+    /// Where `item` goes when the step being computed writes it: in a variant's run, the step's
+    /// folder in the store.
+    fn write_path(&mut self, item: &Item) -> Option<PathBuf> {
+        let default = self.default_path(item)?;
+        match self.shared.as_mut() {
+            Some(s) if s.current.is_some() && !is_input(item) => s.write_path(item, default.file_name()?),
+            _ => self.path(item),
+        }
+    }
+
+    /// Where `item` is kept among the run's own outputs, when it has a place.
+    pub(super) fn default_path(&self, item: &Item) -> Option<PathBuf> {
         let (o, key) = (&self.output, &self.run.key);
         let echo = |n: usize| self.run.echoes.get(n.checked_sub(1)?);
         let pass = |p: EnginePass, main: PathBuf, reliable: PathBuf| match p {
@@ -292,13 +329,19 @@ impl StageStore for FileStore<'_> {
 
     fn begin(&mut self, meta: &RunMetadata) -> crate::Result<()> {
         self.meta = Some(meta.clone());
-        restore_working_grid(self.run, &self.output, &mut self.state, &self.state_path)?;
+        // A variant's run never returns its outputs to the acquired grid in place: nothing to undo.
+        if self.shared.is_none() {
+            restore_working_grid(self.run, &self.output, &mut self.state, &self.state_path)?;
+        }
         // A run left on the axial grid it was resampled to names its outputs in that space (#275).
         let space = published_space(self.config, meta);
         if self.state.space.as_deref() != space {
             // Every output of the last run is under the other names: nothing cached can be found,
-            // and nothing under those names may stay beside the new ones.
-            self.state.remove_recorded_outputs(&self.state_path);
+            // and nothing under those names may stay beside the new ones (a variant's are in the
+            // shared store, which keeps them).
+            if self.shared.is_none() {
+                self.state.remove_recorded_outputs(&self.state_path);
+            }
             self.state.completed_steps.retain(|step, _| step == "load");
             self.state.space = space.map(str::to_string);
             self.state.save(&self.state_path)?;
@@ -370,7 +413,27 @@ impl StageStore for FileStore<'_> {
     }
 
     fn cached(&mut self, step: &str, key: &str) -> bool {
-        self.state.is_step_cached_with_hash(step, Some(key))
+        let Some(shared) = self.shared.as_mut() else {
+            return self.state.is_step_cached_with_hash(step, Some(key));
+        };
+        // A variant's run: the store decides (done under this very key), and the variant keeps
+        // its published maps as links to it.
+        let Some(reused) = shared.cached(step, key) else { return false };
+        let published: Vec<(PathBuf, PathBuf)> = reused.items.iter()
+            .filter_map(|(item, f)| Some((f.clone(), self.published_path(item)?))).collect();
+        for (stored, to) in published {
+            if let Err(e) = super::step_store::publish(&stored, &to) {
+                log::warn!(target: LOG_TARGET, "{}: could not publish {}: {e}", self.run.key, to.display());
+                return false;
+            }
+        }
+        self.state.mark_completed_with_metadata(step, reused.files, Some(key.to_string()), reused.metadata);
+        self.state.set_decisions(step, &reused.decisions);
+        self.state.save(&self.state_path).is_ok()
+    }
+
+    fn chained_keys(&self) -> bool {
+        self.shared.is_some()
     }
 
     fn start(&mut self, step: &str) {
@@ -393,10 +456,10 @@ impl StageStore for FileStore<'_> {
             self.metadata = Some(serde_json::json!({ "volumes": volumes }));
             return Ok(());
         }
-        if self.step.as_deref() == Some("output_space") && !self.working_grid_kept {
+        if self.step.as_deref() == Some("output_space") && !self.working_grid_kept && self.shared.is_none() {
             self.keep_working_grid_copies()?;
         }
-        let Some(path) = self.path(&item) else {
+        let Some(path) = self.write_path(&item) else {
             match item {
                 Item::QsmartIntermediate(_, name) =>
                     log::warn!(target: LOG_TARGET, "QSMART reported an intermediate QSMxT has no name for ({name}); not saved"),
@@ -475,7 +538,18 @@ impl StageStore for FileStore<'_> {
     }
 
     fn discard(&mut self, step: &str, outputs: &[Item]) -> crate::Result<()> {
-        for path in outputs.iter().filter_map(|i| self.path(i)) {
+        // A variant's run: the store's files are shared and stay; the variant drops its own.
+        if self.shared.is_some() {
+            for item in outputs {
+                if let Some(p) = self.published_path(item).filter(|p| p.exists()) {
+                    fs_err::remove_file(&p)?;
+                }
+                if let Some(s) = self.shared.as_mut() {
+                    s.forget(item);
+                }
+            }
+        }
+        for path in outputs.iter().filter(|_| self.shared.is_none()).filter_map(|i| self.path(i)) {
             if path.exists() {
                 fs_err::remove_file(&path)?;
             }
@@ -516,7 +590,7 @@ impl StageStore for FileStore<'_> {
     fn record(&mut self, c: &Completed<'_>) -> crate::Result<()> {
         let mut inputs: Vec<PathBuf> = c.inputs.iter().filter_map(|i| self.path(i)).collect();
         let mut outputs: Vec<PathBuf> = c.outputs.iter().filter_map(|i| self.path(i)).collect();
-        if c.step == "output_space" {
+        if c.step == "output_space" && self.shared.is_none() {
             if !self.working_grid_kept {
                 self.keep_working_grid_copies()?;
             }
@@ -565,6 +639,19 @@ impl StageStore for FileStore<'_> {
                 }
             }
         }
+        // A variant's run: the step's folder in the store is complete, and its published maps are
+        // linked into the variant.
+        let pairs: Vec<(Item, PathBuf)> = c.outputs.iter().filter_map(|i| Some((*i, self.path(i)?))).collect();
+        if let Some(shared) = self.shared.as_mut() {
+            if let Some(key_file) = shared.complete(c.step, c.key, &pairs, c.decisions, self.metadata.as_ref())? {
+                outputs.push(key_file);
+            }
+            for (item, stored) in &pairs {
+                if let Some(to) = self.published_path(item) {
+                    super::step_store::publish(stored, &to)?;
+                }
+            }
+        }
         self.state.mark_completed_with_metadata(c.step, outputs, Some(c.key.to_string()), self.metadata.take());
         self.state.set_inputs(c.step, inputs);
         self.state.set_decisions(c.step, c.decisions);
@@ -572,6 +659,9 @@ impl StageStore for FileStore<'_> {
     }
 
     fn finish(&mut self) -> crate::Result<()> {
+        if let Some(s) = self.shared.as_mut() {
+            s.release();
+        }
         self.state.mark_run_complete(self.config);
         self.state.save(&self.state_path)
     }

@@ -202,6 +202,13 @@ pub trait StageStore {
     /// The key `step` was last recorded under, if it is recorded.
     fn recorded_key(&mut self, step: &str) -> Option<String>;
 
+    /// Whether this store is shared between configurations, and so keys every step on what it
+    /// reads too ([`crate::cache::chained_key`]): `qsmxt run --variant`'s step store. Off, a step
+    /// is keyed on its own parameters and the configuration it reads, as always.
+    fn chained_keys(&self) -> bool {
+        false
+    }
+
     /// Whether `step`'s outputs are kept under `key`. A step recorded under another key is stale,
     /// and so is every recorded step that read what it wrote.
     fn cached(&mut self, step: &str, key: &str) -> bool;
