@@ -392,7 +392,7 @@ fn the_default_graph_in_mermaid() {
     let g = graph(&PipelineConfig::default(), &facts());
     let expected = r#"flowchart TD
     load["Load"]
-    scale_phase["Phase scaling"]
+    scale_phase["Phase scaling<br/><small>only when the phase is not in radians</small>"]
     inhomog["Inhomogeneity correction<br/><i>makehomogeneous</i><br/><small>each echo</small>"]
     magnitude["Combined magnitude<br/><i>root sum of squares</i><br/><small>of the corrected echoes</small>"]
     mask["Brain mask<br/><small>phase quality: Otsu threshold, dilation, hole-filling, erosion</small>"]
@@ -401,12 +401,12 @@ fn the_default_graph_in_mermaid() {
     invert["Dipole inversion<br/><i>iLSQR</i>"]
     reference["Referencing<br/><i>mean</i>"]
     load -->|"Phase (as acquired)"| scale_phase
-    load -->|"Magnitude"| inhomog
+    load -->|"Magnitude (as acquired)"| inhomog
     inhomog -->|"Inhomogeneity-corrected magnitude"| magnitude
     scale_phase -->|"Phase"| mask
     inhomog -->|"Inhomogeneity-corrected magnitude"| mask
     scale_phase -->|"Phase"| unwrap
-    load -->|"Magnitude"| unwrap
+    load -->|"Magnitude (as acquired)"| unwrap
     mask -->|"Brain mask"| unwrap
     unwrap -->|"Total field, Field mask"| bgremove
     bgremove -->|"Local field, Local field mask"| invert
@@ -424,6 +424,8 @@ fn the_default_graph_in_mermaid() {
     reference --> reference_out1
     reference_out2(["Susceptibility support (desc-qsm_mask)"])
     reference --> reference_out2
+    classDef conditional stroke-dasharray: 2 3
+    class scale_phase conditional
 "#;
     assert_eq!(g.to_mermaid(), expected);
 }
@@ -492,7 +494,7 @@ fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: Memory
         assert_eq!(&planned.algorithm, algorithm, "{step}");
     }
     // What the plan says each step reads and writes, for a run on this grid.
-    let details = step_details(&plan, &plan.config, facts, Some(meta.source_geometry.is_some()));
+    let details = step_details(&plan, &plan.config, &super::with_phase_units(facts, &meta), Some(meta.source_geometry.is_some()));
     for (step, inputs, outputs) in &store.completed {
         let at = plan.steps.iter().position(|s| &s.name == step).unwrap();
         let planned = &details[at];
@@ -752,7 +754,8 @@ fn box_text_wraps_and_svg_escapes() {
 #[test]
 fn the_graph_as_text() {
     let text = graph(&PipelineConfig::default(), &facts()).to_text();
-    assert!(text.starts_with(" 1 Load\n 2 Phase scaling\n     ← 1 Load: Phase (as acquired)\n"), "{text}");
+    assert!(text.starts_with(concat!(" 1 Load\n 2 Phase scaling\n     only when the phase is not in radians\n",
+                                     "     ← 1 Load: Phase (as acquired)\n")), "{text}");
     assert!(text.contains(concat!(
         " 7 Background-field removal · V-SHARP\n",
         "     SMV kernel radii from 12 to 2 mm in 1 mm steps\n",
@@ -761,7 +764,7 @@ fn the_graph_as_text() {
     assert!(text.contains(concat!(
         " 3 Inhomogeneity correction · makehomogeneous\n",
         "     each echo\n",
-        "     ← 1 Load: Magnitude\n",
+        "     ← 1 Load: Magnitude (as acquired)\n",
         " 4 Combined magnitude · root sum of squares\n",
         "     of the corrected echoes\n",
         "     ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude\n",
@@ -853,7 +856,8 @@ fn a_box_the_runs_set_up_differently_lists_each_way() {
 fn the_key_lists_only_the_styles_drawn() {
     let mut config = PipelineConfig::default();
     config.pipeline.axial_resampling = true;
-    let f = facts();
+    // Phase known to be in radians, so no phase scaling drawn as conditional.
+    let f = ScanFacts { phase_in_radians: Some(true), ..facts() };
     let plain = pipeline_graph_on(&crate::plan::plan(&config, &f), &config, &f, Some(false));
     assert!(plain.layout().key.is_empty());
     assert!(!plain.to_svg().contains("class=\"g-key\""));
@@ -998,7 +1002,7 @@ fn a_windowed_resampled_graph_in_mermaid() {
         "    inhomog -->|\"Inhomogeneity-corrected magnitude\"| magnitude\n",
         "    resample_axial -->|\"Phase\"| mask\n",
         "    class tukey_window,resample_axial optional\n",
-        "    class resample_axial,output_space conditional\n",
+        "    class scale_phase,resample_axial,output_space conditional\n",
     ] {
         assert!(text.contains(line), "{line}\n{text}");
     }
