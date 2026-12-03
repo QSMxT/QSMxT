@@ -2,7 +2,7 @@
 import type { Candidate } from "../../compare.ts";
 import type { Plane } from "../../nifti.ts";
 import { CompareView } from "../../compare.ts";
-import { differsOf, type Recon } from "../../recon.ts";
+import { settingsBetween, type Recon } from "../../recon.ts";
 import { popupMenu, runLabel } from "../../runhead.ts";
 import { paintTile, percentileWindow } from "../../qcgrid.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
@@ -61,12 +61,10 @@ export function differPanel(v: RunView): HTMLElement {
     box.replaceChildren(head, el("p", "muted", "Not available here."), ...(link ? [link] : []));
     return box;
   }
-  void Promise.all(recons.map((r) => differsOf(diff, r))).then((lists) => {
-    const paths = new Map<string, { label: string; from: string }>();
-    for (const l of lists) for (const d of l ?? []) if (!paths.has(d.path)) paths.set(d.path, { label: d.label, from: d.from });
+  // Between the reconstructions themselves (each one's recorded configuration against the first's).
+  void settingsBetween(diff, recons, v.state.bidsDir).then((between) => {
     const rows: HTMLElement[] = [];
-    for (const [path, { label, from }] of paths) {
-      const values = lists.map((l) => l?.find((d) => d.path === path)?.to ?? from);
+    for (const { path, label, values } of between ?? []) {
       if (new Set(values).size < 2) continue;
       const div = el("div", "differs-row");
       div.title = path;
@@ -75,12 +73,12 @@ export function differPanel(v: RunView): HTMLElement {
         const line = el("div", "differs-val");
         const dot = el("span", "recon-dot");
         dot.style.background = recons[i].colour;
-        line.append(dot, `${recons[i].name}: ${value}${value === from ? " (default)" : ""}`);
+        line.append(dot, `${recons[i].name}: ${value}`);
         div.append(line);
       });
       rows.push(div);
     }
-    box.replaceChildren(head, ...(rows.length ? rows : [el("p", "muted", lists.some((l) => !l) ? "A recorded configuration could not be read." : "The same settings.")]), ...(link ? [link] : []));
+    box.replaceChildren(head, ...(rows.length ? rows : [el("p", "muted", !between ? "A recorded configuration could not be read." : "The same settings.")]), ...(link ? [link] : []));
   });
   return box;
 }
@@ -174,7 +172,7 @@ export async function sliceCanvas(v: RunView, o: Output, plane: Plane): Promise<
   if (!t) return undefined;
   const canvas = el("canvas");
   canvas.width = canvas.height = 240;
-  const [min, max] = o.kind === "chi" ? [-0.1, 0.1] : percentileWindow(t.slice.values) ?? [0, 1];
+  const [min, max] = o.kind === "chi" ? [-0.1, 0.1] : percentileWindow(t.slice.values, o.kind) ?? [0, 1];
   paintTile(canvas, t, min, max);
   return canvas;
 }

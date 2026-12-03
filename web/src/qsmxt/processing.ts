@@ -7,6 +7,8 @@
  */
 import { indexSteps, runStatus, statusText, type StepIndex, type Output, type PlannedStep, type RunState, type Step } from "../model/types.ts";
 import { seconds } from "./runtabs.ts";
+import { mainOutput, NII } from "../model/pick.ts";
+export { runSteps, stepOutput } from "../model/pick.ts";
 import { runLabel } from "./runhead.ts";
 import { el } from "../app/dom.ts";
 
@@ -45,20 +47,6 @@ export interface ProcessingHost {
   inRun?(run: string): boolean;
 }
 
-/**
- * A run's steps in order: its plan's (every step it will take), with any step it took that the
- * plan did not list after the planned one before it; without a plan, the steps taken.
- */
-export function runSteps(state: RunState, run: string): PlannedStep[] {
-  const out: PlannedStep[] = (state.plans?.[run] ?? []).map((p) => ({ ...p }));
-  let at = -1;
-  for (const s of state.steps.filter((x) => x.run === run)) {
-    const i = out.findIndex((x) => x.step === s.step);
-    if (i >= 0) at = i;
-    else out.splice(++at, 0, { step: s.step, label: s.label });
-  }
-  return out;
-}
 
 /** What a run's step is at: its record of it, else pending (or skipped, the run over). */
 export function nodeState(state: RunState, run: string, step: string, index: StepIndex = indexSteps(state)): { state: NodeState; record?: Step } {
@@ -73,19 +61,6 @@ export function nodeState(state: RunState, run: string, step: string, index: Ste
   return { state: "done", record };
 }
 
-const STEP_KIND: Record<string, string> = { mask: "mask", bgremove: "field", unwrap: "field", invert: "chi", reference: "chi", magnitude: "magnitude", scale_phase: "phase" };
-
-/** Of a step's outputs (its images), its main or final one: the published, else by the step's kind, else its last image. */
-function mainOutput(outs: Output[], step: string): Output | undefined {
-  return outs.find((o) => o.published && o.kind === "chi") ?? outs.find((o) => o.kind === STEP_KIND[step]) ?? outs.filter((o) => o.published).pop() ?? outs[outs.length - 1];
-}
-
-const NII = /\.nii(\.gz)?$/i;
-
-/** Of a step's outputs, its main or final one: the published, else by the step's kind, else its last image. */
-export function stepOutput(state: RunState, run: string, step: string): Output | undefined {
-  return mainOutput(state.outputs.filter((o) => o.run === run && o.step === step && NII.test(o.path)), step);
-}
 
 /** Each run's step's images, indexed once per render. */
 function indexOutputs(state: RunState): (run: string, step: string) => Output | undefined {
@@ -227,7 +202,9 @@ export class ProcessingTable {
       });
       line.append(pill);
     }
-    if (!steps.length) line.append(el("span", "muted", outside ? "— not in this run" : status === "queued" ? "waiting to start" : text));
+    // Waiting to start: only a run of the run going that has not started yet.
+    const queued = status === "queued" && !state.saved && !state.finished && (this.host?.inRun?.(run) ?? true);
+    if (!steps.length) line.append(el("span", "muted", outside ? "— not in this run" : queued ? "waiting to start" : text));
     strip.append(line);
     tr.append(strip);
     tr.addEventListener("click", (e) => this.host?.choose(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));

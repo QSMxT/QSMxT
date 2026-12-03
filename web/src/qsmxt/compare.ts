@@ -4,7 +4,7 @@
  * window/level (a contrast change in one is made in all). Each pane shows the value under the
  * crosshair, and one ROI control gives each pane's statistics over the same region.
  */
-import { NiivueView } from "../app/niivueview.ts";
+import { loadLayers, NiivueView } from "../app/niivueview.ts";
 import { shownPaths } from "../app/paths.ts";
 import type { View } from "../app/viewers.ts";
 import { Probe, RoiControl } from "./probe.ts";
@@ -137,7 +137,7 @@ export class CompareView implements View {
     if (!c.output || p.view) return;
     const output = c.output;
     const view = new NiivueView("view-niivue compare-niivue", { isColorbar: false });
-    const probe = new Probe(view.nv, {
+    const probe = new Probe(view, {
       units: () => output.units ?? undefined,
       quantity: () => (output.kind === "chi" ? (c.minus ? "Δχ" : "χ") : undefined),
       maskLayer: () => undefined,
@@ -161,16 +161,23 @@ export class CompareView implements View {
         if (p.view !== view) return;
         note.hidden = true;
         view.element.hidden = false;
-        await view.load([{ name: output.path.split("/").pop()!, bytes, ...style }]);
-        // A difference: blue (B larger) through black (the same) to red (A larger).
-        if (c.minus) {
-          await view.whenReady((nv) => {
+        const layers = [{ name: output.path.split("/").pop()!, bytes, ...style }];
+        // Loaded again on a new NiiVue, should the context pool park the pane.
+        await view.show(async (nv) => {
+          await loadLayers(nv, layers);
+          // A difference: blue (B larger) through black (the same) to red (A larger).
+          if (c.minus) {
             nv.addColormap("qsmxt-diff", { R: [70, 0, 255], G: [130, 0, 70], B: [255, 0, 40], A: [255, 255, 255], I: [0, 128, 255] });
             const v = nv.volumes[0];
             if (v) nv.setColormap(v.id, "qsmxt-diff");
-          });
-        }
+          }
+        });
         this.options.ready?.(view.nv);
+        // A new NiiVue (parked, then back): its settings and links again.
+        view.onAttach((nv) => {
+          this.options.ready?.(nv);
+          this.relinkSoon();
+        });
         this.relinkSoon();
       } catch {
         if (p.view !== view) return;

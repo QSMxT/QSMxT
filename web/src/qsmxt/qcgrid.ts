@@ -40,12 +40,16 @@ export interface GridHost {
   hover?(run: string | undefined): void;
   /** A tile's click: selects its run (alone, added or a range); without it, a click opens it. */
   select?(run: string, mode: "only" | "toggle" | "range"): void;
+  /** A marquee dragged over tiles: selects their runs (alone, or added with Ctrl/Shift). */
+  selectMany?(runs: string[], add: boolean): void;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
   sidebar?: boolean;
   /** A run's outputs besides the run's own (its inputs, listed under Load). */
   extraOutputs?(run: string): Output[];
+  /** Run `run`'s output furthest along its pipeline in results folder `source` (a reconstruction chosen). */
+  furthest?(run: string, source: string | undefined): Output | undefined;
 }
 
 /** Volumes kept read (χ maps and masks): the most recently drawn. */
@@ -57,8 +61,6 @@ const KEY = "qsmxt-qc-grid";
 interface Settings {
   plane: Plane;
   fraction: number;
-  min: number;
-  max: number;
   outline: boolean;
   /** The tiles' size: small, medium, large. */
   size?: "fit" | "s" | "m" | "l";
@@ -71,6 +73,8 @@ export interface Column {
   label?: string;
   echo?: number;
   source?: string;
+  /** Each run's output furthest along its pipeline (of `source`), whatever its label (GridHost.furthest). */
+  furthest?: boolean;
 }
 
 /** The window an output is first shown with: χ in ppm, a mask 0–1, else from the first tile. */
@@ -92,14 +96,14 @@ export class QcGrid implements View {
   private readonly volumes = new Map<string, Volume | null>();
   private readonly observer: IntersectionObserver;
   private readonly visible = new Set<HTMLElement>();
-  private settings: Settings = { plane: "axial", fraction: 0.5, min: -0.1, max: 0.1, outline: false };
+  private settings: Settings = { plane: "axial", fraction: 0.5, outline: false };
   private queue: Promise<void> = Promise.resolve();
   private drawn = new WeakMap<HTMLElement, string>();
 
   constructor(private readonly host: GridHost, private readonly state: RunState) {
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Settings> | null;
-      if (saved) this.settings = { ...this.settings, ...saved, outline: false };
+      if (saved) this.settings = { ...this.settings, plane: saved.plane ?? this.settings.plane, fraction: saved.fraction ?? this.settings.fraction, size: saved.size, output: saved.output };
       // The outline is off unless turned on in this session.
       this.settings.outline = sessionStorage.getItem(`${KEY}-outline`) === "1";
     } catch {}
@@ -111,11 +115,62 @@ export class QcGrid implements View {
       this.drawVisible();
     }, { root: this.tiles, rootMargin: "200px" });
     // The window kept from before, for the output it was of.
-    if (this.settings.output) this.windows.set(this.settings.output, [this.settings.min, this.settings.max]);
+    // The windows set by hand for this dataset (automatic ones are never kept).
+    this.readUserWindows();
     this.toolbar();
+    this.marquee();
     this.fit.observe(this.tiles);
     this.element.append(this.colourbarBox, this.tiles);
     this.build();
+  }
+
+  /**
+   * A box dragged over the tiles (from a tile or between them) selects the runs it touches; with
+   * Ctrl or Shift, adds them. A plain click stays a click.
+   */
+  private marquee(): void {
+    if (!this.host.selectMany) return;
+    let start: { x: number; y: number; add: boolean } | undefined;
+    let box: HTMLElement | undefined;
+    let swallow = false;
+    const end = () => {
+      box?.remove();
+      box = undefined;
+      start = undefined;
+    };
+    this.tiles.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("input, select, a")) return;
+      start = { x: e.clientX, y: e.clientY, add: e.ctrlKey || e.metaKey || e.shiftKey };
+      swallow = false;
+    });
+    this.tiles.addEventListener("pointermove", (e) => {
+      if (!start || !(e.buttons & 1)) return end();
+      if (!box && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
+      if (!box) {
+        box = el("div", "qc-marquee");
+        document.body.append(box);
+        this.tiles.setPointerCapture(e.pointerId);
+      }
+      const [l, r] = [Math.min(start.x, e.clientX), Math.max(start.x, e.clientX)];
+      const [t, b] = [Math.min(start.y, e.clientY), Math.max(start.y, e.clientY)];
+      Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
+      const runs = [...this.tiles.querySelectorAll<HTMLElement>(".qc-tile")].filter((tile) => {
+        const q = tile.getBoundingClientRect();
+        return q.right >= l && q.left <= r && q.bottom >= t && q.top <= b;
+      }).map((tile) => tile.dataset.run!);
+      this.host.selectMany?.(runs, start.add);
+    });
+    this.tiles.addEventListener("pointerup", () => {
+      swallow = !!box;
+      end();
+    });
+    this.tiles.addEventListener("pointercancel", end);
+    // The click that ends a drag is not a click on a tile (nor between them).
+    this.tiles.addEventListener("click", (e) => {
+      if (!swallow) return;
+      swallow = false;
+      e.stopPropagation();
+    }, true);
   }
 
   private save(): void {
@@ -270,82 +325,133 @@ export class QcGrid implements View {
       return false;
     }
   })();
-  /** Each kind of output's window (by label), shared by every column and run showing it. */
+  /**
+   * Each kind of output's window, shared by every column and run showing it: by its label and
+   * echo (`windowKey`), never one output's or echo's for another. Set by hand (kept for the
+   * dataset, `USER_WINDOWS`), fixed for χ and masks, else automatic (`autoWindows`, never kept).
+   */
   private readonly windows = new Map<string, [number, number]>();
-  /** The kinds whose window comes from the first tile drawn. */
-  private readonly autoWindows = new Set<string>();
+  /** The kinds whose window comes from the tiles drawn: the slices they have seen so far. */
+  private readonly autoWindows = new Map<string, Float32Array[]>();
+  /** The windows set by hand (this dataset's, by kind), kept across grids and visits. */
+  private readonly userWindows = new Set<string>();
 
   /** The columns every tile shows: the output chosen, then any added (Ctrl/Shift-click). */
   get columns(): Column[] {
-    return [{ label: this.settings.output, echo: this.echo, source: this.source }, ...this.extra];
+    return [{ label: this.settings.output, echo: this.echo, source: this.source, ...(this.furthestOn ? { furthest: true } : {}) }, ...this.extra];
   }
 
   private extra: Column[] = [];
+  /** Every tile on its run's output furthest along the pipeline (setFurthest), until an output is chosen. */
+  private furthestOn = false;
 
-  /** A kind of output's window: its own, else χ's and a mask's fixed one, else from a tile. */
-  private windowOf(label: string | undefined): [number, number] {
-    const key = label ?? "";
+  /** The label a column shows for run `run` (its own; furthest along, that run's output's). */
+  private labelOf(run: string, col: Column): string | undefined {
+    return col.furthest ? this.shownOutput(run, col)?.label : col.label;
+  }
+
+  /** The window key of what column `col` shows for run `run`: its output's label and echo. */
+  private keyOf(run: string, col: Column): string {
+    const o = this.shownOutput(run, col);
+    return windowKey(o?.label ?? this.labelOf(run, col), o ? echoOf(o.path) : col.echo);
+  }
+
+  /** The window keys the tiles show (each run's, each column's), for the window fields. */
+  private shownKeys(): string[] {
+    const runs = this.host.runs?.() ?? this.state.runs;
+    return [...new Set(this.columns.flatMap((c) => runs.map((r) => this.keyOf(r, c))))];
+  }
+
+  /** A kind's window: set by hand or computed already, else χ's or a mask's fixed one, else undefined (automatic, to come). */
+  private windowOf(key: string): [number, number] | undefined {
     const known = this.windows.get(key);
     if (known) return known;
-    const sample = this.sample(label);
-    const w = defaultWindow(sample);
+    const w = defaultWindow(this.sample(labelOfKey(key)));
     if (w) this.windows.set(key, w);
-    else this.autoWindows.add(key);
-    return w ?? [this.settings.min, this.settings.max];
+    else if (!this.autoWindows.has(key)) this.autoWindows.set(key, []);
+    return w;
   }
 
   /**
-   * A tile's window: the shared one for its kind, except an unreferenced χ map's (unless set by
-   * hand), from its own slice's percentiles, each run's offset being its own.
+   * A tile's window: its kind's; while that is still automatic and unknown, its own slice's; an
+   * unreferenced χ map's (unless set by hand) its own, each run's offset being its own.
    */
-  private tileWindow(label: string | undefined, values: Float32Array): [number, number] {
-    const key = label ?? "";
-    if (unreferenced(this.sample(label)) && !this.windows.has(key)) {
-      const w = percentileWindow(values);
-      if (w) return w;
-    }
-    return this.windowOf(label);
+  private tileWindow(key: string, values: Float32Array): [number, number] {
+    const sample = this.sample(labelOfKey(key));
+    if (unreferenced(sample) && !this.userWindows.has(key)) return percentileWindow(values, sample?.kind) ?? [-0.1, 0.1];
+    return this.windowOf(key) ?? percentileWindow(values, sample?.kind) ?? [0, 1];
   }
 
   private sample(label: string | undefined): Output | undefined {
     return this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
   }
 
+  /** The windows set by hand for this dataset, from the browser's storage. */
+  private readUserWindows(): void {
+    try {
+      const all = JSON.parse(localStorage.getItem(USER_WINDOWS) ?? "{}") as Record<string, [number, number]>;
+      const prefix = `${this.state.bidsDir}|`;
+      for (const [k, w] of Object.entries(all)) {
+        if (!k.startsWith(prefix)) continue;
+        this.windows.set(k.slice(prefix.length), w);
+        this.userWindows.add(k.slice(prefix.length));
+      }
+    } catch {}
+  }
+
+  /** A window set by hand (or, `w` undefined, back to automatic), kept for the dataset. */
+  private keepUserWindow(key: string, w: [number, number] | undefined): void {
+    try {
+      const all = JSON.parse(localStorage.getItem(USER_WINDOWS) ?? "{}") as Record<string, [number, number]>;
+      const k = `${this.state.bidsDir}|${key}`;
+      if (w) all[k] = w;
+      else delete all[k];
+      localStorage.setItem(USER_WINDOWS, JSON.stringify(all));
+    } catch {}
+  }
+
   /** The window fields (one pair per kind shown) and, when on, their colourbars. */
   private renderWindows(): void {
-    const labels = [...new Set(this.columns.map((c) => c.label ?? ""))];
+    const keys = this.shownKeys();
     const rows: HTMLElement[] = [];
     const bars: HTMLElement[] = [];
-    for (const label of labels) {
-      const [min, max] = this.windowOf(label);
+    for (const key of keys) {
+      const label = labelOfKey(key) ?? "";
+      const echo = key.split("#")[1];
+      const name = `${short(label || "χ")}${echo ? ` · echo ${echo}` : ""}`;
+      const [min, max] = this.windowOf(key) ?? [NaN, NaN];
       const set = (i: 0 | 1) => (v: number) => {
-        const w = [...this.windowOf(label)] as [number, number];
+        const w = [...(this.windowOf(key) ?? [0, 1])] as [number, number];
         w[i] = v;
-        this.windows.set(label, w);
-        this.autoWindows.delete(label);
-        if (label === (this.settings.output ?? "")) [this.settings.min, this.settings.max] = w;
+        this.windows.set(key, w);
+        this.autoWindows.delete(key);
+        this.userWindows.add(key);
+        this.keepUserWindow(key, w);
         this.renderWindows();
       };
-      const lo = this.number(min, `${label} window minimum`, set(0));
-      const hi = this.number(max, `${label} window maximum`, set(1));
-      lo.value = String(+min.toPrecision(4));
-      hi.value = String(+max.toPrecision(4));
+      const lo = this.number(min, `${name} window minimum`, set(0));
+      const hi = this.number(max, `${name} window maximum`, set(1));
+      lo.value = Number.isFinite(min) ? String(+min.toPrecision(4)) : "";
+      hi.value = Number.isFinite(max) ? String(+max.toPrecision(4)) : "";
       const auto = el("button", "run-copy", "Auto");
       auto.type = "button";
-      auto.title = "From the first tile's 2nd to 98th percentile";
+      auto.title = "From the tiles' own values (their non-zero voxels' percentiles)";
       auto.addEventListener("click", () => {
-        this.windows.delete(label);
-        this.autoWindows.add(label);
+        this.windows.delete(key);
+        this.userWindows.delete(key);
+        this.keepUserWindow(key, undefined);
+        this.autoWindows.set(key, []);
         this.drawn = new WeakMap();
         this.drawVisible();
+        this.renderWindows();
       });
       const row = el("div", "qc-window");
-      row.append(el("span", "qc-window-label", short(label || "χ")), lo, el("span", "", "to"), hi, auto);
+      row.append(el("span", "qc-window-label", name), lo, el("span", "", "to"), hi, auto);
       rows.push(row);
-      if (this.colourbars) {
+      if (this.colourbars && Number.isFinite(min)) {
         const units = this.sample(label)?.units;
         const bar = el("span", "qc-colourbar");
-        bar.append(el("span", "qc-window-label", short(label || "χ")), el("span", "", fmt(min)), el("span", "qc-ramp"), el("span", "", `${fmt(max)}${units ? ` ${units}` : ""}`));
+        bar.append(el("span", "qc-window-label", name), el("span", "", fmt(min)), el("span", "qc-ramp"), el("span", "", `${fmt(max)}${units ? ` ${units}` : ""}`));
         bars.push(bar);
       }
     }
@@ -370,6 +476,7 @@ export class QcGrid implements View {
   /** The output a run's tile shows (the echo chosen, for a per-echo output). */
   private shownOutput(run: string, column: Column = this.columns[0]): Output | undefined {
     const label = column.label;
+    if (column.furthest) return this.host.furthest?.(run, column.source);
     if (!label) return chiMap(this.state, run);
     const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, column.source));
     const echoed = all.filter((o) => echoOf(o.path) !== undefined);
@@ -401,10 +508,10 @@ export class QcGrid implements View {
    */
   setOutput(label: string, echo?: number, source?: string): void {
     this.source = source || undefined;
+    this.furthestOn = false;
     this.extra = [];
     if (this.settings.output !== label) {
       this.settings.output = label;
-      [this.settings.min, this.settings.max] = this.windowOf(label);
     }
     this.echo = echo;
     this.renderWindows();
@@ -417,6 +524,7 @@ export class QcGrid implements View {
    * each, side by side; again, it goes (unless it is the only one).
    */
   toggleColumn(label: string, echo?: number, source?: string): void {
+    this.furthestOn = false;
     const col: Column = { label, echo, source: source || undefined };
     const same = (c: Column) => c.label === col.label && (c.echo ?? 0) === (col.echo ?? 0) && (c.source ?? "") === (col.source ?? "");
     const cols = this.columns;
@@ -428,9 +536,24 @@ export class QcGrid implements View {
       this.settings.output = first.label;
       this.echo = first.echo;
       this.source = first.source;
-      [this.settings.min, this.settings.max] = this.windowOf(first.label);
       this.extra = rest;
     }
+    this.renderWindows();
+    this.rebuildTiles();
+    this.changed();
+  }
+
+  /**
+   * Every tile on its run's output furthest along the pipeline of results folder `source` (a
+   * reconstruction chosen): χ where it has been computed, else the local field, and so on. Tiles
+   * that show different outputs say which; a run going moves on as its steps finish.
+   */
+  setFurthest(source: string): void {
+    this.source = source || undefined;
+    this.furthestOn = true;
+    this.extra = [];
+    this.settings.output = undefined;
+    this.echo = undefined;
     this.renderWindows();
     this.rebuildTiles();
     this.changed();
@@ -492,14 +615,16 @@ export class QcGrid implements View {
     this.tiles.style.setProperty("--qc-cols", String(cols.length));
     // Each column's caption: its output, its echo, its pipeline (when they differ).
     const sources = new Set(cols.map((c) => c.source ?? ""));
-    const captions = cols.map((c) => [short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
+    const captions = cols.map((c) => [c.furthest ? "furthest along" : short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
     if (!runs.length) this.tiles.append(el("p", "qc-none muted", "No run matches the filter."));
+    // Furthest along: what each tile shows, said on the tiles when they differ.
+    const furthestLabels = new Set(cols[0]?.furthest ? runs.map((r) => this.labelOf(r, cols[0]) ?? "") : []);
     for (const run of runs) {
       const failed = (this.host.status?.(run) ?? runStatus(this.state, run)) === "failed";
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
-      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: its images (Ctrl/Shift-click: several runs' tiles)" : "Click: open it"}`;
+      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: select (Ctrl/Shift-click or drag a box: several) · double-click or Enter: open" : "Click: open it"}`;
       // A frame per column (one, unless more were added): each its output of this run.
       const frames = el("div", "qc-frames");
       let any = false;
@@ -517,11 +642,22 @@ export class QcGrid implements View {
         } else frames.append(frame);
       }
       const label = el("span", "qc-label", runLabel(run));
+      if (cols[0]?.furthest && furthestLabels.size > 1) {
+        const shows = this.labelOf(run, cols[0]);
+        if (shows) label.append(el("span", "qc-shows", ` · ${short(shows)}`));
+      }
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
       tile.append(frames, label);
-      if (this.host.select) tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
-      else tile.addEventListener("click", () => this.host.open(run));
+      if (this.host.select) {
+        tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
+        tile.addEventListener("dblclick", () => this.host.open(run));
+        tile.addEventListener("keydown", (e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          this.host.open(run);
+        });
+      } else tile.addEventListener("click", () => this.host.open(run));
       tile.addEventListener("contextmenu", (e) => {
         if (!this.host.context) return;
         e.preventDefault();
@@ -638,17 +774,29 @@ export class QcGrid implements View {
     }
   }
 
-  /** A column's window from this slice, when it is to come from the first tile: true (redraw). */
-  private autoFrom(col: Column, values: Float32Array): boolean {
-    const key = col.label ?? "";
-    if (!this.autoWindows.has(key) || unreferenced(this.sample(col.label))) return false;
-    const w = percentileWindow(values);
+  /**
+   * A kind's automatic window, from the slices of the first tiles drawn (up to `AUTO_TILES`,
+   * together): the non-zero voxels' percentiles, computed again as each comes. True when it
+   * changed (the tiles drawn again).
+   */
+  private autoFrom(key: string, values: Float32Array): boolean {
+    const seen = this.autoWindows.get(key);
+    const sample = this.sample(labelOfKey(key));
+    if (!seen || seen.length >= AUTO_TILES || unreferenced(sample)) return false;
+    seen.push(values);
+    const all = new Float32Array(seen.reduce((n, x) => n + x.length, 0));
+    let at = 0;
+    for (const x of seen) {
+      all.set(x, at);
+      at += x.length;
+    }
+    const w = percentileWindow(all, sample?.kind);
     if (!w) return false;
-    this.autoWindows.delete(key);
+    const was = this.windows.get(key);
     this.windows.set(key, w);
-    if (key === (this.settings.output ?? "")) [this.settings.min, this.settings.max] = w;
     this.renderWindows();
-    this.save();
+    // Close enough to the window the tiles have (a few percent of its span): no redraw.
+    if (was && Math.abs(was[0] - w[0]) + Math.abs(was[1] - w[1]) < 0.05 * (w[1] - w[0] || 1)) return false;
     this.drawn = new WeakMap();
     this.drawVisible();
     return true;
@@ -662,9 +810,10 @@ export class QcGrid implements View {
     const maskVolume = await this.volume(this.brainMask(run)?.path);
     const mask = maskVolume && maskVolume.dims.join() === chi.dims.join() ? maskVolume : undefined;
     const tile_ = tileSliceOf({ dims: chi.dims, slice: (p, i) => headerSlice(chi, p, i) }, mask, plane, fraction);
-    this.windowOf(col.label);
-    if (this.autoFrom(col, tile_.slice.values)) return true;
-    const [min, max] = this.tileWindow(col.label, tile_.slice.values);
+    const key = this.keyOf(run, col);
+    this.windowOf(key);
+    if (this.autoFrom(key, tile_.slice.values)) return true;
+    const [min, max] = this.tileWindow(key, tile_.slice.values);
     if (!current()) return false;
     paintTile(canvas, tile_, min, max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
     return false;
@@ -677,9 +826,10 @@ export class QcGrid implements View {
     const { plane, fraction, outline } = this.settings;
     const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
     if (!current()) return false;
-    this.windowOf(col.label);
-    if (this.autoFrom(col, t.slice.values)) return true;
-    const [min, max] = this.tileWindow(col.label, t.slice.values);
+    const key = this.keyOf(run, col);
+    this.windowOf(key);
+    if (this.autoFrom(key, t.slice.values)) return true;
+    const [min, max] = this.tileWindow(key, t.slice.values);
     if (!current()) return false;
     paintTile(canvas, t, min, max, outline ? t.mask : undefined);
     return false;
@@ -720,10 +870,27 @@ export function tileSliceOf(image: { dims: [number, number, number]; slice: (pla
 }
 
 /** A slice's 2nd to 98th percentile (its nonzero values), for a window. */
-export function percentileWindow(values: Float32Array): [number, number] | undefined {
+export function percentileWindow(values: Float32Array, kind?: string): [number, number] | undefined {
   const v = Array.from(values).filter((x) => Number.isFinite(x) && x !== 0).sort((a, b) => a - b);
-  return v.length ? [v[Math.floor(v.length * 0.02)], v[Math.floor(v.length * 0.98)]] : undefined;
+  if (!v.length) return undefined;
+  const at = (p: number) => v[Math.min(v.length - 1, Math.floor(v.length * p))];
+  // A magnitude from black; others (fields, χ) their 1st to 99.5th percentile.
+  return kind === "magnitude" ? [0, at(0.995)] : [at(0.01), at(0.995)];
 }
+
+/** A window key: an output's label and its echo (each echo its own window). */
+function windowKey(label: string | undefined, echo: number | undefined): string {
+  return `${label ?? ""}#${echo ?? ""}`;
+}
+
+function labelOfKey(key: string): string | undefined {
+  return key.slice(0, key.lastIndexOf("#")) || undefined;
+}
+
+/** How many tiles' slices an automatic window is computed from (together). */
+const AUTO_TILES = 4;
+/** The windows set by hand, by dataset and kind (localStorage). */
+const USER_WINDOWS = "qsmxt-qc-windows";
 
 /** Draws a tile: its crop fitted in a square (the voxels' aspect kept) on black, `edge` (a
  * mask's slice) as a thin outline over it. */

@@ -1,12 +1,14 @@
 /**
- * The runs chosen in the Data view: one list, shared by its table (rows marked), tiles (marked,
- * and which show), viewer (one run, or several side by side) and its "Clear". Chosen runs are
+ * The runs selected in the Data view: one list, shared by its table (rows marked, their
+ * checkboxes), tiles (marked), the toolbar's "N selected · Run pipeline… · Clear" and the
+ * right-click menus. Selecting opens nothing: Open (a double-click, Enter, or the menu's Open)
+ * shows the selection, one run's viewer or several side by side (`viewMode`). Selected runs are
  * always among those shown (the table's filtered rows), in their order.
  */
 export type ChooseMode = "only" | "toggle" | "range";
 
-/** What the Data view's top panel shows for a selection: every run's tiles, one run's viewer,
- * or several runs' viewers side by side. One at a time. */
+/** What the Data view's top panel shows when runs are opened: every run's tiles (none), one
+ * run's viewer, or several runs' viewers side by side. One at a time. */
 export type ViewMode = "grid" | "single" | "multi";
 
 export function viewMode(chosen: readonly string[]): ViewMode {
@@ -34,11 +36,10 @@ export class Selection {
   }
 
   /**
-   * Run `run` clicked: alone ("only"; clicked again when alone: none), added or taken away
-   * ("toggle", Ctrl), or every run from the last clicked to it ("range", Shift).
+   * Run `run` clicked: alone ("only"), added or taken away ("toggle", Ctrl), or every run from the
+   * last clicked to it ("range", Shift).
    */
   choose(run: string, mode: ChooseMode = "only"): void {
-    if (mode === "only" && this.chosen.size === 1 && this.chosen.has(run)) return this.clear();
     if (mode === "toggle") {
       if (this.chosen.has(run)) this.chosen.delete(run);
       else this.chosen.add(run);
@@ -53,6 +54,17 @@ export class Selection {
   set(run: string): void {
     this.chosen = new Set([run]);
     this.anchor = run;
+  }
+
+  /** Runs `runs` (a marquee's, a drag over rows): alone, or added to those selected (`add`). */
+  select(runs: string[], add = false): void {
+    const keep = add ? [...this.chosen] : [];
+    this.chosen = new Set([...keep, ...runs.filter((r) => this.shown.includes(r))]);
+  }
+
+  /** Every run shown. */
+  all(): void {
+    this.chosen = new Set(this.shown);
   }
 
   /** None chosen. */

@@ -46,7 +46,10 @@ const LUT = { R: [0, 255, 79, 245], G: [0, 77, 209, 196], B: [0, 77, 232, 107], 
 export class MaskViewer {
   private readonly view = new NiivueView("view-niivue mask-viewer", { isColorbar: false }, (nv) => nv.setInterpolation(true));
   readonly element = this.view.element;
-  readonly nv: Niivue = this.view.nv;
+  /** Its NiiVue: the view is pinned in the context pool (painting by hand would not survive a new one). */
+  get nv(): Niivue {
+    return this.view.nv;
+  }
   private current: MaskVolume | undefined;
   private pinned: Uint8Array | undefined;
   private overlay: NVImage | undefined;
@@ -61,6 +64,7 @@ export class MaskViewer {
   onSlice: ((z: number) => void) | undefined;
 
   constructor() {
+    this.view.pinned = true;
     this.nv.onLocationChange = (location: unknown) => {
       const vox = (location as { vox?: number[] }).vox;
       if (vox && this.onSlice) this.onSlice(vox[2]);

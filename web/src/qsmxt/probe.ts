@@ -5,6 +5,7 @@
  * drawn over the image (green). Statistics are of the bottom layer (the image), in its own units.
  */
 import type { Niivue } from "@niivue/niivue";
+import type { NiivueSource } from "../app/niivueview.ts";
 import { el } from "../app/dom.ts";
 
 
@@ -143,16 +144,32 @@ export class Probe {
   private askedForMask = false;
 
   /** `control`: a shared ROI control (Compare); without one the probe shows its own. */
-  constructor(private readonly nv: Niivue, private readonly source: ProbeSource, control?: RoiControl) {
+  /** `view`: the NiiVue view probed (its NiiVue asked for each time: the context pool may give it a new one). */
+  constructor(private readonly view: NiivueSource, private readonly source: ProbeSource, control?: RoiControl) {
     this.value.title = "The image's value under the crosshair";
     this.control = control ?? new RoiControl();
     this.unlisten = this.control.onChange(() => this.refresh());
     this.result.setAttribute("aria-live", "polite");
     this.element.append(this.value, ...(control ? [] : [this.control.element]), this.result);
+    this.listen(view.nv);
+    // A new NiiVue for the view (it was parked): listened to again.
+    this.unattach = view.onAttach((nv) => {
+      this.listen(nv);
+      this.refresh();
+    });
+    this.render();
+  }
+
+  private readonly unattach: () => void;
+
+  private get nv(): Niivue {
+    return this.view.nv;
+  }
+
+  private listen(nv: Niivue): void {
     nv.onLocationChange = () => this.later();
     // A new image (another output): its value and statistics.
     nv.onImageLoaded = () => this.later();
-    this.render();
   }
 
   private get roi(): RoiShape {
@@ -296,6 +313,7 @@ export class Probe {
   dispose(): void {
     cancelAnimationFrame(this.frame);
     this.unlisten();
+    this.unattach();
     this.nv.onLocationChange = () => {};
     this.nv.onImageLoaded = () => {};
   }

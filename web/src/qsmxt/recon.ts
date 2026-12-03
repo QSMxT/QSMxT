@@ -5,7 +5,7 @@
  * that differ from QSMxT's defaults (`pipelines.diff`).
  */
 import { runStatus, type RunState } from "../model/types.ts";
-import { fromPage, toPage, type ReconKind, type Reconstruction, type ResultsList, type SettingDiff } from "../protocol/index.ts";
+import { toPage, type PipelineRef, type ReconKind, type Reconstruction, type ResultsList, type SettingDiff } from "../protocol/index.ts";
 
 /** One colour per reconstruction, in their order (dots, plots, compare columns). */
 export const RECON_COLOURS = ["#9d6bff", "#4cc38a", "#5aa9ff", "#f5c46b", "#ff8fa3", "#66d9e8", "#c3a6ff", "#a3e635"];
@@ -87,25 +87,73 @@ export function whenRan(r: Recon): When | undefined {
   return { start, end, approx: false };
 }
 
-/** A setting a pipeline changes from QSMxT's defaults. */
+/** A setting a reconstruction changes from the pipeline it was run with. */
 export type Differs = SettingDiff;
+
+/** `pipelines.diff`: the settings `b` changes from `a` (on a dataset: its saved pipelines too). */
+export type DiffCall = (a: PipelineRef, b: PipelineRef, dataset?: string) => Promise<SettingDiff[]>;
+
+/** The pipeline a reconstruction's settings are compared with: the one it was run with. */
+export interface Against {
+  ref: PipelineRef;
+  /** Its id (`pipelines.list`), and its display name. */
+  id: string;
+  name: string;
+}
+
+/**
+ * The pipeline reconstruction `r` was run with (QSMxT's record of it, `results.list`): a saved
+ * pipeline it came from, else the named pipeline it is based on, else (plain results, run with no
+ * pipeline named) QSMxT defaults. Undefined when QSMxT does not say: then nothing is compared
+ * (never with QSMxT defaults in its place). `names`: the pipelines' display names by id.
+ */
+export function againstOf(r: Recon, names: ReadonlyMap<string, string> = new Map()): Against | undefined {
+  const i = r.info;
+  if (!i) return undefined;
+  const id = i.from_pipeline ?? i.base_pipeline ?? (i.kind === "unnamed" ? "qsmxt-defaults" : undefined);
+  if (!id) return undefined;
+  const name = names.get(id) ?? (id === "qsmxt-defaults" ? "QSMxT defaults" : i.slug === id ? i.name : id);
+  return { ref: { by: "name", name: id }, id, name };
+}
 
 const differsCache = new Map<string, Promise<Differs[] | undefined>>();
 
 /**
- * The settings a reconstruction's recorded configuration changes from QSMxT's defaults
- * (`pipelines.diff`), kept per configuration and its time.
+ * The settings reconstruction `r`'s recorded configuration changes from `against` (the pipeline it
+ * was run with, `againstOf`), by `pipelines.diff`; kept per configuration, pipeline and time.
  */
-export function differsOf(diff: (config: string) => Promise<SettingDiff[]>, r: Recon, mtime?: number): Promise<Differs[] | undefined> {
+export function differsOf(diff: DiffCall, r: Recon, against: Against | undefined, bids?: string, mtime?: number): Promise<Differs[] | undefined> {
   const config = r.info?.config;
-  if (!config) return Promise.resolve(undefined);
-  const key = `${config}@${mtime ?? ""}`;
+  if (!config || !against) return Promise.resolve(undefined);
+  const key = `${config}|${against.id}@${mtime ?? ""}`;
   let got = differsCache.get(key);
   if (!got) {
-    got = diff(toPage(fromPage(config))).catch(() => undefined);
+    got = diff(against.ref, { by: "file", path: config }, bids).catch(() => undefined);
     differsCache.set(key, got);
   }
   return got;
+}
+
+/**
+ * Comparing reconstructions: the settings that differ between them, each one's value (`values[i]`
+ * of `recons[i]`); from `pipelines.diff` of each recorded configuration against the first's.
+ * Undefined: a configuration could not be read.
+ */
+export async function settingsBetween(diff: DiffCall, recons: Recon[], bids?: string): Promise<{ path: string; label: string; values: string[] }[] | undefined> {
+  const configs = recons.map((r) => r.info?.config);
+  if (configs.some((c) => !c)) return undefined;
+  const first: PipelineRef = { by: "file", path: configs[0]! };
+  const lists = await Promise.all(configs.slice(1).map((c) => diff(first, { by: "file", path: c! }, bids).catch(() => undefined)));
+  if (lists.some((l) => !l)) return undefined;
+  const rows = new Map<string, { path: string; label: string; values: string[] }>();
+  lists.forEach((list, k) => {
+    for (const d of list!) {
+      let row = rows.get(d.path);
+      if (!row) rows.set(d.path, (row = { path: d.path, label: d.label, values: recons.map(() => d.from) }));
+      row.values[k + 1] = d.to;
+    }
+  });
+  return [...rows.values()];
 }
 
 /** A time of day ("18:04"), or a date with it when not today. */

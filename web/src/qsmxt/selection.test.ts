@@ -18,7 +18,7 @@ test("click, Ctrl-click, All runs, Clear", () => {
   assert.deepEqual(s.list, ["a"]);
 });
 
-test("Shift-click takes a range; clicking the one chosen again chooses none", () => {
+test("Shift-click takes a range; clicking the one selected again keeps it", () => {
   const s = new Selection();
   s.setShown(["a", "b", "c", "d"]);
   s.choose("b");
@@ -26,7 +26,19 @@ test("Shift-click takes a range; clicking the one chosen again chooses none", ()
   assert.deepEqual(s.list, ["b", "c", "d"]);
   s.choose("c");
   s.choose("c");
-  assert.deepEqual(s.list, []);
+  assert.deepEqual(s.list, ["c"]);
+});
+
+test("a marquee selects its runs, alone or added; all", () => {
+  const s = new Selection();
+  s.setShown(["a", "b", "c", "d"]);
+  s.choose("a");
+  s.select(["b", "c"]);
+  assert.deepEqual(s.list, ["b", "c"]);
+  s.select(["a", "x"], true);
+  assert.deepEqual(s.list, ["a", "b", "c"]);
+  s.all();
+  assert.deepEqual(s.list, ["a", "b", "c", "d"]);
 });
 
 test("runs filtered out are no longer chosen", () => {

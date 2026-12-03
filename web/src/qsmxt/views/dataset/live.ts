@@ -49,6 +49,8 @@ export function apply(v: RunView, changes: Change[]): void {
     }
   }
   if (reloaded) return v.reloaded();
+  // Tiles on each run's furthest output: a step done moves them on.
+  if (stepsMoved && v.mode === "grid" && v.grid?.choice.columns[0]?.furthest) v.grid.rebuildTiles();
   v.renderSteps();
   // The Data view's table: each run's status as it goes.
   if (!s.saved || v.liveParts.size) v.renderTable();
@@ -71,6 +73,8 @@ export function attached(v: RunView): void {
   v.following = true;
   v.followBox.checked = true;
   v.setActive(newest.run.parts[0].outputDir);
+  // The tiles follow the run: each run's furthest output of it, as its steps finish.
+  if (v.mode === "grid" && v.grid) v.grid.setFurthest(newest.run.parts[0].outputDir);
   v.renderTable();
   v.switchTableTab?.("processing");
   v.applyRunsFilter();

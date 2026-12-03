@@ -14,18 +14,26 @@ export function showGrid(v: RunView): void {
   v.renderTable();
   const sig = `${v.state.runs.join()}|${v.state.outputs.length}|${!!v.state.finished}|${!!v.table}`;
   if (!v.grid || sig !== v.gridSig) {
+    const was = v.grid?.choice.columns[0];
+    const furthest = was?.furthest ? was.source ?? "" : undefined;
     v.grid?.dispose();
     v.grid = new QcGrid({
-      vfs: v.host.vfs, open: (run) => v.openDetail(run), slice: v.host.slice, sidebar: true, extraOutputs: (run) => v.inputsOf(run),
+      vfs: v.host.vfs, open: (run) => v.openRuns(v.table ? v.table.openOn(run) : [run]), slice: v.host.slice, sidebar: true, extraOutputs: (run) => v.inputsOf(run),
       sourceName: (deriv) => v.state.sources?.find((x) => x.deriv === deriv)?.name,
       runs: () => v.gridRuns(),
       hover: (run) => v.table?.highlight(run),
       context: (run, anchor, at) => v.runContext(run, anchor, at),
       status: (run) => runStatus(v.activeState(), run),
-      ...(v.table ? { select: (run: string, mode: "only" | "toggle" | "range") => v.table?.choose(run, mode) } : {}),
+      furthest: (run, source) => v.furthestOf(run, source),
+      ...(v.table ? {
+        select: (run: string, mode: "only" | "toggle" | "range") => v.table?.choose(run, mode),
+        selectMany: (runs: string[], add: boolean) => v.table?.selectMany(runs, add),
+      } : {}),
     }, v.state);
+    // Made again (other runs or outputs): still on each run's furthest output, when it was.
+    if (furthest !== undefined) v.grid.setFurthest(furthest);
     v.gridSig = sig;
-    v.gridArea.replaceChildren(v.grid.element, v.chosenNote);
+    v.gridArea.replaceChildren(v.grid.element);
     v.grid.markSelected(v.tableChosen);
   }
   v.mode = "grid";
@@ -33,7 +41,6 @@ export function showGrid(v: RunView): void {
   v.leaveCompare();
   v.gridPane.dataset.mode = "grid";
   // Every row's tiles: none chosen (← All runs, Esc, Clear).
-  if (v.tableChosen.length > 0) v.table?.clearSelection();
   v.syncGrid();
   v.gridArea.hidden = false;
   v.mainEl.hidden = true;
@@ -65,7 +72,10 @@ export function openDetail(v: RunView, run?: string): void {
   // From the grid: what its tiles showed, of this run.
   const col = fromGrid ? v.grid?.choice.columns[0] : undefined;
   const target = run ?? v.selected;
-  if (col?.label && target) {
+  if (col?.furthest && target && !v.picking) {
+    const o = v.furthestOf(target, col.source);
+    if (o) v.show(o);
+  } else if (col?.label && target && !v.picking) {
     const o = nearestEcho([...v.inputsOf(target), ...v.state.outputs].filter((x) => x.run === target && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo);
     if (o) v.show(o);
   }
@@ -125,7 +135,9 @@ export function select(v: RunView, run: string): void {
   v.base = base;
   v.masks = masks;
   const shown = base ?? chiMap(v.state, run) ?? [...v.state.outputs].reverse().find((o) => o.run === run && NIFTI.test(o.path) && SHOWN.has(o.kind));
-  if (shown) v.show(shown);
+  // A Processing pill chose the run: the pill says what shows (pillPick), nothing here.
+  if (v.picking) {}
+  else if (shown) v.show(shown);
   else {
     // Nothing of this run yet: the viewer shows nothing rather than another run's image.
     v.base = v.selectedOutput = undefined;
@@ -133,7 +145,8 @@ export function select(v: RunView, run: string): void {
     v.maskLayers = [];
     v.maskControl.element.hidden = true;
     v.viewer.set([]);
-    const waiting = !v.state.saved && !v.state.finished && runStatus(v.state, run) === "queued";
+    // Waiting to start: only a run of the run going that has not started yet.
+    const waiting = v.liveRunKeys.has(run) && runStatus(v.activeState(), run) === "queued";
     v.captionText.textContent = `${runLabel(run)}: ${waiting ? "waiting to start" : "nothing to show for this run"}.`;
     v.viewer.element.hidden = true;
     v.stageNote.hidden = false;
@@ -150,8 +163,10 @@ export function stepRun(v: RunView, delta: number): void {
   if (!runs.length) return;
   const at = runs.indexOf(v.selected ?? "");
   const next = runs[(at + delta + runs.length) % runs.length];
+  // Selected; a run open, the next one opens in its place.
   if (v.table) v.table.choose(next, "only");
-  else v.select(next);
+  if (v.mode === "detail") v.openDetail(next);
+  else if (!v.table) v.select(next);
 }
 
 /**
@@ -165,20 +180,19 @@ export function applySelection(v: RunView, runs: string[]): void {
   v.analysis?.setScope(v.scope());
   if (v.topView === "analysis") return;
   if (v.comparing.length >= 2) return v.showCompareImages();
-  if (runs.join() === v.viewSig) return v.syncGrid();
+}
+
+/** Opens runs (a double-click, Enter, the menu's Open): one run's viewer, or several side by side. */
+export function openRuns(v: RunView, runs: string[]): void {
   const mode = viewMode(runs);
   if (mode === "single") return v.openDetail(runs[0]);
   if (mode === "multi") return v.showRuns(runs);
-  v.showGrid();
 }
 
 /** Back from comparing: what the selection shows. */
 export function applySelectionAfterCompare(v: RunView): void {
   v.viewSig = "";
-  const runs = v.tableChosen;
-  if (runs.length === 1) v.openDetail(runs[0]);
-  else if (runs.length > 1) v.showRuns(runs);
-  else v.showGrid();
+  v.showGrid();
 }
 
 /**
@@ -208,15 +222,7 @@ export function applyRunsFilter(v: RunView): void {
 /** The tiles (every filtered row's, in the table's order), their marks and the Clear pill. */
 export function syncGrid(v: RunView): void {
   v.grid?.rebuildTiles();
-  const chosen = v.tableChosen;
-  v.grid?.markSelected(chosen);
-  v.chosenNote.hidden = !chosen.length;
-  if (chosen.length) {
-    const clear = el("button", "run-copy", "Clear");
-    clear.type = "button";
-    clear.addEventListener("click", () => v.table?.clearSelection());
-    v.chosenNote.replaceChildren(el("span", "", `${chosen.length} selected · `), clear);
-  }
+  v.grid?.markSelected(v.tableChosen);
 }
 
 /** The Data tab on a reconstruction ("": the inputs). */
@@ -240,8 +246,10 @@ export function showSource(v: RunView, deriv: string): void {
     v.renderSteps();
     return;
   }
-  const chi = chiMap(v.activeState(), v.selected);
-  if (v.mode === "grid" && v.grid && chi) v.grid.setOutput(chi.label, undefined, deriv);
-  else if (chi) v.show(chi);
+  // A reconstruction: each tile on its run's output furthest along the pipeline (χ once computed);
+  // one run shown, its own.
+  const furthest = v.selected ? v.furthestOf(v.selected, deriv) : undefined;
+  if (v.mode === "grid" && v.grid) v.grid.setFurthest(deriv);
+  else if (furthest) v.show(furthest);
   v.renderSteps();
 }

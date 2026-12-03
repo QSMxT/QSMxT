@@ -1,7 +1,7 @@
 /** The Data tab's sidebar: the steps with their outputs (per run, or the grid's every run), the selected output's details, and each run's input images. */
 import { shownPaths } from "../../../app/paths.ts";
 import { acquisitionFacts, runFiles } from "../../datasetview.ts";
-import { runSteps } from "../../processing.ts";
+import { runSteps } from "../../../model/pick.ts";
 import { seconds } from "../../runtabs.ts";
 import { customMasks } from "../../datamodel.ts";
 import { runStatus, type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
@@ -80,11 +80,13 @@ export function renderSteps(v: RunView): void {
       for (const step of mine.filter((x) => !plan.some((p) => p.step === x.step))) items.push(item(step));
     } else for (const step of mine) items.push(item(step));
     if (only && !mine.length && !toCome.length) {
-      const status = runStatus(s, only);
+      const status = runStatus(part, only);
+      // Waiting to start: only a run of the run going that has not started yet.
+      const queued = v.liveParts.has(src.deriv) && v.liveRunKeys.has(only) && status === "queued";
       const waiting = el("li", "run-step queued");
       const head = el("div", "run-step-head");
       const outside = v.liveParts.has(src.deriv) && !v.liveRunKeys.has(only);
-      head.append(el("span", "run-dot"), el("span", "run-step-label", outside ? "Not in this run (the run going is of other runs)" : status === "failed" ? "This run did not run here" : "Waiting to start: the runs go one after another"));
+      head.append(el("span", "run-dot"), el("span", "run-step-label", outside ? "Not in this run (the run going is of other runs)" : status === "failed" ? "This run did not run here" : queued ? "Waiting to start: the runs go one after another" : "No results of this reconstruction for this run"));
       waiting.append(head);
       items.push(waiting);
     }

@@ -2,7 +2,7 @@
  * NiiVue views of the page's NIfTI files that change after they open: a run's latest output, or
  * one volume over another ("Overlay on…").
  */
-import { NiivueView, type VolumeLayer } from "../app/niivueview.ts";
+import { NiivueView, type NiivueSource, type VolumeLayer } from "../app/niivueview.ts";
 import type { View } from "../app/viewers.ts";
 
 export type Layer = VolumeLayer;
@@ -20,6 +20,8 @@ export interface LayeredView extends View {
   set(layers: Layer[]): void;
   /** Runs `work` once the view is attached (after the loads before it). */
   ready(work: (nv: import("@niivue/niivue").Niivue) => void): void;
+  /** Its NiiVue view, for holders (the probe): its NiiVue may change (the context pool). */
+  readonly source: NiivueSource;
 }
 
 export function layeredView(initial: Layer[] = []): LayeredView {
@@ -27,7 +29,8 @@ export function layeredView(initial: Layer[] = []): LayeredView {
   let pending: Layer[] | undefined = initial;
   return {
     element: view.element,
-    niivue: view.nv,
+    get niivue() { return view.nv; },
+    source: view,
     shown: () => {
       view.shown();
       // The first layers wait for the first show (a hidden canvas has no size).

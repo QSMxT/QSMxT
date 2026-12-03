@@ -6,6 +6,7 @@ import { seconds } from "../../runtabs.ts";
 import { runStatus, statusText } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
+import { pillPick } from "../../../model/pick.ts";
 
 /** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
 export function buildData(v: RunView): void {
@@ -63,7 +64,6 @@ export function buildData(v: RunView): void {
     v.splitter.addEventListener("pointermove", move);
     v.splitter.addEventListener("pointerup", up);
   });
-  v.chosenNote.hidden = true;
   v.detailBack.type = "button";
   v.detailBack.title = "Every run's tile (Esc)";
   v.detailBack.hidden = true;
@@ -99,6 +99,7 @@ export function renderTable(v: RunView): void {
       v.tableContent = content;
       v.table.rerender();
     } else v.table.refresh();
+    gateProcessing(v);
     return;
   }
   v.tableSig = sig;
@@ -159,6 +160,7 @@ export function renderTable(v: RunView): void {
     // The table's selection (the one truth): one run, its viewer above; several, theirs side by
     // side; none, every row's tiles. The view changes only when the selection does.
     onSelect: (runs) => v.applySelection(runs),
+    open: (runs) => v.openRuns(runs),
     hover: (run) => v.grid?.highlight(run),
     context: (run: string, anchor: HTMLElement, at: MouseEvent) => v.runContext(run, anchor, at),
     ...(v.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => v.host.runOn?.(v.state.bidsDir, runs, anchor) } : {}),
@@ -195,8 +197,22 @@ export function renderTable(v: RunView): void {
   v.tablePane.replaceChildren(tabs, meta, proc);
   v.applyRunsFilter();
   show(v.tableTab);
+  gateProcessing(v);
   // The grid's tiles select rows now: made again.
   v.gridSig = "";
+}
+
+/**
+ * The inputs active (no reconstruction chosen): Processing has nothing to show, so its tab is
+ * greyed out (saying why) and the table shows Metadata.
+ */
+function gateProcessing(v: RunView): void {
+  const b = v.tablePane.querySelector<HTMLButtonElement>('.run-table-tab[data-tab="processing"]');
+  if (!b) return;
+  const off = v.activeSource === "" && !!v.state.sources;
+  b.disabled = off;
+  b.title = off ? "Choose a reconstruction to see its processing" : "";
+  if (off && v.tableTab === "processing") v.switchTableTab?.("metadata");
 }
 
 export function renderProcessing(v: RunView, soon = false): void {
@@ -215,13 +231,20 @@ export function renderProcessing(v: RunView, soon = false): void {
     chosen: v.tableChosen,
     peak: (run) => st.peaks?.[run],
     choose: (run, mode) => (v.table ? v.table.choose(run, mode) : v.openDetail(run)),
-    open: (run, output, step) => {
-      // The reconstruction stays the active one: its output, of that run.
-      const source = st.outputDir;
+    open: (run, _output, step) => {
+      // The reconstruction stays the active one (a live one's too): its output, of that run, or
+      // its step awaited; never another reconstruction's (pillPick).
+      const pick = pillPick(v.state.sources ? v.state : st, st.outputDir, run, step.step);
+      const source = pick.source;
       v.awaiting = undefined;
-      if (v.table && (v.tableChosen.length !== 1 || v.tableChosen[0] !== run)) v.table.choose(run, "only");
-      else if (v.mode !== "detail") v.openDetail(run);
-      if (output) return v.show({ ...output, source: output.source ?? (v.state.sources ? source : undefined) });
+      v.picking = true;
+      try {
+        if (v.table && (v.tableChosen.length !== 1 || v.tableChosen[0] !== run)) v.table.choose(run, "only");
+        else if (v.mode !== "detail") v.openDetail(run);
+      } finally {
+        v.picking = false;
+      }
+      if (pick.output) return v.show(v.state.sources ? pick.output : { ...pick.output, source: undefined });
       // Not made yet: said so, and shown when its step finishes.
       v.awaiting = { run, step: step.step, label: step.label, source };
       // An image still being read for the viewer (the run's, as it opened) does not come back.

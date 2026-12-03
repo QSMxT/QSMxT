@@ -11,7 +11,7 @@ import type { RunView } from "./view.ts";
 import { NIFTI } from "./shared.ts";
 
 /**
- * A run's right-click menu (a table row or a tile): on the ticked or chosen runs when it is one
+ * A run's right-click menu (a table row or a tile): on the selected runs when it is one
  * of them ("on N runs"), else on it alone.
  */
 export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: MouseEvent): void {
@@ -19,12 +19,13 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
   const s = v.state;
   const st = v.activeState();
   const deriv = v.activeSource ?? st.outputDir;
-  const ticked = v.table?.tickedRuns ?? [];
   const chosen = v.tableChosen;
-  const set = ticked.length > 1 && ticked.includes(run) ? ticked : chosen.length > 1 && chosen.includes(run) ? chosen : [run];
+  // The selection when the run is in it (a right-click selects a run outside it first), else the run.
+  const set = chosen.length > 1 && chosen.includes(run) ? chosen : [run];
   const n = set.length;
   const on = n > 1 ? ` on ${n} runs` : "";
   const items: MenuEntry[] = [];
+  items.push([n > 1 ? `Open ${n} side by side` : "Open", () => v.openRuns(set)]);
   if (h.runOn) items.push([`Run pipeline…${on}`, () => h.runOn?.(s.bidsDir, set, anchor)]);
   if (h.tuiOn) items.push([`Open in TUI${on}`, () => h.tuiOn?.(s.bidsDir, set)]);
   const hasResults = (r: string) => st.steps.some((x) => x.run === r);

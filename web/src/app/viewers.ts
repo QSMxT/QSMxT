@@ -118,14 +118,15 @@ function niivue(bytes: Uint8Array, name: string): View {
   let loaded = false;
   return {
     element: view.element,
-    niivue: view.nv,
+    get niivue() { return view.nv; },
     shown: () => {
       view.shown();
       if (loaded) return;
       loaded = true;
       if (MESH.test(name)) {
-        const url = blobUrl(bytes);
-        void view.whenReady(async (nv) => {
+        // Again on a new NiiVue, should the context pool park this view.
+        void view.show(async (nv) => {
+          const url = blobUrl(bytes);
           nv.setSliceType(nv.sliceTypeRender);
           try {
             await nv.loadMeshes([{ url, name }]);

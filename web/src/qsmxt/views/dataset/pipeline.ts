@@ -56,6 +56,7 @@ export function renderPipeline(v: RunView): void {
       run, title: recon?.name ?? st.variant ?? "QSMxT results", kind: recon?.kind, facts,
       graph: graphBox(v.host.vfs, st, s.runs.length > 1 ? run : undefined),
       methods: methodsPanel(v.host.vfs, st, note), extra,
+      settings: recon ? v.settingsOf(recon) : Promise.resolve(undefined),
     });
     v.panels.pipeline.replaceChildren(view.element);
   });

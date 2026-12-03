@@ -1,12 +1,12 @@
 /**
  * The Dataset view's Overview tab: the inputs (subjects, sessions, runs, what was acquired, what
  * the runs can make, their problems), when each reconstruction ran, the reconstructions as a
- * table (each: its pipeline, its runs, when and how long, what it changes from QSMxT's defaults,
+ * table (each: its pipeline, its runs, when and how long, what it changes from the pipeline it was run with,
  * and its actions), and the dataset's README.
  */
 import { capabilitySummary } from "./capabilities.ts";
 import { ReadmePanel } from "./readme.ts";
-import { clock, differsOf, whenRan, type Recon } from "./recon.ts";
+import { clock, whenRan, type Against, type Recon } from "./recon.ts";
 import type { ValidateReport } from "./recognise.ts";
 import type { SettingDiff } from "../protocol/index.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
@@ -25,8 +25,8 @@ function button(label: string, title: string, run: (b: HTMLButtonElement) => voi
 
 export interface OverviewHost {
   vfs: Vfs;
-  /** The settings a configuration changes from QSMxT's defaults (`pipelines.diff`). */
-  diff(config: string): Promise<SettingDiff[]>;
+  /** The settings a reconstruction changes from the pipeline it was run with (undefined: QSMxT does not say which). */
+  settings(r: Recon): Promise<{ against: Against; differs: SettingDiff[] } | undefined>;
   note(text: string): void;
   canWrite: boolean;
   /** The Data tab on the inputs, or on a reconstruction. */
@@ -147,7 +147,7 @@ export class OverviewPanel {
     }
     const table = el("table", "dataset-table overview-table");
     const hr = table.createTHead().insertRow();
-    for (const c of ["Reconstruction", "Pipeline", "Runs", "Last run", "Time", "Differs from defaults", ""]) hr.append(el("th", "", c));
+    for (const c of ["Reconstruction", "Pipeline", "Runs", "Last run", "Time", "Settings", ""]) hr.append(el("th", "", c));
     const body = table.createTBody();
     for (const r of this.recons) {
       const tr = body.insertRow();
@@ -167,10 +167,13 @@ export class OverviewPanel {
       const w = whenRan(r);
       last.textContent = w ? `${clock(w.end)}${w.approx ? " approx." : ""}` : "";
       const differs = el("td", "muted", "…");
-      void differsOf(this.host.diff, r).then((d) => {
-        if (!d) return (differs.textContent = "");
-        differs.textContent = r.axes ?? (d.length ? `${d.length} setting${d.length === 1 ? "" : "s"}` : "none");
-        differs.title = d.map((x) => `${x.label}: ${x.from} → ${x.to}`).join("\n");
+      void this.host.settings(r).then((got) => {
+        if (!got) return (differs.textContent = "");
+        const { against, differs: d } = got;
+        const n = `${d.length} setting${d.length === 1 ? "" : "s"}`;
+        const saved = r.info?.kind === "saved";
+        differs.textContent = r.axes ?? (saved ? (d.length ? `${n} changed since saved` : "matches saved pipeline") : `${against.name} · ${d.length ? `${n} changed` : "as is"}`);
+        differs.title = [`Against ${against.name}, the pipeline it was run with:`, ...d.map((x) => `${x.label}: ${x.from} → ${x.to}`)].join("\n");
       });
       const actions = el("td", "overview-row-actions");
       const compare = button(this.host.compared(r.deriv) ? "Comparing ✓" : "Compare", "Put it beside the others in the Data tab (⇄)", () => this.host.toggleCompare(r.deriv), "run-head-button");

@@ -8,7 +8,6 @@ import { Selection } from "../qsmxt/selection.ts";
 /** The runs table's own state (datasetview.ts). */
 export interface TableUi {
   picked: Selection;
-  ticked: Set<string>;
   columnFilters: Map<string, string>;
   shownColumns: Map<string, boolean>;
   sort: { column: string; up: boolean };
@@ -16,7 +15,7 @@ export interface TableUi {
 }
 
 export function tableUi(): TableUi {
-  return { picked: new Selection(), ticked: new Set(), columnFilters: new Map(), shownColumns: new Map(), sort: { column: "Subject", up: true }, filter: "" };
+  return { picked: new Selection(), columnFilters: new Map(), shownColumns: new Map(), sort: { column: "Subject", up: true }, filter: "" };
 }
 
 export type DatasetTab = "overview" | "images" | "pipeline";

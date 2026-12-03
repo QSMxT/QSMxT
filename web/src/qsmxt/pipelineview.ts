@@ -2,10 +2,10 @@
  * The "Pipeline · <name>" tab (from the Pipelines sidebar): what a pipeline is, from
  * `qsmxt pipelines show <name> --json`: its name, kind and description, its actions, the graph it
  * plans (on a typical scan, or a dataset's run), the methods text it would write (with Copy), and
- * the settings it changes from QSMxT's defaults.
+ * the settings it changes from QSMxT's defaults (a reconstruction's: from the pipeline it was run with).
  */
 import { graphElement, methodsElement } from "./runtabs.ts";
-import { fromPage, type PipelineDetail, type PipelineRef } from "../protocol/index.ts";
+import { fromPage, type PipelineDetail, type PipelineRef, type SettingDiff } from "../protocol/index.ts";
 
 /** A pipeline as `pipelines show` took it: a configuration file (a page path), else a name. */
 export function pipelineRef(arg: string): PipelineRef {
@@ -46,6 +46,11 @@ export interface PipelineViewOptions {
   methods?: HTMLElement;
   /** More, under the settings (the steps' times and memory). */
   extra?: HTMLElement;
+  /**
+   * A reconstruction's settings against the pipeline it was run with, in place of the pipeline's
+   * against QSMxT's defaults (undefined: QSMxT does not say which pipeline; no table then).
+   */
+  settings?: Promise<{ against: { name: string }; differs: SettingDiff[] } | undefined>;
 }
 
 export class PipelineView {
@@ -71,10 +76,11 @@ export class PipelineView {
       this.element.replaceChildren(el("p", "run-error", error instanceof Error ? error.message : String(error)), retry);
       return;
     }
-    this.render(d);
+    // A reconstruction's settings against its pipeline, read before drawing (no table jumping in).
+    this.render(d, this.options.settings ? await this.options.settings.catch(() => undefined) : undefined);
   }
 
-  private render(d: PipelineDetails): void {
+  private render(d: PipelineDetails, mine: { against: { name: string }; differs: SettingDiff[] } | undefined): void {
     const head = el("div", "pipeline-view-head");
     const title = el("div", "pipeline-view-title");
     const o = this.options;
@@ -104,16 +110,20 @@ export class PipelineView {
     if (this.unavailable) head.append(el("p", "pipelines-unavailable", this.unavailable));
     const on = d.planned_on.on === "typical_scan" ? "Planned on a typical scan" : `Planned on ${d.planned_on.run.replace(/_/g, " · ")}`;
 
-    // Settings that differ from QSMxT's defaults.
+    // A reconstruction's settings against the pipeline it was run with; a pipeline's against
+    // QSMxT's defaults.
     const settings = el("section", "pipeline-view-settings");
-    settings.append(el("h3", "", o.title ? "Settings (vs QSMxT defaults)" : "Settings that differ from QSMxT defaults"));
-    if (!d.settings_differing_from_defaults.length) settings.append(el("p", "muted", d.kind === "built_in" || o.title ? "None: QSMxT's defaults throughout." : "None."));
+    const list = mine ? mine.differs : d.settings_differing_from_defaults;
+    const base = mine ? mine.against.name : "QSMxT defaults";
+    settings.hidden = !!o.settings && !mine;
+    settings.append(el("h3", "", mine ? `Settings (vs ${base}, the pipeline it was run with)` : "Settings that differ from QSMxT defaults"));
+    if (!list.length) settings.append(el("p", "muted", mine ? `None: as ${base} has them.` : d.kind === "built_in" ? "None: QSMxT's defaults throughout." : "None."));
     else {
       const table = el("table", "pipeline-view-table");
       const hr = table.createTHead().insertRow();
-      for (const c of ["Setting", "QSMxT default", o.title ? "This reconstruction" : "This pipeline"]) hr.append(el("th", "", c));
+      for (const c of ["Setting", mine ? base : "QSMxT default", mine ? "This reconstruction" : "This pipeline"]) hr.append(el("th", "", c));
       const body = table.createTBody();
-      for (const s of d.settings_differing_from_defaults) {
+      for (const s of list) {
         const row = body.insertRow();
         const name = row.insertCell();
         name.textContent = s.label;

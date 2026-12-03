@@ -5,7 +5,7 @@ import type { Vfs } from "../../vfs.ts";
 import { type CustomMaskHost } from "../../custommasks.ts";
 import { type RunState } from "../../../model/types.ts";
 import type { Change, LiveInfo } from "../../../store/app.ts";
-import { type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff } from "../../../protocol/index.ts";
+import { type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff , type PipelineSummary } from "../../../protocol/index.ts";
 import { type Call } from "../../../backend/api.ts";
 import type { Feed } from "../../../store/store.ts";
 import type { DatasetUiState } from "../../../store/ui.ts";
@@ -53,8 +53,10 @@ export interface RunViewHost {
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
   /** `pipelines.show` (the Pipeline tab: the one in front first, `urgent`). */
   show?(pipeline: PipelineRef, dataset: string | undefined, run: string | undefined, urgent?: boolean): Promise<PipelineDetail>;
-  /** `pipelines.diff` of a configuration against QSMxT's defaults. */
-  diff?(config: string): Promise<SettingDiff[]>;
+  /** `pipelines.diff`: the settings `b` changes from `a` (a reconstruction's against the pipeline it was run with). */
+  diff?(a: PipelineRef, b: PipelineRef, dataset?: string): Promise<SettingDiff[]>;
+  /** `pipelines.list` on dataset `bids`: the pipelines' ids and display names. */
+  pipelines?(bids: string): Promise<PipelineSummary[]>;
   /** A protocol v1 request (renaming a reconstruction). */
   call?: Call;
   /** What QSMxT says of the dataset's results folders (`results.list`), as last asked. */

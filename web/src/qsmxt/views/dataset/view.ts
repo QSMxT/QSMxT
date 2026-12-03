@@ -30,6 +30,9 @@ import { el } from "../../../app/dom.ts";
 import { NIFTI, type OutputGroup } from "./shared.ts";
 import type { RunViewHost, ViewModel } from "./host.ts";
 export type { RunViewHost, ViewModel } from "./host.ts";
+import { furthestOutput } from "../../../model/pick.ts";
+import { againstOf, differsOf, type Against } from "../../recon.ts";
+import type { SettingDiff } from "../../../protocol/index.ts";
 import * as modesPart from "./modes.ts";
 import * as livePart from "./live.ts";
 import * as headPart from "./head.ts";
@@ -126,7 +129,6 @@ export class RunView implements View {
   readonly gridPane = el("div", "run-data-grid");
   readonly tablePane = el("div", "run-data-table");
   readonly splitter = el("div", "run-data-split");
-  readonly chosenNote = el("div", "run-data-chosen");
   /** The mask layers' indices in the viewer. */
   maskLayers: number[] = [];
   /** Redraws asked for (the newest one draws). */
@@ -187,7 +189,12 @@ export class RunView implements View {
     this.errors.hidden = true;
     this.element.append(this.head, this.errors, this.panels.overview, this.panels.images, this.panels.pipeline);
     if (this.viewer.niivue) {
-      this.probe = new Probe(this.viewer.niivue, {
+      // A new NiiVue for the viewer (the context pool parked it): the viewer settings again.
+      this.viewer.source.onAttach((nv) => {
+        this.look.apply(nv);
+        this.applyMask();
+      });
+      this.probe = new Probe(this.viewer.source, {
         units: () => this.base?.units ?? undefined,
         quantity: () => (this.base?.kind === "chi" ? "χ" : undefined),
         maskLayer: () => this.maskLayers[0],
@@ -442,7 +449,7 @@ export class RunView implements View {
   renderSteps(): void { sidebarPart.renderSteps(this); }
 
   /**
-   * A run's right-click menu (a table row or a tile): on the ticked or chosen runs when it is one
+   * A run's right-click menu (a table row or a tile): on the selected runs when it is one
    * of them ("on N runs"), else on it alone.
    */
   runContext(run: string, anchor: HTMLElement, at?: MouseEvent): void { menusPart.runContext(this, run, anchor, at); }
@@ -492,6 +499,16 @@ export class RunView implements View {
   /** The Processing tab, made again (at most every 200 ms) while it is shown. */
   /** A step's output asked for before it was made (a pill of a step under way): shown when it is. */
   awaiting: { run: string; step: string; label: string; source: string } | undefined;
+  /** Run `run`'s output furthest along the pipeline in results folder `source` (model/pick.ts), tagged with it. */
+  furthestOf(run: string, source: string | undefined): Output | undefined {
+    const s = this.state;
+    const part = s.sources ? s.sources.find((x) => x.deriv === (source ?? this.activeSource))?.state : s;
+    const o = part && furthestOutput(part, run);
+    return o && (s.sources ? { ...o, source: part.outputDir } : o);
+  }
+
+  /** A Processing pill's click choosing its run: nothing of the run's shows on its own (the pill's pick does). */
+  picking = false;
 
   readonly processing = new ProcessingTable();
 
@@ -550,13 +567,31 @@ export class RunView implements View {
    */
   applySelection(runs: string[]): void { modesPart.applySelection(this, runs); }
 
+  /** The pipeline reconstruction `r` was run with (recon.ts againstOf), its display name from `pipelines.list`. */
+  async againstFor(r: Recon): Promise<Against | undefined> {
+    this.pipelineNames ??= (this.host.pipelines?.(this.state.bidsDir) ?? Promise.resolve([])).then((l) => new Map(l.map((p) => [p.id, p.name])), () => new Map());
+    return againstOf(r, await this.pipelineNames);
+  }
+
+  /** The pipelines' display names by id, asked once. */
+  pipelineNames: Promise<Map<string, string>> | undefined;
+
+  /** What reconstruction `r` changes from the pipeline it was run with (undefined: unknown, or not here). */
+  async settingsOf(r: Recon): Promise<{ against: Against; differs: SettingDiff[] } | undefined> {
+    const diff = this.host.diff;
+    const against = await this.againstFor(r);
+    if (!diff || !against) return undefined;
+    const differs = await differsOf(diff, r, against, this.state.bidsDir);
+    return differs && { against, differs };
+  }
+
   /** The Overview tab. */
   renderOverview(): void {
     this.overview?.dispose();
     const s = this.state;
     const h = this.host;
     this.overview = new OverviewPanel({
-      vfs: h.vfs, diff: (c) => (h.diff ? h.diff(c) : Promise.reject(new Error("not here"))), note: (t) => h.note?.(t), canWrite: h.canWrite ?? true,
+      vfs: h.vfs, settings: (r) => this.settingsOf(r), note: (t) => h.note?.(t), canWrite: h.canWrite ?? true,
       view: (deriv) => this.viewSource(deriv),
       details: (deriv) => {
         this.setActive(deriv);
@@ -634,7 +669,10 @@ export class RunView implements View {
     } else if (this.viewSig.startsWith("cmp:")) this.applySelectionAfterCompare();
   }
 
-  /** Back from comparing: what the selection shows. */
+  /** Opens runs (a double-click, Enter, the menu's Open): one run's viewer, or several side by side. */
+  openRuns(runs: string[]): void { modesPart.openRuns(this, runs); }
+
+  /** Back from comparing (or Analysis): every run's tiles. */
   applySelectionAfterCompare(): void { modesPart.applySelectionAfterCompare(this); }
 
   renderCompareBar(): void { showingPart.renderCompareBar(this); }

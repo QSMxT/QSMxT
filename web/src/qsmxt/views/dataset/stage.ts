@@ -1,7 +1,7 @@
 /** The Data tab's viewer: the image shown with its masks, outputs side by side, following a run as it writes them, and landing on the χ map when it ends. */
 import { layerStyle, type Layer } from "../../volumes.ts";
 import { CompareView } from "../../compare.ts";
-import { stepOutput } from "../../processing.ts";
+import { stepOutput } from "../../../model/pick.ts";
 import { runLabel } from "../../runhead.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
 import { echoOf } from "../../../model/bids.ts";
@@ -221,8 +221,8 @@ export function finish(v: RunView): void {
   if (s.saved && (v.state.sources ? v.state.runs : s.runs).length > 1) {
     v.showGrid();
     if (v.state.sources && v.grid && v.grid.choice.source === undefined) {
-      const first = chiMap(s, s.runs[0]) ?? s.outputs.find((o) => o.kind === "chi");
-      if (first) v.grid.setOutput(first.label, undefined, v.activeSource);
+      const first = s.outputs.find((o) => !o.input && NIFTI.test(o.path));
+      if (first) v.grid.setFurthest(v.activeSource ?? "");
       else {
         const last = v.inputsOf(s.runs[0]).filter((o) => o.label === "Magnitude (input)").pop();
         if (last) v.grid.setOutput(last.label, echoOf(last.path), "");
