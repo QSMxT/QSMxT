@@ -1311,8 +1311,8 @@ recogniser.onUpdate(() => relistSoon());
 let welcomeTimer: ReturnType<typeof setTimeout> | undefined;
 app.all.subscribe((changes) => {
   activity.update();
-  // Welcome's cards walk the datasets' folders: at most twice a second.
-  welcomeTimer ??= setTimeout(() => {
+  // Welcome's cards: when a run starts or ends (its statuses come with the lists, above).
+  if (changes.some((c) => c.kind === "started" || c.kind === "finished")) welcomeTimer ??= setTimeout(() => {
     welcomeTimer = undefined;
     welcome.refresh();
   }, 500);
