@@ -535,9 +535,14 @@ fn input_identity(run: &QsmRun) -> Vec<serde_json::Value> {
     }).collect()
 }
 
+/// QSMxT's own derivatives folders, which `tool == "*"` never searches: a re-run would otherwise
+/// take QSMxT's earlier outputs (its brain mask, its `Chimap`) as maps another tool supplied.
+/// Naming one as the tool still searches it.
+const OWN_DERIVATIVES: [&str; 2] = ["qsmxt", "qsmxt-variants"];
+
 /// Locate a bring-your-own derivative under `<bids>/derivatives/<tool>/sub-*/[ses-*/]anat/<glob>`
-/// for this run. `tool == "*"` searches every derivatives dir alphabetically; within a tool the
-/// first matching file (alphabetical) wins. Any candidate whose name contains one of `exclude` is
+/// for this run. `tool == "*"` searches every derivatives dir but QSMxT's own
+/// ([`OWN_DERIVATIVES`]) alphabetically; within a tool the first matching file (alphabetical) wins. Any candidate whose name contains one of `exclude` is
 /// passed over — `desc-` for a `Chimap` query, so it never returns a chi-separation output.
 /// Returns None if nothing matches.
 pub(crate) fn find_custom_derivative(
@@ -559,6 +564,7 @@ pub(crate) fn find_custom_derivative(
         let mut ds: Vec<PathBuf> = fs_err::read_dir(&deriv).ok()?
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.is_dir())
+            .filter(|p| !p.file_name().is_some_and(|n| OWN_DERIVATIVES.iter().any(|own| n == *own)))
             .collect();
         ds.sort();
         ds

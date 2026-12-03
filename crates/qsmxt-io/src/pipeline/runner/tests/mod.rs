@@ -284,7 +284,6 @@ fn a_custom_mask_lookup_ignores_the_reliable_mask() {
 
     let run = run_with_echoes(vec![(phase, None)]);
     assert_eq!(super::find_custom_mask(&run, "qsmxt"), Some(brain.clone()));
-    assert_eq!(super::find_custom_mask(&run, "*"), Some(brain.clone()));
 
     // Only *our* reliable mask is excluded: `desc-brain`/`desc-bet` is how most tools name a
     // brain mask, and those must still be found — including when they are the only candidate.
@@ -292,6 +291,33 @@ fn a_custom_mask_lookup_ignores_the_reliable_mask() {
     let desc_brain = deriv_anat.join("sub-1_MEGRE_desc-brain_mask.nii");
     write_vol(&desc_brain, (2, 2, 2));
     assert_eq!(super::find_custom_mask(&run, "qsmxt"), Some(desc_brain));
+}
+
+/// `--use-custom-masks '*'` searches other tools' derivatives, never QSMxT's own: a re-run of
+/// the same dataset would otherwise take QSMxT's earlier brain mask (or a variant's) as a mask
+/// another tool supplied, and skip masking. Naming `qsmxt` as the tool still finds it.
+#[test]
+fn any_tool_search_passes_over_qsmxts_own_derivatives() {
+    let dir = tempfile::tempdir().unwrap();
+    let bids = dir.path();
+    let anat = bids.join("sub-1/anat");
+    fs_err::create_dir_all(&anat).unwrap();
+    let phase = anat.join("sub-1_echo-1_part-phase_MEGRE.nii");
+    write_vol(&phase, (2, 2, 2));
+    let run = run_with_echoes(vec![(phase, None)]);
+    let mask_in = |tool: &str| {
+        let d = bids.join("derivatives").join(tool).join("sub-1/anat");
+        fs_err::create_dir_all(&d).unwrap();
+        let p = d.join("sub-1_MEGRE_mask.nii");
+        write_vol(&p, (2, 2, 2));
+        p
+    };
+    let own = mask_in("qsmxt");
+    mask_in("qsmxt-variants");
+    assert_eq!(super::find_custom_mask(&run, "*"), None, "QSMxT's own earlier mask is not a supplied one");
+    assert_eq!(super::find_custom_mask(&run, "qsmxt"), Some(own), "named explicitly, it is searched");
+    let supplied = mask_in("synthstrip");
+    assert_eq!(super::find_custom_mask(&run, "*"), Some(supplied));
 }
 
 #[test]
