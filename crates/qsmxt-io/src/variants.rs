@@ -31,6 +31,10 @@ pub const RECORD: &str = "variant.json";
 /// The container's index.
 pub const INDEX: &str = "variants.tsv";
 
+/// The file in a variant's folder that a run holds locked (shared, so a Slurm job's workers can all
+/// hold it) from [`claim`] until [`finish`] or the end of the process; [`in_use`] tests it.
+pub const LIVE: &str = ".running.lock";
+
 fn err(msg: String) -> QsmxtError {
     QsmxtError::Config(msg)
 }
@@ -195,13 +199,14 @@ pub fn claim(base: &Path, variant: &Variant, config: &PipelineConfig, replace: b
     let existing = read(&dir);
     if let Some(r) = &existing {
         if r.config_hash == hash {
+            hold(&dir);
             return Ok(dir);
         }
         // Everything but this invocation's own log, already open.
         log::info!("Replacing variant '{}' (made with other settings): removing its results in {}", variant.slug, dir.display());
         for entry in fs_err::read_dir(&dir)?.flatten() {
             let path = entry.path();
-            if path.file_name().is_some_and(|n| n == "qsmxt.log") {
+            if path.file_name().is_some_and(|n| n == "qsmxt.log" || n == LIVE) {
                 continue;
             }
             if path.is_dir() { fs_err::remove_dir_all(&path)? } else { fs_err::remove_file(&path)? }
@@ -215,12 +220,37 @@ pub fn claim(base: &Path, variant: &Variant, config: &PipelineConfig, replace: b
     };
     write(&dir, &record)?;
     write_index(base)?;
+    hold(&dir);
     Ok(dir)
 }
 
-/// Record how a variant's runs ended, once its dataset-level steps are done.
+/// The [`LIVE`] locks this process holds, by variant folder.
+static HELD: std::sync::Mutex<Vec<(PathBuf, std::fs::File)>> = std::sync::Mutex::new(Vec::new());
+
+/// Hold `dir`'s [`LIVE`] lock until [`release`] or the end of the process. Where the file system
+/// cannot lock, nothing is held and [`in_use`] sees no run.
+fn hold(dir: &Path) {
+    let Ok(file) = std::fs::File::create(dir.join(LIVE)) else { return };
+    if file.lock_shared().is_ok() {
+        HELD.lock().unwrap_or_else(|e| e.into_inner()).push((dir.to_path_buf(), file));
+    }
+}
+
+/// Let go of `dir`'s [`LIVE`] lock (closing the file unlocks it).
+fn release(dir: &Path) {
+    HELD.lock().unwrap_or_else(|e| e.into_inner()).retain(|(d, _)| d != dir);
+}
+
+/// Whether a run (in any process on a file system that locks) is writing the variant in `dir`.
+pub fn in_use(dir: &Path) -> bool {
+    let Ok(file) = std::fs::File::open(dir.join(LIVE)) else { return false };
+    matches!(file.try_lock(), Err(std::fs::TryLockError::WouldBlock))
+}
+
+/// Record how a variant's runs ended, once its dataset-level steps are done, and let go of it.
 pub fn finish(base: &Path, variant: &Variant, runs_ok: usize, runs_failed: usize) -> crate::Result<()> {
     let dir = variant.dir(base);
+    release(&dir);
     let mut r = read(&dir).unwrap_or_default();
     r.runs_ok = runs_ok;
     r.runs_failed = runs_failed;
@@ -251,24 +281,28 @@ pub fn sweep_dir(base: &Path, name: &str) -> PathBuf {
 pub fn describe(dir: &Path, variant: &Variant, config: &PipelineConfig) -> crate::Result<()> {
     let path = dir.join("dataset_description.json");
     let Ok(text) = fs_err::read_to_string(&path) else { return Ok(()) };
-    let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| err(e.to_string()))?;
-    if let Some(first) = json.pointer_mut("/GeneratedBy/0").and_then(|v| v.as_object_mut()) {
-        first.insert("Description".into(), format!("QSMxT variant '{}'", variant.name).into());
-    }
-    json["QSMxTVariant"] = serde_json::json!({
-        "slug": variant.slug, "name": variant.name, "config_hash": qsmxt_engine::cache::config_hash(config),
-    });
-    let text = serde_json::to_string_pretty(&json).map_err(|e| err(e.to_string()))?;
+    let text = described(&text, variant, &qsmxt_engine::cache::config_hash(config))?;
     fs_err::write(path, text)?;
     Ok(())
 }
 
-/// Every string in `value` that starts with `from`, rewritten to start with `to`.
-fn rewrite_prefix(value: &mut serde_json::Value, from: &str, to: &str) {
+/// `dataset_description.json`'s `text` naming `variant`, made with the settings `config_hash`.
+fn described(text: &str, variant: &Variant, config_hash: &str) -> crate::Result<String> {
+    let mut json: serde_json::Value = serde_json::from_str(text).map_err(|e| err(e.to_string()))?;
+    if let Some(first) = json.pointer_mut("/GeneratedBy/0").and_then(|v| v.as_object_mut()) {
+        first.insert("Description".into(), format!("QSMxT variant '{}'", variant.name).into());
+    }
+    json["QSMxTVariant"] = serde_json::json!({ "slug": variant.slug, "name": variant.name, "config_hash": config_hash });
+    serde_json::to_string_pretty(&json).map_err(|e| err(e.to_string()))
+}
+
+/// Every string in `value` that is a path in folder `from`, rewritten to the same path in `to`. By
+/// whole components: `from` = `…/qsmxt` leaves `…/qsmxt-variants/…` alone.
+fn rewrite_prefix(value: &mut serde_json::Value, from: &Path, to: &Path) {
     match value {
         serde_json::Value::String(s) => {
-            if let Some(rest) = s.strip_prefix(from) {
-                *s = format!("{to}{rest}");
+            if let Ok(rest) = Path::new(s.as_str()).strip_prefix(from) {
+                *s = if rest.as_os_str().is_empty() { to.display().to_string() } else { to.join(rest).display().to_string() };
             }
         }
         serde_json::Value::Array(a) => a.iter_mut().for_each(|v| rewrite_prefix(v, from, to)),
@@ -300,11 +334,11 @@ pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
     }
     fs_err::create_dir_all(container(base))?;
     fs_err::rename(&from, &to)?;
-    let (old, new) = (from.display().to_string(), to.display().to_string());
+    let (old, new) = (&from, &to);
     for state in state_files(&to) {
         let text = fs_err::read_to_string(&state)?;
         let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| err(format!("{}: {e}", state.display())))?;
-        rewrite_prefix(&mut json, &old, &new);
+        rewrite_prefix(&mut json, old, new);
         let text = serde_json::to_string_pretty(&json).map_err(|e| err(e.to_string()))?;
         write_atomic(&state, &text)?;
     }
@@ -371,6 +405,9 @@ pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     }
     Ok(dir)
 }
+
+mod rename;
+pub use rename::{rename, Renamed};
 
 #[cfg(test)]
 mod tests;

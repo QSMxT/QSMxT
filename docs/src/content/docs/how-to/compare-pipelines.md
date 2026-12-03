@@ -66,6 +66,26 @@ The results move into `derivatives/qsmxt-variants/first/`, where they are kept a
 run of `first` computes its steps again, into the shared step store, so that other variants can
 reuse them.
 
+## Rename a variant
+
+```sh
+qsmxt variants rename study/bids tv "TV, PDF" --dry   # what would change
+qsmxt variants rename study/bids tv "TV, PDF"
+```
+
+The variant is given by its name or slug. Its folder moves to the new name's
+(`derivatives/qsmxt-variants/tv-pdf/`), and its `variant.json`, `dataset_description.json`, the
+paths its state files record, `variants.tsv` and the records of the sweep that made it name it
+anew. The shared steps stay where they are. A new name that is taken or reserved is refused.
+
+A variant being run is refused. So is one whose `variant.json` still says `running`, as its runs
+may be going on elsewhere (Slurm jobs, another computer); `--force` renames it when none is,
+for instance after a run was stopped. `--json` prints what was renamed and updated.
+
+Comparisons are not rewritten: the command lists those that still name the old slug, so run
+`qsmxt compare` again. Slurm job scripts written for the variant still name the old one, so
+write them again with `qsmxt slurm`.
+
 ## Remove a variant
 
 ```sh

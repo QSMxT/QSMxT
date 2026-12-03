@@ -53,6 +53,7 @@ fn keep_moves_results_and_rewrites_their_paths_and_rm_removes_them() {
     fs_err::write(qsmxt.join("dataset_description.json"), r#"{"GeneratedBy":[{"Name":"qsmxt"}]}"#).unwrap();
     let state = serde_json::json!({ "completed_steps": { "invert": { "outputs": [
         qsmxt.join("workflow/sub-1/invert/chi.nii").display().to_string(), "/elsewhere/x.nii",
+        base.join("derivatives/qsmxt-variants/steps/a.nii").display().to_string(),
     ] } } });
     fs_err::write(qsmxt.join("workflow/sub-1/.pipeline_state.json"), state.to_string()).unwrap();
 
@@ -64,6 +65,7 @@ fn keep_moves_results_and_rewrites_their_paths_and_rm_removes_them() {
     let text = fs_err::read_to_string(to.join("workflow/sub-1/.pipeline_state.json")).unwrap();
     assert!(text.contains(&to.join("workflow/sub-1/invert/chi.nii").display().to_string()), "{text}");
     assert!(text.contains("/elsewhere/x.nii"), "other paths are left alone: {text}");
+    assert!(text.contains(&container(base).join("steps/a.nii").display().to_string()), "whole components only: {text}");
     let desc: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(to.join("dataset_description.json")).unwrap()).unwrap();
     assert_eq!(desc["QSMxTVariant"]["slug"], "first");
     assert!(keep(base, &v).is_err(), "nothing left to keep");
@@ -95,4 +97,68 @@ fn a_conflict_names_what_differs_and_the_next_free_name() {
     claim(base, &two, &rts(), false).unwrap();
     assert_eq!(read(&two.dir(base)).unwrap().pipeline.as_deref(), Some("Mine"));
     assert_eq!(next_free(base, "Mine").unwrap().name, "Mine (3)");
+}
+
+/// `rename` refuses a variant being run, one recorded as running (unless forced), a taken name and
+/// a reserved one; otherwise it moves the folder and renames the variant in its records, its state
+/// files' paths into its own folder (not the step store's), the index and the sweeps' records, and
+/// lists the comparisons that still name it. `--dry` changes nothing.
+#[test]
+fn a_rename_moves_the_variant_and_updates_what_names_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path();
+    let c = container(base);
+    let v = Variant::new("RTS").unwrap();
+    let vdir = claim(base, &v, &rts(), false).unwrap();
+    let e = rename(base, "RTS", "TV", true, false).unwrap_err().to_string();
+    assert!(e.contains("is being run"), "a live run is refused even with --force: {e}");
+    finish(base, &v, 1, 0).unwrap();
+
+    fs_err::write(vdir.join("dataset_description.json"), r#"{"Name":"x","GeneratedBy":[{"Name":"QSMxT"}]}"#).unwrap();
+    describe(&vdir, &v, &rts()).unwrap();
+    fs_err::create_dir_all(vdir.join("workflow/sub-1")).unwrap();
+    let stored = c.join("steps/sub-1/mask/abc/mask.nii").display().to_string();
+    let own = vdir.join("sub-1/anat/sub-1_Chimap.nii").display().to_string();
+    let state = serde_json::json!({ "completed_steps": { "mask": { "outputs": [stored, own] } } });
+    fs_err::write(vdir.join("workflow/sub-1/.pipeline_state.json"), state.to_string()).unwrap();
+    fs_err::create_dir_all(c.join("sweeps/s")).unwrap();
+    fs_err::write(c.join("sweeps/s/variants.tsv"), "variant\tconfig_hash\taxis_values\tstatus\nrts\th\t{}\trun\nrts-2\t\t\tduplicate of rts\n").unwrap();
+    fs_err::write(c.join("sweeps/s/methods.md"), "Run once: `rts-2` (as `rts`).\n").unwrap();
+    fs_err::create_dir_all(c.join("compare")).unwrap();
+    fs_err::write(c.join("compare/desc-variants_summary.tsv"), "slug\tname\nrts\tRTS\n").unwrap();
+
+    let dry = rename(base, "rts", "Total variation", false, true).unwrap();
+    assert!(dry.moved && vdir.exists() && read(&vdir).unwrap().name == "RTS", "--dry changes nothing");
+    assert!(dry.updated.contains(&PathBuf::from("total-variation/workflow/sub-1/.pipeline_state.json")), "{:?}", dry.updated);
+
+    let r = rename(base, "rts", "Total variation", false, false).unwrap();
+    let to = c.join("total-variation");
+    assert!(!vdir.exists() && to.is_dir());
+    assert_eq!(r.stale_comparisons, vec![PathBuf::from("compare")]);
+    let record = read(&to).unwrap();
+    assert_eq!((record.slug.as_str(), record.name.as_str()), ("total-variation", "Total variation"));
+    let text = fs_err::read_to_string(to.join("workflow/sub-1/.pipeline_state.json")).unwrap();
+    assert!(text.contains(&to.join("sub-1/anat/sub-1_Chimap.nii").display().to_string()) && text.contains(&stored), "{text}");
+    let desc: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(to.join("dataset_description.json")).unwrap()).unwrap();
+    assert_eq!(desc["QSMxTVariant"]["slug"], "total-variation");
+    assert_eq!(desc["QSMxTVariant"]["config_hash"], qsmxt_engine::cache::config_hash(&rts()).as_str());
+    assert_eq!(desc["GeneratedBy"][0]["Description"], "QSMxT variant 'Total variation'");
+    let index = fs_err::read_to_string(c.join(INDEX)).unwrap();
+    assert!(index.lines().nth(1).unwrap().starts_with("total-variation\tTotal variation\t"), "{index}");
+    let sweep = fs_err::read_to_string(c.join("sweeps/s/variants.tsv")).unwrap();
+    assert!(sweep.contains("\ntotal-variation\th\t") && sweep.contains("duplicate of total-variation"), "{sweep}");
+    assert!(fs_err::read_to_string(c.join("sweeps/s/methods.md")).unwrap().contains("(as `total-variation`)"));
+
+    let other = Variant::new("Other").unwrap();
+    claim(base, &other, &rts(), false).unwrap();
+    finish(base, &other, 1, 0).unwrap();
+    assert!(rename(base, "total-variation", "Other", false, false).unwrap_err().to_string().contains("already exists"));
+    assert!(rename(base, "total-variation", "steps", false, false).is_err(), "a reserved name");
+    assert!(rename(base, "nothing", "x", false, false).unwrap_err().to_string().contains("No variant"));
+    let mut running = read(&to).unwrap();
+    running.status = "running".into();
+    write(&to, &running).unwrap();
+    assert!(rename(base, "total-variation", "TV", false, false).unwrap_err().to_string().contains("--force"));
+    let same_slug = rename(base, "total-variation", "Total Variation", true, false).unwrap();
+    assert!(!same_slug.moved && read(&to).unwrap().name == "Total Variation", "a new name with the same slug only renames");
 }

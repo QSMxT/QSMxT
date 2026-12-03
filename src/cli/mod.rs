@@ -46,7 +46,7 @@ pub enum Command {
         #[command(subcommand)]
         command: PipelinesCommand,
     },
-    /// List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
+    /// List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <name>`)
     Variants {
         #[command(subcommand)]
         command: VariantsCommand,
