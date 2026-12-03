@@ -55,6 +55,11 @@ function text(value: unknown): string {
   return value === undefined || value === null ? "" : String(value);
 }
 
+/** Whether text reads as Markdown: headings, lists, tables, fenced code, links or emphasis. */
+function looksLikeMarkdown(text: string): boolean {
+  return /^(#{1,6} |\s*[-*+] |\s*\d+\. |```|\|.*\|)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`/m.test(text);
+}
+
 export class ReadmePanel {
   readonly element = el("div", "readme-tab");
   private editing: { save(): void; dispose?(): void } | undefined;
@@ -117,10 +122,19 @@ export class ReadmePanel {
     } catch {
       body.append(el("p", "muted", `${name} could not be read.`));
     }
-    if (/\.md$/i.test(name)) {
-      body.classList.add("markdown");
-      body.innerHTML = DOMPurify.sanitize(marked.parse(content, { async: false }));
-    } else if (content) body.append(el("pre", "readme-text", content));
+    if (/\.rst$/i.test(name)) {
+      if (content) body.append(el("pre", "readme-text", content));
+    } else if (content) {
+      // Markdown (README.md, or a README that reads as Markdown) rendered as the Methods text is;
+      // plain text keeps its line breaks. Links open in a tab of their own.
+      body.classList.add("markdown", "run-methods");
+      const md = /\.md$/i.test(name) || looksLikeMarkdown(content);
+      body.innerHTML = DOMPurify.sanitize(marked.parse(content, { async: false, breaks: !md, gfm: true }));
+      for (const a of body.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+      }
+    }
     bar.append(el("span", "muted", name), el("span", "run-head-gap"), this.button("Edit", `Edit ${name}`, () => this.edit(path, content)));
     this.element.replaceChildren(head, bar, body);
   }

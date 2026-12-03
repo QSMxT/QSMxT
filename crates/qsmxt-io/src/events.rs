@@ -11,7 +11,8 @@
 //!   one run each (`--include <key> --no-dataset-steps`) and `qsmxt aggregate` need: `num_echoes`,
 //!   `force`, `debug`, `clean_intermediates`, `source_dicom`, `dicom_outputs`, `accepts`.
 //! - `run_started`: `bids_dir`, `output_dir`, `runs` (keys), `subjects`, `memory_bytes` (each
-//!   run's estimated peak, by run).
+//!   run's estimated peak, by run), `plans` (each run's steps to come, by run: `step`, `label`,
+//!   `only_when` for a step the scan's header decides).
 //! - `step_started`: `run`, `step`, `label`, `algorithm`, `what` (the status line).
 //! - `step_cached`: `run`, `step`, `label` (done in an earlier invocation with the same settings).
 //! - `step_finished`: `run`, `step`, `label`, `seconds`.
@@ -20,7 +21,7 @@
 //! so a sweep's variants (one process, several folders) can be told apart.
 //!
 //! A sweep (`qsmxt run --sweep…`) is one `run_started` … `run_finished` too: `output_dir` is the
-//! variants' container, `sweep` names it and lists its `variants` (`slug`, `name`, `output_dir`),
+//! variants' container, `sweep` names it and lists its `variants` (`slug`, `name`, `output_dir`, `plans`),
 //! and each variant's run ends with its own `run_done`.
 //!
 //! A step's `label` is its stage's name ([`qsmxt_engine::plan::Stage::label`]), the same in every

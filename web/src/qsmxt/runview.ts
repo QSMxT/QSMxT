@@ -21,7 +21,7 @@ import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
 import { ReadmePanel } from "./readme.ts";
-import { processingTable } from "./processing.ts";
+import { processingTable, runSteps } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
@@ -92,6 +92,7 @@ interface SweepVariant {
   slug: string;
   name: string;
   output_dir: string;
+  plans?: Record<string, PlannedStep[]>;
 }
 
 /**
@@ -103,8 +104,9 @@ function liveState(vfs: Vfs, start: RunEvent): RunState {
   const memory = (start.memory_bytes as Record<string, number> | undefined) ?? undefined;
   const bidsDir = String(start.bids_dir ?? "");
   const variants = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants ?? [];
+  const plans = (start.plans as Record<string, PlannedStep[]> | undefined) ?? undefined;
   if (variants.length) {
-    const part = (v: SweepVariant): RunState => ({ bidsDir, outputDir: v.output_dir, runs: [...runs], steps: [], outputs: [], warnings: [], memory, variant: v.name });
+    const part = (v: SweepVariant): RunState => ({ bidsDir, outputDir: v.output_dir, runs: [...runs], steps: [], outputs: [], warnings: [], memory, variant: v.name, plans: v.plans });
     return {
       bidsDir, outputDir: variants[0].output_dir, runs, steps: [], outputs: [], warnings: [], memory,
       sources: variants.map((v) => ({ deriv: v.output_dir, name: v.name, state: part(v) })),
@@ -112,7 +114,7 @@ function liveState(vfs: Vfs, start: RunEvent): RunState {
   }
   const outputDir = String(start.output_dir ?? "");
   // A variant's run: its pipeline's name (the section's).
-  return { bidsDir, outputDir, runs, steps: [], outputs: [], warnings: [], memory, variant: variantName(vfs, outputDir) };
+  return { bidsDir, outputDir, runs, steps: [], outputs: [], warnings: [], memory, variant: variantName(vfs, outputDir), plans };
 }
 
 /** A sweep variant's own state, from an event of its folder (the view's combined state apart). */
@@ -146,6 +148,14 @@ function applyPart(vfs: Vfs, p: RunState, event: RunEvent): void {
   }
 }
 
+/** A step a run will take, from its plan (`run_started`'s `plans`). */
+export interface PlannedStep {
+  step: string;
+  label: string;
+  /** A step the scan's header decides: when it runs. */
+  only_when?: string | null;
+}
+
 export interface RunState {
   bidsDir: string;
   outputDir: string;
@@ -158,6 +168,8 @@ export interface RunState {
   saved?: boolean;
   /** Each run's end (`run_done`), by run. */
   done?: Record<string, { ok: boolean; error?: string }>;
+  /** Each run's steps to come (`run_started`), by run: a run going shows them all from its start. */
+  plans?: Record<string, PlannedStep[]>;
   /** Each run's estimated peak memory (`run_started`), and what it took, by run. */
   memory?: Record<string, number>;
   peaks?: Record<string, number>;
@@ -208,6 +220,10 @@ export interface RunViewHost {
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
+  /** The TUI on dataset `bids`, its run filter on `runs`. */
+  tuiOn?(bids: string, runs: string[]): void;
+  /** Deletes run `run`'s results in `deriv`, asking first. */
+  deleteRunResults?(deriv: string, run: string): Promise<void>;
   /** Whether files may be written (the server's policy): the README tab's Edit. */
   canWrite?: boolean;
   /** Stops the run (its job), asked first. */
@@ -509,6 +525,7 @@ export class RunView implements View {
         sourceName: (deriv) => this.state.sources?.find((x) => x.deriv === deriv)?.name,
         runs: () => this.gridRuns(),
         hover: (run) => this.table?.highlight(run),
+        context: (run, anchor) => this.runContext(run, anchor),
         ...(this.table ? { select: (run: string, mode: "only" | "toggle" | "range") => this.table?.choose(run, mode) } : {}),
       }, this.state);
       this.gridSig = sig;
@@ -1209,13 +1226,35 @@ export class RunView implements View {
       const open = !this.collapsed.has(src.deriv) && (sources.length === 1 || src.deriv === this.activeSource || this.opened.has(src.deriv));
       items.push(this.sectionHead(src, steps, open, grid));
       if (!open) continue;
+      // A run going: the steps still to come too (planned), dimmed.
+      const part = s.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
       if (grid && s.runs.length > 1) {
         items.push(...this.gridItems(byStep, src.deriv, mark, compared));
+        if (!s.saved) {
+          const taken = new Set(steps.map((x) => x.step));
+          const order: PlannedStep[] = [];
+          for (const r of s.runs) for (const p of runSteps(part, r)) if (!taken.has(p.step) && !order.some((o) => o.step === p.step)) order.push(p);
+          items.push(...order.map((p) => this.plannedItem(p, part, undefined)));
+        }
         continue;
       }
       const mine = steps.filter((x) => !only || x.run === only);
-      for (const step of mine) items.push(this.stepItem(step, byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? [], mark(byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? []), compared));
-      if (only && !mine.length) {
+      const item = (step: Step) => this.stepItem(step, byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? [], mark(byStep.get(`${src.deriv}|${step.run}|${step.step}`) ?? []), compared);
+      // A run going: its plan's steps in order, those taken as they went, those to come dimmed,
+      // those it went past without taking marked skipped.
+      const planRun = only ?? s.runs[0];
+      const plan = !s.saved && planRun ? runSteps(part, planRun) : [];
+      const toCome = plan.filter((p) => !mine.some((x) => x.step === p.step));
+      if (plan.length) {
+        const lastTaken = plan.map((p) => mine.some((x) => x.step === p.step)).lastIndexOf(true);
+        for (const [i, p] of plan.entries()) {
+          const taken = mine.filter((x) => x.step === p.step);
+          if (taken.length) items.push(...taken.map(item));
+          else items.push(this.plannedItem(p, part, planRun, i < lastTaken));
+        }
+        for (const step of mine.filter((x) => !plan.some((p) => p.step === x.step))) items.push(item(step));
+      } else for (const step of mine) items.push(item(step));
+      if (only && !mine.length && !toCome.length) {
         const status = runStatus(s, only);
         const waiting = el("li", "run-step queued");
         const head = el("div", "run-step-head");
@@ -1227,6 +1266,65 @@ export class RunView implements View {
     this.rows = new Map();
     this.timeline.replaceChildren(...items);
     this.renderDetails();
+  }
+
+  /**
+   * A run's right-click menu (a table row or a tile): on the ticked or chosen runs when it is one
+   * of them ("on N runs"), else on it alone.
+   */
+  private runContext(run: string, anchor: HTMLElement): void {
+    const h = this.host;
+    const s = this.state;
+    const st = this.activeState();
+    const deriv = this.activeSource ?? st.outputDir;
+    const ticked = this.table?.tickedRuns ?? [];
+    const chosen = this.tableChosen;
+    const set = ticked.length > 1 && ticked.includes(run) ? ticked : chosen.length > 1 && chosen.includes(run) ? chosen : [run];
+    const n = set.length;
+    const on = n > 1 ? ` on ${n} runs` : "";
+    const items: MenuEntry[] = [];
+    if (h.runOn) items.push([`Run pipeline…${on}`, () => h.runOn?.(s.bidsDir, set, anchor)]);
+    if (h.tuiOn) items.push([`Open in TUI${on}`, () => h.tuiOn?.(s.bidsDir, set)]);
+    const hasResults = (r: string) => st.steps.some((x) => x.run === r);
+    const mask = n === 1 ? st.outputs.find((o) => o.run === run && o.kind === "mask" && o.step === "mask" && NIFTI.test(o.path)) : undefined;
+    if (mask && h.tuneMask) {
+      items.push(["Preview mask", () => {
+        // The run's image with its brain mask over it.
+        this.openDetail(run);
+        if (this.base?.run === run) this.toggleMask(mask, true);
+        else this.show(mask);
+      }]);
+      items.push(["Tune mask", () => h.tuneMask?.(st, run)]);
+    }
+    if (n === 1) {
+      const magnitude = this.inputsOf(run).filter((o) => o.label === "Magnitude (input)").pop();
+      if (magnitude) items.push(["View inputs", () => { this.openDetail(run); this.show(magnitude); }]);
+      const chi = chiMap(st, run);
+      if (chi) items.push(["View results", () => { this.openDetail(run); this.show(chi); }]);
+    }
+    const failed = set.filter((r) => runStatus(st, r) === "failed");
+    if (failed.length && h.rerun && (st.saved || st.finished)) items.push([`Re-run${failed.length > 1 ? ` (${failed.length} failed)` : ""}`, () => h.rerun?.({ ...s, outputDir: deriv }, failed)]);
+    items.push([n > 1 ? `Copy ${n} run keys` : "Copy run key", () => void navigator.clipboard?.writeText(set.join(n > 1 ? "\n" : "")).then(() => h.note?.(n > 1 ? `${n} run keys copied` : "Run key copied"), () => h.note?.("Could not copy"))]);
+    const first = this.inputsOf(run)[0]?.path;
+    if (n === 1 && first && h.reveal) items.push(["Show in Files", () => h.reveal?.(first.replace(/\/[^/]*$/, ""))]);
+    const withResults = set.filter(hasResults);
+    if (withResults.length && h.downloadRun) items.push([`Download results${withResults.length > 1 ? ` (${withResults.length} runs)` : ""}`, () => { for (const r of withResults) h.downloadRun?.({ ...st, outputDir: deriv }, r); }]);
+    if (withResults.length && h.deleteRunResults && (st.saved || st.finished)) {
+      items.push([`Delete ${withResults.length > 1 ? `${withResults.length} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(), { danger: true }]);
+    }
+    popupMenu(anchor, items);
+  }
+
+  /** A step to come (or skipped, the run over): its name dimmed, no outputs yet. */
+  private plannedItem(p: PlannedStep, part: RunState, run: string | undefined, passed = false): HTMLElement {
+    const status = run ? runStatus(part, run) : undefined;
+    const skipped = passed || status === "done" || status === "failed" || (!!part.finished && !run);
+    const li = el("li", `run-step ${skipped ? "skipped" : "planned"}`);
+    const head = el("div", "run-step-head");
+    head.append(el("span", "run-dot"), el("span", "run-step-label", p.label), el("span", "run-step-time", skipped ? "skipped" : p.only_when ? "if needed" : ""));
+    head.title = skipped ? `${p.label}: not run` : `${p.label}: to come${p.only_when ? ` (only when ${p.only_when})` : ""}`;
+    li.append(head);
+    return li;
   }
 
   /** Sections opened by hand (besides the active one). */
@@ -1498,6 +1596,7 @@ export class RunView implements View {
         this.showGrid();
       },
       hover: (run) => this.grid?.highlight(run),
+      context: (run: string, anchor: HTMLElement) => this.runContext(run, anchor),
       ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
     }, s.bidsDir, report);
     // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going

@@ -437,6 +437,16 @@ pub fn write_planned_run_files(run: &QsmRun, config: &PipelineConfig, output: &D
     Ok(())
 }
 
+/// The steps `run` will take, in order, as its planned graph draws them (left-out steps not
+/// among them): each one's `step` (as the step events name it), `label`, and `only_when` for a
+/// step whose need the scan's header decides. Empty when the run cannot be planned. For the
+/// `run_started` event, so a front end shows the steps to come.
+pub fn planned_steps(run: &QsmRun, config: &PipelineConfig) -> Vec<serde_json::Value> {
+    let Ok((completed, facts, plan)) = planned(run, config, false) else { return Vec::new() };
+    let graph = qsmxt_engine::pipeline_graph::pipeline_graph(&plan, &completed, &facts, None);
+    graph.nodes.iter().map(|n| serde_json::json!({ "step": n.id, "label": n.label, "only_when": n.only_when })).collect()
+}
+
 /// Every run's planned files ([`write_planned_run_files`]), before the first step runs.
 /// Best-effort: a run that cannot be planned fails when it runs, with its own message.
 pub fn write_planned_runs(runs: &[QsmRun], config: &PipelineConfig, output: &DerivativeOutputs) {

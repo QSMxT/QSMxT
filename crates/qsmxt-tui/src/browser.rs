@@ -18,6 +18,8 @@
 //! - `"load_pipeline": "<name>"`: a pipeline's settings on the form, as `--pipeline` names it (a
 //!   built-in id or name, a saved pipeline in the BIDS directory's `code/qsmxt/pipelines/` or the
 //!   library, or a file).
+//! - `"include": ["<run key or pattern>", …]` (or `null`): the Input tab's run filter, exactly
+//!   those runs (as `--include`), or every run.
 //! - `"flags": ["--qsm-algorithm", "rts", "--do-r2starmap"]`: `qsmxt run`'s settings flags, as
 //!   the command line applies them (`--flag=value` works too), set on the form's rows.
 //! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
@@ -107,6 +109,8 @@ pub(crate) enum Change {
     Flags(Vec<String>),
     SetMask(MaskSpec),
     Tab(usize),
+    /// The Input tab's run filter: exactly these runs (`--include` patterns), or every run.
+    Include(Option<Vec<String>>),
     Section(Page),
     Run,
     MaskStats(MaskStats),
@@ -292,6 +296,15 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
             Err(e) => m.errors.push(e),
         }
     }
+    if let Some(v) = o.get("include") {
+        match v {
+            Value::Null => m.changes.push(Change::Include(None)),
+            Value::Array(a) if a.iter().all(Value::is_string) => {
+                m.changes.push(Change::Include(Some(a.iter().filter_map(|x| x.as_str().map(String::from)).collect())));
+            }
+            _ => m.errors.push("include: give a list of runs (--include patterns), or null".into()),
+        }
+    }
     if let Some(v) = o.get("tab") {
         match TAB_NAMES.iter().position(|t| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(t))) {
             Some(i) => m.changes.push(Change::Tab(i)),
@@ -432,6 +445,13 @@ impl App {
             }
             Change::Flags(words) => self.set_page_flags(&words).map(|()| words.join(" ")),
             Change::SetMask(spec) => self.set_page_mask(&spec).map(|()| "mask recipe".to_string()),
+            Change::Include(patterns) => {
+                let f = &mut self.filter_state;
+                f.include_pattern = patterns.as_ref().map_or_else(String::new, |p| p.join(" "));
+                f.exclude_pattern.clear();
+                f.apply_include_exclude();
+                Ok(patterns.map_or_else(|| "every run".to_string(), |p| format!("{} run(s)", p.len())))
+            }
             Change::Tab(i) => {
                 self.active_tab = i;
                 self.tab_focus = false;
@@ -586,9 +606,9 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
 }
 
 /// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 20] = [
+pub(crate) const CAPABILITIES: [&str; 21] = [
     "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
-    "mask_error", "page_runs", "previews", "convert", "load_pipeline", "new_pipeline", "save_draft", "discard_draft",
+    "mask_error", "page_runs", "previews", "convert", "load_pipeline", "new_pipeline", "save_draft", "discard_draft", "include",
 ];
 
 /// The saved pipelines, as `tui_pipelines` gives them: the library's, then the BIDS directory's.
@@ -833,9 +853,18 @@ mod tests {
     fn unknown_keys_are_ignored_quietly_failed_changes_noted_and_the_rest_applied() {
         let mut a = app();
         a.apply_page_message(parse(r#"{"zoom": 2, "tab": "methods", "load_config": "/no/such.toml"}"#).unwrap());
-        assert_eq!(a.active_tab, 4);
+        assert_eq!(TAB_NAMES[a.active_tab], "Methods");
         assert!(!a.status_message.as_deref().unwrap().contains("zoom"), "an unknown key is not in the footer");
         assert!(a.error_message.as_deref().unwrap().contains("such.toml"));
+    }
+
+    #[test]
+    fn include_sets_the_run_filter_and_null_clears_it() {
+        let mut a = app();
+        a.apply_page_message(parse(r#"{"include": ["sub-01_run-1", "sub-02_run-1"]}"#).unwrap());
+        assert_eq!(a.filter_state.include_pattern, "sub-01_run-1 sub-02_run-1");
+        a.apply_page_message(parse(r#"{"include": null}"#).unwrap());
+        assert!(a.filter_state.include_pattern.is_empty());
     }
 
     #[test]

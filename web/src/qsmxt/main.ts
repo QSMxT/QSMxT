@@ -389,6 +389,8 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     canWrite: !uploadsOff,
+    tuiOn: (bids, runs) => tuiOn({ ...chooseIn(bids), include: runs }),
+    deleteRunResults: (deriv, run) => deleteRunResults(deriv, run),
     runOn: (bids, runs, anchor) => {
       const found = recogniser.found.get(bids);
       runMenu(pipelinesHost, anchor, bids, runs, found?.kind === "bids" ? found.report : undefined);

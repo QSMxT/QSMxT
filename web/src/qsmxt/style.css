@@ -905,17 +905,36 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .run-table-panel > .dataset-table-box, .processing-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .processing-box .dataset-table-wrap { overflow: auto; }
 .processing-note { margin: 6px 10px; font-size: 12px; }
-.processing-strip { white-space: nowrap; }
-.proc-line { display: inline-flex; align-items: center; gap: 0; }
-.proc-node { position: relative; border: 0; background: none; padding: 0 3px; font-size: 12px; line-height: 16px; cursor: pointer; color: var(--muted); }
-.proc-node + .proc-node::before { content: ""; position: absolute; left: -3px; top: 50%; width: 6px; border-top: 1px solid var(--line); }
-.proc-node:disabled { cursor: default; }
-.proc-node.done { color: var(--ok); }
-.proc-node.failed { color: var(--bad); }
-.proc-node.cached, .proc-node.skipped { color: var(--muted); }
-.proc-node.running { color: var(--accent); animation: proc-pulse 1s ease-in-out infinite; }
-.proc-node:not(:disabled):hover { background: var(--raised); border-radius: 3px; }
-@keyframes proc-pulse { 50% { opacity: .35; } }
+.processing-table { width: 100%; }
+.processing-table td.processing-run { white-space: nowrap; max-width: 18em; overflow: hidden; text-overflow: ellipsis; }
+.processing-mark { display: inline-block; width: 1.1em; color: var(--muted); }
+.processing-run.done .processing-mark { color: var(--ok); }
+.processing-run.failed .processing-mark { color: var(--bad); }
+.processing-run.running .processing-mark { color: var(--accent); }
+.processing-num { white-space: nowrap; width: 1%; color: var(--muted); font-variant-numeric: tabular-nums; }
+.processing-steps-head { width: 70%; }
+.processing-strip { container-type: inline-size; width: 70%; padding-top: 3px !important; padding-bottom: 3px !important; }
+.proc-line { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.proc-pill { position: relative; flex: 0 1 auto; min-width: 0; display: inline-flex; flex-direction: column; align-items: center; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font: inherit; font-family: system-ui, sans-serif; font-size: 11px; line-height: 15px; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+.proc-pill + .proc-pill::before { content: ""; position: absolute; left: -11px; top: 8px; width: 10px; border-top: 1px solid var(--line); }
+.proc-pill .proc-abbr { display: none; }
+.proc-time { font-size: 9px; line-height: 10px; opacity: .8; }
+.proc-pill.done { background: color-mix(in srgb, var(--ok) 22%, transparent); border-color: color-mix(in srgb, var(--ok) 55%, transparent); color: var(--text); }
+.proc-pill.running { background: color-mix(in srgb, var(--accent) 35%, transparent); border-color: var(--accent); color: var(--text); animation: proc-pulse 1.2s ease-in-out infinite; }
+.proc-pill.failed { background: color-mix(in srgb, var(--bad) 25%, transparent); border-color: var(--bad); color: var(--text); }
+.proc-pill.cached, .proc-pill.skipped { border-style: dashed; opacity: .6; }
+.proc-pill.skipped .proc-long, .proc-pill.skipped .proc-abbr { text-decoration: line-through; }
+.proc-pill.conditional { border-style: dashed; }
+.proc-pill:disabled { cursor: default; }
+.proc-pill:not(:disabled):hover { border-color: var(--text); }
+@container (max-width: 640px) {
+  .proc-pill .proc-long { display: none; }
+  .proc-pill .proc-abbr { display: inline; }
+  .proc-pill { padding: 1px 5px; }
+  .proc-line { gap: 6px; }
+  .proc-pill + .proc-pill::before { left: -7px; width: 6px; }
+}
+@keyframes proc-pulse { 50% { opacity: .55; } }
 /* The Pipeline details tab. */
 .pipeline-view { height: 100%; overflow: auto; padding: 12px 16px; display: flex; flex-direction: column; gap: 10px; }
 .pipeline-view-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -930,3 +949,23 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .pipeline-view-table { border-collapse: collapse; font-size: 12px; width: 100%; }
 .pipeline-view-table th, .pipeline-view-table td { text-align: left; padding: 3px 8px; border-bottom: 1px solid var(--line); }
 .pipeline-view-table th { color: var(--muted); font-weight: 500; }
+/* The sidebar's steps to come (a run going), and those a run skipped. */
+.run-step.planned .run-step-head, .run-step.skipped .run-step-head { opacity: .5; }
+.run-step.planned .run-dot { background: transparent; border: 1px solid var(--muted); }
+.run-step.skipped .run-step-label { text-decoration: line-through; }
+/* Rendered Markdown (the README and Methods tabs): headings, lists, tables, code, links. */
+.markdown { font-size: 13.5px; line-height: 1.6; color: var(--text); }
+.markdown h1 { font-size: 20px; margin: 14px 0 8px; }
+.markdown h2 { font-size: 17px; margin: 14px 0 6px; }
+.markdown h3 { font-size: 15px; margin: 12px 0 4px; }
+.markdown h4, .markdown h5, .markdown h6 { font-size: 13.5px; margin: 10px 0 4px; }
+.markdown p, .markdown ul, .markdown ol, .markdown table, .markdown pre, .markdown blockquote { margin: 0 0 10px; }
+.markdown ul, .markdown ol { padding-left: 22px; }
+.markdown a { color: var(--accent); }
+.markdown code { font-family: var(--mono); font-size: 12px; background: var(--raised); border-radius: 4px; padding: 1px 4px; }
+.markdown pre { background: var(--raised); border-radius: 6px; padding: 10px; overflow: auto; }
+.markdown pre code { background: none; padding: 0; }
+.markdown table { border-collapse: collapse; }
+.markdown th, .markdown td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+.markdown blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+.markdown img { max-width: 100%; }

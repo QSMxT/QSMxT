@@ -328,8 +328,9 @@ pub(crate) fn run(
         "variant": serde_json::Value::Null,
         "sweep": {
             "name": planned.name,
-            "variants": planned.variants.iter().map(|p| serde_json::json!({
+            "variants": planned.variants.iter().zip(&configs).map(|(p, (config, _))| serde_json::json!({
                 "slug": p.variant.slug, "name": p.variant.name, "output_dir": qsmxt_io::events::absolute(&p.variant.dir(base_dir)),
+                "plans": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(qsmxt_io::pipeline::runner::planned_steps(r, config)))).collect::<serde_json::Map<_, _>>(),
             })).collect::<Vec<_>>(),
         },
     }));

@@ -50,6 +50,8 @@ export interface DatasetViewHost {
   onSelect?(runs: string[]): void;
   /** A row hovered (undefined: none). */
   hover?(run: string | undefined): void;
+  /** A row's right-click: that run's menu at the row. */
+  context?(run: string, anchor: HTMLElement): void;
   /** Run pipeline… on the ticked runs (the tick column shows only with this). */
   runOn?(runs: string[], anchor: HTMLElement): void;
 }
@@ -740,6 +742,11 @@ export class DatasetView implements View {
   /** The runs ticked (to run a pipeline on): apart from the selection that drives the viewer. */
   private readonly ticked = new Set<string>();
 
+  /** The ticked runs the filters show. */
+  get tickedRuns(): string[] {
+    return this.shownKeys.filter((k) => this.ticked.has(k));
+  }
+
   /** Only the runs with problems (Details on a dataset's problems), their Problems column shown. */
   private problemsOnly = false;
 
@@ -938,6 +945,11 @@ export class DatasetView implements View {
         const key = r.run.key;
         if (this.host.onSelect) tr.addEventListener("click", (e) => this.choose(key, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
         else tr.addEventListener("click", () => open(key));
+        tr.addEventListener("contextmenu", (e) => {
+          if (!this.host.context) return;
+          e.preventDefault();
+          this.host.context(key, tr);
+        });
         tr.addEventListener("mouseenter", () => this.host.hover?.(key));
         tr.addEventListener("mouseleave", () => this.host.hover?.(undefined));
         tr.addEventListener("keydown", (e) => {

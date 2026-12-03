@@ -327,6 +327,8 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         // Each run's estimated peak memory, by run.
         "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, &config, n_procs)))).collect::<serde_json::Map<_, _>>(),
         "variant": variant_event(variant.as_ref()),
+        // Each run's steps to come, by run.
+        "plans": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(qsmxt_io::pipeline::runner::planned_steps(r, &config)))).collect::<serde_json::Map<_, _>>(),
     }));
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,

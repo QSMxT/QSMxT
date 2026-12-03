@@ -39,6 +39,8 @@ export interface TuiMessage {
   load_config?: string;
   save_config?: string;
   flags?: string[];
+  /** The Input tab's run filter: exactly these runs (`--include`), or (null) every run. */
+  include?: string[] | null;
   set_mask?: string | string[] | { sections?: string[]; combine?: "or" | "and"; refine?: string[] };
   tab?: "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods";
   section?: string;

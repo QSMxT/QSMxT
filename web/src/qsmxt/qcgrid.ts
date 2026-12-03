@@ -32,6 +32,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text 
 
 export interface GridHost {
   vfs: Vfs;
+  /** A tile's right-click: that run's menu at the tile. */
+  context?(run: string, anchor: HTMLElement): void;
   /** Opens run `run` in the results view. */
   open(run: string): void;
   /** A results folder's pipeline name (a column's caption). */
@@ -505,6 +507,11 @@ export class QcGrid implements View {
       tile.append(frames, label);
       if (this.host.select) tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
       else tile.addEventListener("click", () => this.host.open(run));
+      tile.addEventListener("contextmenu", (e) => {
+        if (!this.host.context) return;
+        e.preventDefault();
+        this.host.context(run, tile);
+      });
       tile.addEventListener("mouseenter", () => this.host.hover?.(run));
       tile.addEventListener("mouseleave", () => this.host.hover?.(undefined));
       this.tiles.append(tile);
