@@ -47,6 +47,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt tui`](#qsmxt-tui) | Launch interactive TUI for pipeline configuration |
 | [`qsmxt update`](#qsmxt-update) | Check for updates and optionally install the latest version, or install a particular release |
 | [`qsmxt news`](#qsmxt-news) | Show the announcements from the QSMxT team, newest first |
+| [`qsmxt serve`](#qsmxt-serve) | Answer quick, read-only commands (validate, dicom-convert --dry-run, nifti-convert --dry-run, pipelines list/show) given one per line on standard input as JSON ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that asks often, without starting a process each time |
 
 <!-- generated:cli-commands end -->
 
@@ -3323,3 +3324,19 @@ qsmxt news
 <!-- generated:cli-news end -->
 
 See [Update QSMxT](/QSMxT/how-to/update/#announcements).
+
+## `qsmxt serve`
+
+<!-- generated:cli-serve start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Answer quick, read-only commands (validate, dicom-convert --dry-run, nifti-convert --dry-run, pipelines list/show) given one per line on standard input as JSON ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that asks often, without starting a process each time
+
+```sh
+qsmxt serve
+```
+
+<!-- generated:cli-serve end -->
+
+Each request's output is followed by a line starting with the ASCII record separator and
+`qsmxt-serve`, giving the request's `id` and its exit `code`, on standard output and on standard
+error. The browser QSMxT uses it for its checks of what is in your files.

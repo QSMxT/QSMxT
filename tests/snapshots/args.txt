@@ -3146,3 +3146,6 @@
 
 ## qsmxt news
 --help -h num_args=0 action=Help
+
+## qsmxt serve
+--help -h num_args=0 action=Help
