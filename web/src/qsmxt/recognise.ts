@@ -23,6 +23,8 @@ export interface ValidateReport {
     magnitude: boolean;
     capabilities: Record<string, { ok: boolean; how?: string; reason?: string } | undefined>;
     pipelines: { id: string; name: string; ok: boolean; reason?: string }[];
+    /** What stops or limits this run, in words. */
+    problems?: string[];
   }[];
   problems: string[];
 }

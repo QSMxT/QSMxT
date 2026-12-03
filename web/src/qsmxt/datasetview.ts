@@ -19,6 +19,7 @@ import type { NativeSlice } from "./native.ts";
 import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice, tileSliceOf } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { popupMenu } from "./runhead.ts";
+import { abilities, abilitiesText, datasetProblems, runProblems } from "./capabilities.ts";
 import { Selection } from "./selection.ts";
 import { revealIn } from "../app/scroll.ts";
 import { layeredView, layerStyle } from "./volumes.ts";
@@ -214,7 +215,7 @@ interface Row {
 
 /** The columns compared with the other runs (a value unlike most runs' stands out). */
 const COMPARED = ["Echoes", "TE (ms)", "Field (T)", "B0 direction", "Matrix", "Voxel (mm)", "Protocol", "Scanner"];
-const COLUMNS = ["Subject", "Session", "Acq", "Run", ...COMPARED, "Results", "Mask", "Problems"];
+const COLUMNS = ["Subject", "Session", "Acq", "Run", ...COMPARED, "Results", "Mask", "Can run", "Problems"];
 
 export class DatasetView implements View {
   readonly element = el("div", "run-view dataset-view");
@@ -307,7 +308,7 @@ export class DatasetView implements View {
       return {
         run, subject: entity("sub"), session: entity("ses"), acq: entity("acq"), runNumber: entity("run"), cells,
         results: results.get(run.key), mask: masks.has(run.key),
-        problems: this.report.problems.filter((p) => p.includes(run.key) || p.includes(`sub-${entity("sub")}`)),
+        problems: runProblems(this.report, run).map((p) => p.replace(`${run.key}: `, "")),
       };
     });
   }
@@ -620,6 +621,7 @@ export class DatasetView implements View {
         case "Results": return r.results ?? "";
         case "Mask": return r.mask ? "●" : "";
         case "Problems": return String(r.problems.length).padStart(4, "0");
+        case "Can run": return String(abilities(r.run).filter((a) => a.ok).length).padStart(4, "0");
         default: {
           const key = this.host.extra?.sortKey?.(r.run.key, c);
           if (key !== undefined && Number.isFinite(key)) return String(key);
@@ -728,18 +730,45 @@ export class DatasetView implements View {
       case "Results": return r.results ?? "";
       case "Mask": return r.mask ? "●" : "";
       case "Problems": return r.problems.join(" ");
+      case "Can run": return abilitiesText(r.run);
       default: return r.cells[c] ?? this.host.extra?.values(r.run.key)[c] ?? "";
     }
   }
 
+  /** Only the runs with problems (Details on a dataset's problems), their Problems column shown. */
+  private problemsOnly = false;
+
+  showProblems(): void {
+    this.problemsOnly = true;
+    this.shownColumns.set("Problems", true);
+    this.render();
+  }
+
   private table(): HTMLElement {
     const box = el("div", "dataset-table-box");
+    // Problems of the dataset as a whole (no run's): a small banner over the table.
+    const wide = datasetProblems(this.report);
+    if (wide.length) {
+      const banner = el("div", "dataset-banner");
+      banner.append(el("strong", "", "⚠ "), el("span", "", wide.join(" · ")));
+      box.append(banner);
+    }
     const bar = el("div", "qc-bar dataset-table-bar");
     const search = el("input", "dataset-filter");
     search.type = "search";
     search.placeholder = "Search runs (any column)";
     search.value = this.filter;
     bar.append(search);
+    if (this.problemsOnly) {
+      const chip = el("button", "dataset-filter-chip", "Runs with problems ✕");
+      chip.type = "button";
+      chip.title = "Show every run again";
+      chip.addEventListener("click", () => {
+        this.problemsOnly = false;
+        this.render();
+      });
+      bar.append(chip);
+    }
     const differing = el("span", "qc-count");
     // Columns empty for every run are left out unless asked for (Columns ▾).
     const all = [...COLUMNS, ...(this.host.extra?.columns ?? [])];
@@ -796,6 +825,7 @@ export class DatasetView implements View {
       const words = this.filter.toLowerCase().split(/\s+/).filter(Boolean);
       let odd = 0;
       const rows = this.sorted(this.rows).filter((r) => {
+        if (this.problemsOnly && !r.problems.length) return false;
         for (const [c, f] of this.columnFilters) if (!this.passes(r, c, f)) return false;
         const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems, ...Object.values(this.host.extra?.values(r.run.key) ?? {})].join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
@@ -817,12 +847,19 @@ export class DatasetView implements View {
           else if (c === "Results") td = el("td", r.results === "failed" ? "bad" : "", r.results === "done" ? "✓" : r.results === "failed" ? "✗" : "");
           else if (c === "Mask") td = el("td", "mark", r.mask ? "●" : "");
           else if (c === "Problems") {
-            td = el("td", r.problems.length ? "bad" : "", r.problems.length ? `⚠ ${r.problems.length}` : "");
-            if (r.problems.length) td.title = r.problems.join("\n");
+            td = el("td", r.problems.length ? "bad dataset-problems" : "", r.problems.length ? `⚠ ${r.problems.length === 1 ? r.problems[0] : `${r.problems.length} problems`}` : "");
+            if (r.problems.length) td.title = r.problems.map((p) => `⚠ ${p}`).join("\n");
+          } else if (c === "Can run") {
+            td = el("td", "dataset-abilities");
+            for (const a of abilities(r.run)) {
+              const chip = el("span", `dataset-ability${a.ok ? " ok" : ""}`, a.ok ? `✓ ${a.label}` : a.label);
+              chip.title = a.note;
+              td.append(chip);
+            }
           } else if (c in more) td = el("td", c === "Status" && /failed|interrupted/.test(more[c]) ? "bad" : "", more[c]);
           else td = el("td", "", this.cellText(r, c));
           // Long text (the scanner, the protocol): cut, in full on hover.
-          if ((td.textContent ?? "").length > 24) {
+          if (c !== "Can run" && (td.textContent ?? "").length > 24) {
             td.classList.add("long");
             td.title ||= td.textContent ?? "";
           }
@@ -862,6 +899,13 @@ export class DatasetView implements View {
     table.append(thead, tbody);
     wrap.append(table);
     box.append(bar, wrap);
+    // A click on the panel's empty space (not a row, the header, a filter or the toolbar): no row
+    // chosen, every run again (as ← All runs or Esc).
+    box.addEventListener("click", (e) => {
+      if (!this.host.onSelect || !this.selection.length) return;
+      if ((e.target as HTMLElement).closest("tbody tr, thead, input, button, select, label, .qc-bar, .dataset-banner")) return;
+      this.clearSelection();
+    });
     return box;
   }
 

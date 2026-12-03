@@ -1676,7 +1676,21 @@ const guide = new Guide({
   deleteData: (path) => void deleteData(path),
   rerun: (state, runs) => rerunRuns(state, runs),
   viewDataset: (bids, run) => viewDataset(bids, run),
+  viewProblems: (bids) => viewProblems(bids),
 });
+
+/**
+ * A dataset's problems (Details): the Dataset view, its table on the runs with problems and the
+ * dataset's own above them; a dataset with no runs at all, its problems in a note.
+ */
+function viewProblems(bids: string): void {
+  const found = recogniser.found.get(bids);
+  const report = found?.kind === "bids" ? found.report : undefined;
+  if (!report?.runs.length) return toast(report?.problems.join(" · ") || (found?.kind === "bids" && found.error) || "No problems recorded.", "info");
+  viewDataset(bids);
+  if (report.runs.length < 2) return toast(report.problems.join(" · ") || "No problems recorded.", "info");
+  openDatasets.get(bids)?.deref()?.showProblems();
+}
 
 /** The bytes under `path` (from the files' sizes; nothing is read). */
 function bytesUnder(path: string): number {

@@ -176,7 +176,13 @@ export class DatasetsView {
     // One small count and one status glyph; the full status on hover.
     const count = f.kind === "bids" ? `${f.report?.runs.length ?? 0} run${f.report?.runs.length === 1 ? "" : "s"}` : f.kind === "dicom" ? `${f.files} files` : KIND[f.kind] ?? f.kind;
     const kind = el("span", "datasets-count", f.kind === "results" || f.status === "done" ? count : "");
-    const glyph = el("span", `datasets-glyph ${card.tone}`, card.tone === "ok" ? "✓" : card.tone === "warn" ? "⚠" : "");
+    const glyph = el(card.details ? "button" : "span", `datasets-glyph ${card.details ? "warn" : card.tone}`, card.tone === "warn" || card.details ? "⚠" : card.tone === "ok" ? "✓" : "");
+    if (card.details) {
+      // Problems: a click shows them in the Dataset view (the runs with problems).
+      (glyph as HTMLButtonElement).type = "button";
+      glyph.title = `${card.detail}\nClick: the runs with problems`;
+      glyph.addEventListener("click", (e) => { e.stopPropagation(); card.details?.(); });
+    }
     if (card.tone === "busy") glyph.append(el("span", "datasets-spin"));
     head.title = `${f.path.replace(/^\/data\/?/, "")} · ${KIND[f.kind] ?? f.kind}\n${card.detail}`;
     const icon = el("span", `datasets-icon ${f.kind}`);

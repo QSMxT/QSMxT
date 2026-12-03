@@ -38,6 +38,8 @@ export interface GuideHost {
   createBids(from: "nifti" | "dicom", inputs: string[], target: string): void;
   /** Run pipeline…: the pipelines menu for `bids`, at `anchor` (pipelines.ts). */
   runPipeline?(bids: string, anchor?: HTMLElement): void;
+  /** A dataset's problems: the Dataset view, its table on the runs with problems. */
+  viewProblems?(bids: string): void;
   /** View dataset: its runs' inputs (datasetview.ts), or one run's. */
   viewDataset?(bids: string, run?: string): void;
   /** Runs `runs` of a run again, with the same settings (main.ts). */
@@ -200,8 +202,7 @@ export class Guide {
       ["Open in TUI", "", () => h.tui(abs)],
       ...(h.runPipeline ? [["Run pipeline…", "", () => h.runPipeline?.(abs, document.querySelector<HTMLElement>(`#tree [data-path="${CSS.escape(entry.path)}"]`) ?? undefined)] as MenuItem] : []),
       ...(found.report?.runs.length && h.viewDataset ? [["View dataset", "", () => h.viewDataset?.(abs)] as MenuItem] : []),
-      ["Validation report", "", () => void h.command(`qsmxt validate ${quote(abs)}`)],
-      ["Generate config", "", () => void this.init(abs)],
+      ...(found.report?.problems.length && h.viewProblems ? [[`Problems (${found.report.problems.length})`, "", () => h.viewProblems?.(abs)] as MenuItem] : []),
     ];
   }
 
@@ -260,19 +261,21 @@ export class Guide {
     if (f.status === "arriving") return { path, kind, detail: h.recogniser.busyWord, tone: "busy", actions: [] };
     if (f.status === "checking") return { path, kind, detail: f.kind === "bids" ? "Checking with qsmxt validate…" : "QSMxT is looking at it…", tone: "busy", actions: [] };
     if (f.kind === "bids") {
-      const report = () => void h.command(`qsmxt validate ${quote(f.path)}`);
+      // Its problems in the Dataset view (the runs with problems; the dataset's own above them).
+      const problems = f.report?.problems.length ?? 0;
+      const details = h.viewProblems ? () => h.viewProblems?.(f.path) : undefined;
       const actions: CardAction[] = [
         { label: this.tuiState?.bids_dir === f.path ? "Back to the TUI" : "Open in TUI", run: () => h.tui(f.path), primary: true },
         ...(f.status !== "failed" && h.runPipeline ? [{ label: "Run pipeline…", run: (anchor?: HTMLElement) => h.runPipeline?.(f.path, anchor) }] : []),
         ...(f.report?.runs.length && h.viewDataset ? [{ label: "View dataset", run: () => h.viewDataset?.(f.path) }] : []),
-        { label: "Validation report", run: report, menuOnly: true },
+        ...(problems && details ? [{ label: `Problems (${problems})`, run: details, menuOnly: true }] : []),
         ...remove,
       ];
       if (f.status === "failed") {
-        const problems = f.report?.problems.length ?? 0;
-        return { path, kind, detail: `⚠ ${problems > 1 ? `${problems} problems` : f.error ?? "not ready for QSM"} · Details`, tone: "warn", actions, details: report };
+        return { path, kind, detail: `⚠ ${problems > 1 ? `${problems} problems` : f.error ?? "not ready for QSM"}${details ? " · Details" : ""}`, tone: "warn", actions, details };
       }
-      return { path, kind, detail: `${bidsSummary(f.report) ?? ""} · QSM-ready ✓`, tone: "ok", actions };
+      const some = problems ? ` · ⚠ ${problems} problem${problems === 1 ? "" : "s"}${details ? " · Details" : ""}` : "";
+      return { path, kind, detail: `${bidsSummary(f.report) ?? ""} · QSM-ready ✓${some}`, tone: "ok", actions, ...(problems && details ? { details } : {}) };
     }
     if (f.kind === "dicom") {
       if (f.status === "failed") return { path, kind, detail: `⚠ ${f.error ?? "no DICOM series QSMxT can use"}`, tone: "warn", actions: remove };
@@ -292,12 +295,6 @@ export class Guide {
   /** The BIDS datasets ready for QSM. */
   readyDatasets(): string[] {
     return [...this.host.recogniser.found.values()].filter((f) => f.kind === "bids" && f.status === "done").map((f) => f.path);
-  }
-
-  private async init(dir: string): Promise<void> {
-    const path = `${dir}/pipeline_config.toml`;
-    const code = await this.host.command(`qsmxt init -o ${quote(path)}`);
-    if (code === 0) this.host.openFile(path, true);
   }
 
   /** From the TUI's `tui_state` events, and undefined when it stops. */

@@ -719,6 +719,13 @@ export class RunView implements View {
     this.renderSteps();
   }
 
+  /** Every run's tiles, the table on the runs with problems (a dataset's Details). */
+  showProblems(): void {
+    if (this.mode !== "grid") this.showGrid();
+    this.showTab("images");
+    this.table?.showProblems();
+  }
+
   /** Shows run `run`'s images and steps (from outside: the Datasets tab, a link to a run). */
   selectRun(run: string): void {
     if (this.state.runs.includes(run)) this.openDetail(run);
@@ -1312,6 +1319,12 @@ export class RunView implements View {
     this.detailBack.title = "Every run's tile (Esc)";
     this.detailBack.hidden = true;
     this.detailBack.addEventListener("click", () => this.showGrid());
+    // A click between the tiles (not on one, nor a control): no run chosen, every run's tile.
+    this.gridArea.addEventListener("click", (e) => {
+      if (!this.tableChosen.length) return;
+      if ((e.target as HTMLElement).closest(".qc-tile, button, input, select, label, .qc-controls, .qc-windows, .qc-colourbars")) return;
+      this.table?.clearSelection();
+    });
     this.gridPane.append(this.gridArea, this.mainEl);
     this.caption.prepend(this.detailBack);
     this.dataBox.append(this.gridPane, this.splitter, this.tablePane);
