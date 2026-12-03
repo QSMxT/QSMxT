@@ -39,7 +39,17 @@ fn main() {
             .init();
     }
 
-    let result = match cli.command {
+    let result = dispatch(cli.command);
+
+    if let Err(e) = result {
+        log::error!("{}", e);
+        std::process::exit(1);
+    }
+}
+
+/// Runs a command, as `main` does for the command line and `qsmxt serve` for each request.
+pub(crate) fn dispatch(command: Command) -> qsmxt_io::Result<()> {
+    match command {
         Command::Run(args) => commands::run::execute(args),
         Command::Init(args) => commands::init::execute(args),
         Command::Pipelines { command } => commands::pipelines::execute(command),
@@ -69,10 +79,6 @@ fn main() {
         Command::Tui { bids_dir } => commands::tui::execute(bids_dir),
         Command::Update(args) => commands::update::execute(args),
         Command::News => commands::news::execute(),
-    };
-
-    if let Err(e) = result {
-        log::error!("{}", e);
-        std::process::exit(1);
-    }
+        Command::Serve => commands::serve::execute(),
+        }
 }

@@ -128,6 +128,11 @@ pub enum Command {
     Update(UpdateArgs),
     /// Show the announcements from the QSMxT team, newest first
     News,
+    /// Answer quick, read-only commands (validate, dicom-convert --dry-run, nifti-convert
+    /// --dry-run, pipelines list/show) given one per line on standard input as JSON
+    /// ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that
+    /// asks often, without starting a process each time
+    Serve,
 }
 
 #[derive(Parser, Debug)]

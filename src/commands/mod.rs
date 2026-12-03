@@ -15,6 +15,7 @@ pub mod nifti_convert;
 pub mod pipelines;
 pub mod qsmart;
 pub mod recommend;
+pub mod serve;
 pub mod quality_map;
 pub mod r2star;
 pub mod r2;
