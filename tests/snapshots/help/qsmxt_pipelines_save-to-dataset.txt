@@ -1,0 +1,17 @@
+Copy a pipeline from your library into a BIDS dataset's code/qsmxt/pipelines/, so it travels with the dataset
+
+Usage: qsmxt pipelines save-to-dataset [OPTIONS] <NAME> <BIDS_DIR>
+
+Arguments:
+  <NAME>
+          The library pipeline's name
+
+  <BIDS_DIR>
+          The BIDS dataset
+
+Options:
+      --replace
+          Replace the dataset's copy of the same name
+
+  -h, --help
+          Print help

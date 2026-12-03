@@ -41,6 +41,11 @@ pub enum Command {
     Run(RunArgs),
     /// Generate a pipeline configuration file
     Init(InitArgs),
+    /// List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
+    Pipelines {
+        #[command(subcommand)]
+        command: PipelinesCommand,
+    },
     /// Validate BIDS dataset structure for QSM processing
     Validate(ValidateArgs),
     /// Convert a DICOM directory to BIDS using automatic series classification
@@ -265,6 +270,7 @@ mod mask;
 mod multi_orient;
 mod parsers;
 mod pipeline;
+mod pipelines;
 mod separate;
 mod standalone;
 mod unwrap;
@@ -277,6 +283,7 @@ pub use mask::*;
 pub use multi_orient::*;
 pub use parsers::*;
 pub use pipeline::*;
+pub use pipelines::*;
 pub use separate::*;
 pub use standalone::*;
 pub use unwrap::*;

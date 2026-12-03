@@ -1,0 +1,19 @@
+List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
+
+Usage: qsmxt pipelines <COMMAND>
+
+Commands:
+  list             List the built-in pipelines, the dataset's (with --bids) and your library's
+  show             Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+  save             Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out
+  rename           Rename a pipeline in your library
+  copy             Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name
+  rm               Remove a pipeline from your library. Results made with it are not touched
+  export           Write a pipeline to a file, with its name and description
+  import           Add a pipeline file to your library. A settings file without a [saved_pipeline] name, such as a run's pipeline_config.toml, needs --name
+  save-to-dataset  Copy a pipeline from your library into a BIDS dataset's code/qsmxt/pipelines/, so it travels with the dataset
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help

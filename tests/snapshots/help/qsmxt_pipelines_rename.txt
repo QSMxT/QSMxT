@@ -1,0 +1,14 @@
+Rename a pipeline in your library
+
+Usage: qsmxt pipelines rename <NAME> <NEW_NAME>
+
+Arguments:
+  <NAME>
+          The library pipeline's name
+
+  <NEW_NAME>
+          Its new name
+
+Options:
+  -h, --help
+          Print help

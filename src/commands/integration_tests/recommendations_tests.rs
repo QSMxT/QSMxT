@@ -19,7 +19,7 @@ fn dry_lists_the_findings_and_what_accepting_would_change() {
     let bids = dir.path().join("bids");
     testutils::create_multi_echo_bids(&bids);
     let args = departing_args(bids.clone(), dir.path().join("out"));
-    let config = super::run::build_config(None, &args.pipeline).unwrap();
+    let config = super::run::build_config(None, None, &args.pipeline).unwrap();
     let runs = qsmxt_io::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
     let recommendations = qsmxt_engine::recommendations::Accept { recommendations: true, reference: false };
     let text = super::recommend::dry_text(&config, &runs, recommendations);
@@ -38,7 +38,7 @@ fn dry_lists_the_findings_and_what_accepting_would_change() {
     // Dismissed, it is listed as such and nothing would change.
     let mut dismissed = departing_args(bids.clone(), dir.path().join("out")).pipeline;
     dismissed.add(&["--dismiss-recommendation", "field-mapping.phase-offsets=false"]);
-    let config = super::run::build_config(None, &dismissed).unwrap();
+    let config = super::run::build_config(None, None, &dismissed).unwrap();
     let text = super::recommend::dry_text(&config, &runs, recommendations);
     // Dismissed, it is still a warning in the log, marked as kept.
     let logged = super::recommend::found_lines(&config, &runs);
@@ -48,9 +48,9 @@ fn dry_lists_the_findings_and_what_accepting_would_change() {
     // An unknown rule is refused, and so is a reference-pipeline rule, which has nothing to
     // dismiss.
     dismissed.add(&["--dismiss-recommendation", "no.such-rule=1"]);
-    assert!(super::run::build_config(None, &dismissed).is_err());
+    assert!(super::run::build_config(None, None, &dismissed).is_err());
     dismissed.add(&["--dismiss-recommendation", "sti.unwrap-laplacian=romeo"]);
-    let e = super::run::build_config(None, &dismissed).unwrap_err().to_string();
+    let e = super::run::build_config(None, None, &dismissed).unwrap_err().to_string();
     assert!(e.contains("sti.unwrap-laplacian is a reference-pipeline note, not a recommendation; there is nothing to dismiss"), "{e}");
 }
 
@@ -67,7 +67,7 @@ fn authors_settings_are_applied_only_when_asked() {
     let mut args = departing_args(bids.clone(), dir.path().join("out"));
     args.pipeline.given.retain(|g| g.flag.long != "phase-offset-removal");
     args.pipeline.add(&["--b0-estimation", "complex-fit"]);
-    let config = super::run::build_config(None, &args.pipeline).unwrap();
+    let config = super::run::build_config(None, None, &args.pipeline).unwrap();
     let runs = qsmxt_io::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
     let logged = super::recommend::found_lines(&config, &runs);
     let line = logged.iter().find(|(_, l)| l.contains("(complex-fit.unwrap-region-growing;")).unwrap_or_else(|| panic!("{logged:?}"));

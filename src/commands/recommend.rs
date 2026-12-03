@@ -310,7 +310,7 @@ mod tests {
         qsmxt_io::testutils::create_multi_echo_bids(&bids);
         let runs = qsmxt_io::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
         let config_of = |flags: &[&str]| {
-            crate::commands::run::build_config(None, &crate::cli_settings::SettingsArgs::from_flags(flags)).unwrap()
+            crate::commands::run::build_config(None, None, &crate::cli_settings::SettingsArgs::from_flags(flags)).unwrap()
         };
         const RULE: &str = "complex-fit.unwrap-region-growing";
         let which = Accept { recommendations: false, reference: true };

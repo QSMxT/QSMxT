@@ -16,6 +16,7 @@ pub mod events;
 pub mod example;
 pub mod executor;
 pub mod home;
+pub mod library;
 pub mod nifti;
 pub mod news;
 pub mod pipeline;

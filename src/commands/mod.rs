@@ -12,6 +12,7 @@ pub mod mask;
 pub mod mask_preview;
 pub mod news;
 pub mod nifti_convert;
+pub mod pipelines;
 pub mod qsmart;
 pub mod recommend;
 pub mod quality_map;

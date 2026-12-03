@@ -89,7 +89,7 @@ struct Previewer {
 }
 
 pub fn execute(args: MaskPreviewArgs) -> qsmxt_io::Result<()> {
-    let base = super::run::build_config(args.config.as_deref(), &Default::default())?;
+    let base = super::run::build_config(args.config.as_deref(), Some(&args.bids_dir), &Default::default())?;
     let filter = DiscoveryFilter { include: args.filter.include, exclude: args.filter.exclude, ..Default::default() };
     let runs = discovery::discover_runs(&args.bids_dir, &filter)?;
     let Some(first) = runs.first().cloned() else {

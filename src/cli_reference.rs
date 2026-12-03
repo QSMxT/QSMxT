@@ -39,15 +39,7 @@ pub fn blocks() -> Vec<(String, String)> {
     out.push(("cli-commands".to_string(), table));
     for sub in visible_subcommands(&cmd) {
         let path = format!("qsmxt {}", sub.get_name());
-        // A command that takes most of `qsmxt run`'s options lists only its own; the rest are
-        // `run`'s, listed once there.
-        let shared = if sub.get_name() != "run" {
-            let own = longs(sub);
-            let common = own.intersection(&run_longs).count();
-            (common * 2 >= run_longs.len()).then(|| run_longs.difference(&own).cloned().collect::<Vec<_>>())
-        } else {
-            None
-        };
+        let shared = if sub.get_name() != "run" { shared_with_run(sub, &run_longs) } else { None };
         let mut head = String::new();
         render_body(&mut head, sub, &path, shared.as_deref().map(|e| (e, &run_longs)));
         out.push((format!("cli-{}", sub.get_name()), head));
@@ -55,7 +47,7 @@ pub fn blocks() -> Vec<(String, String)> {
         if !subs.is_empty() {
             let mut details = String::new();
             for s in subs {
-                render_command(&mut details, s, &path, 3);
+                render_command(&mut details, s, &path, 3, &run_longs);
             }
             out.push((format!("cli-{}-subcommands", sub.get_name()), details));
         }
@@ -139,12 +131,21 @@ fn sentence(text: &str) -> String {
     if t.is_empty() || t.ends_with(['.', '!', '?', ')']) && !t.ends_with("e.g.)") { t.to_string() } else { format!("{t}.") }
 }
 
-fn render_command(out: &mut String, cmd: &Command, parent: &str, level: usize) {
+/// A command that takes most of `qsmxt run`'s options lists only its own; the rest are `run`'s,
+/// listed once there. Returns the `run` options it does not take, for such a command.
+fn shared_with_run(cmd: &Command, run_longs: &BTreeSet<String>) -> Option<Vec<String>> {
+    let own = longs(cmd);
+    let common = own.intersection(run_longs).count();
+    (common * 2 >= run_longs.len()).then(|| run_longs.difference(&own).cloned().collect())
+}
+
+fn render_command(out: &mut String, cmd: &Command, parent: &str, level: usize, run_longs: &BTreeSet<String>) {
     let path = format!("{parent} {}", cmd.get_name());
     out.push_str(&format!("{} `{path}`\n\n", "#".repeat(level.min(6))));
-    render_body(out, cmd, &path, None);
+    let shared = shared_with_run(cmd, run_longs);
+    render_body(out, cmd, &path, shared.as_deref().map(|e| (e, run_longs)));
     for s in visible_subcommands(cmd) {
-        render_command(out, s, &path, level + 1);
+        render_command(out, s, &path, level + 1, run_longs);
     }
 }
 

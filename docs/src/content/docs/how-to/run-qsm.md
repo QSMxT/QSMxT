@@ -56,6 +56,8 @@ check.
 - **Save the settings:** every run writes them to `derivatives/qsmxt/pipeline_config.toml`.
   Run them again with `qsmxt run other/bids --config pipeline_config.toml`; flags given
   beside `--config` win.
+  To keep them under a name and run them with `--pipeline <name>`, see
+  [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/).
 - **Follow a run from a script:** `qsmxt run study/bids --events run.jsonl` writes what the
   run does as it happens, one JSON object per line: `run_started`, `step_started` and
   `step_finished` (with `seconds`), `step_cached`, `output` (each file written, with its `path`,
