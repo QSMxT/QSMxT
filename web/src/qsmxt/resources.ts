@@ -12,7 +12,7 @@
  * into each run's file, on the run's clock (lined up by the steps both know), keeping QSMxT's
  * step bands; a run with no file of QSMxT's gets one with the page's steps.
  */
-import type { RunState } from "./runview.ts";
+import type { RunState } from "../model/types.ts";
 import type { Vfs } from "./vfs.ts";
 
 export interface ResourceSample {

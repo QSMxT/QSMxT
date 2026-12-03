@@ -150,11 +150,4 @@ export function customMasks(vfs: Vfs, bids: string): Map<string, string> {
   return out;
 }
 
-/** A run key's parts: `sub-3_ses-1_acq-x_MEGRE` → subject 3, session 1, the rest. */
-export function keyParts(key: string): { subject: string; session?: string; rest: string } {
-  const parts = key.split("_");
-  const subject = parts.find((p) => p.startsWith("sub-"))?.slice(4) ?? key;
-  const session = parts.find((p) => p.startsWith("ses-"))?.slice(4);
-  const rest = parts.filter((p) => !p.startsWith("sub-") && !p.startsWith("ses-")).join(" · ") || "run";
-  return { subject, session, rest };
-}
+export { keyParts } from "../model/bids.ts";

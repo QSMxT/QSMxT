@@ -5,7 +5,7 @@
  */
 import DOMPurify from "dompurify";
 import { marked } from "marked";
-import type { RunState } from "./runview.ts";
+import type { RunState } from "../model/types.ts";
 import type { Vfs } from "./vfs.ts";
 import { readResources, resourceChart } from "./resources.ts";
 import { el } from "../app/dom.ts";

@@ -9,7 +9,7 @@ import type { Badge, MenuItem } from "../app/explorer.ts";
 import type { Entry } from "../app/files.ts";
 import { bidsSummary, dicomSummary, looseNifti, niftiCounts, niftiOf, niftiTarget, subjectFolders, type Found, type Recogniser } from "./recognise.ts";
 import { niftiRole } from "./outputs.ts";
-import type { RunState } from "./runview.ts";
+import type { RunState } from "../model/types.ts";
 import type { TuiState } from "./tuilink.ts";
 import type { DirNode, Vfs } from "./vfs.ts";
 

@@ -4,7 +4,7 @@
  * written, shown in a NiiVue viewer that follows the run, and at the end a summary with the
  * methods text QSMxT wrote.
  */
-import { DatasetView, tableUi } from "./datasetview.ts";
+import { DatasetView } from "./datasetview.ts";
 import { ask, askText } from "../app/ui.ts";
 import { quote } from "./guide.ts";
 import type { Candidate } from "./compare.ts";
@@ -14,7 +14,6 @@ import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
 import { AnalysisPanel, hasStats } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
-import { cachedStep, resultsFromDisk } from "./results.ts";
 import { MaskControl } from "./maskcontrol.ts";
 import type { View } from "../app/viewers.ts";
 import type { Vfs } from "./vfs.ts";
@@ -25,172 +24,35 @@ import { CompareView } from "./compare.ts";
 import { OverviewPanel } from "./overview.ts";
 import { PipelineView } from "./pipelineview.ts";
 import { clock, differsOf, reconsOf, whenRan, type Recon } from "./recon.ts";
-import { processingTable, runSteps, stepOutput } from "./processing.ts";
+import { ProcessingTable, runSteps, stepOutput } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
 import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { paintTile, percentileWindow, QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
-import { customMasks, variantName, variantOf } from "./datamodel.ts";
+import { customMasks, variantOf } from "./datamodel.ts";
+import { chiMap, runStatus, statusText, type Output, type PlannedStep, type RunState, type Step } from "../model/types.ts";
+import { echoOf, nearestEcho, subjectOf } from "../model/bids.ts";
+import type { Change, LiveInfo } from "../store/app.ts";
+import type { Feed } from "../store/store.ts";
+import type { DatasetTab, DatasetUiState } from "../store/ui.ts";
 import { el } from "../app/dom.ts";
 
 export { seconds };
+export type { Output, PlannedStep, RunState, RunStatus, Step } from "../model/types.ts";
+export { chiMap, runStatus } from "../model/types.ts";
 
-export interface RunEvent {
-  event: string;
-  time: number;
-  [field: string]: unknown;
-}
-
-export interface Output {
-  run: string;
-  step: string | null;
-  path: string;
-  kind: string;
-  label: string;
-  units: string | null;
-  published: boolean;
-  /** One of the run's input images (the BIDS files), listed under Load. */
-  input?: boolean;
-  /** The results folder (pipeline) it is from, in a view of several (else the state's). */
-  source?: string;
-}
-
-export interface Step {
-  run: string;
-  step: string;
-  label: string;
-  started: number;
-  seconds?: number;
-  cached?: boolean;
-  /** It never finished: its run failed or stopped. */
-  failed?: boolean;
-  /** It never finished because the run was stopped. */
-  stopped?: boolean;
-  /** A cached step: how long it took when it ran, if known. */
-  was?: number;
-  /** The results folder (pipeline) it is from, in a view of several (else the state's). */
-  source?: string;
-  /** What it is doing, while it runs ("Rescaling phase to radians"). */
-  what?: string;
-}
-
-/** Where one run of several stands. */
-export type RunStatus = "queued" | "running" | "done" | "failed";
-
-/** Where `run` stands in `state`: from its `run_done`, else from its steps. */
-export function runStatus(state: RunState, run: string): RunStatus {
-  if (state.running?.includes(run)) return "running";
-  const done = state.done?.[run];
-  if (done) return done.ok ? "done" : "failed";
-  const steps = state.steps.filter((s) => s.run === run);
-  // No steps: a run that ended without starting failed; one with no results on disk was not run.
-  if (!steps.length) return state.finished && !state.saved ? "failed" : "queued";
-  if (steps.some((s) => s.failed)) return "failed";
-  if (state.finished || state.saved) return "done";
-  return "running";
-}
-
-/** A sweep's variants as the run_started event lists them. */
-interface SweepVariant {
-  slug: string;
-  name: string;
-  output_dir: string;
-  plans?: Record<string, PlannedStep[]>;
-}
-
-/**
- * A run followed from its `run_started`: one results folder, or a sweep's variants as sections
- * (each its own state, its events told apart by `output_dir`).
- */
-function liveState(vfs: Vfs, start: RunEvent): RunState {
-  const runs = (start.runs as string[]) ?? [];
-  const memory = (start.memory_bytes as Record<string, number> | undefined) ?? undefined;
-  const bidsDir = String(start.bids_dir ?? "");
-  const variants = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants ?? [];
-  const plans = (start.plans as Record<string, PlannedStep[]> | undefined) ?? undefined;
-  if (variants.length) {
-    const part = (v: SweepVariant): RunState => ({ bidsDir, outputDir: v.output_dir, runs: [...runs], steps: [], outputs: [], warnings: [], memory, variant: v.name, plans: v.plans });
-    return {
-      bidsDir, outputDir: variants[0].output_dir, runs, steps: [], outputs: [], warnings: [], memory,
-      sources: variants.map((v) => ({ deriv: v.output_dir, name: v.name, state: part(v) })),
-    };
-  }
-  const outputDir = String(start.output_dir ?? "");
-  // A variant's run: its pipeline's name (the section's).
-  return { bidsDir, outputDir, runs, steps: [], outputs: [], warnings: [], memory, variant: variantName(vfs, outputDir), plans };
-}
-
-/** A sweep variant's own state, from an event of its folder (the view's combined state apart). */
-function applyPart(vfs: Vfs, p: RunState, event: RunEvent): void {
-  const run = String(event.run ?? "");
-  switch (event.event) {
-    case "step_started":
-      p.steps.push({ run, step: String(event.step), label: String(event.label ?? event.what ?? event.step), what: event.what ? String(event.what) : undefined, started: event.time });
-      break;
-    case "step_cached": {
-      const found = cachedStep(vfs, p.outputDir, run, String(event.step));
-      p.steps.push({ run, step: String(event.step), label: String(event.label ?? event.step), started: event.time, cached: true, seconds: 0, was: found.seconds });
-      for (const o of found.outputs) if (!p.outputs.some((x) => x.path === o.path)) p.outputs.push(o);
-      break;
-    }
-    case "step_finished": {
-      const step = [...p.steps].reverse().find((x) => x.run === run && x.step === event.step && x.seconds === undefined);
-      if (step) {
-        step.seconds = Number(event.seconds ?? event.time - step.started);
-        step.label = String(event.label ?? step.label);
-      }
-      break;
-    }
-    case "output":
-      p.outputs.push(event as unknown as Output);
-      break;
-    case "run_done":
-      (p.done ??= {})[run] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
-      p.running = p.running?.filter((r) => r !== run);
-      for (const step of p.steps) if (step.run === run && step.seconds === undefined) Object.assign(step, { failed: !event.ok, seconds: 0 });
-      break;
-  }
-}
-
-/** A step a run will take, from its plan (`run_started`'s `plans`). */
-export interface PlannedStep {
-  step: string;
-  label: string;
-  /** A step the scan's header decides: when it runs. */
-  only_when?: string | null;
-}
-
-export interface RunState {
-  bidsDir: string;
-  outputDir: string;
-  runs: string[];
-  steps: Step[];
-  outputs: Output[];
-  warnings: string[];
-  finished?: { ok: boolean; error?: string; methods?: string; seconds: number; stopped?: boolean };
-  /** Read back from a derivatives folder (results.ts) rather than followed as a run. */
-  saved?: boolean;
-  /** Each run's end (`run_done`), by run. */
-  done?: Record<string, { ok: boolean; error?: string }>;
-  /** Each run's steps to come (`run_started`), by run: a run going shows them all from its start. */
-  plans?: Record<string, PlannedStep[]>;
-  /** Each run's estimated peak memory (`run_started`), and what it took, by run. */
-  memory?: Record<string, number>;
-  peaks?: Record<string, number>;
-  /** Runs still running (results read back while `qsmxt run` writes them): not failed. */
-  running?: string[];
-  /**
-   * Which variant of the pipeline these results are (a sweep's), when there are several: results
-   * are keyed by dataset, variant and run. Undefined for a plain run.
-   */
-  variant?: string;
-  /**
-   * A dataset's results sets shown together (the Dataset view): each folder and its pipeline's
-   * name, the steps and outputs tagged with theirs (`source`). Undefined: one, `outputDir`.
-   */
-  sources?: { deriv: string; name: string; state?: RunState }[];
+/** What a Dataset tab (or a run's own tab) draws: its state in the store, and its feed of changes. */
+export interface ViewModel {
+  /** Its key in the store (its tab's id). */
+  readonly key: string;
+  state(): RunState;
+  /** The runs going on it now, laid over it (a dataset's). */
+  going(): LiveInfo[];
+  readonly feed: Feed<Change>;
+  /** Its UI state, kept in the store: it outlives the view. */
+  readonly ui: DatasetUiState;
 }
 
 /** Outputs a viewer shows as the run goes. */
@@ -203,8 +65,6 @@ export interface RunViewHost {
   download(dir: string): void;
   /** Downloads one run's outputs and records (of several). */
   downloadRun?(state: RunState, run: string): void;
-  /** The run's state changed (for the activity indicator and the end-of-run toast). */
-  changed(state: RunState): void;
   /** Edits the run's mask in the TUI (its configuration loaded) with the Mask preview on the run. */
   tuneMask?(state: RunState, run: string): void;
   /** Opens the TUI on a Reconstruction section (by its name in the TUI's sidebar). */
@@ -226,10 +86,6 @@ export interface RunViewHost {
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
-  /** Each event this (followed) run handles, passed on (to its Dataset tab, which follows it too). */
-  mirror?(event: RunEvent): void;
-  /** Never shown (its Dataset tab shows the run): it keeps the run's state, reads no images. */
-  offscreen?: boolean;
   /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
   quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
   /** `qsmxt <args>` quietly, uncached (a command that changes something). */
@@ -248,8 +104,9 @@ export interface RunViewHost {
   deleteRunResults?(deriv: string, run: string): Promise<void>;
   /** Whether files may be written (the server's policy): the README tab's Edit. */
   canWrite?: boolean;
-  /** Stops the run (its job), asked first. */
+  /** A run's own tab: stops the run (its job), asked first. */
   stop?(): void;
+  /** A run's own tab: shows the run's log (its job's tab, or the terminal). */
   showLog?(): void;
   /** View dataset on run `run`'s inputs. */
   viewInputs?(bids: string, run: string): void;
@@ -291,34 +148,11 @@ function explain(o: Output): [string, string | undefined] | undefined {
 const NIFTI = /\.nii(\.gz)?$/i;
 
 
-/** The χ map among a run's outputs: the published one, else the last. */
-export function chiMap(state: RunState, run?: string): Output | undefined {
-  const chis = state.outputs.filter((o) => o.kind === "chi" && NIFTI.test(o.path) && (!run || o.run === run));
-  return chis.filter((o) => o.published).pop() ?? chis.pop();
-}
-
 /** Outputs shown as one row: one file, or one per echo. */
 interface OutputGroup {
   key: string;
   label: string;
   outputs: Output[];
-}
-
-/** The echo a file is of (`_echo-3_`), if any. */
-function echoOf(path: string): number | undefined {
-  const m = path.split("/").pop()!.match(/_echo-(\d+)/);
-  return m ? Number(m[1]) : undefined;
-}
-
-/**
- * Of one output's files (one per echo, or one), the one of echo `echo`; a run with fewer echoes:
- * its nearest (past its last: its last). Exported for the grid's tiles (qcgrid.ts).
- */
-export function nearestEcho(files: Output[], echo: number | undefined): Output | undefined {
-  const echoed = files.filter((o) => echoOf(o.path) !== undefined).sort((a, b) => echoOf(a.path)! - echoOf(b.path)!);
-  if (!echoed.length) return files[0];
-  const want = echo ?? 1;
-  return echoed.reduce((best, o) => (Math.abs(echoOf(o.path)! - want) < Math.abs(echoOf(best.path)! - want) ? o : best));
 }
 
 /**
@@ -350,7 +184,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "overview" | "images" | "pipeline";
+type Tab = DatasetTab;
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -363,13 +197,23 @@ type Tab = "overview" | "images" | "pipeline";
  */
 export class RunView implements View {
   readonly element = el("div", "run-view");
-  readonly state: RunState;
+  /** What it draws: its model's state now (the store's, recomputed only when it changes). */
+  get state(): RunState {
+    return this.model.state();
+  }
+  /** Its UI state (the store's: it outlives this view). */
+  private readonly ui: DatasetUiState;
   private readonly viewer = layeredView();
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
   private readonly panels: Record<Tab, HTMLElement> = { overview: el("div", "run-tab-panel"), images: el("div", "run-images"), pipeline: el("div", "run-tab-panel") };
-  private tab: Tab = "images";
+  private get tab(): Tab {
+    return this.ui.tab ?? "images";
+  }
+  private set tab(t: Tab) {
+    this.ui.tab = t;
+  }
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
   private readonly gridBox = el("div", "run-grid");
@@ -388,7 +232,9 @@ export class RunView implements View {
   private readonly timeline = el("ol", "run-timeline");
   private readonly followBox = el("input");
   /** The echo picked in each group of per-echo outputs (by group key). */
-  private readonly echoes = new Map<string, number>();
+  private get echoes(): Map<string, number> {
+    return this.ui.echoes;
+  }
   private readonly caption = el("div", "run-caption");
   private readonly captionText = el("span", "run-caption-text");
   private readonly stage = el("div", "run-stage");
@@ -402,8 +248,11 @@ export class RunView implements View {
   /** The Data view's table under the grid (its rows filter, sort and select the tiles). */
   private table: DatasetView | undefined;
   private tableSig = "";
-  /** The runs table's state (selection, ticks, filters, sort), kept across tables. */
-  private readonly tableUi = tableUi();
+  private tableContent = "";
+  /** The runs table's state (selection, ticks, filters, sort), kept across tables and views. */
+  private get tableUi() {
+    return this.ui.table;
+  }
   /** The runs the table shows (in its order), and those selected in it. */
   private tableRuns: string[] | undefined;
   /** The runs chosen in the table (its selection is the one truth), and those the view shows. */
@@ -438,9 +287,10 @@ export class RunView implements View {
   /** The output picked last (or shown by the run), which the details strip explains. */
   private selectedOutput: Output | undefined;
 
-  /** A run as it happens (its `run_started` event), or results read back from disk (results.ts). */
-  constructor(private readonly host: RunViewHost, start: RunEvent | RunState) {
-    this.state = "event" in start ? liveState(host.vfs, start) : start;
+  /** A dataset's model (its results, with its runs going over it), or a run's own. */
+  constructor(private readonly host: RunViewHost, private readonly model: ViewModel) {
+    this.ui = model.ui;
+    const restoredTab = this.ui.tab;
     this.selected = this.state.runs[0];
     this.element.tabIndex = -1;
     if (host.masks) {
@@ -492,11 +342,19 @@ export class RunView implements View {
     this.captionText.textContent = this.state.saved ? "" : `Running QSM on ${this.state.runs.length > 1 ? `${this.state.runs.length} runs` : runLabel(this.state.runs[0] ?? "")}: the viewer shows each output as it is written.`;
     this.renderHead();
     this.showTab("images");
+    this.unsubscribe = model.feed.subscribe((changes) => this.apply(changes));
     if (this.state.saved) {
       this.renderSteps();
       this.finish();
     }
+    // Back where it was (a tab closed and opened again keeps its place).
+    if (restoredTab && restoredTab !== "images") this.showTab(restoredTab);
+    if (this.ui.comparing.length >= 2) this.compareChanged();
+    // A run already going on it (its tab opened after the run started): followed from here.
+    if (model.going().length) this.attached();
   }
+
+  private readonly unsubscribe: () => void;
 
   /** The Images tab: the viewer with its caption, and the steps with their outputs. */
   private buildImages(): void {
@@ -813,7 +671,9 @@ export class RunView implements View {
   }
 
   /** Reconstructions whose runs the user asked to see all of (Show all). */
-  private readonly showAllRuns = new Set<string>();
+  private get showAllRuns(): Set<string> {
+    return this.ui.showAllRuns;
+  }
 
   /**
    * The runs the table (and so the grid and Processing) shows: a run going, its runs; a
@@ -824,7 +684,7 @@ export class RunView implements View {
     const table = this.table;
     if (!table) return;
     const s = this.state;
-    if (this.liveRuns.size) {
+    if (this.model.going().length) {
       const runs = [...this.liveRunKeys];
       if (runs.length && runs.length < s.runs.length) table.restrictTo(runs, `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`);
       return;
@@ -893,11 +753,6 @@ export class RunView implements View {
     return this.viewer.niivue;
   }
 
-  /** Never shown (a run followed in its Dataset tab): disposed when its run ends. */
-  get offscreen(): boolean {
-    return !!this.host.offscreen;
-  }
-
   /** The output shown (or picked last). */
   get current(): Output | undefined {
     return this.base ?? this.selectedOutput;
@@ -913,6 +768,11 @@ export class RunView implements View {
   private overview: OverviewPanel | undefined;
 
   dispose(): void {
+    this.unsubscribe();
+    clearTimeout(this.tabTimer);
+    clearTimeout(this.overviewTimer);
+    clearTimeout(this.processingTimer);
+    this.table?.dispose();
     document.removeEventListener("keydown", this.onKey);
     this.probe?.dispose();
     this.grid?.dispose();
@@ -922,121 +782,81 @@ export class RunView implements View {
   }
 
   /**
-   * The process ended without the run's end (`run_finished`): stopped by the user (`stopped`),
-   * or killed or crashed. The run ends here as stopped, its unfinished steps with it.
+   * What changed in the model since the last frame (store.ts batches them): a run started on it,
+   * its events, its end, its folders read again. The state is already the new one; this follows
+   * the run (each step's newest image, a pill's awaited output) and draws once.
    */
-  ended(stopped: boolean): void {
-    if (this.state.finished) return;
-    const last = Math.max(0, ...this.state.steps.map((x) => x.started + (x.seconds ?? 0)));
-    for (const step of this.state.steps) if (step.seconds === undefined) step.stopped = true;
-    for (const run of this.state.runs) {
-      if (this.state.done?.[run]) continue;
-      if (this.state.steps.some((x) => x.run === run)) (this.state.done ??= {})[run] = { ok: false, error: stopped ? "Stopped by you" : "It stopped" };
+  private apply(changes: Change[]): void {
+    let ended = false;
+    let reloaded = false;
+    let started = false;
+    let runsEnded = false;
+    let stepsMoved = false;
+    for (const c of changes) {
+      if (c.kind === "started") started = true;
+      else if (c.kind === "finished") ended = true;
+      else if (c.kind === "reloaded") reloaded = true;
+      else {
+        const e = c.event;
+        if (e.event === "step_finished") this.stepFinished(e.run, e.step, e.output_dir);
+        if (e.event === "run_done" || e.event === "run_finished") runsEnded = true;
+        if (e.event === "run_done" || e.event === "step_finished") stepsMoved = true;
+      }
     }
-    this.handle({ event: "run_finished", time: last, ok: false, stopped: true, error: stopped ? "Stopped by you" : "QSMxT stopped before the run finished" } as RunEvent);
-  }
-
-  handle(event: RunEvent): void {
     const s = this.state;
-    // A sweep: the event's variant (its folder), whose own state follows it too.
-    const part = s.sources?.length && (!s.saved || this.liveParts.has(String(event.output_dir))) && typeof event.output_dir === "string" ? s.sources.find((x) => x.deriv === event.output_dir) : undefined;
-    if (part?.state) applyPart(this.host.vfs, part.state, event);
-    const source = part?.deriv;
-    switch (event.event) {
-      case "step_started":
-        // Its name (the stage's, as the run record has it), and what it is doing, for a status line.
-        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.what ?? event.step), what: event.what ? String(event.what) : undefined, started: event.time, source });
-        break;
-      case "step_cached": {
-        // Its outputs, from the run's state on disk (the event lists none), shown as a step's that ran.
-        const found = cachedStep(this.host.vfs, source ?? s.outputDir, String(event.run), String(event.step));
-        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.step), started: event.time, cached: true, seconds: 0, was: found.seconds, source });
-        for (const o of found.outputs) if (!s.outputs.some((x) => x.path === o.path)) s.outputs.push({ ...o, source });
-        break;
-      }
-      case "step_finished": {
-        const step = [...s.steps].reverse().find((x) => x.run === event.run && x.step === event.step && x.seconds === undefined && x.source === source);
-        if (step) {
-          step.seconds = Number(event.seconds ?? event.time - step.started);
-          step.label = String(event.label ?? step.label);
-        }
-        // A pill clicked while its step ran: its output now.
-        const waited = this.awaiting;
-        if (waited && waited.run === event.run && waited.step === event.step && (!source || source === waited.source)) {
-          const part = s.sources?.find((x) => x.deriv === waited.source)?.state ?? s;
-          const made = stepOutput(part, waited.run, waited.step);
-          if (made) {
-            this.awaiting = undefined;
-            this.show({ ...made, source: s.sources ? waited.source : undefined });
-            break;
-          }
-        }
-        // Following the run: its step's newest image, now that the step (and its files) is done.
-        const done = this.following && !this.host.offscreen ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && o.source === source && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
-        if (done) this.show(done, true);
-        break;
-      }
-      case "output": {
-        if (String(event.path ?? "").endsWith("/key.json")) break;
-        const output = { ...(event as unknown as Output), source };
-        s.outputs.push(output);
-        break;
-      }
-      case "warning":
-      case "error":
-        s.warnings.push(String(event.message));
-        break;
-      case "run_memory":
-        (s.peaks ??= {})[String(event.run)] = Number(event.peak_bytes);
-        this.renderHead();
-        break;
-      case "run_done": {
-        const run = String(event.run);
-        for (const step of s.steps) if (step.run === run && step.seconds === undefined && step.source === source) Object.assign(step, { failed: !event.ok, seconds: 0 });
-        if (source) {
-          // A sweep's run is done once every variant's is (failed if any failed).
-          const ends = s.sources!.map((x) => x.state?.done?.[run]);
-          if (ends.every((e) => e)) {
-            const bad = ends.find((e) => !e!.ok);
-            (s.done ??= {})[run] = { ok: !bad, error: bad?.error };
-          }
-        } else (s.done ??= {})[run] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
-        break;
-      }
-      case "run_finished":
-        s.finished = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined, methods: event.methods ? String(event.methods) : undefined, seconds: event.time, stopped: event.stopped ? true : undefined };
-        // A step still under way did not finish: its run failed or was stopped.
-        for (const step of s.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
-        // A sweep's variants end with it.
-        for (const x of s.sources ?? []) {
-          if (!x.state || x.state.saved) continue;
-          x.state.finished = { ...s.finished };
-          for (const step of x.state.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
-        }
-        this.finish();
-        break;
-    }
+    if (started) this.attached();
     // The selector's marks follow each run's state (queued → running → done).
     const statuses = s.runs.map((r) => runStatus(s, r)).join();
-    if (statuses !== this.pickerStatuses) {
+    if (statuses !== this.pickerStatuses || ended) {
       this.pickerStatuses = statuses;
       this.renderHead();
-    }
-    this.renderSteps();
+    } else if (changes.some((c) => c.kind === "event" && c.event.event === "run_memory")) this.renderHead();
     // Pipeline and Methods: QSMxT rewrites the graph and methods text as runs finish (read again
     // once the new files have arrived).
-    if ((event.event === "run_done" || event.event === "run_finished") && this.tab === "pipeline") {
+    if (runsEnded && this.tab === "pipeline") {
       clearTimeout(this.tabTimer);
       this.tabTimer = setTimeout(() => { if (this.tab === "pipeline") this.showTab(this.tab); }, 1000);
     }
-    // The Data view's table: each run's status as it goes.
-    if (!s.saved || this.liveParts.size) {
-      this.renderTable();
-      this.table?.refresh();
+    if (ended) {
+      // A run's own tab: it lands on its χ map. A dataset's: its runs going are fewer.
+      if (!s.sources || !s.saved) this.finish();
+      else {
+        this.applyRunsFilter();
+        this.renderHead();
+        this.renderShowing();
+      }
     }
+    if (reloaded) return this.reloaded();
+    this.renderSteps();
+    // The Data view's table: each run's status as it goes.
+    if (!s.saved || this.liveParts.size) this.renderTable();
     this.renderProcessing(true);
-    this.host.changed(s);
-    this.host.mirror?.(event);
+    if (stepsMoved && this.tab === "overview" && this.overviewTimer === undefined) {
+      this.overviewTimer = setTimeout(() => {
+        this.overviewTimer = undefined;
+        if (this.tab === "overview") this.renderOverview();
+      }, 1500);
+    }
+  }
+
+  /** A step finished: a pill clicked while it ran shows its output; following, its newest image. */
+  private stepFinished(run: string, step: string, dir: string | undefined): void {
+    const s = this.state;
+    const source = s.sources && dir !== undefined && s.sources.some((x) => x.deriv === dir) ? dir : undefined;
+    const waited = this.awaiting;
+    if (waited && waited.run === run && waited.step === step && (!source || source === waited.source)) {
+      const part = s.sources?.find((x) => x.deriv === waited.source)?.state ?? s;
+      const made = stepOutput(part, waited.run, waited.step);
+      if (made) {
+        this.awaiting = undefined;
+        this.show({ ...made, source: s.sources ? waited.source : undefined });
+        return;
+      }
+    }
+    // Following the run: its step's newest image, now that the step (and its files) is done.
+    if (!this.following) return;
+    const done = s.outputs.filter((o) => o.run === run && o.step === step && (!source || this.srcOf(o) === source) && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop();
+    if (done) this.show(done, true);
   }
 
   /**
@@ -1197,13 +1017,6 @@ export class RunView implements View {
     this.viewer.shown?.();
   }
 
-  /** What a process that ran every run of this view took (a run not split into processes). */
-  recordPeak(bytes: number): void {
-    const s = this.state;
-    for (const run of s.runs) (s.peaks ??= {})[run] = Math.max(s.peaks[run] ?? 0, bytes);
-    this.renderHead();
-  }
-
   /** A click on an output: shows it (a mask on or off); with Ctrl or Shift, side by side. */
   private pick(output: Output, event?: MouseEvent): void {
     this.following = false;
@@ -1261,7 +1074,12 @@ export class RunView implements View {
   }
 
   /** The section shown in Pipeline, Analysis and Methods: the selected output's (else the first). */
-  private activeSource: string | undefined;
+  private get activeSource(): string | undefined {
+    return this.ui.activeSource;
+  }
+  private set activeSource(v: string | undefined) {
+    this.ui.activeSource = v;
+  }
 
   /**
    * The sidebar: the inputs on top, then a section per pipeline with results (the active one open,
@@ -1462,7 +1280,7 @@ export class RunView implements View {
     const mask = customMasks(this.host.vfs, this.state.bidsDir).get(run);
     if (mask) out.push(input(mask, "mask", "Custom mask (input)"));
     const anat = (files.magnitude[0] ?? files.phase[0] ?? "").replace(/\/[^/]*$/, "");
-    const subject = run.split("_").find((t) => t.startsWith("sub-"));
+    const subject = subjectOf(run);
     try {
       for (const [name] of this.host.vfs.list(anat)) {
         if (/_T1w\.nii(\.gz)?$/.test(name) && subject && name.startsWith(subject)) out.push(input(`${anat}/${name}`, "magnitude", "T1w (input)"));
@@ -1577,10 +1395,19 @@ export class RunView implements View {
   private renderTable(): void {
     const report = this.host.report?.(this.state.bidsDir);
     const s = this.state;
-    // Saved results: made again when they change; a run going: once, its rows refreshed as it goes.
-    const sig = s.saved && !this.liveParts.size ? `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}` : `${s.runs.join()}|${!!report}`;
-    if (sig === this.tableSig && this.table) return;
+    // Made once per dataset (its runs and report): what its columns show changes in place, the
+    // rows refreshed (a run going) or the table drawn again (other results, another reconstruction).
+    const sig = `${s.runs.join()}|${report ? s.bidsDir : ""}`;
+    const content = s.saved && !this.liveParts.size ? `${s.steps.length}|${s.outputs.length}|${this.activeSource}|${this.model.going().length}` : "";
+    if (sig === this.tableSig && this.table) {
+      if (content !== this.tableContent) {
+        this.tableContent = content;
+        this.table.rerender();
+      } else this.table.refresh();
+      return;
+    }
     this.tableSig = sig;
+    this.tableContent = content;
     if (!report || s.runs.length < 2) {
       this.table = undefined;
       this.tablePane.replaceChildren();
@@ -1588,9 +1415,10 @@ export class RunView implements View {
       return;
     }
     this.dataBox.classList.remove("no-table");
-    const active = this.activeState();
     const numbers = new Map<string, Record<string, number>>();
     const values = (run: string): Record<string, string> => {
+      const s = this.state;
+      const active = this.activeState();
       if (!s.runs.includes(run)) return { Status: "—" };
       // The active pipeline's: its status, time and memory ("—": no results of it).
       const has = active.steps.some((x) => x.run === run);
@@ -1600,8 +1428,9 @@ export class RunView implements View {
         const going = [...active.steps].reverse().find((x) => x.run === run && x.seconds === undefined);
         const status = runStatus(active, run);
         numbers.set(run, { "Run time": time, "Peak memory": NaN });
+        const live = this.liveRunKeys;
         return {
-          Status: this.liveRunKeys.size && this.liveParts.has(active.outputDir) && !this.liveRunKeys.has(run) ? "— not in this run" : status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done ✓" : status === "failed" ? "failed ✗" : "queued",
+          Status: live.size && this.liveParts.has(active.outputDir) && !live.has(run) ? statusText("outside") : statusText(status, going?.label),
           "Run time": time ? seconds(time) : "", "Peak memory": "",
         };
       }
@@ -1609,7 +1438,7 @@ export class RunView implements View {
       const error = active.done?.[run]?.error;
       numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN });
       return {
-        Status: !has ? "—" : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
+        Status: !has ? statusText("none") : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
       };
     };
     // The old table goes (its observers); what it remembered (selection, ticks, filters) stays.
@@ -1636,7 +1465,7 @@ export class RunView implements View {
       onSelect: (runs) => this.applySelection(runs),
       hover: (run) => this.grid?.highlight(run),
       context: (run: string, anchor: HTMLElement, at: MouseEvent) => this.runContext(run, anchor, at),
-      ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
+      ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(this.state.bidsDir, runs, anchor) } : {}),
     }, s.bidsDir, report);
     // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
     // opens on Processing.
@@ -1675,13 +1504,20 @@ export class RunView implements View {
   }
 
   /** The table panel's tab: the acquisitions (Metadata) or each run's steps (Processing). */
-  private tableTab: "metadata" | "processing" | undefined;
+  private get tableTab(): "metadata" | "processing" | undefined {
+    return this.ui.tableTab;
+  }
+  private set tableTab(v: "metadata" | "processing" | undefined) {
+    this.ui.tableTab = v;
+  }
   private processingBox: HTMLElement | undefined;
   private processingTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** The Processing tab, made again (at most every 200 ms) while it is shown. */
   /** A step's output asked for before it was made (a pill of a step under way): shown when it is. */
   private awaiting: { run: string; step: string; label: string; source: string } | undefined;
+
+  private readonly processing = new ProcessingTable();
 
   private renderProcessing(soon = false): void {
     const box = this.processingBox;
@@ -1691,8 +1527,10 @@ export class RunView implements View {
       return;
     }
     const st = this.activeState();
-    const scroll = box.querySelector(".dataset-table-wrap")?.scrollTop ?? 0;
-    box.replaceChildren(processingTable(st, {
+    if (this.processing.element.parentElement !== box) box.replaceChildren(this.processing.element);
+    const going = this.liveRunKeys;
+    const liveParts = this.liveParts;
+    this.processing.update(st, {
       runs: (this.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)),
       chosen: this.tableChosen,
       peak: (run) => st.peaks?.[run] ?? (st.steps.some((x) => x.run === run) ? peakBytes(readResources(this.host.vfs, st.outputDir, run)) : undefined),
@@ -1717,10 +1555,8 @@ export class RunView implements View {
         this.maskControl.element.hidden = true;
         this.renderSteps();
       },
-      ...(this.liveRunKeys.size ? { inRun: (run: string) => this.liveRunKeys.has(run) || !this.liveParts.has(st.outputDir) } : {}),
-    }));
-    const wrap = box.querySelector(".dataset-table-wrap");
-    if (wrap) wrap.scrollTop = scroll;
+      ...(going.size ? { inRun: (run: string) => going.has(run) || !liveParts.has(st.outputDir) } : {}),
+    });
   }
 
   /** The grid: an output chosen in the sidebar is what every tile shows; a mask, their outline. */
@@ -1737,139 +1573,62 @@ export class RunView implements View {
 
 
 
-  // A run of this dataset followed inside its Dataset tab (main.ts): its reconstruction(s) live.
+  // The runs going on this dataset (the store's, laid over its results): each keeps to its own
+  // folders and runs, and ends on its own.
 
-  /**
-   * The runs going now on this dataset, followed here (through handleLive), by run id: the
-   * results folders each writes, its runs (`--include`'s), its Show log and Stop. Several at once
-   * (two jobs on one dataset): each ends on its own.
-   */
-  private readonly liveRuns = new Map<string, { derivs: Set<string>; runs: Set<string>; controls: { showLog?(): void; stop?(): void } }>();
-
-  /** The results folders any run going now writes. */
+  /** The results folders the runs going now write. */
   private get liveParts(): Set<string> {
-    return new Set([...this.liveRuns.values()].flatMap((r) => [...r.derivs]));
+    return new Set(this.model.going().flatMap((i) => i.run.parts.map((p) => p.outputDir)));
   }
 
   /** The runs of the runs going now. */
   private get liveRunKeys(): Set<string> {
-    return new Set([...this.liveRuns.values()].flatMap((r) => [...r.runs]));
+    return new Set(this.model.going().flatMap((i) => i.run.runs));
   }
 
   /** The newest run's Show log and Stop. */
   private get liveControls(): { showLog?(): void; stop?(): void } | undefined {
-    return [...this.liveRuns.values()].pop()?.controls;
+    return this.model.going().pop()?.controls;
   }
   private switchTableTab: ((which: "metadata" | "processing") => void) | undefined;
   private overviewTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** Whether a run of this dataset is being followed here. */
-  isLive(): boolean {
-    return this.liveRuns.size > 0 || (!this.state.saved && !this.state.finished);
-  }
-
   /**
-   * A run of this dataset started (`run_started`): its reconstruction (or a sweep's, each) followed
-   * here, live, beside the others; its runs' earlier results there make way for the new ones.
+   * A run started on this dataset: its reconstruction (or a sweep's, each) followed here, live,
+   * beside the others, on Processing, its runs alone until Show all.
    */
-  attachLive(runId: string, start: RunEvent, controls: { showLog?(): void; stop?(): void }): void {
-    const s = this.state;
-    s.sources ??= [];
-    const runs = (start.runs as string[]) ?? [];
-    const sweep = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants;
-    const named = (start.variant as { name?: string } | null | undefined)?.name;
-    const outputDir = String(start.output_dir ?? "");
-    // Display names ("MEDI toolbox"), not slugs.
-    const variants = (sweep?.length ? sweep : [{ slug: "", name: named ?? "QSMxT defaults", output_dir: outputDir, plans: start.plans as Record<string, PlannedStep[]> | undefined }])
-      .map((v) => ({ ...v, name: variantName(this.host.vfs, v.output_dir) ?? v.name }));
-    const keep = (x: { run: string }) => !runs.includes(x.run);
-    const mine = { derivs: new Set<string>(), runs: new Set(runs), controls };
-    this.liveRuns.set(runId, mine);
-    for (const v of variants) {
-      const deriv = v.output_dir;
-      const src = s.sources.find((x) => x.deriv === deriv);
-      const prev = src?.state;
-      const part: RunState = {
-        bidsDir: s.bidsDir, outputDir: deriv, runs: [...new Set([...(prev?.runs ?? []), ...runs])],
-        steps: prev?.steps.filter(keep) ?? [], outputs: prev?.outputs.filter(keep) ?? [], warnings: [],
-        memory: (start.memory_bytes as Record<string, number> | undefined) ?? undefined, plans: v.plans ?? (start.plans as Record<string, PlannedStep[]> | undefined),
-        variant: v.name, done: prev?.done ? Object.fromEntries(Object.entries(prev.done).filter(([r]) => !runs.includes(r))) : undefined,
-      };
-      if (src) src.state = part;
-      else s.sources.push({ deriv, name: v.name, state: part });
-      s.steps = s.steps.filter((x) => !(this.srcOf(x) === deriv && runs.includes(x.run)));
-      s.outputs = s.outputs.filter((o) => !(this.srcOf(o) === deriv && runs.includes(o.run)));
-      mine.derivs.add(deriv);
-    }
-    for (const r of runs) if (!s.runs.includes(r)) s.runs.push(r);
+  private attached(): void {
+    const newest = this.model.going().pop();
+    if (!newest) return;
     this.following = true;
     this.followBox.checked = true;
-    this.setActive(variants[0].output_dir);
+    this.setActive(newest.run.parts[0].outputDir);
     this.renderTable();
     this.switchTableTab?.("processing");
-    // A run of some of the runs: those alone, until Show all.
     this.applyRunsFilter();
     this.renderHead();
     this.renderSteps();
     if (this.tab === "overview") this.renderOverview();
   }
 
-  /** An event of run `runId` followed here (through its own view's `mirror`). */
-  handleLive(runId: string, event: RunEvent): void {
-    const mine = this.liveRuns.get(runId);
-    if (!mine) return;
+  /** The dataset's folders were read again (a run ended, folders came or went): drawn again. */
+  private reloaded(): void {
     const s = this.state;
-    if (event.event === "run_started") return;
-    if (event.event === "run_finished") {
-      // That run's folders end; another run going on the dataset goes on.
-      const ended = [...mine.derivs];
-      for (const deriv of ended) {
-        const part = s.sources?.find((x) => x.deriv === deriv)?.state;
-        if (!part) continue;
-        part.finished = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined, seconds: event.time, stopped: event.stopped ? true : undefined };
-        for (const step of part.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
-      }
-      for (const step of s.steps) if (step.seconds === undefined && ended.includes(this.srcOf(step))) Object.assign(step, { failed: true, seconds: 0 });
-      this.liveRuns.delete(runId);
-      this.applyRunsFilter();
-      this.renderHead();
-      this.renderSteps();
-      this.renderShowing();
-      // Read back from disk once its last files have arrived: its records, as any results'.
-      const why = event.stopped ? (String(event.error ?? "") === "Stopped by you" ? "Stopped by you" : "It stopped") : undefined;
-      setTimeout(() => this.reloadSources(ended, why), 1500);
-      return;
+    // A reconstruction renamed or deleted: the active one and the compare set keep what is left.
+    if (this.activeSource && !s.sources?.some((x) => x.deriv === this.activeSource)) this.activeSource = s.sources?.length ? s.outputDir : undefined;
+    const kept = this.comparing.filter((d) => s.sources?.some((x) => x.deriv === d));
+    if (kept.length !== this.comparing.length) {
+      this.comparing = kept;
+      this.compareChanged();
     }
-    // The run's own events without a folder (a plain run's warnings): its one reconstruction's.
-    const e = typeof event.output_dir !== "string" && mine.derivs.size === 1 ? { ...event, output_dir: [...mine.derivs][0] } : event;
-    this.handle(e);
-    if (this.tab === "overview" && (event.event === "run_done" || event.event === "step_finished") && this.overviewTimer === undefined) {
-      this.overviewTimer = setTimeout(() => {
-        this.overviewTimer = undefined;
-        if (this.tab === "overview") this.renderOverview();
-      }, 1500);
-    }
-  }
-
-  /** Reconstructions `derivs` read again from disk (after a run followed here ended). */
-  private reloadSources(derivs: string[], stopped?: string): void {
-    const s = this.state;
-    for (const deriv of derivs) {
-      const src = s.sources?.find((x) => x.deriv === deriv);
-      const fresh = resultsFromDisk(this.host.vfs, deriv);
-      if (!src || !fresh) continue;
-      // The run has ended: its unfinished runs are not running any more (whatever the files' times say).
-      for (const r of fresh.running ?? []) (fresh.done ??= {})[r] = { ok: false, error: stopped ?? "It did not finish" };
-      fresh.running = undefined;
-      src.state = { ...fresh, saved: true, variant: src.name };
-      s.steps = s.steps.filter((x) => this.srcOf(x) !== deriv).concat(fresh.steps.map((x) => ({ ...x, source: deriv })));
-      s.outputs = s.outputs.filter((o) => this.srcOf(o) !== deriv).concat(fresh.outputs.map((o) => ({ ...o, source: deriv })));
-      for (const r of fresh.runs) if (!s.runs.includes(r)) s.runs.push(r);
-    }
+    this.inputs.clear();
+    this.applyRunsFilter();
     this.renderTable();
     this.renderSteps();
     this.renderHead();
+    this.renderShowing();
     if (this.tab === "overview") this.renderOverview();
+    if (this.tab === "pipeline") this.renderPipeline();
     if (this.mode === "grid" && this.tab === "images" && this.topView === "images") this.showGrid();
   }
 
@@ -2109,9 +1868,19 @@ export class RunView implements View {
   }
 
   /** Reconstructions side by side (two or more ⇄). */
-  private comparing: string[] = [];
+  private get comparing(): string[] {
+    return this.ui.comparing;
+  }
+  private set comparing(v: string[]) {
+    this.ui.comparing = v;
+  }
   /** Comparing: a column of the first two's difference (A − B). */
-  private diffColumn = false;
+  private get diffColumn(): boolean {
+    return this.ui.diffColumn;
+  }
+  private set diffColumn(v: boolean) {
+    this.ui.diffColumn = v;
+  }
   private readonly compareBar = el("div", "compare-mode-bar");
 
   private toggleCompare(deriv: string): void {
@@ -2222,7 +1991,12 @@ export class RunView implements View {
   }
 
   /** The top area's Images | Analysis switch (Analysis: with per-structure statistics). */
-  private topView: "images" | "analysis" = "images";
+  private get topView(): "images" | "analysis" {
+    return this.ui.topView;
+  }
+  private set topView(v: "images" | "analysis") {
+    this.ui.topView = v;
+  }
   private readonly viewSwitch = el("div", "run-view-switch");
   private readonly analysisBox = el("div", "run-analysis-box");
   private analysis: AnalysisPanel | undefined;

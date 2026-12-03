@@ -10,6 +10,7 @@
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { shownPaths } from "../app/paths.ts";
 import { runMenu, type PipelinesHost } from "./pipelines.ts";
+import { runFolder } from "../model/bids.ts";
 import { customMasks, datasetOf, keyParts, reconProgress, resultsSources, runResults, type RunResult } from "./datamodel.ts";
 import type { DataCard, Guide } from "./guide.ts";
 import type { Found, Recogniser, ValidateReport } from "./recognise.ts";
@@ -313,8 +314,7 @@ export class DatasetsView {
   /** A run: its results, or its first magnitude image. */
   private openRun(bids: string, r: Run, results?: Found): void {
     if (results && runResults(this.host.vfs, results.path).get(r.key) === "done") return this.host.viewResults(results.path, r.key);
-    const parts = keyParts(r.key);
-    const dir = `${bids}/sub-${parts.subject}${parts.session ? `/ses-${parts.session}` : ""}/anat`;
+    const dir = runFolder(bids, r.key);
     const tokens = r.key.split("_").slice(0, -1);
     let first: string | undefined;
     try {

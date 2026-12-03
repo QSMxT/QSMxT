@@ -6,7 +6,7 @@
  * BIDS file names, as `qsmxt run` names them in its events.
  */
 import { datasetOf, folderRunning, resultsSources, variantName } from "./datamodel.ts";
-import type { Output, RunState } from "./runview.ts";
+import type { Output, RunState } from "../model/types.ts";
 import { describe } from "./outputs.ts";
 import { workflowDir } from "./resources.ts";
 import type { Vfs } from "./vfs.ts";

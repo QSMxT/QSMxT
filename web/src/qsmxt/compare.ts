@@ -8,7 +8,8 @@ import { NiivueView } from "../app/niivueview.ts";
 import { shownPaths } from "../app/paths.ts";
 import type { View } from "../app/viewers.ts";
 import { Probe, RoiControl } from "./probe.ts";
-import type { Output } from "./runview.ts";
+import type { Output } from "../model/types.ts";
+import { echoOf } from "../model/bids.ts";
 import type { Vfs } from "./vfs.ts";
 import { layerStyle } from "./volumes.ts";
 import { differenceNifti } from "./nifti.ts";
@@ -42,7 +43,7 @@ export interface CompareOptions {
 /** A short name for a pane: what it is, of which run, from where. */
 function title(c: Candidate): string {
   if (!c.output) return c.source;
-  const echo = c.output.path.match(/_echo-(\d+)_/)?.[1];
+  const echo = echoOf(c.output.path);
   return `${c.minus ? "Difference" : c.output.label}${echo ? ` (echo ${echo})` : ""} · ${c.output.run.replace(/_/g, " · ")}`;
 }
 

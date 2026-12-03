@@ -9,7 +9,7 @@
  *
  * Without segmentation: where to turn it on in the TUI.
  */
-import type { RunState } from "./runview.ts";
+import type { RunState } from "../model/types.ts";
 import type { Vfs } from "./vfs.ts";
 import { el } from "../app/dom.ts";
 

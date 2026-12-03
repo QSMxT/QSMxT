@@ -5,7 +5,7 @@
  * defaults (`qsmxt pipelines show <its pipeline_config.toml> --json`).
  */
 import { variantOf, type RunResult } from "./datamodel.ts";
-import { runStatus, type RunState } from "./runview.ts";
+import { runStatus, type RunState } from "../model/types.ts";
 import type { Vfs } from "./vfs.ts";
 
 /** One colour per reconstruction, in their order (dots, plots, compare columns). */

@@ -16,7 +16,8 @@ import { customMasks } from "./datamodel.ts";
 import { axisOf, headerSlice, maskExtent, niftiHeader, outerEdge, readNifti, sliceAt, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
 import { runLabel } from "./runhead.ts";
 import { revealIn } from "../app/scroll.ts";
-import { chiMap, nearestEcho, runStatus, type Output, type RunState, type RunStatus } from "./runview.ts";
+import { chiMap, runStatus, type Output, type RunState, type RunStatus } from "../model/types.ts";
+import { echoOf, nearestEcho } from "../model/bids.ts";
 
 const NIFTI = /\.nii(\.gz)?$/i;
 import type { Vfs } from "./vfs.ts";
@@ -371,12 +372,12 @@ export class QcGrid implements View {
     const label = column.label;
     if (!label) return chiMap(this.state, run);
     const all = [...this.state.outputs, ...(this.host.extraOutputs?.(run) ?? [])].filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && this.fromSource(o, column.source));
-    const echoed = all.filter((o) => /_echo-\d+_/.test(o.path));
+    const echoed = all.filter((o) => echoOf(o.path) !== undefined);
     if (echoed.length && (column.echo !== undefined || all.length === echoed.length)) {
       // A run with fewer echoes: its nearest (past its last, its last).
       return nearestEcho(echoed, column.echo);
     }
-    const matches = all.filter((o) => !/_echo-\d+_/.test(o.path));
+    const matches = all.filter((o) => echoOf(o.path) === undefined);
     return matches.find((o) => o.published) ?? matches.pop();
   }
 

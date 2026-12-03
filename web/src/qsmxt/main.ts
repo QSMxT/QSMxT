@@ -25,9 +25,12 @@ import type { Spawn } from "./mask/server.ts";
 import { DataStore, storageUse } from "./persist.ts";
 import { niftiOf, Recogniser, type QuietResult } from "./recognise.ts";
 import { overlayKind } from "./outputs.ts";
-import { datasetFromDisk, resultsFromDisk } from "./results.ts";
+import { cachedStep, datasetFromDisk, resultsFromDisk } from "./results.ts";
 import { gb, lineOf, MEMORY_WARN_BYTES, planOf, splitScript, splittable } from "./split.ts";
-import { RunView, runStatus, type RunEvent, type RunState, type RunViewHost } from "./runview.ts";
+import { RunView, runStatus, type RunState, type RunViewHost, type ViewModel } from "./runview.ts";
+import { AppStore, type LiveInfo } from "../store/app.ts";
+import { isTuiEvent, parseEvent } from "../model/events.ts";
+import { liveState, type LiveRun } from "../model/reducer.ts";
 import { ActivityIndicator, type Task } from "./activity.ts";
 import { LinkedFolders, linkingSupported } from "./linked.ts";
 import type { CustomMaskHost } from "./custommasks.ts";
@@ -392,7 +395,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     quiet: (args, urgent) => quietShow(args, urgent),
     command: (line) => command(line),
     deleteData: (path) => void deleteData(path),
-    refresh: (bids) => { openSources.delete(bids); viewDataset(bids); datasetsSoon(); welcome.refresh(); },
+    refresh: (bids) => { app.refresh(bids); viewDataset(bids); datasetsSoon(); welcome.refresh(); },
     quietOnce: (args) => quiet(args),
     noteAction: (text, label, run) => toast(text, "info", { label, run }),
     tuiOn: (bids, runs) => tuiOn({ ...chooseIn(bids), include: runs }),
@@ -418,41 +421,77 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
 const nativeSlicer = nativeLink ? (path: string, plane: string, fraction: number, mask?: string, outline?: boolean) => nativeLink.slice(path, plane, fraction, mask, outline) : undefined;
 
 /**
+ * The page's state (store/app.ts): the runs going (by run id), each dataset's model (its results
+ * on disk with its runs going over it), each Dataset tab's UI state. Followers dispatch to it;
+ * tabs subscribe to it.
+ */
+const app = new AppStore(
+  { name: (deriv) => variantName(vfs, deriv), cached: (deriv, run, step) => cachedStep(vfs, deriv, run, step) },
+  {
+    dataset: (bids, running) => datasetFromDisk(vfs, bids, inputsOf(bids), undefined, running).state,
+    folder: (deriv) => resultsFromDisk(vfs, deriv),
+  },
+);
+
+/** A dataset's runs as `qsmxt validate` lists them (none until it has been checked). */
+function inputsOf(bids: string): string[] {
+  const found = recogniser.found.get(bids);
+  return found?.kind === "bids" && found.report ? found.report.runs.map((r) => r.key) : [];
+}
+
+/** What a Dataset tab draws (its model in the store), or a run's own tab (`going`: none laid over). */
+function viewModel(key: string): ViewModel {
+  return {
+    key, state: () => app.state(key) ?? { bidsDir: "", outputDir: "", runs: [], steps: [], outputs: [], warnings: [] },
+    going: () => app.goingOn(key), feed: app.feed(key), ui: app.uiOf(key),
+  };
+}
+
+/** Each open Dataset tab's view, and what its model was read from (its folders and runs). */
+const openDatasets = new Map<string, RunView>();
+const datasetSigs = new Map<string, string>();
+const datasetSig = (bids: string) => `${resultsSources(vfs, bids).map((x) => x.deriv).join("|")}#${inputsOf(bids).join()}`;
+
+/** The dataset's model read again when its folders or runs changed since it was read. */
+function refreshIfChanged(bids: string): void {
+  const sig = datasetSig(bids);
+  if (datasetSigs.get(bids) === sig) return;
+  datasetSigs.set(bids, sig);
+  app.refresh(bids);
+}
+
+/**
  * The Dataset tab (one per dataset): its inputs, and every results set it has (the plain results,
- * then each variant's) as sections of one view (runview.ts). `source`: the results set to open
- * on (else the one written last); "" for no particular one. `run`: the run to show.
+ * then each variant's) as sections of one view (runview.ts), with any run going on it. Never closed
+ * to refresh: when its folders change, its model is read again and the view keeps its place.
+ * `source`: the results set to open on (else the one written last); "" for no particular one.
+ * `run`: the run to show.
  */
 function viewDataset(bids: string, run?: string, source?: string): void {
-  const id = `dataset:${bids}`;
-  const sig = resultsSources(vfs, bids).map((x) => x.deriv).join("|");
-  const open = openDatasets.get(bids)?.deref();
-  // A run going in it: kept as it is (its reconstructions are followed live).
-  if (open && dock.has(id) && (openSources.get(bids) === sig || open.isLive())) {
+  const id = AppStore.datasetKey(bids);
+  const open = openDatasets.get(bids);
+  if (open && dock.has(id)) {
+    refreshIfChanged(bids);
     dock.focus(id);
     if (source) open.showSource(source);
     if (run) open.selectRun(run);
     return;
   }
   const name = bids.replace(/^\/data\/?/, "");
-  const found = recogniser.found.get(bids);
-  const inputs = found?.kind === "bids" && found.report ? found.report.runs.map((r) => r.key) : [];
-  const running = (deriv: string) => [...liveRuns.keys()].some((v) => v.state.outputDir === deriv && !v.state.finished);
-  const { state } = datasetFromDisk(vfs, bids, inputs, source || undefined, running);
-  if (!state.runs.length) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
-  const view = new RunView({ ...resultsHost(), changed: () => {} }, state);
+  const known = app.datasets.has(bids);
+  app.dataset(bids);
+  if (known) app.refresh(bids);
+  datasetSigs.set(bids, datasetSig(bids));
+  if (!app.state(id)?.runs.length) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
+  const view = new RunView(resultsHost(), viewModel(id));
   lastResults = new WeakRef(view);
-  // In place of what the tab showed (the dataset before its results changed).
-  if (dock.has(id)) dock.close(id);
-  openDatasets.set(bids, new WeakRef(view));
-  openSources.set(bids, sig);
-  openView(id, `Dataset · ${name}`, view, bids, undefined, false);
+  openDatasets.set(bids, view);
+  openView(id, `Dataset · ${name}`, { element: view.element, shown: () => view.shown(), get niivue() { return view.niivue; }, dispose: () => { view.dispose(); if (openDatasets.get(bids) === view) openDatasets.delete(bids); } }, bids, undefined, false);
+  if (source) view.showSource(source);
   // View dataset opens on its Overview; View results (a results set named) on its images.
   if (source === undefined && !run) view.openOverview();
   if (run) view.selectRun(run);
 }
-const openSources = new Map<string, string>();
-
-const openDatasets = new Map<string, WeakRef<RunView>>();
 
 /**
  * Runs `runs` again with the settings the results were made with (the derivatives folder's
@@ -1262,28 +1301,26 @@ function designMask(dir?: string, options: { config?: string; run?: string } = {
 
 const recogniser = new Recogniser(vfs, quiet);
 recogniser.onUpdate(() => refreshSoon(50));
+// A dataset checked again (its runs known now, or changed): its open tab's model follows.
+recogniser.onUpdate(() => {
+  for (const bids of openDatasets.keys()) if (dock.has(AppStore.datasetKey(bids))) refreshIfChanged(bids);
+});
 
-// A run, from its events: a tab that follows it, and the header's activity indicator.
-// Each process's run has its own follower, so runs in the main terminal and in job tabs keep apart.
-let runView: RunView | undefined;
-/** Each followed run's id (its Dataset tab keeps several apart). */
+
+// A run, from its events: followed in the store (store/app.ts), shown in its dataset's tab (or a
+// tab of its own), and in the header's activity indicator. Each process's run has its own
+// follower, so runs in the main terminal and in job tabs keep apart.
+/** The ids the page gives runs whose events carry none (QSMxT before protocol v1). */
 let liveRunIds = 0;
-let runCount = 0;
-let lastRunPanel = "";
-/** The runs going now, with their tabs. */
-const liveRuns = new Map<RunView, string>();
+/** The run started last (the title's progress), and the one each process started. */
+let lastRun: LiveInfo | undefined;
 
-/** A run's state changed: when it has just ended, a toast and the activity indicator's list. */
-function runChanged(view: RunView): void {
-  const panel = liveRuns.get(view);
-  activity.update();
-  welcome.refresh();
-  if (!panel || !view.state.finished) return;
-  liveRuns.delete(view);
-  // A run followed in its Dataset tab: its unseen view goes (its key listener, its state).
-  if (view.offscreen) setTimeout(() => view.dispose(), 0);
-  const s = view.state;
-  const f = view.state.finished;
+/** A run ended: a toast, and the activity indicator's list. */
+function runEnded(info: LiveInfo): void {
+  const s = liveState(info.run);
+  const f = s.finished;
+  if (!f) return;
+  const panel = info.key;
   const name = s.bidsDir.replace(/^\/data\/?/, "") || "the dataset";
   const show = () => (dock.has(panel) ? dock.focus(panel) : viewResults(s.outputDir));
   const done = s.runs.filter((r) => runStatus(s, r) === "done").length;
@@ -1300,89 +1337,92 @@ function runChanged(view: RunView): void {
     activity.finished(`QSM failed: ${name}`, false, show);
   }
 }
-function runFollower(): { event(json: string): void; readonly emitted: boolean; ended(stopped: boolean): void; attach(log: string): void } {
-  let view: RunView | undefined;
+
+// Every change to the runs (batched per frame): the activity indicator, Welcome, and each run's end.
+let welcomeTimer: ReturnType<typeof setTimeout> | undefined;
+app.all.subscribe((changes) => {
+  activity.update();
+  // Welcome's cards walk the datasets' folders: at most twice a second.
+  welcomeTimer ??= setTimeout(() => {
+    welcomeTimer = undefined;
+    welcome.refresh();
+  }, 500);
+  for (const c of changes) {
+    if (c.kind !== "finished") continue;
+    const info = app.runs.get(c.runId);
+    if (info) runEnded(info);
+  }
+});
+
+/** A run's own tab (a run on no dataset): `run:<n>`. */
+function openRunTab(info: LiveInfo, controls: { showLog?(): void; stop?(): void }): void {
+  const view = new RunView({ ...resultsHost(), ...controls }, viewModel(info.key));
+  openView(info.key, `QSM run ${info.key.slice(4)}`, view, `qsmxt run · ${info.run.outputDir}`, dock.mainPosition(), false);
+}
+
+function runFollower(): { event(json: string): void; readonly emitted: boolean; ended(stopped: boolean): void; attach(log: string): void; readonly run: LiveRun | undefined } {
+  let id: string | undefined;
   let emitted = false;
   let log: string | undefined;
   return {
     get emitted() { return emitted; },
-    attach(id: string): void {
-      log = id;
+    get run() { return id ? app.runs.get(id)?.run : undefined; },
+    attach(tab: string): void {
+      log = tab;
     },
     ended(stopped: boolean): void {
       // The process ended without the run's end (stopped, its tab closed, killed or crashed).
-      if (!view || view.state.finished) return;
-      view.ended(stopped);
-      recogniser.recheck(String(view.state.bidsDir));
+      const info = id ? app.runs.get(id) : undefined;
+      if (!info || info.run.finished) return;
+      app.end(info.run.id, stopped);
+      recogniser.recheck(info.run.bidsDir);
       showProgressInTitle();
     },
     event(json: string): void {
-      if (json.includes('"tui_')) return followTui(json);
-      let event: RunEvent;
+      let raw: unknown;
       try {
-        event = JSON.parse(json) as RunEvent;
+        raw = JSON.parse(json);
       } catch {
         return;
       }
+      // The TUI's events (told by their tag, never by their text).
+      if (isTuiEvent(raw)) return followTui(json);
       emitted = true;
+      const event = parseEvent(raw as Record<string, unknown>);
+      if (!event) return;
       if (event.event === "run_started") {
         // Its log: its job's tab, else the terminal.
         const logTab = log ?? "terminal";
         const showLog = () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info"));
         const stop = logTab.startsWith("job:") ? () => jobs.stop(logTab) : undefined;
-        const bids = String(event.bids_dir ?? "");
+        const controls = { showLog, ...(stop ? { stop } : {}) };
+        id = event.run_id ?? `page-${++liveRunIds}`;
+        const bids = event.bids_dir;
         // A dataset's run: followed inside its Dataset tab (opened if need be), which keeps its
-        // Overview; the run's own view follows it out of sight (activity, the end's toast).
-        let dataset = bids ? openDatasets.get(bids)?.deref() : undefined;
-        if (bids && (!dataset || !dock.has(`dataset:${bids}`) || !dataset.state.saved)) {
-          const found = recogniser.found.get(bids);
-          if (found?.kind === "bids" && found.report?.runs.length) {
-            viewDataset(bids);
-            dataset = openDatasets.get(bids)?.deref();
-          }
+        // Overview. A run on no dataset: a tab of its own.
+        const info = lastRun = app.start(id, event, !!bids, logTab, controls);
+        if (bids) viewDataset(bids);
+        else openRunTab(info, controls);
+        if (dock.has(info.key)) {
+          dock.focus(info.key);
+          dock.logBelow(logTab, info.key);
         }
-        const host = dataset && dataset.state.saved ? dataset : undefined;
-        const runId = `run-${++liveRunIds}`;
-        const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created), showLog, ...(stop ? { stop } : {}),
-          ...(host ? { mirror: (e: RunEvent) => host.handleLive(runId, e), offscreen: true } : {}) }, event);
-        if (host) {
-          lastRunPanel = `dataset:${bids}`;
-          liveRuns.set(created, lastRunPanel);
-          host.attachLive(runId, event, { showLog, ...(stop ? { stop } : {}) });
-          dock.focus(lastRunPanel);
-          dock.logBelow(logTab, lastRunPanel);
-          activity.update();
-          return;
-        }
-        // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
-        lastRunPanel = bids ? `dataset:${bids}` : `run:${++runCount}`;
-        runCount += bids ? 1 : 0;
-        // A tab whose run still goes is never closed: this run gets a tab of its own.
-        const busy = [...liveRuns.entries()].some(([v, panel]) => panel === lastRunPanel && v !== created && !v.state.finished);
-        if (busy) lastRunPanel = `run:${++runCount}`;
-        else if (dock.has(lastRunPanel)) dock.close(lastRunPanel);
-        liveRuns.set(created, lastRunPanel);
-        if (bids) {
-          openDatasets.set(bids, new WeakRef(created));
-          openSources.set(bids, String(event.output_dir ?? ""));
-        }
-        openView(lastRunPanel, bids ? `Dataset · ${bids.replace(/^\/data\/?/, "")}` : `QSM run ${runCount}`, view, `qsmxt run · ${event.output_dir}`, dock.mainPosition(), false);
-        dock.logBelow(logTab, lastRunPanel);
         activity.update();
         return;
       }
-      view?.handle(event);
-      if (event.event === "run_finished") recogniser.recheck(String(view?.state.bidsDir ?? ""));
+      if (!id) return;
+      app.dispatch(id, event);
+      if (event.event === "run_finished") recogniser.recheck(app.runs.get(id)?.run.bidsDir ?? "");
     },
   };
 }
 
 /** After a process ends: the explorer, and the NIfTI files it wrote when no run tab shows them. */
 // What the page knows of runs going: the folders of the runs it follows, for every list's status.
-setRunningProbe((deriv) => [...liveRuns.keys()].some((v) => !v.state.finished && (v.state.outputDir === deriv || !!v.state.sources?.some((x) => x.deriv === deriv))));
+setRunningProbe((deriv) => app.writing(deriv));
 
-/** Each run process's own run view (its follower's), for its memory samples and peak. */
-const processViews = new WeakMap<WasiProcess, RunView>();
+/** Each run process's own run (its follower's), for its memory samples and peak. */
+const processRuns = new WeakMap<WasiProcess, LiveRun>();
 
 function afterExit(process: WasiProcess, emitted: boolean): void {
   void explorer.refresh();
@@ -1390,12 +1430,12 @@ function afterExit(process: WasiProcess, emitted: boolean): void {
   void linked.flush();
   datasets.soon();
   // A run in one process: what it took, beside its estimate (kept for calibrating the estimate).
-  const own = processViews.get(process);
-  if (emitted && own && !own.state.saved && own.state.finished) {
-    const split = own.state.peaks && Object.keys(own.state.peaks).length > 0;
-    if (!split) own.recordPeak(process.memoryBytes);
+  const own = processRuns.get(process);
+  if (emitted && own && own.finished) {
+    const split = own.peaks && Object.keys(own.peaks).length > 0;
+    if (!split) app.peak(own.id, process.memoryBytes);
     const record = ((window as unknown as { qsmxtPeaks?: unknown[] }).qsmxtPeaks ??= []);
-    record.push({ runs: own.state.runs, estimate: own.state.memory, peak: process.memoryBytes });
+    record.push({ runs: own.runs, estimate: own.memory, peak: process.memoryBytes });
   }
   if (emitted) return;
   const outputs = newNifti(process.started);
@@ -1417,9 +1457,9 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
   let runs: string[] = [];
   const at = args.indexOf("--include");
   if (args[0] === "run" && at >= 0) runs = args.slice(at + 1, args.findIndex((a, i) => i > at && a.startsWith("--")) >>> 0);
-  // This process's run view (made by its follower on its run_started): its samples and peak
-  // are its own, whatever other runs start meanwhile.
-  let mine: RunView | undefined;
+  // This process's run (its follower's, from its run_started): its samples and peak are its own,
+  // whatever other runs start meanwhile.
+  let mine: LiveRun | undefined;
   const followed = (json: string) => {
     const started = json.includes('"run_started"');
     if (!runs.length && started) {
@@ -1429,13 +1469,13 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
     }
     event(json);
     if (started && !mine) {
-      mine = runView;
-      if (mine) processViews.set(process, mine);
+      mine = lastRun?.run;
+      if (mine) processRuns.set(process, mine);
     }
   };
   const process = newProcess({ module: module!, args: ["qsmxt", ...args], env: { ...environment(), PWD: cwd }, cwd, vfs, host: { ...host, event: followed }, output, size, pty: true });
   if (args[0] === "run" && !(args.includes("--dry") || args.includes("--dry-run"))) {
-    sampleProcess(vfs, () => process.memoryBytes, process.exited, () => mine?.state, () => runs);
+    sampleProcess(vfs, () => process.memoryBytes, process.exited, () => (mine ? liveState(mine) : undefined), () => runs);
     // What the run reads stays in memory while it goes (vfs.ts hold).
     const release = vfs.hold();
     void process.exited.then(release);
@@ -1768,7 +1808,7 @@ async function overlay(path: string): Promise<void> {
 const guide = new Guide({
   vfs, recogniser, command, openFile: (path, mode) => openFile(path, mode), overlay: (path) => void overlay(path),
   metadata: showMetadata, download: downloadZip,
-  showRun: () => { if (dock.has(lastRunPanel)) dock.focus(lastRunPanel); },
+  showRun: () => { if (lastRun && dock.has(lastRun.key)) dock.focus(lastRun.key); },
   buildBids: (files, target) => openBidsBuilder(files, target),
   createBids: (from, inputs, target) => createBids(from, inputs, target),
   viewResults: (deriv) => viewResults(deriv),
@@ -1793,7 +1833,7 @@ function viewProblems(bids: string): void {
   if (!report?.runs.length) return toast(report?.problems.join(" · ") || (found?.kind === "bids" && found.error) || "No problems recorded.", "info");
   viewDataset(bids);
   if (report.runs.length < 2) return toast(report.problems.join(" · ") || "No problems recorded.", "info");
-  openDatasets.get(bids)?.deref()?.showProblems();
+  openDatasets.get(bids)?.showProblems();
 }
 
 /** A pipeline's details tab (the Pipelines sidebar): a preview the next one replaces, or kept. */
@@ -1865,8 +1905,7 @@ async function deleteRunResults(deriv: string, run: string): Promise<void> {
       vfs.remove(work);
     } catch {}
   }
-  const open = lastResults?.deref();
-  if (open?.state.outputDir === deriv) dock.close(`results:${deriv}`);
+  app.refresh(datasetOf(deriv));
   await explorer.refresh();
   recogniser.scan();
   datasetsSoon();
@@ -2150,7 +2189,7 @@ const welcome = new Welcome({
   uploadFolder: () => folderInput.click(),
   linkFolder: linkingSupported() && !nativeLink ? () => void linkFolder() : undefined,
   vfs,
-  processing: () => new Set([...liveRuns.keys()].filter((v) => !v.state.finished).map((v) => v.state.bidsDir)),
+  processing: () => new Set(app.going().map((i) => i.run.bidsDir)),
   intro: nativeHello ? `QSMxT runs on ${nativeHello.host}, natively. Your files are in ${nativeHello.root} there: what you upload is copied there, and runs write there.` : undefined,
   openTui,
   openShell,
@@ -2165,9 +2204,9 @@ recogniser.onUpdate(() => welcome.refresh());
 let fetching: { name: string; done: number; total: number } | undefined;
 function liveTasks(): Task[] {
   const tasks: Task[] = [];
-  for (const [view, panel] of liveRuns) {
-    const s = view.state;
-    if (s.finished) continue;
+  for (const info of app.going()) {
+    const s = liveState(info.run);
+    const panel = info.key;
     const step = [...s.steps].reverse().find((x) => x.seconds === undefined) ?? s.steps[s.steps.length - 1];
     const current = step?.run ?? s.runs.find((r) => !s.done?.[r]) ?? s.runs[0] ?? "";
     const at = s.runs.indexOf(current);
@@ -2181,7 +2220,7 @@ function liveTasks(): Task[] {
     });
   }
   // Jobs that are not a run with a view (conversions, checks), and the terminal's command.
-  const followed = liveRuns.size > 0;
+  const followed = app.going().length > 0;
   for (const j of jobs.active) {
     if (followed && /^QSM run/.test(j.title)) continue;
     tasks.push({ label: j.title, detail: j.queued ? "queued" : undefined, open: () => dock.focus(j.id) });
@@ -2512,8 +2551,7 @@ let lastTitleState = "";
 function showProgressInTitle(): void {
   const running = somethingRuns();
   void keepAwake(running);
-  const view = runView;
-  const s = view?.state;
+  const s = lastRun && liveState(lastRun.run);
   let title = BASE_TITLE;
   if (s && !s.saved && !s.finished && running) {
     // Runs done, and the running run's steps against a run's usual number (the first one done's).
@@ -2540,7 +2578,7 @@ window.addEventListener("focus", () => setTimeout(() => {
 }, 4000));
 
 // For automated tests: the file system and the shell.
-Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => runView, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile, native: nativeLink } });
+Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => lastResults?.deref(), store, vfs, shell, terminal, openFile, dock, openPanel, designMask, maskPreview: () => maskPreview, VfsError, recogniser, guide, command, quiet, run: () => lastRun && liveState(lastRun.run), app, jobs, tui, tuiState: () => tuiState, sendTui, showWelcome, explorer, buildBids: openBidsBuilder, bidsWizard: () => bidsWizard, linked, exportSettings, importSettingsFile, native: nativeLink } });
 
 // Set up: the app shows (qsmxt.html hides it until now, so no unstyled frame is painted).
 document.body.classList.add("ready");

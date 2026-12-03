@@ -7,7 +7,9 @@
  */
 import { Gunzip } from "fflate";
 import type { View } from "../app/viewers.ts";
-import { customMasks, keyParts, runResults } from "./datamodel.ts";
+import { customMasks, runResults } from "./datamodel.ts";
+import { echoOf as echoNumber, runFolder } from "../model/bids.ts";
+import { tableUi, type TableUi } from "../store/ui.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { popupMenu } from "./runhead.ts";
 import { abilities, abilitiesText, datasetProblems, runProblems } from "./capabilities.ts";
@@ -18,19 +20,7 @@ import { el } from "../app/dom.ts";
 
 type Run = ValidateReport["runs"][number];
 
-/** A runs table's state kept across tables (its host's): see DatasetView.ui. */
-export interface TableUi {
-  picked: Selection;
-  ticked: Set<string>;
-  columnFilters: Map<string, string>;
-  shownColumns: Map<string, boolean>;
-  sort: { column: string; up: boolean };
-  filter: string;
-}
-
-export function tableUi(): TableUi {
-  return { picked: new Selection(), ticked: new Set(), columnFilters: new Map(), shownColumns: new Map(), sort: { column: "Subject", up: true }, filter: "" };
-}
+export { tableUi, type TableUi };
 
 export interface DatasetViewHost {
   /** The table's state, kept by the host across tables (else its own). */
@@ -64,13 +54,12 @@ interface RunFiles {
 }
 
 function echoOf(path: string): number {
-  return Number(path.match(/_echo-(\d+)/)?.[1] ?? 1);
+  return echoNumber(path) ?? 1;
 }
 
 /** Run `key`'s images in `bids` (its anat folder's files with every entity of the key). */
 export function runFiles(vfs: Vfs, bids: string, key: string): RunFiles {
-  const parts = keyParts(key);
-  const dir = `${bids}/sub-${parts.subject}${parts.session ? `/ses-${parts.session}` : ""}/anat`;
+  const dir = runFolder(bids, key);
   const tokens = key.split("_").slice(0, -1);
   const suffix = key.split("_").pop() ?? "";
   let files: string[] = [];
@@ -295,6 +284,24 @@ export class DatasetView implements View {
 
   private render(): void {
     this.body.replaceChildren(this.table());
+  }
+
+  /**
+   * Made again in place (what the host's columns show changed: another reconstruction, results
+   * that arrived): the rows' results and masks read again, the columns chosen again; the
+   * selection, ticks, filters, sort and the headers already read stay.
+   */
+  rerender(): void {
+    const results = this.deriv ? runResults(this.host.vfs, this.deriv) : new Map();
+    const masks = customMasks(this.host.vfs, this.bids);
+    for (const r of this.rows) {
+      r.results = results.get(r.run.key);
+      r.mask = masks.has(r.run.key);
+    }
+    const scroll = this.body.querySelector(".dataset-table-wrap")?.scrollTop ?? 0;
+    this.render();
+    const wrap = this.body.querySelector(".dataset-table-wrap");
+    if (wrap) wrap.scrollTop = scroll;
   }
 
   // The table.
