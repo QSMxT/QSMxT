@@ -348,3 +348,19 @@ async fn v1_entries_carry_bytes_only_when_asked() {
     assert_eq!(n["entries"][0]["data"], "e30=");
     assert_eq!(outbox.inline.lock().unwrap().max_bytes, 1000);
 }
+
+/// A v1 process gets its environment from the server: the library in the root it starts in
+/// (the root now, after a move), and no colour on pipes.
+#[test]
+fn v1_processes_get_the_library_in_the_current_root() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let env = |terminal| procs::env_of(&s, &json!({ "env": v1::spawn_env(terminal) }));
+    let lib = |e: &[(String, String)]| e.iter().find(|(k, _)| k == "QSMXT_PIPELINES_DIR").map(|(_, v)| PathBuf::from(v));
+    assert_eq!(lib(&env(false)), Some(f.root.join(".qsmxt/pipelines")));
+    assert!(env(false).iter().any(|(k, v)| k == "NO_COLOR" && v == "1"));
+    assert!(!env(true).iter().any(|(k, _)| k == "NO_COLOR"));
+    let moved = f.root.join("sub");
+    *s.roots.write().unwrap() = Roots::new(moved.clone());
+    assert_eq!(lib(&env(true)), Some(moved.join(".qsmxt/pipelines")));
+}

@@ -306,7 +306,9 @@ is refused, and so are `--events`, `--output-dir`, `--config`, `--run-id`, `--va
 `--include`, `--exclude`: they are fields); every path is a typed field. `keep_both` makes the
 server pick the next free name ("Name (2)", `variants.check`'s `next_free`) when the variant
 holds other settings; it is not a command-line flag. `terminal?` = `{cols, rows}` runs it in a
-pty; `link` asks for a page link. `process.spawn` takes `{spawn: Spawn, terminal, link}`.
+pty; `link` asks for a page link. `process.spawn` takes `{spawn: Spawn, terminal, link}`. The
+page sends no environment: the server gives every process `QSMXT_PIPELINES_DIR=<root>/.qsmxt/pipelines`
+(the root when it starts) and, on pipes, `NO_COLOR=1`.
 
 ## 9. Code map
 
