@@ -10,6 +10,8 @@ pub enum ModalKind {
     Update,
     /// The announcements.
     News,
+    /// A question with a few answers ([`ChoiceModal`]), such as restoring the last session.
+    Choice,
     /// A "Did you know?" tip.
     Tip,
     /// The recommendations to review.
@@ -24,8 +26,8 @@ pub enum ModalKind {
 
 impl ModalKind {
     /// Every pop-up, the one on top first.
-    pub const ON_TOP_FIRST: [ModalKind; 7] = [
-        ModalKind::Update, ModalKind::News, ModalKind::Tip, ModalKind::Recommendations, ModalKind::References,
+    pub const ON_TOP_FIRST: [ModalKind; 8] = [
+        ModalKind::Update, ModalKind::News, ModalKind::Choice, ModalKind::Tip, ModalKind::Recommendations, ModalKind::References,
         ModalKind::Options, ModalKind::PipelinePreview,
     ];
 }
@@ -36,6 +38,7 @@ impl App {
         match kind {
             ModalKind::Update => self.update.modal.is_some(),
             ModalKind::News => self.announcements.modal.is_some(),
+            ModalKind::Choice => self.choice_modal.is_some(),
             ModalKind::Tip => self.tip_modal.is_some(),
             ModalKind::Recommendations => self.rec_modal.is_some(),
             ModalKind::References => self.refs.modal.is_some(),
@@ -74,6 +77,30 @@ impl TipModal {
     /// The labels of the two buttons, OK first.
     pub fn buttons(&self) -> [&'static str; 2] {
         ["OK", if self.tips_enabled { "Don't show tips" } else { "Show tips at startup" }]
+    }
+}
+
+/// What a [`ChoiceModal`] asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    /// Restore the last session's settings (Restore, Start fresh).
+    RestoreSession,
+}
+
+/// A question with a row of answers, the first selected. Esc takes the last answer.
+#[derive(Debug, Clone)]
+pub struct ChoiceModal {
+    pub choice: Choice,
+    pub title: &'static str,
+    pub text: String,
+    pub buttons: Vec<&'static str>,
+    /// The selected answer.
+    pub cursor: usize,
+}
+
+impl ChoiceModal {
+    pub fn new(choice: Choice, title: &'static str, text: String, buttons: &[&'static str]) -> Self {
+        ChoiceModal { choice, title, text, buttons: buttons.to_vec(), cursor: 0 }
     }
 }
 
@@ -132,6 +159,8 @@ pub enum AlgoModalTarget {
     MaskRefinementThresholdMethod { section: usize, index: usize },
     /// The type of a refinement step to add to a section ([`MaskRecipe::available_op_types`]).
     MaskAddStep(usize),
+    /// The type of a refinement step to insert at `at` of a section's list (`i` on a step).
+    MaskInsertStep { section: usize, at: usize },
     /// The type of the focused DICOM series (Input tab, DICOM mode), in [`qsmxt_engine::dicom::SeriesType::ALL`]'s order.
     DicomSeriesType,
 }
@@ -226,6 +255,28 @@ impl App {
         }
     }
 
+    /// Keys while a question is open: ←/→/Tab choose an answer, Enter/Space give it, Esc gives
+    /// the last one.
+    pub fn handle_choice_modal_key(&mut self, key: KeyEvent) {
+        let Some(m) = self.choice_modal.as_mut() else { return };
+        let last = m.buttons.len().saturating_sub(1);
+        let answer = match key.code {
+            KeyCode::Left | KeyCode::Char('h') => { m.cursor = m.cursor.saturating_sub(1); None }
+            KeyCode::Right | KeyCode::Char('l') => { m.cursor = (m.cursor + 1).min(last); None }
+            KeyCode::Tab => { m.cursor = if m.cursor >= last { 0 } else { m.cursor + 1 }; None }
+            KeyCode::BackTab => { m.cursor = if m.cursor == 0 { last } else { m.cursor - 1 }; None }
+            KeyCode::Enter | KeyCode::Char(' ') => Some(m.cursor),
+            KeyCode::Esc => Some(last),
+            _ => None,
+        };
+        if let Some(i) = answer {
+            let m = self.choice_modal.take().expect("checked above");
+            match m.choice {
+                Choice::RestoreSession => self.answer_last_session(i == 0),
+            }
+        }
+    }
+
     pub(super) fn handle_algo_modal_key(&mut self, key: KeyEvent) {
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => {
@@ -288,6 +339,11 @@ impl App {
             AlgoModalTarget::MaskAddStep(section) => {
                 if let Some(kind) = MaskRecipe::available_op_types().get(m.cursor) {
                     self.add_mask_step(section, kind);
+                }
+            }
+            AlgoModalTarget::MaskInsertStep { section, at } => {
+                if let Some(kind) = MaskRecipe::available_op_types().get(m.cursor) {
+                    self.insert_mask_step(section, kind, at);
                 }
             }
             AlgoModalTarget::DicomSeriesType => {

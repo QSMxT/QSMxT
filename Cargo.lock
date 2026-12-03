@@ -2080,6 +2080,7 @@ dependencies = [
 name = "qsmxt-tui"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "crossterm",
  "env_logger",
  "fs-err",
@@ -2093,6 +2094,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "toml",
 ]
 
 [[package]]

@@ -20,6 +20,9 @@ serde_json.workspace = true
 log.workspace = true
 env_logger.workspace = true
 glob.workspace = true
+# The last session's file (`session`): its settings as TOML, and when it was written.
+toml.workspace = true
+chrono.workspace = true
 
 [dev-dependencies]
 qsmxt-io = { path = "../qsmxt-io", features = ["testutils"] }

@@ -202,6 +202,7 @@ impl TestSettings {
         let dir = tempfile::tempdir().unwrap();
         std::env::set_var("QSMXT_TIPS_FILE", dir.path().join("tips.json"));
         std::env::set_var("QSMXT_TUI_FILE", dir.path().join("tui.json"));
+        std::env::set_var("QSMXT_SESSION_FILE", dir.path().join("last-session.toml"));
         std::env::remove_var(OPT_OUT_ENV);
         std::env::remove_var("CI");
         TestSettings { _dir: dir, _guard: guard }
@@ -213,6 +214,7 @@ impl Drop for TestSettings {
     fn drop(&mut self) {
         std::env::remove_var("QSMXT_TIPS_FILE");
         std::env::remove_var("QSMXT_TUI_FILE");
+        std::env::remove_var("QSMXT_SESSION_FILE");
     }
 }
 

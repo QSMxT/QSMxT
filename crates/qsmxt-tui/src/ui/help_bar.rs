@@ -100,6 +100,16 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
         if row.as_ref().is_some_and(|r| app.mask().row_removes_section(r)) {
             keys.push(("d", "Remove section"));
         }
+        let many = |s: &usize| app.mask().mask_section_count(crate::app::is_two_pass_section(*s)) > 1;
+        match &row {
+            Some(PipelineRow::MaskOpEntry { .. } | PipelineRow::MaskOpSignalErodeParam { .. }) => {
+                keys.extend([("i", "Insert after"), ("Ctrl+\u{2191}\u{2193} or drag", "Reorder")]);
+            }
+            Some(PipelineRow::MaskOpInput { section } | PipelineRow::MaskOpGenerator { section }) if many(section) => {
+                keys.push(("Ctrl+\u{2191}\u{2193} or drag", "Move mask"));
+            }
+            _ => {}
+        }
         if recon {
             keys.push(("A", if app.advanced { "Basic" } else { "Advanced" }));
         }

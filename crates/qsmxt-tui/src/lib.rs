@@ -19,6 +19,7 @@ mod settings_rows;
 mod tabs;
 pub(crate) mod tips;
 mod prefs;
+mod session;
 mod ui;
 #[cfg(test)]
 mod form_snapshots;
@@ -118,6 +119,8 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         app.tip_modal = prefs::basic_tip()
             .map(|tip| app::TipModal::new(tip, tips::enabled()))
             .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+        // The last session, offered back (not in the browser, whose page opens the TUI on its data).
+        app.offer_last_session();
     }
 
     // The page of the browser build, which can change the form ([`browser`]).
@@ -207,6 +210,9 @@ fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut A
             }
         }
 
+        // Kept a second after each change, and at once on the way out.
+        let leaving = app.should_quit || app.should_build_main || app.should_run;
+        app.keep_session(leaving);
         if app.should_quit {
             return Ok(Left::Quit);
         }

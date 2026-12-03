@@ -1,0 +1,14 @@
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/<name>/ (they stay cached there)
+
+Usage: qsmxt variants keep <DIR> <NAME>
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+  <NAME>
+          The variant's name
+
+Options:
+  -h, --help
+          Print help

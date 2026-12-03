@@ -23,6 +23,7 @@ pub mod pipeline;
 pub mod release;
 pub mod run_options;
 pub mod settings;
+pub mod variants;
 #[cfg(any(test, feature = "testutils"))]
 pub mod testutils;
 pub mod version;

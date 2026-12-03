@@ -53,6 +53,7 @@ pub(crate) fn dispatch(command: Command) -> qsmxt_io::Result<()> {
         Command::Run(args) => commands::run::execute(args),
         Command::Init(args) => commands::init::execute(args),
         Command::Pipelines { command } => commands::pipelines::execute(command),
+        Command::Variants { command } => commands::variants::execute(command),
         Command::Validate(args) => commands::validate::execute(args),
         Command::DicomConvert(args) => commands::dicom::execute(args),
         Command::NiftiConvert(args) => commands::nifti_convert::execute(args),

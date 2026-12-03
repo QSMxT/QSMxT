@@ -12,7 +12,7 @@ pub fn execute(_args: SlurmArgs) -> qsmxt_io::Result<()> {
 pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses.
-    let SlurmArgs { dataset, job, exec, dicom, accept, pipeline } = args;
+    let SlurmArgs { dataset, variant, job, exec, dicom, accept, pipeline } = args;
     let SlurmJobOptions { account, partition, time, mem, cpus_per_task, submit } = job;
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
@@ -23,6 +23,13 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     let super::run::Prepared { config, runs, .. } =
         super::run::prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), true)?;
     super::recommend::log_found(&config, &runs);
+    // The variant is taken (and with --replace emptied) once, here: every job then finds it
+    // holding this configuration.
+    let replace = variant.replace;
+    let variant = super::variants::resolve(&variant, &pipeline, &dataset.bids_dir)?;
+    if let Some(v) = &variant {
+        qsmxt_io::variants::claim(dataset.base_dir(), v, &config, replace)?;
+    }
 
     let jobs = qsmxt_io::executor::slurm::generate_all_slurm(
         &runs,
@@ -42,6 +49,7 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
             source_dicom: source_dicom.as_deref(),
             dicom_outputs: dicom_outputs.as_deref(),
             command_line: std::env::args().collect::<Vec<_>>().join(" "),
+            variant: variant.as_ref(),
         },
     )?;
 

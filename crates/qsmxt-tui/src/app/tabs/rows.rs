@@ -138,21 +138,19 @@ impl App {
                 }
             }
 
-            // Reorder mask ops with Ctrl+Up/Down (must be before regular Up/Down)
-            KeyCode::Up if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) => {
-                if let Some(PipelineRow::MaskOpEntry { section: si, index: oi }) = self.focused_row() {
-                    if self.move_mask_step(si, oi, true) {
-                        let f = self.focus();
-                        self.set_focus(f.saturating_sub(1));
-                    }
-                }
+            // Ctrl+Up/Down move a mask step, or a mask (on its input or method), one place (before
+            // plain Up/Down). Dragging with the mouse does the same (`mask_builder::reorder`).
+            KeyCode::Up | KeyCode::Down if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) => {
+                self.move_focused_mask_item(key.code == KeyCode::Up);
             }
-            KeyCode::Down if key.modifiers.contains(crossterm::event::KeyModifiers::CONTROL) => {
-                if let Some(PipelineRow::MaskOpEntry { section: si, index: oi }) = self.focused_row() {
-                    if self.move_mask_step(si, oi, false) {
-                        let max = self.focusable_rows().len().saturating_sub(1);
-                        let f = self.focus();
-                        if f < max { self.set_focus(f + 1); }
+
+            // `i` on a mask step: choose a step to insert after it.
+            KeyCode::Char('i') => {
+                if let Some(PipelineRow::MaskOpEntry { section, index } | PipelineRow::MaskOpSignalErodeParam { section, index, .. }) = self.focused_row() {
+                    if let Some(mut m) = self.selector_modal(&PipelineRow::MaskOpAddStep { section }) {
+                        m.target = AlgoModalTarget::MaskInsertStep { section, at: index + 1 };
+                        m.title = "Step to insert after this one".into();
+                        self.algo_modal = Some(m);
                     }
                 }
             }

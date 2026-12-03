@@ -598,6 +598,22 @@ fn tip_modal_shows_the_tip_its_link_and_buttons() {
     assert!(text.contains("Don't show tips"), "missing opt-out:\n{text}");
 }
 
+/// A question shows its title, its text and its answers, and a click on an answer gives it.
+#[test]
+fn a_choice_modal_shows_its_question_and_answers() {
+    let _s = crate::tips::TestSettings::new();
+    let mut app = App::new();
+    app.choice_modal = Some(ChoiceModal::new(crate::app::Choice::RestoreSession, "Last session",
+        "Restore the settings from your last session?".into(), &["Restore", "Start fresh"]));
+    app.session.offer_open = true;
+    let text = screen_text(&render_app(&mut app));
+    for want in ["Last session", "Restore the settings", " Restore ", " Start fresh "] {
+        assert!(text.contains(want), "missing {want}:\n{text}");
+    }
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Esc));
+    assert!(app.choice_modal.is_none() && !app.session.offer_open, "Esc gives the last answer");
+}
+
 /// Opened with `?` while tips are off, the second button turns them back on.
 #[test]
 fn tip_modal_offers_to_turn_tips_back_on() {

@@ -554,6 +554,7 @@ pub mod slurm {
             source_dicom: None,
             dicom_outputs: None,
             command_line: "qsmxt slurm /bids --account acct".to_string(),
+            variant: None,
         }
     }
 }

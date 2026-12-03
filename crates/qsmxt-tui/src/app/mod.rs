@@ -128,6 +128,10 @@ pub struct App {
     pub announcements: Announcements,
     /// The "Did you know?" pop-up: shown at launch (unless tips are off) and on `?`.
     pub tip_modal: Option<TipModal>,
+    /// A question with a few answers, such as restoring the last session ([`ChoiceModal`]).
+    pub choice_modal: Option<ChoiceModal>,
+    /// The last session: its restore offer, and keeping it ([`super::session`]).
+    pub session: super::session::SessionState,
     /// The recommendation pop-up, opened when a change creates a recommendation
     /// ([`super::recommend`]).
     pub rec_modal: Option<super::recommend::RecModal>,
@@ -218,6 +222,8 @@ impl App {
             },
             announcements: Announcements { modal: None, state: news_state, loaded: None, queue: Vec::new() },
             tip_modal: None,
+            choice_modal: None,
+            session: Default::default(),
             input_mode: InputMode::Bids,
             example_state: ExampleState::default(),
             dicom_state: DicomConvertState::default(),

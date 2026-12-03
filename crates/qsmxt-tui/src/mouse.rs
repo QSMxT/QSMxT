@@ -147,6 +147,19 @@ impl App {
     pub fn handle_mouse(&mut self, ev: MouseEvent) {
         match ev.kind {
             MouseEventKind::Down(MouseButton::Left) => self.click(ev.column, ev.row),
+            // Dragging a mask step or a mask ([`App::start_mask_drag`]).
+            MouseEventKind::Drag(MouseButton::Left) if self.pipeline_state.mask_drag.is_some() => {
+                let row = match self.hits.at(ev.column, ev.row) {
+                    Some((area, Hit::Rows { scroll })) => Some(scroll + (ev.row - area.y) as usize),
+                    _ => None,
+                };
+                self.drag_mask_over(row);
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                if let Some(row) = self.drop_mask_drag() {
+                    self.click_row(row);
+                }
+            }
             MouseEventKind::ScrollUp => self.wheel(KeyCode::Up, ev.column, ev.row),
             MouseEventKind::ScrollDown => self.wheel(KeyCode::Down, ev.column, ev.row),
             // Where the mouse is: the browser build shades it and sets the pointer ([`crate::look`]).
@@ -223,6 +236,9 @@ impl App {
                 }
                 self.subtab_focus = true;
             }
+            // A mask step or a mask's header is picked up; released where it went down, it is a
+            // click on it.
+            Hit::Rows { scroll } if self.start_mask_drag(scroll + line) => {}
             Hit::Rows { scroll } => self.click_row(scroll + line),
             Hit::Pipelines => {
                 let Some(i) = super::pipelines_tab::list_entry(line) else { return };
@@ -327,6 +343,11 @@ impl App {
                 }
             }
             // Apply, then Keep mine.
+            Some(M::Choice) => {
+                if let Some(m) = self.choice_modal.as_mut() {
+                    m.cursor = i.min(m.buttons.len().saturating_sub(1));
+                }
+            }
             Some(M::Recommendations | M::References) => {
                 return self.handle_key(key(KeyCode::Char(if i == 0 { 'a' } else { 'k' })));
             }
@@ -405,11 +426,88 @@ mod tests {
             row.find(text).map(|b| (row[..b].chars().count() as u16 + 1, y as u16))
         }).unwrap_or_else(|| panic!("{text:?} is not on the screen:\n{}", screen.join("\n")));
         app.handle_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x, row: y, modifiers: KeyModifiers::NONE });
+        app.handle_mouse(MouseEvent { kind: MouseEventKind::Up(MouseButton::Left), column: x, row: y, modifiers: KeyModifiers::NONE });
     }
 
     fn wheel(app: &mut App, kind: MouseEventKind) {
         draw(app);
         app.handle_mouse(MouseEvent { kind, column: 60, row: 10, modifiers: KeyModifiers::NONE });
+    }
+
+    /// A mouse event of `kind` on the settings row `row`, after drawing a frame.
+    fn on_row(app: &mut App, kind: MouseEventKind, row: usize) {
+        draw(app);
+        let (area, scroll) = app.hits.0.borrow().iter().find_map(|(a, h)| match h {
+            Hit::Rows { scroll } => Some((*a, *scroll)),
+            _ => None,
+        }).expect("the rows are drawn");
+        let y = area.y + (row - scroll) as u16;
+        app.handle_mouse(MouseEvent { kind, column: area.x + 4, row: y, modifiers: KeyModifiers::NONE });
+    }
+
+    fn row_of(app: &App, row: &PipelineRow) -> usize {
+        app.rows().iter().position(|r| r == row).unwrap_or_else(|| panic!("no {row:?}"))
+    }
+
+    /// Down on a step, drag to the last one (a drop line shows under it), release: the step moves
+    /// there and keeps focus. Released where it went down, it is a click.
+    #[test]
+    fn a_mask_step_is_reordered_by_dragging_it() {
+        let mut app = App::new_for_trial();
+        click(&mut app, "3 Reconstruction");
+        let before = app.mask().sections[0].refinements.clone();
+        let last = before.len() - 1;
+        let (first_row, last_row) = (
+            row_of(&app, &PipelineRow::MaskOpEntry { section: 0, index: 0 }),
+            row_of(&app, &PipelineRow::MaskOpEntry { section: 0, index: last }),
+        );
+        on_row(&mut app, MouseEventKind::Down(MouseButton::Left), first_row);
+        assert_eq!(app.mask().sections[0].refinements, before, "nothing moves on the press");
+        on_row(&mut app, MouseEventKind::Drag(MouseButton::Left), last_row);
+        assert_eq!(app.mask_drop_line(&app.rows()), Some(last_row), "the line goes under the last step");
+        on_row(&mut app, MouseEventKind::Up(MouseButton::Left), last_row);
+        let mut expected = before.clone();
+        let moved = expected.remove(0);
+        expected.push(moved);
+        assert_eq!(app.mask().sections[0].refinements, expected);
+        assert_eq!(app.focused_row(), Some(PipelineRow::MaskOpEntry { section: 0, index: last }));
+        assert!(app.pipeline_state.mask_drag.is_none());
+
+        // Dragged up, the line goes above the target: under the row before it.
+        let row = row_of(&app, &PipelineRow::MaskOpEntry { section: 0, index: last });
+        on_row(&mut app, MouseEventKind::Down(MouseButton::Left), row);
+        on_row(&mut app, MouseEventKind::Drag(MouseButton::Left), first_row);
+        assert_eq!(app.mask_drop_line(&app.rows()), Some(first_row - 1));
+        // Off the steps, it would land nowhere; released there, nothing moves.
+        on_row(&mut app, MouseEventKind::Drag(MouseButton::Left), 0);
+        assert_eq!(app.mask_drop_line(&app.rows()), None);
+        on_row(&mut app, MouseEventKind::Up(MouseButton::Left), 0);
+        assert_eq!(app.mask().sections[0].refinements, expected);
+
+        // A press and release on the same step is a click: it focuses the step.
+        app.focus_row(&PipelineRow::MaskOpAddStep { section: 0 });
+        let row = row_of(&app, &PipelineRow::MaskOpEntry { section: 0, index: 1 });
+        on_row(&mut app, MouseEventKind::Down(MouseButton::Left), row);
+        on_row(&mut app, MouseEventKind::Up(MouseButton::Left), row);
+        assert_eq!(app.mask().sections[0].refinements, expected);
+        assert_eq!(app.focused_row(), Some(PipelineRow::MaskOpEntry { section: 0, index: 1 }));
+    }
+
+    /// A mask is dragged by its header onto another mask's rows.
+    #[test]
+    fn a_mask_is_reordered_by_dragging_its_header() {
+        let mut app = App::new_for_trial();
+        click(&mut app, "3 Reconstruction");
+        app.add_mask_section(false);
+        let sections = app.mask().sections.clone();
+        let header = row_of(&app, &PipelineRow::MaskSectionHeader { section: 1 });
+        on_row(&mut app, MouseEventKind::Down(MouseButton::Left), header);
+        let generator = row_of(&app, &PipelineRow::MaskOpGenerator { section: 0 });
+        on_row(&mut app, MouseEventKind::Drag(MouseButton::Left), generator);
+        assert!(app.mask_drop_line(&app.rows()).is_some());
+        on_row(&mut app, MouseEventKind::Up(MouseButton::Left), generator);
+        let moved = app.mask().sections.clone();
+        assert_eq!((&moved[0], &moved[1]), (&sections[1], &sections[0]));
     }
 
     #[test]

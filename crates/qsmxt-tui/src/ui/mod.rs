@@ -29,7 +29,7 @@ use ratatui::{
     Frame,
 };
 
-use super::app::{AlgoModal, App, NewsModal, PipelineRow, TipModal, TAB_NAMES, TAB_INPUT, TAB_METHODS, TAB_PIPELINE};
+use super::app::{AlgoModal, App, ChoiceModal, NewsModal, PipelineRow, TipModal, TAB_NAMES, TAB_INPUT, TAB_METHODS, TAB_PIPELINE};
 use super::command;
 
 /// Draw a frame of `app`, brought up to date first by [`App::prepare_frame`].
@@ -93,6 +93,7 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
                 super::pipelines_tab::draw_preview(f, modal, area, &app.hits)
             },
             M::Tip => if let Some(ref modal) = app.tip_modal { draw_tip_modal(f, modal, area, &app.hits) },
+            M::Choice => if let Some(ref modal) = app.choice_modal { draw_choice_modal(f, modal, area, &app.hits) },
             M::News => if let Some(ref mut modal) = app.announcements.modal { draw_news_modal(f, modal, area, &app.hits) },
             M::Update => update_window::draw_update_window(f, &app.update, area, &app.hits),
         }

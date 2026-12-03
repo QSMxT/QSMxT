@@ -33,6 +33,7 @@ impl App {
         match self.top_modal() {
             Some(ModalKind::Update) => return self.handle_update_modal_key(key),
             Some(ModalKind::News) => return self.handle_news_modal_key(key),
+            Some(ModalKind::Choice) => return self.handle_choice_modal_key(key),
             Some(ModalKind::Tip) => return self.handle_tip_modal_key(key),
             Some(ModalKind::Recommendations) => return self.handle_rec_modal_key(key),
             Some(ModalKind::References) => return self.handle_ref_modal_key(key),

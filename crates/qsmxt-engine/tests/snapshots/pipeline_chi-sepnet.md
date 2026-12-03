@@ -16,7 +16,7 @@ motion                   skipped    -
 t2star_r2star            will_run   71883b65a3d0ba9d
 unwrap                   will_run   37f19506c9ba036b
 bgremove                 will_run   dd1cecf888d2fbe4
-invert                   will_run   a3fb6224cfa637f9
+invert                   will_run   820bed4fd3b86978
 reference                will_run   ab537061af419c5e
 chi_separation           will_run   e6402adff2dc6f39
 output_space             skipped    -

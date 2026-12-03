@@ -124,6 +124,7 @@ impl App {
             return;
         }
         let other_open = self.tip_modal.is_some()
+            || self.choice_modal.is_some()
             || self.algo_modal.is_some()
             || self.rec_modal.is_some()
             || self.refs.modal.is_some();

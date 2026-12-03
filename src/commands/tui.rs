@@ -31,7 +31,7 @@ pub fn run_args(o: RunOptions) -> RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps, events: None,
+        exec, local, no_dataset_steps, events: None, variant: Default::default(),
     }
 }
 
@@ -46,5 +46,6 @@ pub fn slurm_args(o: SlurmOptions) -> SlurmArgs {
         job, exec,
         dicom: DicomExportArgs { source_dicom, dicom_outputs },
         accept: AcceptArgs { accept_recommendations, accept_reference_settings }, pipeline: pipeline.into(),
+        variant: Default::default(),
     }
 }

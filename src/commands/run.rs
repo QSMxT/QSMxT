@@ -180,14 +180,25 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, pipeline, dicom, dry, accept, exec, local, no_dataset_steps, events } = args;
+    let RunArgs { dataset, variant, dicom, dry, accept, exec, local, no_dataset_steps, pipeline, events } = args;
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let LocalRunOptions { n_procs, mem_limit_gb, no_mem_limit } = local;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
 
-    // Resolve output: <dir>/derivatives/qsmxt/. Both come from args alone, so this can happen
-    // before anything else — which it must, because the logger writes there.
-    let derivatives_dir = dataset.base_dir().join("derivatives").join("qsmxt");
+    // Resolve output: <dir>/derivatives/qsmxt/, or a variant's folder. Both come from args alone,
+    // so this can happen before anything else — which it must, because the logger writes there.
+    let replace = variant.replace;
+    let variant = match super::variants::resolve(&variant, &pipeline, &dataset.bids_dir) {
+        Ok(v) => v,
+        Err(e) => {
+            init_logging(LogSink::Discard, debug);
+            return Err(e);
+        }
+    };
+    let derivatives_dir = match &variant {
+        Some(v) => v.dir(dataset.base_dir()),
+        None => dataset.base_dir().join("derivatives").join("qsmxt"),
+    };
 
     // The logger goes up before the config is built, because building it is the step that
     // validates the CLI: every "ignoring invalid ..." warning applying the flags emits was
@@ -232,10 +243,26 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         match prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry) {
             Ok(p) => p,
             Err(e) => {
-                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[]);
+                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], variant.as_ref());
                 return Err(e);
             }
         };
+    // A variant's name keeps its results: other settings under it are refused before anything
+    // is computed (a dry run checks, and writes nothing).
+    if let Some(v) = &variant {
+        let checked = if dry {
+            qsmxt_io::variants::check(dataset.base_dir(), v, &config, replace)
+        } else {
+            qsmxt_io::variants::claim(dataset.base_dir(), v, &config, replace).map(|_| ())
+        };
+        if let Err(e) = checked {
+            run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], variant.as_ref());
+            return Err(e);
+        }
+        if !dry {
+            info!("Variant '{}': results in {}", v.name, derivatives_dir.display());
+        }
+    }
 
     // Count unique subjects
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
@@ -284,11 +311,15 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         "subjects": subjects,
         // Each run's estimated peak memory, by run.
         "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, &config, n_procs)))).collect::<serde_json::Map<_, _>>(),
+        "variant": variant_event(variant.as_ref()),
     }));
-    let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates };
+    let worker = Worker {
+        bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,
+        variant: variant.as_ref().map(|v| (dataset.base_dir(), v)),
+    };
     let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
     let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
-    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys);
+    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys, variant.as_ref());
     result
 }
 
@@ -340,7 +371,7 @@ fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::Pi
 }
 
 /// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.
-fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, runs: &[String]) {
+fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, runs: &[String], variant: Option<&qsmxt_io::variants::Variant>) {
     let methods = derivatives_dir.join("methods.md");
     qsmxt_io::events::emit("run_finished", serde_json::json!({
         "ok": result.is_ok(),
@@ -348,7 +379,14 @@ fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::
         "runs": runs,
         "output_dir": qsmxt_io::events::absolute(derivatives_dir),
         "methods": methods.is_file().then(|| qsmxt_io::events::absolute(&methods)),
+        "variant": variant_event(variant),
     }));
+}
+
+/// A run's named variant in its events: its slug (its folder's name) and its name; null for the
+/// plain results.
+fn variant_event(variant: Option<&qsmxt_io::variants::Variant>) -> serde_json::Value {
+    variant.map_or(serde_json::Value::Null, |v| serde_json::json!({ "slug": v.slug, "name": v.name }))
 }
 
 /// What [`run_pipelines`] needs of the command line: whether this is a worker, and how the
@@ -358,6 +396,8 @@ struct Worker<'a> {
     no_dataset_steps: bool,
     force: bool,
     clean_intermediates: bool,
+    /// The named variant written, and the folder its container is under.
+    variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
 }
 
 /// The threads a run computes on without `--n-procs`: the machine's. A WebAssembly build cannot
@@ -481,6 +521,9 @@ fn run_pipelines(
 
     if !args.no_dataset_steps {
         write_dataset_files(derivatives_dir, args.bids_dir, config, runs)?;
+        if let Some((_, v)) = args.variant {
+            qsmxt_io::variants::describe(derivatives_dir, v, config)?;
+        }
     }
 
     let results = executor::local::execute_local(runs, config, &output, &exec_config);
@@ -503,6 +546,10 @@ fn run_pipelines(
         clean_intermediates: args.clean_intermediates,
         command_line: &std::env::args().collect::<Vec<_>>().join(" "),
     });
+    if let Some((base, v)) = args.variant {
+        let ok = completed.iter().filter(|&&c| c).count();
+        qsmxt_io::variants::finish(base, v, ok, completed.len() - ok)?;
+    }
     super::recommend::log_summary(config, runs, accepted);
     finish(&run_failures, &group_failures, derivatives_dir)
 }

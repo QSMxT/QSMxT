@@ -1,0 +1,67 @@
+---
+title: Compare pipelines side by side
+description: "Keep the results of several QSMxT pipelines for the same dataset, each under its own name."
+---
+
+**Goal:** run several pipelines on the same data and keep each one's results, rather than
+overwriting them.
+
+Without a name, every run writes to `derivatives/qsmxt/`, so a run with other settings replaces
+the maps of the one before. A **named variant** keeps its own folder,
+`derivatives/qsmxt-variants/<name>/`, beside the others.
+
+## Steps
+
+1. Run each pipeline under a name with `--variant`:
+
+   ```sh
+   qsmxt run study/bids --variant rts --qsm-algorithm rts
+   qsmxt run study/bids --variant tv --qsm-algorithm tv
+   qsmxt run study/bids --pipeline medi-toolbox --variant
+   qsmxt run study/bids --pipeline "RTS, PDF, 7T" --variant
+   ```
+
+   A bare `--variant` takes the name of the pipeline given with `--pipeline`: a toolbox pipeline's
+   id, or a [saved pipeline](/QSMxT/how-to/save-pipelines/)'s name. On a cluster,
+   `qsmxt slurm … --variant <name>` writes every job's results into the variant.
+
+2. See what you have:
+
+   ```sh
+   qsmxt variants list study/bids
+   ```
+
+3. Open the maps of each variant in `derivatives/qsmxt-variants/<name>/sub-*/anat/`. Each
+   variant is a complete derivatives dataset with its own `methods.md`, `pipeline_config.toml`
+   and statistics.
+
+## A name keeps its settings
+
+Running a name again with the same settings reuses its finished steps, as a plain re-run does.
+Running it with other settings is refused before anything is computed, with what differs:
+
+```text
+Variant 'rts' holds results made with other settings (QSM inversion: RTS → TV). Choose another
+name, or pass --replace to replace them
+```
+
+`--replace` removes that variant's results and runs the new settings under the name.
+
+## Keep results you already have
+
+To make an earlier run's `derivatives/qsmxt/` the first variant before adding others:
+
+```sh
+qsmxt variants keep study/bids first
+```
+
+The results move into `derivatives/qsmxt-variants/first/` and stay cached there.
+
+## Remove a variant
+
+```sh
+qsmxt variants rm study/bids tv --dry   # what would go
+qsmxt variants rm study/bids tv
+```
+
+Every file is described in [Output files](/QSMxT/reference/outputs/#named-variants-derivativesqsmxt-variants).

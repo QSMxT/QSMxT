@@ -6,6 +6,7 @@ Commands:
   run            Run the full QSM pipeline on a BIDS dataset
   init           Generate a pipeline configuration file
   pipelines      List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
+  variants       List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
   validate       Validate BIDS dataset structure for QSM processing
   dicom-convert  Convert a DICOM directory to BIDS using automatic series classification
   nifti-convert  Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset

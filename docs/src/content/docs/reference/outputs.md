@@ -133,6 +133,28 @@ The echo fit's reliability map `R_0` is in the unwrap step's folder
 | `slurm/` | Job scripts and their logs (`qsmxt slurm`) |
 | `sub-<X>/extra_files/` | DICOM series (`--export-dicom`), and the segmentation as a DICOM SEG on one of them (the magnitude, else χ, else another map). The export follows the run and a failure does not fail it, so the methods mention it only for runs that wrote series. A browser page writes no DICOM: it turns the setting off when it reads a settings file, and tells you |
 
+## Named variants (`derivatives/qsmxt-variants/`)
+
+`qsmxt run --variant <name>` (and `qsmxt slurm`/`aggregate --variant <name>`) writes to
+`derivatives/qsmxt-variants/<name>/` instead of `derivatives/qsmxt/`, so the results of several
+pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/)).
+`<name>` is the name as a file name: lower case, with other characters as `-` ("RTS, PDF" is
+`rts-pdf`).
+
+| File | Contents |
+| --- | --- |
+| `<name>/` | A complete derivatives dataset, laid out as `derivatives/qsmxt/` is (every file above) |
+| `<name>/variant.json` | The variant's name, the identity of its settings (`config_hash`), the toolbox pipeline they follow, its status (`running`, `done`, `failed: <n> run(s)`) and how many runs finished |
+| `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
+| `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
+
+A variant keeps the settings it was made with: running the same name with other settings is
+refused, before anything is computed, with what differs; `--replace` removes its results first.
+`qsmxt variants keep <dir> <name>` moves existing `derivatives/qsmxt/` results into a variant,
+rewriting the paths its state files record so its runs stay cached. The names `steps`, `sweeps`
+and `compare` are reserved in the container. `--use-custom-masks '*'` (and the other
+bring-your-own options) never search QSMxT's own folders, these included.
+
 ## Segmentation and per-structure statistics
 
 The steps are in [Measure χ in brain structures](/QSMxT/how-to/results/#measure-χ-in-brain-structures).

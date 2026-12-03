@@ -21,10 +21,10 @@ t2star_r2star            will_run   71883b65a3d0ba9d
 r2_r2prime               will_run   3083acab23a6f2b6
 unwrap                   will_run   867e114aaee73e0e
 bgremove                 will_run   dd1cecf888d2fbe4
-invert                   will_run   de4652940a89ef9d
+invert                   will_run   820bed4fd3b86978
 mask-reliable            will_run   c2e64e66f1652962
 bgremove-reliable        will_run   984ad4227d215cef
-invert-reliable          will_run   de4652940a89ef9d
+invert-reliable          will_run   820bed4fd3b86978
 twopass                  will_run   a5b9256626e84531
 reference-singlepass     will_run   ab537061af419c5e
 reference                will_run   ab537061af419c5e

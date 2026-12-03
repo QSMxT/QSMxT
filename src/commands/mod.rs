@@ -31,6 +31,7 @@ pub mod tui;
 pub mod unwrap;
 pub mod update;
 pub mod validate;
+pub mod variants;
 
 #[cfg(test)]
 mod integration_tests;
