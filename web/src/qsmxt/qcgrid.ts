@@ -439,6 +439,11 @@ export class QcGrid implements View {
   }
 
 
+  /** The plane the tiles are cut in. */
+  get plane(): "axial" | "coronal" | "sagittal" {
+    return this.settings.plane as "axial" | "coronal" | "sagittal";
+  }
+
   /** Tile `run` marked (its row is hovered), or none; brought into view. */
   highlight(run: string | undefined): void {
     for (const t of this.tiles.querySelectorAll<HTMLElement>(".qc-tile")) {

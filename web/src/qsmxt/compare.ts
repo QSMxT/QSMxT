@@ -5,6 +5,7 @@
  * crosshair, and one ROI control gives each pane's statistics over the same region.
  */
 import { NiivueView } from "../app/niivueview.ts";
+import { shownPaths } from "../app/paths.ts";
 import type { View } from "../app/viewers.ts";
 import { Probe, RoiControl } from "./probe.ts";
 import type { Output } from "./runview.ts";
@@ -50,7 +51,7 @@ export class CompareView implements View {
       const pane = el("figure", "compare-pane");
       const caption = el("figcaption", "compare-caption");
       caption.append(el("strong", "", title(c)), el("span", "compare-source", c.source));
-      caption.title = c.output.path;
+      caption.title = shownPaths(c.output.path);
       const view = new NiivueView("view-niivue compare-niivue", { isColorbar: false });
       const probe = new Probe(view.nv, {
         units: () => c.output.units ?? undefined,

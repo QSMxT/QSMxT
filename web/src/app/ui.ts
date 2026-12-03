@@ -1,9 +1,12 @@
 /** In-page replacements for the browser's alert() and confirm(). */
 
+import { shownPaths } from "./paths.ts";
+
 let toasts: HTMLElement | undefined;
 
 /** A short message in the corner that fades on its own. */
 export function toast(message: string, kind: "error" | "info" = "error", action?: { label: string; run: () => void }): void {
+  message = shownPaths(message);
   if (!toasts) {
     toasts = document.createElement("div");
     toasts.className = "toasts";
@@ -30,6 +33,7 @@ export function toast(message: string, kind: "error" | "info" = "error", action?
  * or undefined when it is closed or times out. Inline, not a modal: the page stays usable.
  */
 export function toastChoice<T extends string>(message: string, choices: { label: string; value: T }[], timeoutMs = 20000): Promise<T | undefined> {
+  message = shownPaths(message);
   if (!toasts) {
     toasts = document.createElement("div");
     toasts.className = "toasts";
@@ -76,6 +80,7 @@ export interface ConfirmOptions {
 
 /** Asks a yes/no question in a small dialog. Enter confirms, Escape cancels. */
 export function ask(message: string, options: ConfirmOptions = {}): Promise<boolean> {
+  message = shownPaths(message);
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "ask";
@@ -109,6 +114,7 @@ export function ask(message: string, options: ConfirmOptions = {}): Promise<bool
 
 /** Asks a question with several answers in a small dialog; undefined when it is cancelled (Escape). */
 export function askChoice<T extends string>(message: string, choices: { label: string; value: T; danger?: boolean }[], cancel = "Cancel"): Promise<T | undefined> {
+  message = shownPaths(message);
   return new Promise((resolve) => {
     const dialog = document.createElement("dialog");
     dialog.className = "ask";

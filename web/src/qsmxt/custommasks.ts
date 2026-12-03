@@ -5,6 +5,7 @@
  * stops asking for them (`--use-custom-masks=`). Asked in-page first.
  */
 import { ask } from "../app/ui.ts";
+import { shownPaths } from "../app/paths.ts";
 import { customMasks } from "./datamodel.ts";
 import { runLabel } from "./runhead.ts";
 import type { Vfs } from "./vfs.ts";
@@ -79,7 +80,7 @@ export class CustomMaskButton {
     for (const [run, path] of masks) {
       const row = el("div", "run-selector-item");
       const name = el("span", "custom-masks-run", runLabel(run));
-      name.title = path;
+      name.title = shownPaths(path);
       const open = el("button", "run-copy", "Open");
       open.type = "button";
       open.addEventListener("click", () => { pop.remove(); this.host.openFile(path); });

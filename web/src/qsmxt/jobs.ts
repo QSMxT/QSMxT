@@ -10,6 +10,7 @@
  * or failed.
  */
 import { FitAddon } from "@xterm/addon-fit";
+import { shownPaths } from "../app/paths.ts";
 import { Terminal } from "@xterm/xterm";
 import { fitWhole, terminalOptions, whenFontReady } from "./termstyle.ts";
 import { toast } from "../app/ui.ts";
@@ -104,6 +105,11 @@ export class Jobs {
   get active(): { id: string; title: string; line: string; queued: boolean }[] {
     return [...this.tabs.values()].filter((t) => t.jobState === "running" || t.jobState === "queued")
       .map((t) => ({ id: t.id, title: t.title, line: t.commandLine, queued: t.jobState === "queued" }));
+  }
+
+  /** Stops job `id` (its tab's Stop). */
+  stop(id: string): void {
+    this.tabs.get(id)?.stop();
   }
 
   /** A job tab closed. */
@@ -309,9 +315,9 @@ class JobTab extends TermView {
     this.rerunButton = button("Re-run", () => void this.start(true), "Run the same command again here");
     const command = document.createElement("code");
     command.className = "job-command";
-    command.textContent = line;
+    command.textContent = shownPaths(line);
     bar.append(this.status, command, this.stopButton, this.rerunButton,
-      button("Copy command", () => void navigator.clipboard.writeText(line).then(() => toast("Command copied", "info"), () => toast("Could not copy"))),
+      button("Copy command", () => void navigator.clipboard.writeText(shownPaths(line)).then(() => toast("Command copied", "info"), () => toast("Could not copy"))),
       button("Close", () => void this.close()));
     this.element.append(bar, this.screen);
   }

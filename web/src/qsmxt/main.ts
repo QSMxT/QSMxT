@@ -4,6 +4,7 @@
  * in a docking layout (dock.ts).
  */
 import { datasetOf, resultsSources, variantName, variantOf } from "./datamodel.ts";
+import { setRealRoot, shownPaths } from "../app/paths.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ILink } from "@xterm/xterm";
 import { Gunzip } from "fflate";
@@ -345,7 +346,7 @@ function openView(key: string, name: string, view: View, note = "", position?: P
   const bar = document.createElement("div");
   bar.className = "panel-bar";
   const where = document.createElement("code");
-  where.textContent = note || name;
+  where.textContent = shownPaths(note || name);
   bar.append(where);
   // A view that names its own folder (the Dataset view) goes without the path line.
   if (pathBar) panel.append(bar);
@@ -1264,7 +1265,8 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
         // Its log: its job's tab, else the terminal.
         const logTab = log ?? "terminal";
         const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created),
-          showLog: () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info")) }, event);
+          showLog: () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info")),
+          ...(logTab.startsWith("job:") ? { stop: () => jobs.stop(logTab) } : {}) }, event);
         // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
         const bids = String(event.bids_dir ?? "");
         lastRunPanel = bids ? `dataset:${bids}` : `run:${++runCount}`;
@@ -2269,6 +2271,7 @@ async function stopEverything(): Promise<void> {
 /** With `qsmxt web`: connected to it, its files as /data, then as ever. */
 async function startNative(link: NativeLink): Promise<void> {
   const h = link.hello;
+  setRealRoot(h.root);
   const where = `${h.host} · native`;
   terminal.writeln(`\x1b[1;38;5;141mQSMxT\x1b[0m on ${h.host} \x1b[2m(native, ${h.cpus} CPUs${h.memory_bytes ? `, ${gb(h.memory_bytes)}` : ""}; /data is ${h.root})\x1b[0m`);
   setStatus("Connecting…", "busy");

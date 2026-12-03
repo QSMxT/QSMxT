@@ -30,6 +30,7 @@
  * moved. `dock.activeViewer()` is the NiiVue instance of the active (or last active) viewer.
  */
 import { createDockview, themeDark, type ContextMenuItem, type DockviewApi, type DockviewGroupPanel, type GroupPanelPartInitParameters, type IContentRenderer, type IDockviewPanel, type IHeaderActionsRenderer, type IGroupHeaderProps, type ITabRenderer, type IWatermarkRenderer, type SerializedDockview, type TabPartInitParameters } from "dockview";
+import { shownPaths } from "../app/paths.ts";
 import "dockview/dist/styles/dockview.css";
 import type { View } from "../app/viewers.ts";
 
@@ -523,7 +524,7 @@ export class Dock {
       label.classList.toggle("unsaved", !!entry?.dirty);
       label.classList.toggle("preview", !!entry?.preview);
       label.title = entry?.preview ? "Preview: the next file you click replaces it (double-click to keep it)" : "";
-      element.title = entry?.spec.tooltip ?? title;
+      element.title = shownPaths(entry?.spec.tooltip ?? title);
       close.hidden = entry?.spec.closable === false;
     };
     let entryTabs: Set<() => void> | undefined;

@@ -154,6 +154,7 @@ export default defineConfig({
 						{ label: 'Compare pipelines side by side', slug: 'how-to/compare-pipelines' },
 						{ label: 'Export results as DICOM', slug: 'how-to/export-dicom' },
 						{ label: 'Run on a cluster', slug: 'how-to/slurm' },
+						{ label: 'Run QSMxT web as a service', slug: 'how-to/web' },
 						{ label: 'Update QSMxT', slug: 'how-to/update' },
 						{ label: 'Cite QSMxT and write the methods', slug: 'how-to/cite' },
 					],

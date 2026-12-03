@@ -8,6 +8,7 @@
  * results viewed. The open entries and the tab are kept for the session.
  */
 import { popupMenu, type MenuEntry } from "./runhead.ts";
+import { shownPaths } from "../app/paths.ts";
 import { runMenu, type PipelinesHost } from "./pipelines.ts";
 import { customMasks, datasetOf, keyParts, resultsSources, runResults, type RunResult } from "./datamodel.ts";
 import type { DataCard, Guide } from "./guide.ts";
@@ -169,7 +170,7 @@ export class DatasetsView {
     twisty.addEventListener("click", () => this.toggle(f.path));
     const name = el("button", "datasets-name", f.path.replace(/^\/data\/?/, "") || "/data");
     name.type = "button";
-    name.title = f.path;
+    name.title = shownPaths(f.path);
     // A dataset's name opens View dataset (its arrow opens its runs here); others, their first action.
     name.addEventListener("click", () => (f.kind === "bids" && f.report?.runs.length && this.host.viewDataset ? this.host.viewDataset(f.path) : expandable ? this.toggle(f.path) : card.actions[0]?.run()));
     // One small count and one status glyph; the full status on hover.

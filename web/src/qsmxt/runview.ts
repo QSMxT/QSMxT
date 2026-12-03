@@ -5,6 +5,8 @@
  * methods text QSMxT wrote.
  */
 import { DatasetView } from "./datasetview.ts";
+import { ask } from "../app/ui.ts";
+import { shownPaths } from "../app/paths.ts";
 import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
@@ -142,6 +144,8 @@ export interface RunViewHost {
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
+  /** Stops the run (its job), asked first. */
+  stop?(): void;
   showLog?(): void;
   /** View dataset on run `run`'s inputs. */
   viewInputs?(bids: string, run: string): void;
@@ -565,9 +569,9 @@ export class RunView implements View {
     const path = s.bidsDir || s.outputDir;
     const name = el("button", "run-head-name", path.replace(/^\/data\/?/, "").split("/").pop() || path);
     name.type = "button";
-    name.title = `${path}\nClick: copy the path, or show it in Files`;
+    name.title = `${shownPaths(path)}\nClick: copy the path, or show it in Files`;
     name.addEventListener("click", () => popupMenu(name, [
-      ["Copy the path", () => void navigator.clipboard?.writeText(path).then(() => this.host.note?.("Path copied"), () => this.host.note?.("Could not copy"))],
+      ["Copy the path", () => void navigator.clipboard?.writeText(shownPaths(path)).then(() => this.host.note?.("Path copied"), () => this.host.note?.("Could not copy"))],
       ...(this.host.reveal ? [["Show in Files", () => this.host.reveal?.(path)] as MenuEntry] : []),
     ]));
     // The table picks the run (no run picker; [ and ] still step through them).
@@ -604,6 +608,13 @@ export class RunView implements View {
       log.title = "The run's output, in its log tab";
       log.addEventListener("click", () => this.host.showLog?.());
       parts.push(log);
+    }
+    if (this.host.stop && !s.saved && !s.finished) {
+      const stop = el("button", "run-head-button danger", "Stop");
+      stop.type = "button";
+      stop.title = "Stop this run (asked first)";
+      stop.addEventListener("click", () => void ask("Stop this run? Its runs that have finished keep their results; the others stop where they are.", { confirm: "Stop", danger: true }).then((yes) => yes && this.host.stop?.()));
+      parts.push(stop);
     }
     if (this.maskButton && !s.sources) {
       this.maskButton.render();
@@ -930,7 +941,12 @@ export class RunView implements View {
   /** The viewer settings on every viewer shown. */
   private applyLook(): void {
     this.viewer.ready((nv) => this.look.apply(nv));
-    this.compare?.eachViewer((nv) => this.look.apply(nv));
+    this.compare?.eachViewer((nv) => this.look.apply(nv, this.paneplane()));
+  }
+
+  /** Several runs side by side: their panes in the grid's plane alone (else every pane as set). */
+  private paneplane(): "axial" | "coronal" | "sagittal" | undefined {
+    return this.viewSig.includes(",") ? this.grid?.plane ?? "axial" : undefined;
   }
 
   /** Ctrl/Shift-click: `o` in or out of the outputs shown side by side. */
@@ -961,7 +977,7 @@ export class RunView implements View {
     this.viewer.element.hidden = true;
     this.stage.append(this.compare.element);
     this.compare.shown();
-    this.compare.eachViewer((nv) => this.look.apply(nv));
+    this.compare.eachViewer((nv) => this.look.apply(nv, this.paneplane()));
     this.captionText.textContent = `${this.compared.length} side by side · a plain click shows one again`;
     this.renderSteps();
   }
@@ -1467,7 +1483,7 @@ export class RunView implements View {
     row.dataset.label = label;
     const open = el("button", "run-output-main");
     open.type = "button";
-    open.title = `${main.path}${NIFTI.test(main.path) ? `\n${isMask ? "Click: on or off over the image" : "Click: show"} · Ctrl/Shift-click: side by side` : ""}`;
+    open.title = `${shownPaths(main.path)}${NIFTI.test(main.path) ? `\n${isMask ? "Click: on or off over the image" : "Click: show"} · Ctrl/Shift-click: side by side` : ""}`;
     const icon = el("span", "run-output-icon");
     const on = typeof maskOn === "number" && maskOn >= 0;
     if (isMask) {

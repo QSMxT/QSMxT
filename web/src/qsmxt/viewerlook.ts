@@ -56,7 +56,14 @@ export class ViewerLook {
     this.render();
   }
 
+  /**
+   * Several runs side by side: one plane each (the grid's) unless all three were asked for here
+   * ("3" pressed while they show).
+   */
+  allPlanesSideBySide = false;
+
   private set(change: Partial<Look>): void {
+    if (change.layout === "multi") this.allPlanesSideBySide = true;
     this.look = { ...this.look, ...change };
     try {
       localStorage.setItem(KEY, JSON.stringify(this.look));
@@ -74,8 +81,9 @@ export class ViewerLook {
   }
 
   /** Puts the settings on viewer `nv` (attached). */
-  apply(nv: Niivue): void {
-    const type = { multi: SLICE_TYPE.MULTIPLANAR, axial: SLICE_TYPE.AXIAL, coronal: SLICE_TYPE.CORONAL, sagittal: SLICE_TYPE.SAGITTAL }[this.look.layout];
+  apply(nv: Niivue, onePlane?: "axial" | "coronal" | "sagittal"): void {
+    const layout = onePlane && this.look.layout === "multi" && !this.allPlanesSideBySide ? onePlane : this.look.layout;
+    const type = { multi: SLICE_TYPE.MULTIPLANAR, axial: SLICE_TYPE.AXIAL, coronal: SLICE_TYPE.CORONAL, sagittal: SLICE_TYPE.SAGITTAL }[layout];
     nv.opts.isColorbar = this.look.colorbar;
     nv.setSliceType(type);
   }
