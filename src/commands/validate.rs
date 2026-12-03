@@ -3,6 +3,8 @@ use std::path::Path;
 use qsmxt_io::bids::discovery::{self, DiscoveryFilter, QsmRun};
 use crate::cli::ValidateArgs;
 
+mod segmentation;
+
 /// Tool (derivatives subdirectory) names that provide a matching file for this run.
 fn deriv_tools_with(bids_dir: &Path, run: &QsmRun, suffix_glob: &str, skip_desc: bool) -> Vec<String> {
     let deriv = bids_dir.join("derivatives");
@@ -153,6 +155,12 @@ fn print_run(bids_dir: &Path, run: &QsmRun) {
         println!("      R2 from the MESE:    no  — {why}");
     }
     println!("      SWI:                 {}", yes_no(has_mag, "needs magnitude"));
+    let supplied_dseg = deriv_tools_with(bids_dir, run, "*_dseg.nii*", false);
+    let seg = segmentation::segmentation(&facts, &config, &supplied_dseg, cfg!(feature = "dl"));
+    match (&seg.how, &seg.reason) {
+        (Some(how), _) => println!("      Segmentation:        yes ({how})"),
+        (None, why) => println!("      Segmentation:        no  — {}", why.as_deref().unwrap_or("")),
+    }
     println!("      Susceptibility source separation:");
     println!("        r2star-qsm (GRE):  {}", yes_no(r2star_ok, &format!("R2* {}", arlo.as_deref().unwrap_or(""))));
     println!("        decompose  (GRE):  {}", yes_no(has_mag, "needs multi-echo magnitude"));
@@ -179,6 +187,7 @@ fn print_run(bids_dir: &Path, run: &QsmRun) {
     println!("      QSM:     {}", fmt_list(&custom_qsm));
     println!("      R2 map:  {}", fmt_list(&custom_r2));
     println!("      R2' map: {}", fmt_list(&custom_r2prime));
+    println!("      segmentation: {}", fmt_list(&supplied_dseg));
     println!();
 }
 
