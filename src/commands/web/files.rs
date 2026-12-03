@@ -24,9 +24,11 @@ pub(super) async fn read_file(State(s): State<Shared>, Query(q): Query<FileQuery
     }
     s.policy.record("page", if q.download { "download" } else { "read" }, &q.path, "");
     // A sidecar with identifiers hidden: filtered whole.
-    if s.policy.hide_identifiers && q.path.ends_with(".json") {
+    // A text file QSMxT wrote (run states, records, tables) names files by their paths here: the
+    // page's are /data/…, so it gets them so.
+    if is_text(&q.path) {
         let Ok(bytes) = tokio::fs::read(&path).await else { return (StatusCode::NOT_FOUND, "no such file").into_response() };
-        return ([(header::CONTENT_TYPE, "application/json")], s.policy.filter(&q.path, bytes)).into_response();
+        return ([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], s.page_text(s.policy.filter(&q.path, bytes))).into_response();
     }
     let Ok(mut file) = tokio::fs::File::open(&path).await else { return (StatusCode::NOT_FOUND, "no such file").into_response() };
     let size = file.metadata().await.map(|m| m.len()).unwrap_or(0);
@@ -124,11 +126,11 @@ pub(super) fn entry(s: &Server, path: &Path, m: &std::fs::Metadata) -> Value {
     // Small text files come with their bytes: the page reads them at once, synchronously (run
     // states, sidecars, tables), as it does its stored files.
     let small_text = path.extension().and_then(|x| x.to_str()).is_some_and(|x| matches!(x.to_ascii_lowercase().as_str(),
-        "json" | "tsv" | "toml" | "md" | "txt" | "mmd" | "csv" | "bval" | "bvec"));
+        "json" | "jsonl" | "tsv" | "toml" | "md" | "txt" | "mmd" | "csv" | "bval" | "bvec"));
     if m.is_file() && small_text && m.len() <= 256 * 1024 {
         let page = e["path"].as_str().unwrap_or("").to_string();
         if let Ok(bytes) = std::fs::read(path) {
-            e["data"] = base64::engine::general_purpose::STANDARD.encode(s.policy.filter(&page, bytes)).into();
+            e["data"] = base64::engine::general_purpose::STANDARD.encode(s.page_text(s.policy.filter(&page, bytes))).into();
         }
     }
     if m.is_file() && m.len() > 132 && !known {
@@ -169,3 +171,8 @@ pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, St
     Ok(out)
 }
 
+
+/// Whether `page` is a text file whose paths are the page's (`/data/…`) when served.
+fn is_text(page: &str) -> bool {
+    [".json", ".jsonl", ".tsv", ".toml", ".md", ".txt", ".mmd", ".csv", ".log"].iter().any(|x| page.ends_with(x))
+}

@@ -329,6 +329,17 @@ impl Server {
         }
     }
 
+    /// Text as the page sees it: paths under the root (and its /tmp) as /data/… (and /tmp/…).
+    fn page_text(&self, bytes: Vec<u8>) -> Vec<u8> {
+        match String::from_utf8(bytes) {
+            Ok(text) if text.contains(&self.root_text) => {
+                text.replace(&self.tmp_text, "/tmp").replace(&self.root_text, "/data").into_bytes()
+            }
+            Ok(text) => text.into_bytes(),
+            Err(e) => e.into_bytes(),
+        }
+    }
+
     fn to_page(&self, mut v: Value) -> Value {
         Self::map_strings(&mut v, &|s| self.page_path(s));
         v
@@ -360,7 +371,7 @@ fn hello(s: &Server) -> Value {
     let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(&s.root).output().ok()
         .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().nth(1)?.trim().parse::<u64>().ok());
     json!({
-        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": s.root_text, "free_bytes": free, "policy": s.policy.describe(),
+        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": s.root_text, "home": std::env::var("HOME").ok(), "free_bytes": free, "policy": s.policy.describe(),
         "cpus": std::thread::available_parallelism().map_or(1, |n| n.get()), "memory_bytes": memory, "available_bytes": available,
     })
 }

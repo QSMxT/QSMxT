@@ -22,6 +22,8 @@ export interface Hello {
   cpus: number;
   memory_bytes: number | null;
   available_bytes: number | null;
+  /** The server user's home folder (paths shown with ~). */
+  home?: string | null;
   /** What the server lets the page do (qsmxt web --policy …). */
   policy?: { name: string; download: boolean; upload: boolean; outputs_only: boolean; quantitative_only: boolean; hide_identifiers: boolean; shell: "none" | "qsmxt" | "full"; password: boolean };
 }

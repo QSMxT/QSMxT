@@ -2254,9 +2254,15 @@ async function startNative(link: NativeLink): Promise<void> {
   $(".subtitle").textContent = `on ${h.host}`;
   const filesHeading = $("#explorer h2");
   filesHeading.title = `The folder qsmxt web serves on ${h.host} (QSMxT sees it as /data)`;
-  const filesPath = filesHeading.querySelector(".muted");
-  if (filesPath) filesPath.textContent = h.root;
-  $("#store-note").textContent = `Files are in ${h.root} on ${h.host}.`;
+  const filesPath = filesHeading.querySelector<HTMLElement>(".muted");
+  const short = h.home && (h.root === h.home || h.root.startsWith(`${h.home}/`)) ? `~${h.root.slice(h.home.length)}` : h.root;
+  if (filesPath) {
+    // Cut from the start (the end names the folder), the whole path on hover.
+    filesPath.classList.add("files-root");
+    filesPath.replaceChildren(Object.assign(document.createElement("bdi"), { textContent: short }));
+    filesPath.title = h.root;
+  }
+  $("#store-note").textContent = `Files are in ${short} on ${h.host}.`;
   $<HTMLButtonElement>("#store-clear").hidden = true;
   void showStoreUse();
   await link.attach(vfs);

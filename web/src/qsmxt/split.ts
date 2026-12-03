@@ -50,7 +50,7 @@ export async function planOf(args: string[], quiet: (args: string[]) => Promise<
       // Why it was refused: its run_finished's error, else the last line it wrote.
       let error = "";
       try {
-        for (const line of new TextDecoder().decode(vfs.readFile(file)).split("\n")) {
+        for (const line of new TextDecoder().decode(await vfs.load(file)).split("\n")) {
           const e = JSON.parse(line || "{}") as { event?: string; error?: string };
           if (e.event === "run_finished" && e.error) error = e.error;
         }
@@ -58,7 +58,8 @@ export async function planOf(args: string[], quiet: (args: string[]) => Promise<
       failed?.(error || (result.stderr ?? "").trim().split("\n").pop() || "");
       return undefined;
     }
-    const lines = new TextDecoder().decode(vfs.readFile(file)).split("\n");
+    // (Natively the file may not be in memory yet.)
+    const lines = new TextDecoder().decode(await vfs.load(file)).split("\n");
     for (const line of lines) {
       try {
         const event = JSON.parse(line) as { event?: string } & RunPlan;
