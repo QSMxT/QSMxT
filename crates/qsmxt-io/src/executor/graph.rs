@@ -92,15 +92,16 @@ fn memory_of(steps: &[KeyedStep]) -> u64 {
 
 /// The tree under `parent` for the variants `vars` of run `r`, from step `start` on.
 fn split(r: usize, steps: &[Vec<KeyedStep>], vars: Vec<usize>, start: usize, parent: Option<usize>, out: &mut Vec<Segment>) {
-    let leaf = |v: usize, out: &mut Vec<Segment>| {
-        let own = &steps[v][start.min(steps[v].len())..];
+    // Variant `v`'s own steps, from step `from` on, after the segment `parent`.
+    let leaf = |v: usize, from: usize, parent: Option<usize>, out: &mut Vec<Segment>| {
+        let own = &steps[v][from.min(steps[v].len())..];
         out.push(Segment {
             run: r, variant: v, variants: vec![v], until: None,
             steps: own.iter().map(|s| s.name.clone()).collect(), parent, memory: memory_of(own),
         });
     };
     if vars.len() == 1 {
-        return leaf(vars[0], out);
+        return leaf(vars[0], start, parent, out);
     }
     // The steps every one of them has, with the same keys.
     let mut end = start;
@@ -127,7 +128,7 @@ fn split(r: usize, steps: &[Vec<KeyedStep>], vars: Vec<usize>, start: usize, par
     }
     for (_, group) in groups {
         if group.len() == 1 {
-            leaf(group[0], out);
+            leaf(group[0], end, parent, out);
         } else {
             split(r, steps, group, end, parent, out);
         }
