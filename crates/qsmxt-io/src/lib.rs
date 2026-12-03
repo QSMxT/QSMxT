@@ -31,12 +31,16 @@ pub mod version;
 pub use error::Result;
 
 /// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
-/// build, whose `std::process::id` panics) the clock's nanoseconds.
+/// build, whose `std::process::id` panics) the clock's nanoseconds when it first asks.
 pub fn process_tag() -> String {
     #[cfg(target_os = "wasi")]
     {
-        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
-        format!("w{nanos}")
+        // The same for the whole process, as an id is.
+        static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        TAG.get_or_init(|| {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+            format!("w{nanos}")
+        }).clone()
     }
     #[cfg(not(target_os = "wasi"))]
     {
