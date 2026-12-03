@@ -96,6 +96,8 @@ pub(super) fn draw_rows_tab(f: &mut Frame, app: &mut App, area: ratatui::layout:
 
     let mut lines: Vec<Line> = Vec::new();
     let mut focused_help: Option<String> = None;
+    // While a mask step or mask is dragged, a line under the row it would land below.
+    let drop_line = app.mask_drop_line(&rows);
 
     let ctx = RowCtx { app, mask: &mask, lw, editing: ps_editing };
     let mut focusable_idx = 0;
@@ -114,7 +116,10 @@ pub(super) fn draw_rows_tab(f: &mut Frame, app: &mut App, area: ratatui::layout:
             }
             Drawn::Line(line) => line,
         };
-        let line = with_marker(line, &view, row, inner.width, focused);
+        let mut line = with_marker(line, &view, row, inner.width, focused);
+        if drop_line == Some(i) {
+            line = with_drop_line(line, inner.width);
+        }
         lines.push(line);
     }
     if on_strip && app.sidebar() {
@@ -736,4 +741,13 @@ fn hd_bet_inference_help() -> String {
         .map(|c| format!("{}: {}", c.name.to_lowercase(), c.help))
         .collect();
     format!("HD-BET inference — Enter: choose. {}", choices.join("; "))
+}
+
+/// `line` drawn as a drag's drop line: padded to the full width and underlined in yellow, so the
+/// line under it marks where the dragged step or mask lands.
+fn with_drop_line(line: Line<'static>, width: u16) -> Line<'static> {
+    let pad = (width as usize).saturating_sub(line.width());
+    let mut line = line;
+    line.spans.push(Span::raw(" ".repeat(pad)));
+    line.patch_style(Style::default().underline_color(Color::Yellow).add_modifier(Modifier::UNDERLINED))
 }

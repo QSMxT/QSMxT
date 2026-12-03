@@ -112,6 +112,9 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 | `Space` | settings | tick a checkbox |
 | `Enter` | settings | open a button's list (`[ … ▾ ]`) or edit a value; on the Execution tab's button, run |
 | `+` `-` | Reconstruction › Masking | nudge a mask number (fractional intensity, a step's value) |
+| `Ctrl+↑` `Ctrl+↓` | Reconstruction › Masking | move a mask step one place up or down; on a mask's input or method (with more than one mask), move the whole mask |
+| `i` | Reconstruction › Masking, a mask step | choose a step to insert after it (*+ Add step…* adds one at the end) |
+| `d` | Reconstruction › Masking | remove a mask step, or a mask when there is another |
 | `r` / `R` | settings | reset the setting / the whole section |
 | `a` | Reconstruction › DICOM | tick every map to export |
 | `A` | Reconstruction | show every setting (Advanced) or the basic ones (Basic) |
@@ -141,6 +144,10 @@ Everything can also be done with the mouse:
 - **Click a setting** to use it: a checkbox ticks, a button (`[ … ▾ ]`) opens its list, and a
   value opens for editing. Any other row, such as *Add section* or the Execution tab's run
   button, is focused by the first click and pressed by the second.
+- **Drag a mask step** on the Masking section to move it: press on the step, move to another
+  step of the same list (a line shows where it will go) and release. Drag a mask by its
+  *Mask N* heading onto another mask's rows to reorder the masks. Pressing and releasing on
+  the same step is an ordinary click.
 - **In a list** (a method's list, the Pipeline tab's pipelines), the first click highlights an
   entry and the second chooses it.
 - **Click the Methods tab's button** (*Copy methods text*, *Open graph*) to press it. A click

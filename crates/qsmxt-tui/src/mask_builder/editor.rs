@@ -150,21 +150,6 @@ impl App {
         });
     }
 
-    /// Move the refinement step `index` of a list one place up (`up`) or down; whether it moved.
-    pub(crate) fn move_mask_step(&mut self, section: usize, index: usize, up: bool) -> bool {
-        self.edit_mask(section, |m| {
-            let Some(refs) = m.mask_refinements_mut(section) else { return false };
-            let to = if up { index.checked_sub(1) } else { Some(index + 1) };
-            match to {
-                Some(to) if index < refs.len() && to < refs.len() => {
-                    refs.swap(index, to);
-                    true
-                }
-                _ => false,
-            }
-        })
-    }
-
     /// Remove the refinement step `index` of a list; whether there was one.
     pub(crate) fn remove_mask_step(&mut self, section: usize, index: usize) -> bool {
         self.edit_mask(section, |m| match m.mask_refinements_mut(section) {

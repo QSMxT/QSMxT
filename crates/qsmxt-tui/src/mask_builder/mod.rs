@@ -56,7 +56,10 @@ fn read<T: serde::de::DeserializeOwned>(st: &SettingsStore, path: &str) -> Optio
 
 mod editor;
 mod recipe;
+mod reorder;
 mod steps;
+
+pub use reorder::MaskDrag;
 
 use steps::*;
 

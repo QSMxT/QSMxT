@@ -159,6 +159,8 @@ pub enum AlgoModalTarget {
     MaskRefinementThresholdMethod { section: usize, index: usize },
     /// The type of a refinement step to add to a section ([`MaskRecipe::available_op_types`]).
     MaskAddStep(usize),
+    /// The type of a refinement step to insert at `at` of a section's list (`i` on a step).
+    MaskInsertStep { section: usize, at: usize },
     /// The type of the focused DICOM series (Input tab, DICOM mode), in [`qsmxt_engine::dicom::SeriesType::ALL`]'s order.
     DicomSeriesType,
 }
@@ -337,6 +339,11 @@ impl App {
             AlgoModalTarget::MaskAddStep(section) => {
                 if let Some(kind) = MaskRecipe::available_op_types().get(m.cursor) {
                     self.add_mask_step(section, kind);
+                }
+            }
+            AlgoModalTarget::MaskInsertStep { section, at } => {
+                if let Some(kind) = MaskRecipe::available_op_types().get(m.cursor) {
+                    self.insert_mask_step(section, kind, at);
                 }
             }
             AlgoModalTarget::DicomSeriesType => {

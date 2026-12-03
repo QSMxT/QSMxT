@@ -8,6 +8,7 @@ mod navigation;
 mod pipeline;
 mod other_tabs;
 mod mask;
+mod mask_reorder;
 
 use super::*;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
