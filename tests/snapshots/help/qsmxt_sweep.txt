@@ -1,0 +1,11 @@
+Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`)
+
+Usage: qsmxt sweep <COMMAND>
+
+Commands:
+  init  Print a commented sweep file to start from
+  help  Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help
+          Print help
