@@ -165,6 +165,41 @@ pub struct WebArgs {
     /// Do not open the address in a browser
     #[arg(long)]
     pub no_browser: bool,
+    /// What the page may do with the files: open (everything), restricted (no downloads,
+    /// identifying sidecar fields hidden, an access log), outputs-only (restricted, and only
+    /// derivatives are seen). The flags below change single parts
+    #[arg(long, value_name = "PRESET")]
+    pub policy: Option<String>,
+    /// No downloads (files or zips)
+    #[arg(long)]
+    pub no_download: bool,
+    /// No uploads
+    #[arg(long)]
+    pub no_upload: bool,
+    /// Only derivatives are listed and read, never the raw inputs
+    #[arg(long)]
+    pub outputs_only: bool,
+    /// Tables and plots only: no images are served
+    #[arg(long)]
+    pub quantitative_only: bool,
+    /// Identifying sidecar fields (PatientName, dates, …), participants.tsv and sourcedata/ hidden
+    #[arg(long)]
+    pub hide_identifiers: bool,
+    /// The terminal's shell: none, qsmxt (the page's own: qsmxt and file commands, in the root;
+    /// the default), or full (a real login shell: anyone with access gets one)
+    #[arg(long, value_name = "LEVEL")]
+    pub shell: Option<String>,
+    /// A file with the password hash (`qsmxt web --hash-password`); or set
+    /// QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line
+    #[arg(long, value_name = "FILE")]
+    pub password_file: Option<PathBuf>,
+    /// Append a line per request to this file (default with a policy other than open:
+    /// <root>/.qsmxt/access.log)
+    #[arg(long, value_name = "FILE")]
+    pub access_log: Option<PathBuf>,
+    /// Print a hash of the password typed on standard input, for --password-file, and exit
+    #[arg(long)]
+    pub hash_password: bool,
     /// The access token (default: a random one, printed in the address)
     #[arg(long)]
     pub token: Option<String>,

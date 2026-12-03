@@ -50,6 +50,12 @@ const params = new URLSearchParams(location.search);
 // Served by `qsmxt web` (native.ts): QSMxT runs on the server, natively, on its files.
 const nativeHello = params.get("backend") === "wasm" ? undefined : await probeNative();
 const nativeLink = nativeHello ? new NativeLink(nativeHello) : undefined;
+/** The server's policy (qsmxt web --policy): what is off here. */
+const policy = nativeHello?.policy;
+const downloadsOff = policy?.download === false;
+const uploadsOff = policy?.upload === false;
+if (downloadsOff) document.body.classList.add("no-download");
+if (uploadsOff) document.body.classList.add("no-upload");
 const WASM_URL = params.get("wasm") ?? new URL("qsmxt/qsmxt.wasm", document.baseURI).href;
 const EXAMPLE_BASE = "https://huggingface.co/datasets/qsmxt/qsm-example-data/resolve/main";
 const EXAMPLE_DIR = "/data/qsm-example";
@@ -503,6 +509,7 @@ vfs.onChange((path) => { if (path.startsWith(LIBRARY)) datasetsSoon(); });
 let datasetsSoon = () => {};
 
 async function addFiles(files: Iterable<[string, File]>): Promise<void> {
+  if (uploadsOff) return toast(`Uploads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
   const dir = explorer.currentDir();
   let count = 0;
   let bytes = 0;
@@ -1487,6 +1494,7 @@ function writing(args: string[]): ReturnType<Recogniser["activity"]> | undefined
 
 /** Every file under `dir`, as a zip download. */
 function downloadZip(dir: string): void {
+  if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
   const base = dir.split("/").pop() || "results";
   const items: ZipItem[] = [];
   let skipped = 0;
@@ -1506,6 +1514,7 @@ const downloadHost = { vfs, note: (text: string, kind: "info" | "error" = "info"
 
 /** One run's results (of several): the same download, of its outputs and records only. */
 function downloadRun(state: RunState, run: string): void {
+  if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
   // Its published outputs (the intermediate images stay out, as in "Download all").
   const outputs = state.outputs.filter((o) => o.run === run && o.published).map((o) => o.path);
   const workflow = outputs.map((p) => p.match(/^(.*\/workflow\/[^/]+(?:\/ses-[^/]+)?)\//)?.[1]).find(Boolean);

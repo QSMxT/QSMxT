@@ -22,6 +22,8 @@ export interface Hello {
   cpus: number;
   memory_bytes: number | null;
   available_bytes: number | null;
+  /** What the server lets the page do (qsmxt web --policy …). */
+  policy?: { name: string; download: boolean; upload: boolean; outputs_only: boolean; quantitative_only: boolean; hide_identifiers: boolean; shell: "none" | "qsmxt" | "full"; password: boolean };
 }
 
 /** Whether `qsmxt web` serves this page: its hello, else undefined (a static host). */

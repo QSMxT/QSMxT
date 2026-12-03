@@ -36,6 +36,12 @@ use tokio::sync::{broadcast, mpsc};
 
 use crate::cli::WebArgs;
 
+mod files;
+mod policy;
+
+use files::{entry, list, read_file, stat, write_file};
+use policy::Policy;
+
 const COOKIE: &str = "qsmxt_token";
 
 /// A process the page started.
@@ -58,6 +64,9 @@ struct Server {
     exe: PathBuf,
     sockets: tempfile::TempDir,
     procs: Mutex<HashMap<u64, Proc>>,
+    policy: Policy,
+    /// Sessions of people who gave the password (cookie values).
+    sessions: Mutex<std::collections::HashSet<String>>,
     next: AtomicU64,
     /// Everything the server tells the pages (output, events, exits, file changes).
     tx: broadcast::Sender<String>,
@@ -67,6 +76,13 @@ type Shared = Arc<Server>;
 
 pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
     let err = |e: String| qsmxt_io::error::QsmxtError::Config(e);
+    if args.hash_password {
+        return policy::hash_password(&random_token()[..16]).map_err(|e| err(e.to_string()));
+    }
+    let policy = Policy::from_args(&args).map_err(err)?;
+    if policy.shell == policy::Shell::Full {
+        log::warn!("--shell full: anyone who can open the page gets a shell on this computer as you");
+    }
     let root = std::fs::canonicalize(&args.root).map_err(|e| err(format!("--root {}: {e}", args.root.display())))?;
     let ui = args.ui.as_ref().map(|dir| std::fs::canonicalize(dir).map_err(|e| err(format!("--ui {}: {e}", dir.display())))).transpose()?;
     let token = args.token.clone().unwrap_or_else(random_token);
@@ -82,6 +98,8 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         exe: std::env::current_exe().map_err(|e| err(e.to_string()))?,
         sockets,
         procs: Mutex::new(HashMap::new()),
+        policy,
+        sessions: Mutex::new(std::collections::HashSet::new()),
         next: AtomicU64::new(1),
         tx,
     });
@@ -96,7 +114,8 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         let api = Router::new()
             .route("/api/ws", get(ws))
             .route("/api/file", get(read_file).put(write_file))
-            .route("/api/hello", get(hello_http));
+            .route("/api/hello", get(hello_http))
+            .route("/api/login", axum::routing::post(login));
         let api = match &ui {
             Some(dir) => api.fallback_service(tower_http::services::ServeDir::new(dir)),
             None => api.fallback(embedded),
@@ -185,6 +204,26 @@ fn random_token() -> String {
 
 /// Every request: the token, as `?token=` (then kept as a cookie) or the cookie.
 async fn auth(State(s): State<Shared>, req: Request, next: Next) -> Response {
+    // With a password: a session from the login page (the token alone is not enough).
+    if s.policy.password.is_some() {
+        let path = req.uri().path();
+        if path == "/api/login" || path == "/login" {
+            if path == "/login" {
+                return login_page().into_response();
+            }
+            return next.run(req).await;
+        }
+        let session = req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'))
+            .filter_map(|c| c.trim().strip_prefix("qsmxt_session=").map(str::to_string)).next();
+        let ok = session.is_some_and(|v| s.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains(&v));
+        if !ok {
+            if path.starts_with("/api/") {
+                return (StatusCode::UNAUTHORIZED, "sign in first").into_response();
+            }
+            return login_page().into_response();
+        }
+        return next.run(req).await;
+    }
     let query_token = req.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token=")).map(str::to_string));
     let cookie_ok = req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok())
         .flat_map(|v| v.split(';')).any(|c| c.trim() == format!("{COOKIE}={}", s.token));
@@ -199,6 +238,32 @@ async fn auth(State(s): State<Shared>, req: Request, next: Next) -> Response {
         }
     }
     response
+}
+
+/// The sign-in page (a policy with a password).
+fn login_page() -> Response {
+    (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], r#"<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>QSMxT · sign in</title>
+<style>body{margin:0;display:grid;place-items:center;min-height:100vh;background:#0f1218;color:#e6e8ec;font:15px system-ui}form{display:grid;gap:10px;padding:24px;border:1px solid #2a303c;border-radius:12px;background:#161a22;min-width:280px}input,button{padding:8px 10px;border-radius:6px;border:1px solid #2a303c;background:#0f1218;color:inherit;font:inherit}button{background:#2a2142;border-color:#9d6bff}p{margin:0;color:#f5c46b;min-height:1.2em}</style>
+<form id=f><strong>QSMxT on this server</strong><input id=pw type=password placeholder=Password autofocus><button>Sign in</button><p id=m></p></form>
+<script>f.onsubmit=async(e)=>{e.preventDefault();const r=await fetch("api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:pw.value})});if(r.ok)location.href=location.href.replace(/login$/,"");else m.textContent="That password is not right."}</script>"#).into_response()
+}
+
+/// Sign in with the password: a session cookie.
+async fn login(State(s): State<Shared>, body: axum::body::Bytes) -> Response {
+    let password = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v.get("password")?.as_str().map(str::to_string)).unwrap_or_default();
+    if !s.policy.password_ok(&password) {
+        s.policy.record("?", "sign-in refused", "", "");
+        tokio::time::sleep(Duration::from_millis(800)).await;
+        return (StatusCode::UNAUTHORIZED, "wrong password").into_response();
+    }
+    let session = random_token();
+    s.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone());
+    s.policy.record("password", "signed in", "", "");
+    let mut r = StatusCode::NO_CONTENT.into_response();
+    if let Ok(v) = HeaderValue::from_str(&format!("qsmxt_session={session}; HttpOnly; SameSite=Strict; Path=/")) {
+        r.headers_mut().append(header::SET_COOKIE, v);
+    }
+    r
 }
 
 impl Server {
@@ -295,92 +360,9 @@ fn hello(s: &Server) -> Value {
     let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(&s.root).output().ok()
         .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().nth(1)?.trim().parse::<u64>().ok());
     json!({
-        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": s.root_text, "free_bytes": free,
+        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": s.root_text, "free_bytes": free, "policy": s.policy.describe(),
         "cpus": std::thread::available_parallelism().map_or(1, |n| n.get()), "memory_bytes": memory, "available_bytes": available,
     })
-}
-
-// ─── Files over HTTP ───
-
-#[derive(serde::Deserialize)]
-struct FileQuery {
-    path: String,
-}
-
-async fn read_file(State(s): State<Shared>, Query(q): Query<FileQuery>, headers: HeaderMap) -> Response {
-    let path = match s.native(&q.path) {
-        Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, e).into_response(),
-    };
-    let Ok(mut file) = tokio::fs::File::open(&path).await else { return (StatusCode::NOT_FOUND, "no such file").into_response() };
-    let size = file.metadata().await.map(|m| m.len()).unwrap_or(0);
-    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).and_then(|r| r.strip_prefix("bytes="))
-        .and_then(|r| r.split_once('-')).and_then(|(a, b)| {
-            let start: u64 = a.parse().ok()?;
-            let end: u64 = if b.is_empty() { size.saturating_sub(1) } else { b.parse::<u64>().ok()?.min(size.saturating_sub(1)) };
-            (start <= end && start < size).then_some((start, end))
-        });
-    let (start, end, status) = match range {
-        Some((a, b)) => (a, b, StatusCode::PARTIAL_CONTENT),
-        None => (0, size.saturating_sub(1), StatusCode::OK),
-    };
-    let len = if size == 0 { 0 } else { end - start + 1 };
-    if tokio::io::AsyncSeekExt::seek(&mut file, std::io::SeekFrom::Start(start)).await.is_err() {
-        return StatusCode::INTERNAL_SERVER_ERROR.into_response();
-    }
-    let stream = tokio_util_stream(file.take(len));
-    let mut response = Response::new(Body::from_stream(stream));
-    *response.status_mut() = status;
-    let h = response.headers_mut();
-    h.insert(header::CONTENT_LENGTH, HeaderValue::from(len));
-    h.insert(header::ACCEPT_RANGES, HeaderValue::from_static("bytes"));
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/octet-stream"));
-    if status == StatusCode::PARTIAL_CONTENT {
-        if let Ok(v) = HeaderValue::from_str(&format!("bytes {start}-{end}/{size}")) {
-            h.insert(header::CONTENT_RANGE, v);
-        }
-    }
-    response
-}
-
-/// An async reader as a stream of byte chunks.
-fn tokio_util_stream<R: tokio::io::AsyncRead + Unpin + Send + 'static>(reader: R) -> impl futures_util::Stream<Item = std::io::Result<Vec<u8>>> {
-    futures_util::stream::unfold(reader, |mut r| async move {
-        let mut buf = vec![0u8; 1 << 20];
-        match r.read(&mut buf).await {
-            Ok(0) => None,
-            Ok(n) => {
-                buf.truncate(n);
-                Some((Ok(buf), r))
-            }
-            Err(e) => Some((Err(e), r)),
-        }
-    })
-}
-
-async fn write_file(State(s): State<Shared>, Query(q): Query<FileQuery>, body: Body) -> Response {
-    let path = match s.native(&q.path) {
-        Ok(p) => p,
-        Err(e) => return (StatusCode::FORBIDDEN, e).into_response(),
-    };
-    if let Some(parent) = path.parent() {
-        let _ = tokio::fs::create_dir_all(parent).await;
-    }
-    let tmp = path.with_file_name(format!(".{}.upload", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-    let Ok(mut file) = tokio::fs::File::create(&tmp).await else { return (StatusCode::INTERNAL_SERVER_ERROR, "could not write").into_response() };
-    let mut stream = body.into_data_stream();
-    while let Some(chunk) = stream.next().await {
-        let Ok(chunk) = chunk else { return (StatusCode::BAD_REQUEST, "upload cut short").into_response() };
-        if file.write_all(&chunk).await.is_err() {
-            return (StatusCode::INTERNAL_SERVER_ERROR, "could not write").into_response();
-        }
-    }
-    let _ = file.flush().await;
-    drop(file);
-    match tokio::fs::rename(&tmp, &path).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
-    }
 }
 
 // ─── The WebSocket ───
@@ -443,7 +425,11 @@ fn proc_of(req: &Value) -> Result<u64, String> {
 async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
     match str_of(req, "op")? {
         "hello" => Ok(hello(s)),
-        "spawn" => spawn(s, req).await,
+        "spawn" => {
+            let args: Vec<&str> = req.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
+            s.policy.record("page", "spawn", &args.join(" "), "");
+            spawn(s, req).await
+        }
         "stdin" => {
             let data = base64::engine::general_purpose::STANDARD.decode(str_of(req, "data")?).map_err(|e| e.to_string())?;
             let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
@@ -494,7 +480,12 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
             let path = s.native(str_of(req, "path")?)?;
             Ok(json!({ "entry": stat(s, &path) }))
         }
+        "mkdir" | "rename" | "remove" if s.policy.writable(str_of(req, "path")?).is_err() => {
+            s.policy.record("page", "change refused", str_of(req, "path")?, "");
+            Err("changing files is off on this server".into())
+        }
         "mkdir" => {
+            s.policy.record("page", "mkdir", str_of(req, "path")?, "");
             std::fs::create_dir_all(s.native(str_of(req, "path")?)?).map_err(|e| e.to_string())?;
             Ok(json!({}))
         }
@@ -503,6 +494,7 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
             Ok(json!({}))
         }
         "remove" => {
+            s.policy.record("page", "remove", str_of(req, "path")?, "");
             let path = s.native(str_of(req, "path")?)?;
             if path == s.root {
                 return Err("the root itself is not removed".into());
@@ -513,57 +505,6 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
         }
         op => Err(format!("unknown op {op}")),
     }
-}
-
-fn mtime_ms(m: &std::fs::Metadata) -> u64 {
-    m.modified().ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as u64)
-}
-
-fn stat(s: &Server, path: &Path) -> Value {
-    match std::fs::metadata(path) {
-        Ok(m) => entry(s, path, &m),
-        Err(_) => Value::Null,
-    }
-}
-
-/// A file or folder as the page lists it; a file that may be DICOM (no known extension) with its
-/// first bytes, which say.
-fn entry(s: &Server, path: &Path, m: &std::fs::Metadata) -> Value {
-    let mut e = json!({ "path": s.page_path(&path.display().to_string()), "kind": if m.is_dir() { "dir" } else { "file" }, "size": m.len(), "mtime": mtime_ms(m) });
-    let known = path.extension().and_then(|x| x.to_str()).is_some_and(|x| matches!(x.to_ascii_lowercase().as_str(),
-        "nii" | "gz" | "json" | "toml" | "tsv" | "md" | "txt" | "svg" | "html" | "log" | "csv" | "mmd" | "png" | "jpg" | "zip"));
-    if m.is_file() && m.len() > 132 && !known {
-        let mut head = [0u8; 136];
-        if std::fs::File::open(path).and_then(|mut f| f.read_exact(&mut head)).is_ok() {
-            e["head"] = base64::engine::general_purpose::STANDARD.encode(head).into();
-        }
-    }
-    e
-}
-
-/// The entries under `path` (all of them with `deep`), as the page's paths.
-fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, String> {
-    let mut out = Vec::new();
-    let mut stack = vec![path.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let Ok(rd) = std::fs::read_dir(&dir) else { continue };
-        for e in rd.flatten() {
-            let p = e.path();
-            let Ok(m) = std::fs::metadata(&p) else { continue };
-            // Uploads in progress are not files yet.
-            if e.file_name().to_string_lossy().ends_with(".upload") {
-                continue;
-            }
-            out.push(entry(s, &p, &m));
-            if deep && m.is_dir() && !m.file_type().is_symlink() {
-                stack.push(p);
-            }
-            if out.len() > 500_000 {
-                return Err("more than 500 000 files under --root: serve a smaller folder".into());
-            }
-        }
-    }
-    Ok(out)
 }
 
 fn pty_size(req: &Value) -> portable_pty::PtySize {
@@ -777,6 +718,9 @@ fn watch(s: Shared) {
                 .filter_map(|p| {
                     let page = s.page_path(&p.display().to_string());
                     if !(page.starts_with("/data") || page.starts_with("/tmp")) {
+                        return None;
+                    }
+                    if !s.policy.visible(&page) || policy::is_log(p) {
                         return None;
                     }
                     Some(match std::fs::metadata(p) {

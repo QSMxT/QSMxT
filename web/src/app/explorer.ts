@@ -555,6 +555,7 @@ export class Explorer {
   }
 
   private async download(entry: Entry): Promise<void> {
+    if (document.body.classList.contains("no-download")) return this.actions.error("Downloads are off on this server (its policy).");
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([(await this.workspace.read(entry.path)).slice()]));
     link.download = entry.name;
