@@ -655,8 +655,10 @@ export class RunView implements View {
     }
     this.head.replaceChildren(...parts);
     this.selector.render();
-    // Pipeline, Analysis and Methods: only with results.
-    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) if (["pipeline", "analysis", "methods"].includes(b.dataset.tab ?? "")) b.hidden = !s.steps.length;
+    // Pipeline, Analysis and Methods: only with results (a run going: its planned graph and
+    // methods text from the start).
+    const going = !s.saved && !s.finished;
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) if (["pipeline", "analysis", "methods"].includes(b.dataset.tab ?? "")) b.hidden = !s.steps.length && !(going && b.dataset.tab !== "analysis");
     // Why each failed run failed (or the run as a whole, without per-run events).
     const errors = s.runs.map((r) => [r, s.done?.[r]?.error] as const).filter(([, e]) => e);
     const lines = errors.map(([r, e]) => el("p", "run-error", `${runLabel(r)}: ${e}`));
@@ -755,6 +757,7 @@ export class RunView implements View {
   }
 
   private readonly onKey: (event: KeyboardEvent) => void;
+  private tabTimer: ReturnType<typeof setTimeout> | undefined;
 
   dispose(): void {
     document.removeEventListener("keydown", this.onKey);
@@ -835,6 +838,12 @@ export class RunView implements View {
       this.renderHead();
     }
     this.renderSteps();
+    // Pipeline and Methods: QSMxT rewrites the graph and methods text as runs finish (read again
+    // once the new files have arrived).
+    if ((event.event === "run_done" || event.event === "run_finished") && (this.tab === "pipeline" || this.tab === "methods")) {
+      clearTimeout(this.tabTimer);
+      this.tabTimer = setTimeout(() => { if (this.tab === "pipeline" || this.tab === "methods") this.showTab(this.tab); }, 1000);
+    }
     // The Data view's table: each run's status as it goes.
     if (!s.saved) {
       this.renderTable();

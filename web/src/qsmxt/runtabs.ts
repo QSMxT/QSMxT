@@ -59,7 +59,7 @@ function graphBox(vfs: Vfs, state: RunState, run: string | undefined): HTMLEleme
   const graph = graphOf(vfs, state, run);
   if (!graph && !live) return undefined;
   const box = el("div", "run-pipeline-graph");
-  box.append(el("h3", "", graph?.includes("desc-ran") ? "Pipeline, as it ran" : "Pipeline"));
+  box.append(el("h3", "", graph?.includes("desc-ran") ? "Pipeline, as it ran" : live ? "Pipeline, as planned" : "Pipeline"));
   if (!graph) {
     // A run going: QSMxT draws it as it writes the run's outputs.
     box.append(el("p", "muted", "The graph appears when the run starts writing outputs."));
@@ -204,7 +204,7 @@ export function methodsPanel(vfs: Vfs, state: RunState, note: (text: string) => 
   // While a run goes on: the methods text QSMxT writes from its plan, when it has one.
   const live = !state.finished && !state.saved;
   const draft = `${state.outputDir}/methods.md`;
-  const path = state.finished?.methods ?? (live && vfs.exists(draft) ? draft : undefined);
+  const path = state.finished?.methods ?? (vfs.exists(draft) ? draft : undefined);
   if (!path) {
     panel.append(el("p", "muted", state.finished ? "QSMxT wrote no methods text for these results." : "The methods text appears as the run goes."));
     return panel;
@@ -214,13 +214,22 @@ export function methodsPanel(vfs: Vfs, state: RunState, note: (text: string) => 
   return panel;
 }
 
-function fillMethods(panel: HTMLElement, text: string, live: boolean, note: (text: string) => void): void {
+/** The first line QSMxT writes on a methods text not final yet (`qsmxt_io::dataset::PROVISIONAL`). */
+const PROVISIONAL = "<!-- qsmxt: provisional -->";
+
+function fillMethods(panel: HTMLElement, raw: string, live: boolean, note: (text: string) => void): void {
+  // Provisional (as planned, or from the runs finished so far): said so, the marker never shown.
+  const provisional = raw.startsWith(PROVISIONAL);
+  const text = provisional ? raw.slice(PROVISIONAL.length).replace(/^\r?\n/, "") : raw;
+  live ||= provisional;
   const bar = el("div", "run-methods-bar");
   const copy = el("button", "run-copy", "Copy");
   copy.type = "button";
   copy.title = "Copy the methods text (Markdown, with its references)";
   copy.addEventListener("click", () => void navigator.clipboard?.writeText(text).then(() => note("Methods text copied"), () => note("Could not copy")));
-  bar.append(el("span", "muted", live ? "Written by QSMxT to methods.md · updates as runs finish" : "Written by QSMxT to methods.md"), copy);
+  const where = el("span", "muted", "Written by QSMxT to methods.md");
+  if (live) where.append(el("span", "run-methods-provisional", " · Updates as runs finish"));
+  bar.append(where, copy);
   const body = el("div", "markdown run-methods");
   body.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
   panel.append(bar, body);
