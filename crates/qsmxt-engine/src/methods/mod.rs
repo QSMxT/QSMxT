@@ -16,6 +16,7 @@ mod inversion;
 mod masking;
 mod qsmart;
 mod separation;
+pub mod sweep;
 mod two_pass;
 
 use background::*;

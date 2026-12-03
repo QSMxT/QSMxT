@@ -232,6 +232,22 @@ pub fn finish(base: &Path, variant: &Variant, runs_ok: usize, runs_failed: usize
     write_index(base)
 }
 
+/// Record that `variant` was made by sweep `sweep`, with the values its axes took (`variant.json`'s
+/// `sweep` and `axis_values`), and index it.
+pub fn tag_sweep(base: &Path, variant: &Variant, sweep: &str, axis_values: BTreeMap<String, serde_json::Value>) -> crate::Result<()> {
+    let dir = variant.dir(base);
+    let mut r = read(&dir).unwrap_or_default();
+    r.sweep = Some(sweep.to_string());
+    r.axis_values = axis_values;
+    write(&dir, &r)?;
+    write_index(base)
+}
+
+/// The folder of sweep `name` under `base`: its spec, the variants it expanded to and its methods.
+pub fn sweep_dir(base: &Path, name: &str) -> PathBuf {
+    container(base).join("sweeps").join(name)
+}
+
 /// Name the variant in its `dataset_description.json`, so a tool reading the outputs can tell
 /// variants apart: `GeneratedBy[0].Description`, and a top-level `QSMxTVariant` (a custom key, which
 /// BIDS allows in a derivatives dataset).

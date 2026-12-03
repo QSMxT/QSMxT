@@ -70,6 +70,7 @@ fn a_missing_bids_dir_is_an_error_everywhere() {
     expect(super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: missing.clone(), output_dir: None, config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "a".to_string(),
             partition: None,

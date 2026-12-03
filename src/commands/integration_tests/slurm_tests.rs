@@ -12,6 +12,7 @@ fn test_slurm_command() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "testacct".to_string(),
             partition: Some("gpu".to_string()),
@@ -41,6 +42,7 @@ fn test_slurm_writes_requested_pipeline_config() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids, output_dir: Some(out.clone()), config: None, num_echoes: None, filter: RunFilterArgs { include: None, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "testacct".to_string(),
             partition: None,
@@ -187,6 +189,7 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     super::slurm::execute(SlurmArgs {
         dataset: DatasetArgs { bids_dir: bids.clone(), output_dir: Some(dist.clone()), config: None, num_echoes: Some(1), filter: RunFilterArgs { include, exclude: None } },
         variant: Default::default(),
+        sweep: Default::default(),
         job: crate::cli::SlurmJobOptions {
             account: "acct".into(),
             partition: None,
