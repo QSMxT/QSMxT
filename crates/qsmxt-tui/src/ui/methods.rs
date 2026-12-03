@@ -19,7 +19,12 @@ pub(super) fn draw_methods_tab(f: &mut Frame, app: &mut App, area: ratatui::layo
     let page = chunks[1];
     let gap = u16::from(page.height > 6);
     let button = Rect { height: 1.min(page.height), ..page };
-    let body = Rect { y: page.y + 1 + gap, height: page.height.saturating_sub(1 + gap), ..page };
+    let mut body = Rect { y: page.y + 1 + gap, height: page.height.saturating_sub(1 + gap), ..page };
+    // With a sweep set, whose methods and graph these are ([ ] choose).
+    if let Some(line) = super::variants::methods_selector(app) {
+        f.render_widget(Paragraph::new(line), Rect { height: 1.min(body.height), ..body });
+        body = Rect { y: body.y + 1, height: body.height.saturating_sub(1), ..body };
+    }
     app.hits.add(page, crate::mouse::Hit::Page);
     let line = methods_button(app);
     let width = line.spans.iter().take(2).map(|s| s.width() as u16).sum::<u16>();
@@ -55,7 +60,7 @@ fn methods_button(app: &App) -> Line<'static> {
 }
 
 fn draw_methods_text(f: &mut Frame, app: &mut App, inner: ratatui::layout::Rect) {
-    let methods_text = command::methods_text(app).unwrap_or_else(|e| {
+    let methods_text = app.methods_text_shown().unwrap_or_else(|e| {
         format!("# Invalid setting\n\n{e}\n\nThe run would refuse this configuration.")
     });
 

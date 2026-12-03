@@ -47,6 +47,10 @@ background removal, ...) are computed once and reused through the variants' shar
    qsmxt run study/bids --sweep-file inv.toml --dry
    ```
 
+In the TUI, the Variants tab builds the same sweep: `v` on a Reconstruction setting sweeps it,
+the tab lists the variants as you go, and `F5` runs them (see
+[The terminal UI](/QSMxT/background/tui/#sweeps-and-variants)).
+
 ## Before anything runs
 
 - Each variant is checked against every run as a single run is. If a variant can't run on this

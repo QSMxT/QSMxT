@@ -1,4 +1,4 @@
-  QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Execution   5 Methods
+  QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Variants   5 Execution   6 Methods
 ────────────────────────────────━━━━━━━━━━━━━━━━━━── Pipeline: QSMxT defaults ──
 ╭ Reconstruction › QSM › Background ───────────────────────────────────────────────────────────────────────────────────╮
 │ PREPROCESSING       │   BG removal:             [ vsharp ▾ ]                                                         │
@@ -97,4 +97,4 @@
 ┌ Command preview ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │qsmxt run <bids_dir>                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- 1-5:Tabs  [ ]:Sections  ←:Sidebar  Enter:Choose method  A:Basic  P:Pipeline  r:Reset  R:Reset section  F5:Run  q:Quit
+ 1-6:Tabs  [ ]:Sections  ←:Sidebar  Enter:Choose method  A:Basic  P:Pipeline  r:Reset  R:Reset section  F5:Run  q:Quit

@@ -19,6 +19,9 @@ use crate::settings::RunSettings;
 /// The environment variable that moves the library (the browser page keeps it in its storage).
 pub const DIR_VAR: &str = "QSMXT_PIPELINES_DIR";
 
+/// The environment variable that moves the saved sweeps.
+pub const SWEEPS_DIR_VAR: &str = "QSMXT_SWEEPS_DIR";
+
 /// Where a saved pipeline was found.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Place {
@@ -57,6 +60,16 @@ pub enum Found {
 
 fn err(msg: String) -> QsmxtError {
     QsmxtError::Config(msg)
+}
+
+/// The user's saved sweeps (`qsmxt run --sweep-file`), as the TUI's Variants tab saves them:
+/// `$QSMXT_SWEEPS_DIR`, else `~/.qsmxt/sweeps`.
+pub fn sweeps_dir() -> crate::Result<PathBuf> {
+    if let Some(d) = std::env::var_os(SWEEPS_DIR_VAR).filter(|d| !d.is_empty()) {
+        return Ok(PathBuf::from(d));
+    }
+    crate::home::qsmxt_dir().map(|d| d.join("sweeps"))
+        .ok_or_else(|| err(format!("No home directory to keep saved sweeps in: set {SWEEPS_DIR_VAR}")))
 }
 
 /// The user's library folder: `$QSMXT_PIPELINES_DIR`, else `~/.qsmxt/pipelines`.

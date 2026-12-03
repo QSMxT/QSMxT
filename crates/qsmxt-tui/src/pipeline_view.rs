@@ -176,7 +176,34 @@ impl App {
     /// typical one), or why the settings are invalid.
     pub fn planned(&mut self) -> Result<Planned, String> {
         let config = self.current_config().into_owned()?;
-        let (source, facts) = match first_selected(self) {
+        self.planned_for(config)
+    }
+
+    /// [`App::planned`] for `config` (a variant's, on the Methods tab).
+    pub fn planned_for(&mut self, config: qsmxt_engine::PipelineConfig) -> Result<Planned, String> {
+        let (source, facts) = self.plan_scan(&config);
+        let plan = qsmxt_engine::plan::plan(&config, &facts);
+        let graph = pipeline_graph(&plan, &config, &facts, None);
+        let motion = qsmxt_engine::requirements::motion_correction_summary(&motion_runs(self, &config));
+        Ok(Planned { source, facts, plan, graph, motion })
+    }
+
+    /// The first selected run, as last read ([`App::plan_scan`] reads it), when one is selected.
+    pub fn pipeline_view_run(&self) -> Option<&qsmxt_io::bids::discovery::QsmRun> {
+        first_selected(self)?;
+        self.pipeline_view.run.as_ref().and_then(|(_, r)| r.as_ref().ok())
+    }
+
+    /// The run read for `source`, when it is a run of the dataset ([`App::plan_scan`]).
+    pub fn first_run_read(&self, source: &ScanSource) -> Option<&qsmxt_io::bids::discovery::QsmRun> {
+        matches!(source, ScanSource::Run { .. }).then_some(())?;
+        self.pipeline_view.run.as_ref().and_then(|(_, r)| r.as_ref().ok())
+    }
+
+    /// The scan a plan of `config` is made on: the first selected run's (read once for each run
+    /// chosen), else a typical scan's.
+    pub fn plan_scan(&mut self, config: &qsmxt_engine::PipelineConfig) -> (ScanSource, ScanFacts) {
+        match first_selected(self) {
             Some((key, selected)) => {
                 let id = (self.form.bids_dir.clone(), key.clone(), self.filter_state.num_echoes.clone());
                 if self.pipeline_view.run.as_ref().is_none_or(|(k, _)| *k != id) {
@@ -184,21 +211,17 @@ impl App {
                     self.pipeline_view.run = Some((id, read));
                 }
                 match &self.pipeline_view.run.as_ref().expect("just read").1 {
-                    Ok(run) => (ScanSource::Run { key, selected }, qsmxt_io::pipeline::requirements::scan_facts(run, &config)),
+                    Ok(run) => (ScanSource::Run { key, selected }, qsmxt_io::pipeline::requirements::scan_facts(run, config)),
                     Err(e) => (ScanSource::Typical { why: Some(format!("{key} cannot be read: {e}")) }, typical_scan()),
                 }
             }
             None => (ScanSource::Typical { why: None }, typical_scan()),
-        };
-        let plan = qsmxt_engine::plan::plan(&config, &facts);
-        let graph = pipeline_graph(&plan, &config, &facts, None);
-        let motion = qsmxt_engine::requirements::motion_correction_summary(&motion_runs(self, &config));
-        Ok(Planned { source, facts, plan, graph, motion })
+        }
     }
 
     /// Write the graph of the current settings as SVG and open it; the footer says what happened.
     pub fn open_pipeline_svg(&mut self) {
-        let planned = match self.planned() {
+        let planned = match self.methods_planned() {
             Ok(p) => p,
             Err(e) => {
                 self.error_message = Some(format!("No graph: {e}"));
@@ -386,7 +409,7 @@ pub fn lines(p: &Planned, width: usize) -> Vec<Line<'static>> {
 
 /// The graph in `inner`, the Methods tab's Pipeline sub-tab under its strip.
 pub fn draw(f: &mut Frame, app: &mut App, inner: Rect) {
-    let lines = match app.planned() {
+    let lines = match app.methods_planned() {
         Ok(p) => lines(&p, inner.width.saturating_sub(1) as usize),
         Err(e) => vec![
             Line::from(Span::styled(" Invalid setting", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD))),

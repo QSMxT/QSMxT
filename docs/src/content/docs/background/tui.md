@@ -58,6 +58,37 @@ PDF, 7T`).
   inversion: RTS → TV).*): **Replace results** runs it over them (`--replace`), **Keep both** runs
   it as a new variant, *My pipeline (2)* (the next free number), and **Cancel** runs nothing.
 
+## Sweeps and variants
+
+The Variants tab runs the Reconstruction settings with some of them varied, each combination
+kept as a [named variant](/QSMxT/how-to/compare-pipelines/), as
+[`qsmxt run --sweep`](/QSMxT/how-to/sweep/) does. The Reconstruction settings are the base: a
+variant changes only its axes' settings.
+
+- **Add an axis** with `v` on any Reconstruction setting, or `a` on the Variants tab: tick the
+  values of a choice or a switch, or type a number's values separated by commas. The setting's row
+  then shows `⟲ 3 values`. `Enter` on an axis edits its values, `x` removes it.
+- **Also run** a saved or toolbox pipeline as a variant with `+`; `x` removes it.
+- **The variants** are listed as they are expanded, on the first selected run's scan (a typical
+  scan until one is chosen): each one's name, what it changes from the base, its estimated peak
+  memory and its results (planned, done, or made with other settings). A variant that is left out,
+  computes the same as another, or that the scan cannot run is dimmed, with the reason. `Space`
+  leaves a variant out or brings it back. `⚑` marks a variant whose settings depart from a rule:
+  `!` shows that variant's advice, and *Apply* gives that variant settings of its own (the base is
+  not changed). `Enter` shows its methods text and graph on the Methods tab.
+- **Save** the sweep with `s` (or `S` to give it another name) to `~/.qsmxt/sweeps/<name>.toml`,
+  a [sweep file](/QSMxT/reference/sweep-file/) that `qsmxt run --sweep-file` takes with the same
+  base settings.
+- **`F5`** shows what the sweep runs first: the number of variants, the peak memory, and how many
+  steps the variants share. Its first button runs it, and says when it also skips the variants the
+  data cannot run or replaces results made with other settings. Axes alone run as `--sweep`
+  flags; a sweep with pipelines also run, variants left out or settings of a variant's own runs
+  from its saved file. The command at the bottom shows which.
+
+With no axes, the tab has one field, *Run as variant*: a name keeps the run's results as that
+variant. Left empty, a saved pipeline open on the Pipeline tab names it, and otherwise the
+results go to `derivatives/qsmxt/`.
+
 ## Basic and Advanced settings
 
 The Reconstruction tab starts in **Basic** mode: each section shows the choices most people make
@@ -75,7 +106,7 @@ every setting.
 
 ## Layout
 
-The top row holds the tabs; press a digit (`1`–`5`) or `Tab`/`Shift-Tab` to switch. You can
+The top row holds the tabs; press a digit (`1`–`6`) or `Tab`/`Shift-Tab` to switch. You can
 also press `↑` at the top of a tab to put focus on the tab bar (the current tab turns yellow).
 `←`/`→` then move between tabs, and `↓` or `Enter` go into the tab.
 
@@ -112,8 +143,9 @@ a column on the right instead, so the settings use the panel's full height; the 
 | | QSM: Compute QSM · Field map · Background · Inversion · COSMOS/STI · Reference · χ-separation · SMWI | Whether QSM is reconstructed (SMWI turns it back on and χ-separation needs it, unless a QSM is supplied); unwrapping and B0 estimation; background-field removal (inversions of a local field only); the dipole inversion; how an orientation group is reconstructed (without one, where to choose it); the χ reference; the χ-separation method and its parameters; SMWI |
 | | Other outputs: Magnitude · SWI · Relaxometry · Segmentation | whether the combined magnitude is published; SWI; T2\*, R2\*, R2 and R2′ maps, the R2′ source and supplied maps; segmentation (SynthSeg or a dseg from derivatives) and per-structure statistics |
 | | Export: DICOM | DICOM export: the source DICOM to inherit the study from, and a tick for each map the settings make (all ticked to begin with; a map turned on later is ticked too; `a` ticks them all) |
-| 4 Execution | — | Local or SLURM, each with its own settings; debug logging, force re-run, clean-up; and a button that does what `F5` does |
-| 5 Methods | Methods text · Graph | The methods text for the current settings, under a *Copy methods text* button that copies it to the clipboard (`c`, or `Enter` inside the page). Graph: the pipeline the current settings run, step by step: each step's algorithm and settings, and the steps it reads from and what it reads. Above it, the peak memory the run is estimated to need and the deep-learning models it uses, with their download sizes. It is planned on the first selected run's scan (a typical scan until one is chosen). The *Open graph* button above it (`s`, or `Enter` inside the page) saves it as an SVG drawing and opens it |
+| 4 Variants | — | A sweep of the Reconstruction settings: axes (a setting and its values), pipelines also run, and the variants they make, each with what it changes, its estimated peak memory and its results. With no axes, the name to keep the run's results under (see [Sweeps and variants](#sweeps-and-variants)) |
+| 5 Execution | — | Local or SLURM, each with its own settings; debug logging, force re-run, clean-up; and a button that does what `F5` does |
+| 6 Methods | Methods text · Graph | The methods text for the current settings (with a sweep set, `[`/`]` choose the base, the sweep or one variant), under a *Copy methods text* button that copies it to the clipboard (`c`, or `Enter` inside the page). Graph: the pipeline the current settings run, step by step: each step's algorithm and settings, and the steps it reads from and what it reads. Above it, the peak memory the run is estimated to need and the deep-learning models it uses, with their download sizes. It is planned on the first selected run's scan (a typical scan until one is chosen). The *Open graph* button above it (`s`, or `Enter` inside the page) saves it as an SVG drawing and opens it |
 
 Settings appear only where and when they apply: a sub-setting sits indented under the
 checkbox or choice it belongs to, and a map another output needs reads as ticked (and says why
@@ -129,7 +161,7 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 
 | Key | Where | Does |
 |---|---|---|
-| `1`–`5`, `Tab`, `Shift-Tab` | anywhere | switch tab |
+| `1`–`6`, `Tab`, `Shift-Tab` | anywhere | switch tab |
 | `←` `→` | tab bar | previous / next tab |
 | `↓`, `Enter` | tab bar | go into the tab |
 | `↑` `↓`, `Home` `End` | sidebar (Reconstruction, Methods) | previous / next section, first / last (Reconstruction); `↑` from the first goes up to the tab bar |
@@ -138,7 +170,7 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 | `←` | a section's settings, a Methods page | back to the sidebar (or the strip), on the same section |
 | `↓`, `Enter` | sub-tab strip | go into the page |
 | `↑` | sub-tab strip | go up to the tab bar |
-| `[` `]` | any tab with sections or sub-tabs | previous / next one |
+| `[` `]` | any tab with sections or sub-tabs | previous / next one; on the Methods tab with a sweep set, the base, the sweep or a variant |
 | `↑` `↓` | settings | move; `↑` from the first setting returns to the sidebar or strip, or to the tab bar on a tab without either |
 | `←` `→` | editing a value | move the cursor |
 | `Space` | settings | tick a checkbox |
@@ -151,6 +183,10 @@ happen: *Run*, *Dry run*, *Write SLURM scripts* or *Submit SLURM jobs*.
 | `a` | Reconstruction › DICOM | tick every map to export |
 | `A` | Reconstruction | show every setting (Advanced) or the basic ones (Basic) |
 | `P` | settings | go to the Pipeline tab |
+| `v` | Reconstruction settings | sweep this setting (an axis on the Variants tab) |
+| `a`, `+`, `x` | Variants | add an axis, add a pipeline to also run, remove the focused one |
+| `Space`, `!` | Variants › a variant | leave it out or bring it back; its advice |
+| `s`, `S` | Variants | save the sweep; save it under another name |
 | `↑` `↓`, `Enter` | Pipeline | choose a pipeline; preview its changes, then Apply or Cancel |
 | `s` (`Enter` inside the page) | Methods › Graph | save the pipeline as an SVG drawing and open it (the *Open graph* button) |
 | `c`, `y` (`Enter` inside the page) | Methods › Methods text | copy the methods text to the clipboard (the *Copy methods text* button) |

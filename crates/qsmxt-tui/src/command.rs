@@ -32,6 +32,20 @@ pub struct RunOptions {
     pub replace: bool,
     /// The saved pipeline, when the variant is named otherwise ("Keep both").
     pub from_pipeline: Option<String>,
+    /// The Variants tab's sweep, if one is set.
+    pub sweep: SweepOptions,
+}
+
+/// The sweep a run starts (`qsmxt run --sweep`/`--sweep-file`), as plain data: none by default.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct SweepOptions {
+    /// `--sweep setting=v1,v2`, one per axis.
+    pub sweep: Vec<String>,
+    pub sweep_name: Option<String>,
+    pub sweep_file: Option<PathBuf>,
+    pub max_variants: Option<usize>,
+    pub skip_invalid: bool,
+    pub replace_variants: bool,
 }
 
 /// A SLURM run the form starts: `qsmxt slurm`'s options, as plain data. The binary turns it into
@@ -57,6 +71,8 @@ pub struct SlurmOptions {
     pub replace: bool,
     /// The saved pipeline, when the variant is named otherwise ("Keep both").
     pub from_pipeline: Option<String>,
+    /// The Variants tab's sweep, if one is set.
+    pub sweep: SweepOptions,
 }
 
 /// The command the form runs, as a shell takes it: [`command_words`], each quoted where a shell
@@ -80,7 +96,8 @@ pub fn command_words(app: &App) -> Vec<String> {
     if !form.config_file.is_empty() {
         say(&["--config", &form.config_file]);
     }
-    // A custom pipeline open: its results are kept under its name, beside other pipelines'.
+    // A sweep, or one variant: its results are kept under its name, beside other pipelines'.
+    say(&sweep_words(app).iter().map(String::as_str).collect::<Vec<_>>());
     let (variant, replace, from) = run_variant(app);
     if let Some(name) = &variant {
         say(&["--variant", name]);
@@ -162,12 +179,63 @@ pub fn command_words(app: &App) -> Vec<String> {
 /// "Keep both" chose; whether it replaces results made with other settings; and the saved
 /// pipeline it comes from, when it is named otherwise.
 fn run_variant(app: &App) -> (Option<String>, bool, Option<String>) {
+    let v = &app.variants;
+    if v.sweeping() {
+        return (None, false, None);
+    }
+    if !v.name.trim().is_empty() {
+        return (Some(v.name.trim().to_string()), v.replace, None);
+    }
     let Some(saved) = app.open_saved().map(|s| s.name().to_string()) else { return (None, false, None) };
     let lib = &app.pipelines.library;
     match &lib.run_as {
         Some(other) => (Some(other.clone()), false, Some(saved)),
         None => (Some(saved), lib.run_replace, None),
     }
+}
+
+/// The Variants tab's sweep as the run takes it: `--sweep` flags for axes alone, else the sweep's
+/// file (written when F5 runs it); none without a sweep.
+pub fn sweep_options(app: &App) -> SweepOptions {
+    let v = &app.variants;
+    if !v.sweeping() {
+        return SweepOptions::default();
+    }
+    let mut o = SweepOptions { replace_variants: v.replace, ..Default::default() };
+    if v.as_flags() {
+        o.sweep = v.flag_values();
+        o.sweep_name = (!v.name.trim().is_empty()).then(|| v.sweep_name());
+        o.max_variants = v.max_variants;
+        o.skip_invalid = v.skip_invalid;
+    } else {
+        o.sweep_file = v.file();
+    }
+    o
+}
+
+/// [`sweep_options`] as `qsmxt run`'s words.
+fn sweep_words(app: &App) -> Vec<String> {
+    let o = sweep_options(app);
+    let mut w: Vec<String> = Vec::new();
+    for s in &o.sweep {
+        w.extend(["--sweep".into(), s.clone()]);
+    }
+    if let Some(n) = &o.sweep_name {
+        w.extend(["--sweep-name".into(), n.clone()]);
+    }
+    if app.variants.sweeping() && !app.variants.as_flags() {
+        w.extend(["--sweep-file".into(), o.sweep_file.map_or("<sweep file>".into(), |p| p.display().to_string())]);
+    }
+    if let Some(m) = o.max_variants {
+        w.extend(["--max-variants".into(), m.to_string()]);
+    }
+    if o.skip_invalid {
+        w.push("--skip-invalid".into());
+    }
+    if o.replace_variants {
+        w.push("--replace-variants".into());
+    }
+    w
 }
 
 /// The configuration a run of the form is built with, as `qsmxt run` builds it from the same
@@ -215,6 +283,7 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         no_dataset_steps: false,
         pipeline: settings_args(app)?,
         variant, replace, from_pipeline,
+        sweep: sweep_options(app),
     })
 }
 
@@ -338,6 +407,7 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
         dicom_outputs: if form.export_dicom { app.dicom_outputs() } else { None },
         variant, replace, from_pipeline,
         pipeline: settings_args(app)?,
+        sweep: sweep_options(app),
     })
 }
 
