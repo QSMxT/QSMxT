@@ -27,22 +27,22 @@ pub mod version;
 
 pub use error::Result;
 
-/// This process, for the name of a file it writes: its id, or where there are no process ids (the
-/// WebAssembly build, whose `std::process::id` panics) a tag from the clock, the same for the
-/// whole process.
-pub fn process_tag() -> &'static str {
-    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    TAG.get_or_init(|| {
-        #[cfg(target_os = "wasi")]
-        {
+/// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
+/// build, whose `std::process::id` panics) the clock's nanoseconds when it first asks.
+pub fn process_tag() -> String {
+    #[cfg(target_os = "wasi")]
+    {
+        // The same for the whole process, as an id is.
+        static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        TAG.get_or_init(|| {
             let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
             format!("w{nanos}")
-        }
-        #[cfg(not(target_os = "wasi"))]
-        {
-            std::process::id().to_string()
-        }
-    })
+        }).clone()
+    }
+    #[cfg(not(target_os = "wasi"))]
+    {
+        std::process::id().to_string()
+    }
 }
 
 #[cfg(test)]
