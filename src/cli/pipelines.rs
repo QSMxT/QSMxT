@@ -91,7 +91,7 @@ pub struct PipelinesSaveArgs {
     /// The pipeline's name, such as "RTS, PDF, 7T"; its file is named after it (rts-pdf-7t.toml)
     pub name: String,
 
-    /// A line saying what the pipeline is for
+    /// A line saying what the pipeline is for (if omitted: none)
     #[arg(long)]
     pub description: Option<String>,
 
