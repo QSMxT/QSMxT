@@ -32,7 +32,7 @@ import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./run
 import { ViewerLook } from "./viewerlook.ts";
 import { paintTile, percentileWindow, QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
-import { customMasks, variantName } from "./datamodel.ts";
+import { customMasks, variantName, variantOf } from "./datamodel.ts";
 
 export { seconds };
 
@@ -229,6 +229,10 @@ export interface RunViewHost {
   mirror?(event: RunEvent): void;
   /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
   quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** `qsmxt <args>` quietly, uncached (a command that changes something). */
+  quietOnce?(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** A note with an action ("Re-run compare"). */
+  noteAction?(text: string, label: string, run: () => void): void;
   /** Runs a qsmxt command line in a job tab; its exit code. */
   command?(line: string): Promise<number | undefined>;
   /** Deletes a results folder (a reconstruction), asking first. */
@@ -1853,26 +1857,65 @@ export class RunView implements View {
         const code = await h.command?.(`qsmxt variants keep ${quote(s.bidsDir)} ${quote(name)}`);
         if (code === 0) h.refresh?.(s.bidsDir);
       })()]);
-    } else if (!r.unnamed && h.canWrite !== false) {
-      items.push(["Rename (display name)…", () => void (async () => {
-        const name = await askText(`Rename “${r.name}” to:`, r.name);
-        if (!name || name === r.name) return;
-        const path = `${r.deriv}/variant.json`;
-        try {
-          const v = JSON.parse(new TextDecoder().decode(await h.vfs.load(path))) as Record<string, unknown>;
-          v.name = name;
-          h.vfs.writeFile(path, new TextEncoder().encode(`${JSON.stringify(v, null, 2)}\n`));
-          h.note?.(`Renamed to “${name}”`);
-          setTimeout(() => h.refresh?.(s.bidsDir), 300);
-        } catch (error) {
-          h.note?.(`Could not rename: ${error instanceof Error ? error.message : String(error)}`);
-        }
-      })()]);
+    } else if (!r.unnamed && h.canWrite !== false && h.quietOnce) {
+      items.push(["Rename…", () => void this.renameRecon(r)]);
     }
     const masks = this.maskButton?.count ?? 0;
     if (masks) items.push([`Custom masks (${masks})…`, () => this.maskButton?.showList(anchor)]);
     if (h.deleteData) items.push([`Delete ${r.name}…`, () => h.deleteData?.(r.deriv), { danger: true }]);
     return items;
+  }
+
+  /**
+   * Renames a reconstruction (`qsmxt variants rename`): its new name asked, what moves shown first
+   * (`--dry`), then done, and the dataset's lists made again. A variant recorded as running (a run
+   * that stopped before finishing) is renamed only when asked again (`--force`).
+   */
+  private async renameRecon(r: Recon): Promise<void> {
+    const h = this.host;
+    const run = h.quietOnce;
+    const slug = variantOf(r.deriv);
+    if (!run || !slug) return;
+    const bids = this.state.bidsDir;
+    const name = (await askText(`Rename “${r.name}” to:`, r.name))?.trim();
+    if (!name || name === r.name) return;
+    const lastLine = (t: string | undefined) => (t ?? "").trim().split("\n").pop()?.replace(/^\[ERROR[^\]]*\]\s*/, "").replace(/^Pipeline configuration error: /, "") || "The rename did not work";
+    type Plan = { slug: string; name: string; moved: boolean; updated: string[]; stale_comparisons: string[] };
+    const ask_ = async (force: boolean, dry: boolean) => run(["variants", "rename", bids, slug, name, "--json", ...(dry ? ["--dry"] : []), ...(force ? ["--force"] : [])]);
+    let force = false;
+    let dry = await ask_(false, true);
+    if (dry.code !== 0 && /recorded as running/.test(dry.stderr ?? "")) {
+      if (!await ask(`${lastLine(dry.stderr)}.`, { confirm: "Rename anyway", danger: true })) return;
+      force = true;
+      dry = await ask_(true, true);
+    }
+    if (dry.code !== 0) return h.note?.(lastLine(dry.stderr || dry.stdout));
+    let plan: Plan;
+    try {
+      plan = JSON.parse(dry.stdout) as Plan;
+    } catch {
+      return h.note?.("The rename's plan could not be read");
+    }
+    const moves = plan.moved ? ` Its folder becomes qsmxt-variants/${plan.slug}.` : "";
+    const files = plan.updated.length ? ` Updated: ${plan.updated.join(", ")}.` : "";
+    if (!await ask(`Rename “${r.name}” to “${plan.name}”?${moves}${files}`, { confirm: "Rename" })) return;
+    const done = await ask_(force, false);
+    if (done.code !== 0) return h.note?.(lastLine(done.stderr || done.stdout));
+    let result: Plan = plan;
+    try {
+      result = JSON.parse(done.stdout) as Plan;
+    } catch {}
+    h.note?.(`Renamed to “${result.name}”`);
+    if (result.stale_comparisons?.length && h.command) {
+      const sweep = result.stale_comparisons.map((p) => p.match(/\/sweeps\/([^/]+)\//)?.[1]).find(Boolean);
+      h.noteAction?.("Comparisons mention the old name", "Re-run compare", () => void h.command?.(`qsmxt compare ${quote(bids)}${sweep ? ` --sweep ${quote(sweep)}` : ""}`));
+    }
+    // The moved folder's files arrive (the watcher), then the lists are made again.
+    const dir = `${r.deriv.replace(/\/[^/]+$/, "")}/${result.slug}`;
+    const had = h.vfs.exists(`${r.deriv}/workflow`);
+    const arrived = () => h.vfs.exists(`${dir}/variant.json`) && (!had || h.vfs.exists(`${dir}/workflow`));
+    for (let i = 0; i < 60 && !arrived(); i++) await new Promise((ok) => setTimeout(ok, 250));
+    setTimeout(() => h.refresh?.(bids), 300);
   }
 
   /** The Showing list: the inputs and each reconstruction (click: show it; ⇄: compare it). */

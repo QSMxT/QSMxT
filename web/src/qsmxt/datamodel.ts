@@ -65,6 +65,8 @@ export function resultsSources(vfs: Vfs, bids: string): ResultsSource[] {
     for (const [name, node] of vfs.list(`${bids}/derivatives/qsmxt-variants`)) {
       if (node.kind !== "dir" || ["steps", "sweeps", "compare"].includes(name)) continue;
       const deriv = `${bids}/derivatives/qsmxt-variants/${name}`;
+      // A folder left empty (a variant renamed or removed, its folder's entry not gone yet): none.
+      if (node.children.size === 0) continue;
       out.push({ dataset: bids, variant: variantName(vfs, deriv), deriv });
     }
   } catch {}

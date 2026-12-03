@@ -191,6 +191,8 @@ export class NativeLink {
     const vfs = this.vfs;
     if (!vfs) return;
     const r = await this.request("list", { path: "/data", deep: true });
+    // The whole tree: no folder needs listing on its own.
+    this.resyncing = true;
     this.applying = true;
     try {
       const seen = new Set<string>();
@@ -201,6 +203,7 @@ export class NativeLink {
       for (const [path, node] of vfs.walk("/data")) if (!seen.has(path) && node.source) this.originals.remove(path);
     } finally {
       this.applying = false;
+      this.resyncing = false;
     }
   }
 
@@ -223,10 +226,32 @@ export class NativeLink {
     }
   }
 
+  private resyncing = false;
+
+  /** A folder's whole contents from the server, applied. */
+  private async fillDir(path: string): Promise<void> {
+    const vfs = this.vfs;
+    if (!vfs) return;
+    try {
+      const r = await this.request("list", { path, deep: true });
+      this.applying = true;
+      try {
+        for (const e of r.entries as Entry[]) if (!vfs.exists(e.path) || e.kind !== "dir") this.apply(vfs, e);
+      } finally {
+        this.applying = false;
+      }
+    } catch {}
+  }
+
   /** One entry of the server's: a folder, or a file not read yet (unless it is already as it is). */
   private apply(vfs: Vfs, e: Entry): void {
     if (e.kind === "dir") {
-      if (!vfs.exists(e.path)) this.originals.mkdirp(e.path);
+      if (!vfs.exists(e.path)) {
+        this.originals.mkdirp(e.path);
+        // A folder that arrived whole (moved or renamed in, as `qsmxt variants rename` does): its
+        // contents too, which the watcher does not report one by one.
+        if (!this.resyncing) void this.fillDir(e.path);
+      }
       return;
     }
     // A file the page itself is writing up: the server's copy is ours.

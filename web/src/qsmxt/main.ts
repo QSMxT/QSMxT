@@ -392,7 +392,9 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     quiet: (args, urgent) => quietShow(args, urgent),
     command: (line) => command(line),
     deleteData: (path) => void deleteData(path),
-    refresh: (bids) => { openSources.delete(bids); viewDataset(bids); },
+    refresh: (bids) => { openSources.delete(bids); viewDataset(bids); datasetsSoon(); welcome.refresh(); },
+    quietOnce: (args) => quiet(args),
+    noteAction: (text, label, run) => toast(text, "info", { label, run }),
     tuiOn: (bids, runs) => tuiOn({ ...chooseIn(bids), include: runs }),
     deleteRunResults: (deriv, run) => deleteRunResults(deriv, run),
     runOn: (bids, runs, anchor) => {
