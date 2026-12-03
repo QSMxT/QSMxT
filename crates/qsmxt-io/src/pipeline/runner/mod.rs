@@ -286,8 +286,16 @@ pub fn run_pipeline_applied(
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
     };
-    let mut observer = RunObserver { key: qsm_run.key.to_string(), progress, bar: None, started: None };
-    let mut record = qsmxt_engine::run::run(&plan, config, &facts, &mut store, &mut observer)?;
+    let mut observer = RunObserver {
+        key: qsm_run.key.to_string(), progress, bar: None, started: None,
+        timeline: crate::pipeline::resources::RunTimeline::begin(),
+    };
+    let result = qsmxt_engine::run::run(&plan, config, &facts, &mut store, &mut observer);
+    // The resource timeline, whether or not the run succeeded ([`crate::pipeline::resources`]).
+    if let Some(run_dir) = output.state_path(&qsm_run.key).parent() {
+        observer.timeline.finish(run_dir, &output.output_dir.join("workflow"));
+    }
+    let mut record = result?;
     record.recommendations.extend(applied.iter().map(|r| qsmxt_engine::recommendations::Recorded {
         finding: r.clone(), outcome: qsmxt_engine::recommendations::Outcome::Applied,
     }));
@@ -386,6 +394,8 @@ struct RunObserver<'a> {
     progress: &'a dyn Fn(&str),
     bar: Option<Box<dyn FnMut(usize, usize)>>,
     started: Option<Instant>,
+    /// The run's steps on its resource timeline.
+    timeline: crate::pipeline::resources::RunTimeline,
 }
 
 impl Observer for RunObserver<'_> {
@@ -394,11 +404,13 @@ impl Observer for RunObserver<'_> {
             StageEvent::Started(what) => {
                 (self.progress)(what);
                 self.started = Some(Instant::now());
+                self.timeline.step_started();
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
             }
             StageEvent::Cached => {}
             StageEvent::Finished(label) => {
                 self.bar = None;
+                self.timeline.step_finished(label);
                 if let Some(t) = self.started.take() {
                     log_step_done(label, t);
                 }

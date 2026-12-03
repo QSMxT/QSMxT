@@ -130,6 +130,7 @@ The echo fit's reliability map `R_0` is in the unwrap step's folder
 | `desc-segmentation_stats.tsv`, `desc-<map>_stats.png` | Cohort statistics and figures (`--do-analysis`) |
 | `prov/` | BIDS-Prov (BEP028) records of every step |
 | `workflow/` | Cached intermediates (removed by `--clean-intermediates`), and per run its methods text, a record of what each step did and why (`*_runrecord.json`) and its pipeline graph |
+| `workflow/<run>/resources.json`, `workflow/resources-<pid>.json` | The run's resource timeline (see [Resource timeline](#resource-timeline)) |
 | `slurm/` | Job scripts and their logs (`qsmxt slurm`) |
 | `sub-<X>/extra_files/` | DICOM series (`--export-dicom`), and the segmentation as a DICOM SEG on one of them (the magnitude, else χ, else another map). The export follows the run and a failure does not fail it, so the methods mention it only for runs that wrote series. A browser page writes no DICOM: it turns the setting off when it reads a settings file, and tells you |
 
@@ -154,6 +155,29 @@ refused, before anything is computed, with what differs; `--replace` removes its
 rewriting the paths its state files record so its runs stay cached. The names `steps`, `sweeps`
 and `compare` are reserved in the container. `--use-custom-masks '*'` (and the other
 bring-your-own options) never search QSMxT's own folders, these included.
+
+## Resource timeline
+
+While runs execute, QSMxT samples its process every second: its resident memory and the CPU cores
+it is using (the CPU time it used since the last sample, over the time between them). Each run's
+`workflow/<run>/resources.json` holds the samples and the run's steps as bands on one clock:
+
+```json
+{"interval_s": 1,
+ "samples": [{"t": 0.0, "rss_bytes": 2147483648, "cpu_cores": 7.6}, …],
+ "steps": [{"name": "Field map", "start": 12.3, "end": 19.9}, …]}
+```
+
+`t`, `start` and `end` are seconds since the run started, and a step's `name` is its stage's name
+as the log and the pipeline graph show it. Steps reused from an earlier run have no band.
+
+The samples are the whole process's, so they cannot be divided between runs processed at the
+same time. A run that had the process to itself (a SLURM job, a local run of one run at a time)
+has the samples of its time in its own file. A run that shared the process has none there:
+`"process_file"` names `workflow/resources-<pid>.json`, which holds every sample of that process
+(with no steps) on a clock starting when its first run started, and `"process_t0"` is when this
+run started on it. Memory and CPU are read on Linux; elsewhere they are `null`. Sampling runs in
+the background; it never fails a run, and its cost is negligible.
 
 ## Segmentation and per-structure statistics
 
