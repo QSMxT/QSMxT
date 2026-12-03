@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { isTuiEvent, parseEvent, type RunEvent, type RunStarted } from "./events.ts";
-import { endRun, liveState, recordPeak, reduceRun, startRun, type LiveRun, type ReduceCtx } from "./reducer.ts";
+import { endRun, liveState, recordPeak, reduceRun, startRun, type LiveRun } from "./reducer.ts";
 import { datasetState, type DatasetModel } from "./dataset.ts";
 import { indexSteps, runStatus, statusText, type RunState } from "./types.ts";
 
@@ -14,11 +14,11 @@ function events(name: string): RunEvent[] {
 }
 
 /** Folds a whole log: its run_started first, then everything else. */
-function follow(name: string, id = "r1", ctx: ReduceCtx = {}): LiveRun {
+function follow(name: string, id = "r1"): LiveRun {
   const list = events(name);
   const start = list.find((e) => e.event === "run_started") as RunStarted;
-  const run = startRun(id, start, ctx);
-  for (const e of list) if (e !== start) reduceRun(run, e, ctx);
+  const run = startRun(id, start);
+  for (const e of list) if (e !== start) reduceRun(run, e);
   return run;
 }
 
@@ -66,20 +66,16 @@ test("a run stopped part-way (no run_finished): running until its process ends, 
   assert.equal(endRun(run, false), false);
 });
 
-test("cached steps: their outputs from the ctx (until events list them), and their earlier time", () => {
-  const asked: string[] = [];
-  const ctx: ReduceCtx = { cached: (deriv, r, step) => (asked.push(`${deriv}|${step}`), { outputs: [{ run: r, step, path: `${deriv}/${r}_${step}.nii.gz`, kind: "mask", label: step, units: null, published: false }], seconds: 4 }) };
-  const run = follow("cached", "r1", ctx);
-  const s = liveState(run);
-  const cached = s.steps.filter((x) => x.cached);
-  assert.ok(cached.length > 0);
-  assert.ok(cached.every((x) => x.seconds === 0 && x.was === 4));
-  assert.equal(asked.length, cached.length);
-  // v1's step_cached lists its outputs: the ctx is not asked.
+test("cached steps: their outputs and earlier time from the event (protocol v1)", () => {
   const r2 = startRun("r2", { event: "run_started", time: 0, bids_dir: "/data/d", output_dir: "/data/d/derivatives/qsmxt", runs: ["a"] });
-  reduceRun(r2, parseEvent({ event: "step_cached", run: "a", step: "mask", label: "Mask", outputs: [{ path: "/data/d/m.nii.gz", step: "mask", kind: "mask", label: "Mask", published: false }], seconds_when_computed: 7, time: 1 })!, { cached: () => { throw new Error("asked"); } });
-  assert.equal(liveState(r2).outputs[0].path, "/data/d/m.nii.gz");
-  assert.equal(liveState(r2).steps[0].was, 7);
+  reduceRun(r2, parseEvent({ event: "step_cached", run: "a", step: "mask", label: "Mask", outputs: [{ path: "d/m.nii.gz", step: "mask", kind: "mask", label: "Mask", published: false }], seconds_when_computed: 7, time: 1 }, (p) => `/data/${p}`)!);
+  const s = liveState(r2);
+  assert.equal(s.outputs[0].path, "/data/d/m.nii.gz");
+  assert.equal(s.steps[0].was, 7);
+  assert.equal(s.steps[0].seconds, 0);
+  // An older QSMxT's step_cached (no outputs): the step, cached, nothing guessed.
+  const old = follow("cached");
+  assert.ok(liveState(old).steps.some((x) => x.cached));
 });
 
 test("a sweep: one section per variant, its events told apart by output_dir", () => {

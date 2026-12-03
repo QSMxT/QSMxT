@@ -26,6 +26,7 @@ export function nativeBackend(link: NativeLink, hello: Hello): Backend {
     },
     adopt: (proc, output, size, event) => new NativeProcess(link, { args: [], env: {}, cwd: "/data", pty: false, output, size, event, adopt: proc }),
     loginShell: policy?.shell === "full" ? (output, size) => new NativeProcess(link, { args: [], env: {}, cwd: "/data", pty: true, output, size, shell: true }) : undefined,
+    call: ((method: string, ...params: unknown[]) => link.call(method, params[0])) as Backend["call"],
     slice: (path, plane, fraction, mask, outline) => link.slice(path, plane, fraction, mask, outline),
     readFresh: (path) => link.read(path),
     putFile: (abs, file) => link.putFile(abs, file),

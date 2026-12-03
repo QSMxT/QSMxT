@@ -4,19 +4,11 @@
  * its events are told apart into by `output_dir`. Its own view of itself (`liveState`) and a
  * dataset's view with it laid over the results on disk (dataset.ts) are both read from it.
  *
- * Deterministic and DOM-free (tested with node:test on recorded event logs). The one thing it
- * reads from outside is `ctx`: a folder's name, and a cached step's outputs while QSMxT's
- * `step_cached` does not list them (protocol v1 does).
+ * Deterministic and DOM-free (tested with node:test on recorded event logs). Everything it needs
+ * is in the events (protocol v1: `step_cached` lists its outputs; names come with `run_started`).
  */
 import type { RunEvent, RunStarted } from "./events.ts";
-import type { Finished, Output, RunState } from "./types.ts";
-
-export interface ReduceCtx {
-  /** A results folder's display name (a variant's), if it has one. */
-  name?(deriv: string): string | undefined;
-  /** A cached step's outputs and how long it took when it ran (until events carry them). */
-  cached?(deriv: string, run: string, step: string): { outputs: Output[]; seconds?: number };
-}
+import type { Finished, RunState } from "./types.ts";
 
 export interface LiveRun {
   /** Its id: the event's `run_id` (v1), else the follower's. */
@@ -38,13 +30,13 @@ export interface LiveRun {
 }
 
 /** A run from its `run_started`. */
-export function startRun(id: string, start: RunStarted, ctx: ReduceCtx = {}): LiveRun {
+export function startRun(id: string, start: RunStarted): LiveRun {
   const runs = [...start.runs];
   const memory = start.memory_bytes;
   const bidsDir = start.bids_dir;
   const variants = start.sweep?.variants ?? [];
   const part = (deriv: string, name: string | undefined, plans: RunState["plans"]): RunState => ({
-    bidsDir, outputDir: deriv, runs: [...runs], steps: [], outputs: [], warnings: [], memory, plans, variant: ctx.name?.(deriv) ?? name,
+    bidsDir, outputDir: deriv, runs: [...runs], steps: [], outputs: [], warnings: [], memory, plans, variant: name,
   });
   if (variants.length) {
     return { id, bidsDir, outputDir: variants[0].output_dir, runs, sweep: true, parts: variants.map((v) => part(v.output_dir, v.name, v.plans)), memory, warnings: [], version: 0 };
@@ -72,7 +64,7 @@ function open(p: RunState, run: string, step: string) {
 }
 
 /** Folds `e` into `run`. Returns whether anything changed. */
-export function reduceRun(run: LiveRun, e: RunEvent, ctx: ReduceCtx = {}): boolean {
+export function reduceRun(run: LiveRun, e: RunEvent): boolean {
   if (run.finished && e.event !== "run_finished") return false;
   const p = partOf(run, e.output_dir);
   switch (e.event) {
@@ -84,7 +76,7 @@ export function reduceRun(run: LiveRun, e: RunEvent, ctx: ReduceCtx = {}): boole
       break;
     case "step_cached": {
       if (!p) return false;
-      const found = e.outputs ? { outputs: e.outputs, seconds: e.seconds_when_computed } : ctx.cached?.(p.outputDir, e.run, e.step) ?? { outputs: [] };
+      const found = { outputs: e.outputs ?? [], seconds: e.seconds_when_computed };
       p.steps.push({ run: e.run, step: e.step, label: e.label ?? e.step, started: e.time, cached: true, seconds: 0, was: found.seconds, short: e.short });
       for (const o of found.outputs) if (!p.outputs.some((x) => x.path === o.path)) p.outputs.push({ ...o, run: o.run || e.run });
       break;

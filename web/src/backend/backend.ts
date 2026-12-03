@@ -4,6 +4,7 @@
  * page asks the back end for a process, a slice, a policy answer.
  */
 import type { NativeSlice } from "../qsmxt/native.ts";
+import type { Call } from "./api.ts";
 
 /** A running `qsmxt` (or shell): WasiProcess and NativeProcess both. */
 export interface QsmxtProcess {
@@ -67,6 +68,9 @@ export interface Backend {
   readFresh?(path: string): Promise<Uint8Array>;
   /** Uploads a file to the server (natively; in the browser the Vfs is written). */
   putFile?(abs: string, file: File): Promise<void>;
+  /** A protocol v1 request: natively the server answers it in-process; in the browser one
+   * `qsmxt serve` does (the query methods). */
+  readonly call: Call;
   /** Runs are jobs of their own (natively every run is detached on the server). */
   readonly runsAsJobs: boolean;
   /** The files are the server's (natively): nothing is stored in the browser, nothing linked, and

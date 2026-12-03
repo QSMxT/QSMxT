@@ -7,7 +7,7 @@
  */
 import { Gunzip } from "fflate";
 import type { View } from "../app/viewers.ts";
-import { customMasks, runResults } from "./datamodel.ts";
+import { customMasks } from "./datamodel.ts";
 import { echoOf as echoNumber, runFolder } from "../model/bids.ts";
 import { tableUi, type TableUi } from "../store/ui.ts";
 import type { ValidateReport } from "./recognise.ts";
@@ -23,6 +23,8 @@ type Run = ValidateReport["runs"][number];
 export { tableUi, type TableUi };
 
 export interface DatasetViewHost {
+  /** Each run's result in the plain results folder (QSMxT's status). */
+  results?(): Map<string, "done" | "failed">;
   /** The table's state, kept by the host across tables (else its own). */
   ui?: TableUi;
   vfs: Vfs;
@@ -227,19 +229,13 @@ export class DatasetView implements View {
     void this.addHeaders();
   }
 
-  /** The results folder, when there is one. */
-  private get deriv(): string | undefined {
-    const d = `${this.bids}/derivatives/qsmxt`;
-    return this.host.vfs.exists(d) ? d : undefined;
-  }
-
   /** The table (the Dataset view's runs table). */
   tableOnly(): HTMLElement {
     return this.body;
   }
 
   private buildRows(): Row[] {
-    const results = this.deriv ? runResults(this.host.vfs, this.deriv) : new Map();
+    const results = this.host.results?.() ?? new Map<string, "done" | "failed">();
     const masks = customMasks(this.host.vfs, this.bids);
     return this.report.runs.map((run) => {
       const tokens = run.key.split("_");
@@ -292,7 +288,7 @@ export class DatasetView implements View {
    * selection, ticks, filters, sort and the headers already read stay.
    */
   rerender(): void {
-    const results = this.deriv ? runResults(this.host.vfs, this.deriv) : new Map();
+    const results = this.host.results?.() ?? new Map<string, "done" | "failed">();
     const masks = customMasks(this.host.vfs, this.bids);
     for (const r of this.rows) {
       r.results = results.get(r.run.key);

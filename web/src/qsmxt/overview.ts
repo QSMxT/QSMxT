@@ -8,6 +8,7 @@ import { capabilitySummary } from "./capabilities.ts";
 import { ReadmePanel } from "./readme.ts";
 import { clock, differsOf, whenRan, type Recon } from "./recon.ts";
 import type { ValidateReport } from "./recognise.ts";
+import type { SettingDiff } from "../protocol/index.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { seconds } from "./runtabs.ts";
 import type { Vfs } from "./vfs.ts";
@@ -24,7 +25,8 @@ function button(label: string, title: string, run: (b: HTMLButtonElement) => voi
 
 export interface OverviewHost {
   vfs: Vfs;
-  quiet(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** The settings a configuration changes from QSMxT's defaults (`pipelines.diff`). */
+  diff(config: string): Promise<SettingDiff[]>;
   note(text: string): void;
   canWrite: boolean;
   /** The Data tab on the inputs, or on a reconstruction. */
@@ -102,7 +104,7 @@ export class OverviewPanel {
     const body = el("div", "timeline-body");
     box.append(head, body);
     body.append(el("p", "muted", "Reading the run times…"));
-    void Promise.all(this.recons.map((r) => whenRan(this.host.vfs, r.deriv, r.seconds))).then((whens) => {
+    void Promise.resolve(this.recons.map((r) => whenRan(r))).then((whens) => {
       const known = whens.map((w, i) => [w, this.recons[i]] as const).filter(([w]) => !!w) as [NonNullable<(typeof whens)[number]>, Recon][];
       if (!known.length) return body.replaceChildren(el("p", "muted", "No run times recorded."));
       const t0 = Math.min(...known.map(([w]) => w.start));
@@ -162,11 +164,10 @@ export class OverviewPanel {
       if (r.running) runs.append(" ", el("span", "running-note", "running"));
       else if (r.failed) runs.append(" ", el("span", "bad", `${r.failed} failed`));
       const last = el("td", "muted", "");
-      void whenRan(this.host.vfs, r.deriv, r.seconds).then((w) => {
-        last.textContent = w ? `${clock(w.end)}${w.approx ? " approx." : ""}` : "";
-      });
+      const w = whenRan(r);
+      last.textContent = w ? `${clock(w.end)}${w.approx ? " approx." : ""}` : "";
       const differs = el("td", "muted", "…");
-      void differsOf(this.host.quiet, this.host.vfs, r.deriv).then((d) => {
+      void differsOf(this.host.diff, r).then((d) => {
         if (!d) return (differs.textContent = "");
         differs.textContent = r.axes ?? (d.length ? `${d.length} setting${d.length === 1 ? "" : "s"}` : "none");
         differs.title = d.map((x) => `${x.label}: ${x.from} → ${x.to}`).join("\n");

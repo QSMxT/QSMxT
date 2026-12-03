@@ -3,7 +3,7 @@
  * threads), in an xterm.js terminal, with the files at /data in an explorer and NiiVue tabs, all
  * in a docking layout (dock.ts).
  */
-import { datasetOf, resultsSources, variantName, variantOf, setRunningProbe } from "./datamodel.ts";
+import { datasetOf, variantOf } from "./datamodel.ts";
 import { setRealRoot, shownPaths } from "../app/paths.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ILink } from "@xterm/xterm";
@@ -28,7 +28,8 @@ import type { Spawn } from "./mask/server.ts";
 import { DataStore, storageUse } from "./persist.ts";
 import { niftiOf, Recogniser, type QuietResult } from "./recognise.ts";
 import { overlayKind } from "./outputs.ts";
-import { cachedStep, datasetFromDisk, resultsFromDisk } from "./results.ts";
+import { datasetState as resultsState, folderState } from "../model/results.ts";
+import { fromPage, toPage, type ApiError, type PipelineDetail, type PipelineRef } from "../protocol/index.ts";
 import { gb, lineOf, MEMORY_WARN_BYTES, planOf, splitScript, splittable } from "./split.ts";
 import { RunView, runStatus, type RunState, type RunViewHost, type ViewModel } from "./runview.ts";
 import { AppStore, type LiveInfo } from "../store/app.ts";
@@ -43,7 +44,7 @@ import { PipelineView } from "./pipelineview.ts";
 import type { MenuEntry } from "./runhead.ts";
 import { stopAndClose } from "./jobs.ts";
 import { PipelinesPanel } from "./pipelinespanel.ts";
-import { sampleProcess, workflowDir } from "./resources.ts";
+import { sampleProcess } from "./resources.ts";
 import { QuietServer } from "./quietserver.ts";
 import { DatasetsView } from "./datasets.ts";
 import { TuiPreviewView, type TuiPreview } from "./tuipreview.ts";
@@ -133,7 +134,7 @@ vfs.mkdirp("/home/qsmxt");
 vfs.mkdirp("/cache/models");
 
 /** Where QSMxT runs (backend/): natively on the server, else in this browser. */
-const backend: Backend = nativeLink && nativeHello ? nativeBackend(nativeLink, nativeHello) : wasiBackend(vfs, () => module, () => host);
+const backend: Backend = nativeLink && nativeHello ? nativeBackend(nativeLink, nativeHello) : wasiBackend(vfs, () => module, () => host, () => environment());
 const downloadsOff = !backend.canDownload;
 const uploadsOff = !backend.canUpload;
 if (downloadsOff) document.body.classList.add("no-download");
@@ -396,11 +397,13 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     canWrite: !uploadsOff,
-    quiet: (args, urgent) => quietShow(args, urgent),
+    show: (pipeline, dataset, run, urgent) => pipelineShow(pipeline, dataset, run, urgent),
+    diff: (config) => backend.call("pipelines.diff", { a: { by: "name", name: "qsmxt-defaults" }, b: { by: "file", path: fromPage(config) }, dataset: null }),
+    call: backend.call,
+    results: (bids) => app.listOf(bids),
     command: (line) => command(line),
     deleteData: (path) => void deleteData(path),
     refresh: (bids) => { app.refresh(bids); viewDataset(bids); datasetsSoon(); welcome.refresh(); },
-    quietOnce: (args) => quiet(args),
     noteAction: (text, label, run) => toast(text, "info", { label, run }),
     tuiOn: (bids, runs) => tuiOn({ ...chooseIn(bids), include: runs }),
     deleteRunResults: (deriv, run) => deleteRunResults(deriv, run),
@@ -430,10 +433,17 @@ const nativeSlicer = backend.slice;
  * tabs subscribe to it.
  */
 const app = new AppStore(
-  { name: (deriv) => variantName(vfs, deriv), cached: (deriv, run, step) => cachedStep(vfs, deriv, run, step) },
   {
-    dataset: (bids, running) => datasetFromDisk(vfs, bids, inputsOf(bids), undefined, running).state,
-    folder: (deriv) => resultsFromDisk(vfs, deriv),
+    async dataset(bids) {
+      const list = await backend.call("results.list", { dataset: fromPage(bids) }).catch(() => undefined);
+      const details = await Promise.all((list?.reconstructions ?? []).map((r) => backend.call("results.get", { folder: r.folder, runs: null }).catch(() => undefined)));
+      return { state: resultsState(list, details, bids, inputsOf(bids)), list };
+    },
+    async folder(deriv, bids) {
+      const detail = await backend.call("results.get", { folder: fromPage(deriv), runs: null });
+      return folderState(detail, bids);
+    },
+    list: (bids) => backend.call("results.list", { dataset: fromPage(bids) }),
   },
 );
 
@@ -454,7 +464,17 @@ function viewModel(key: string): ViewModel {
 /** Each open Dataset tab's view, and what its model was read from (its folders and runs). */
 const openDatasets = new Map<string, RunView>();
 const datasetSigs = new Map<string, string>();
-const datasetSig = (bids: string) => `${resultsSources(vfs, bids).map((x) => x.deriv).join("|")}#${inputsOf(bids).join()}`;
+const datasetSig = (bids: string) => `${resultsFolders(bids).join("|")}#${inputsOf(bids).join()}`;
+
+/** A dataset's results folders as its files show them (their names only: QSMxT says what they hold). */
+function resultsFolders(bids: string): string[] {
+  const out: string[] = [];
+  if (vfs.exists(`${bids}/derivatives/qsmxt`)) out.push(`${bids}/derivatives/qsmxt`);
+  try {
+    for (const [name, node] of vfs.list(`${bids}/derivatives/qsmxt-variants`)) if (node.kind === "dir" && node.children.size) out.push(name);
+  } catch {}
+  return out;
+}
 
 /** The dataset's model read again when its folders or runs changed since it was read. */
 function refreshIfChanged(bids: string): void {
@@ -471,7 +491,7 @@ function refreshIfChanged(bids: string): void {
  * `source`: the results set to open on (else the one written last); "" for no particular one.
  * `run`: the run to show.
  */
-function viewDataset(bids: string, run?: string, source?: string): void {
+function viewDataset(bids: string, run?: string, source?: string, justRead = false): void {
   const id = AppStore.datasetKey(bids);
   const open = openDatasets.get(bids);
   if (open && dock.has(id)) {
@@ -482,9 +502,12 @@ function viewDataset(bids: string, run?: string, source?: string): void {
     return;
   }
   const name = bids.replace(/^\/data\/?/, "");
-  const known = app.datasets.has(bids);
-  app.dataset(bids);
-  if (known) app.refresh(bids);
+  // Its results as QSMxT reports them, first (once; then read again in the background).
+  if (!app.loaded.has(bids)) {
+    void app.load(bids).then(() => viewDataset(bids, run, source, true));
+    return;
+  }
+  if (!justRead) void app.refresh(bids);
   datasetSigs.set(bids, datasetSig(bids));
   if (!app.state(id)?.runs.length) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
   const view = new RunView(resultsHost(), viewModel(id));
@@ -1105,45 +1128,21 @@ function quiet(args: string[]): Promise<QuietResult> {
 }
 
 /**
- * `qsmxt pipelines show` for the Dataset view (each reconstruction's settings, the Pipeline tab):
- * natively a few at once (each its own process), apart from the recogniser's queue; `urgent` ones
- * (the tab in front) go first. Answers are kept for the session, by the arguments and the
- * configuration file's time.
+ * `pipelines.show` for the Dataset view and the Pipelines tabs: answers kept for the session, by
+ * the request and the configuration file's time (natively answered in-process; in the browser by
+ * `qsmxt serve`, one at a time). `urgent`: the tab in front (natively every request goes at once).
  */
-const showCache = new Map<string, Promise<QuietResult>>();
-const showWaiting: { urgent: boolean; start: () => void }[] = [];
-let showRunning = 0;
-function quietShow(args: string[], urgent = false): Promise<QuietResult> {
-  const file = args.find((a) => a.endsWith(".toml"));
-  const key = `${args.join("\u0000")}@${file ? vfs.lookup(file)?.mtime ?? "" : ""}`;
+const showCache = new Map<string, Promise<PipelineDetail>>();
+function pipelineShow(pipeline: PipelineRef, dataset: string | undefined, run: string | undefined, _urgent = false): Promise<PipelineDetail> {
+  const file = pipeline.by === "file" ? toPage(pipeline.path) : undefined;
+  const params = { pipeline, dataset: dataset ? fromPage(dataset) : null, run: dataset ? run ?? null : null };
+  const key = `${JSON.stringify(params)}@${file ? vfs.lookup(file)?.mtime ?? "" : ""}`;
   const known = showCache.get(key);
-  if (known) {
-    // Asked again in front: ahead of the background ones still waiting.
-    if (urgent) {
-      const i = showWaiting.findIndex((w) => (w as { key?: string }).key === key);
-      if (i > 0) showWaiting.unshift(...showWaiting.splice(i, 1));
-    }
-    return known;
-  }
-  if (backend.parallelChecks < 2) return quiet(args);
-  const limit = backend.parallelChecks;
-  const job = new Promise<QuietResult>((resolve) => {
-    const start = () => {
-      showRunning++;
-      void quietProcess(args, performance.now()).then((r) => {
-        showRunning--;
-        resolve(r);
-        showWaiting.shift()?.start();
-      });
-    };
-    const entry = { urgent, start, key };
-    if (showRunning < limit) start();
-    else if (urgent) showWaiting.unshift(entry);
-    else showWaiting.push(entry);
-  });
+  if (known) return known;
+  const job = backend.call("pipelines.show", params);
   showCache.set(key, job);
   // A failed answer is asked again next time.
-  void job.then((r) => { if (r.code !== 0) showCache.delete(key); });
+  job.catch(() => showCache.delete(key));
   return job;
 }
 
@@ -1325,6 +1324,21 @@ function runEnded(info: LiveInfo): void {
   }
 }
 
+// What QSMxT says of each dataset's results folders: asked again when runs end or files change
+// (at most once a second); the lists that show it follow.
+let relistTimer: ReturnType<typeof setTimeout> | undefined;
+function relistSoon(): void {
+  relistTimer ??= setTimeout(() => {
+    relistTimer = undefined;
+    for (const bids of app.lists.keys()) void app.relist(bids);
+  }, 1000);
+}
+app.listsChanged.subscribe(() => {
+  welcome.refresh();
+  datasets.soon();
+});
+recogniser.onUpdate(() => relistSoon());
+
 // Every change to the runs (batched per frame): the activity indicator, Welcome, and each run's end.
 let welcomeTimer: ReturnType<typeof setTimeout> | undefined;
 app.all.subscribe((changes) => {
@@ -1334,6 +1348,7 @@ app.all.subscribe((changes) => {
     welcomeTimer = undefined;
     welcome.refresh();
   }, 500);
+  if (changes.some((c) => c.kind === "finished" || c.kind === "started" || (c.kind === "event" && c.event.event === "run_done"))) relistSoon();
   for (const c of changes) {
     if (c.kind !== "finished") continue;
     const info = app.runs.get(c.runId);
@@ -1375,7 +1390,8 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
       // The TUI's events (told by their tag, never by their text).
       if (isTuiEvent(raw)) return followTui(json);
       emitted = true;
-      const event = parseEvent(raw as Record<string, unknown>);
+      // Data paths (protocol v1) as the page's; page paths (`/data/…`) as they are.
+      const event = parseEvent(raw as Record<string, unknown>, (p) => (p.startsWith("/") ? p : toPage(p)));
       if (!event) return;
       if (event.event === "run_started") {
         // Its log: its job's tab, else the terminal.
@@ -1406,7 +1422,6 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
 
 /** After a process ends: the explorer, and the NIfTI files it wrote when no run tab shows them. */
 // What the page knows of runs going: the folders of the runs it follows, for every list's status.
-setRunningProbe((deriv) => app.writing(deriv));
 
 /** Each run process's own run (its follower's), for its memory samples and peak. */
 const processRuns = new WeakMap<QsmxtProcess, LiveRun>();
@@ -1578,11 +1593,12 @@ async function command(line: string): Promise<number | undefined> {
  * and over several runs, a process per run with one run view (split.ts).
  */
 async function runQsmJob(args: string[], line: string): Promise<number | undefined> {
-  let refused = "";
-  const plan = await planOf(args, quiet, vfs, (error) => { refused = error; });
-  // A named variant holding results made with other settings: replace them, or keep both.
-  const clash = refused.match(/Variant '([^']+)' holds results made with other settings( \((.*)\))?/);
-  if (!plan && clash) return variantClash(args, clash[1], clash[3]);
+  let refused: ApiError | undefined;
+  const plan = await planOf(args, quiet, vfs, (_error, code) => { refused = code; });
+  // A named variant holding results made with other settings: replace them, or keep both
+  // (QSMxT's error code says so, and the next free name).
+  const clash = refused as ApiError | undefined;
+  if (!plan && clash?.code === "variant_settings_differ") return variantClash(args, clash);
   if (!plan) return jobs.run(line);
   // Natively, QSMxT runs the runs itself, several at once as memory allows: one process.
   if (backend.runsAsJobs) return jobs.run(line);
@@ -1600,26 +1616,14 @@ async function runQsmJob(args: string[], line: string): Promise<number | undefin
   return jobs.run(line, script, `QSM run: ${plan.runs.length} runs`);
 }
 
-/** A name's slug, as QSMxT makes it (`saved_pipeline::slug`). */
-function slugOf(name: string): string {
-  let s = "";
-  for (const ch of name.trim().toLowerCase()) {
-    const c = /[a-z0-9._-]/.test(ch) ? ch : "-";
-    if (!(c === "-" && s.endsWith("-"))) s += c;
-  }
-  return s.replace(/^[^a-z0-9]+/, "").replace(/-+$/, "");
-}
-
 /**
  * `qsmxt run … --variant` refused: the variant holds results made with other settings. As the
  * TUI asks: Replace results (`--replace`), Keep both (a new variant "<name> (2)", the next free
  * number), or Cancel.
  */
-async function variantClash(args: string[], slug: string, differs?: string): Promise<number | undefined> {
-  const bids = args[1];
-  const base = vfs.exists(`${bids}/derivatives/qsmxt-variants`) ? bids : args[2] && !args[2].startsWith("-") ? args[2] : bids;
-  const container = `${base}/derivatives/qsmxt-variants`;
-  const name = variantName(vfs, `${container}/${slug}`) ?? slug;
+async function variantClash(args: string[], clash: Extract<ApiError, { code: "variant_settings_differ" }>): Promise<number | undefined> {
+  const name = clash.name;
+  const differs = clash.differences.map((d) => `${d.label}: ${d.from} → ${d.to}`).join("; ");
   const choice = await askChoice(`${name}'s results were made with different settings${differs ? ` (${differs})` : ""}.`, [
     { label: "Replace results", value: "replace" as const, danger: true },
     { label: "Keep both", value: "both" as const },
@@ -1636,12 +1640,7 @@ async function variantClash(args: string[], slug: string, differs?: string): Pro
     if (args[i].startsWith("--variant=")) continue;
     rest.push(args[i]);
   }
-  let variant = name;
-  if (choice === "both") {
-    let n = 2;
-    while (vfs.exists(`${container}/${slugOf(`${name} (${n})`)}`)) n++;
-    variant = `${name} (${n})`;
-  }
+  const variant = choice === "both" ? clash.next_free.name : name;
   const next = ["qsmxt", ...rest, "--variant", variant, ...(choice === "replace" ? ["--replace"] : [])];
   return command(next.map((w) => quote(w)).join(" "));
 }
@@ -1829,7 +1828,7 @@ function showPipeline(p: { key: string; arg: string; name: string; dataset?: str
     dock.focus(id);
     return;
   }
-  const view = new PipelineView({ quiet, note: (text) => toast(text, "info"), actions }, p.arg, p.dataset, p.unavailable);
+  const view = new PipelineView({ show: (pipeline, dataset, run) => pipelineShow(pipeline, dataset, run, true), note: (text) => toast(text, "info"), actions }, p.arg, p.dataset, p.unavailable);
   dock.open({
     id, title: `Pipeline · ${p.name}`, tooltip: `${p.name}${p.dataset ? ` (${p.dataset})` : ""}`, preview: !pin, position: dock.mainPosition(),
     view: { element: view.element },
@@ -1870,9 +1869,11 @@ async function stopUsersOf(path: string, inside: (p: string | undefined) => bool
 /** "Delete this run's results…": run `run`'s outputs in results folder `deriv` and its workflow
  * folder, asking first with their size. */
 async function deleteRunResults(deriv: string, run: string): Promise<void> {
-  const state = resultsFromDisk(vfs, deriv);
-  const files = new Set<string>((state?.outputs ?? []).filter((o) => o.run === run && o.published).map((o) => o.path));
-  const work = workflowDir(vfs, deriv, run);
+  // What QSMxT says the run made there (its published outputs) and its workflow folder.
+  const detail = await backend.call("results.get", { folder: fromPage(deriv), runs: [run] }).catch(() => undefined);
+  const mine = detail?.runs.find((r) => r.key === run);
+  const files = new Set<string>((mine?.outputs ?? []).filter((o) => o.published).map((o) => toPage(o.path)));
+  const work = mine?.workflow_dir ? toPage(mine.workflow_dir) : undefined;
   let bytes = 0;
   for (const f of files) bytes += (vfs.lookup(f) as { size?: number } | undefined)?.size ?? 0;
   if (work) bytes += bytesUnder(work);
@@ -1962,6 +1963,7 @@ const pipelinesHost: PipelinesHost = {
   changed: () => datasetsSoon(),
 };
 const datasets = new DatasetsView({
+  results: (bids) => app.listOf(bids),
   vfs, recogniser, guide, pipelines: pipelinesHost, tuiRunning: () => shell.tuiRunning,
   viewResults: (deriv, run) => viewResults(deriv, run),
   openFile: (path) => openFile(path),
@@ -2169,6 +2171,7 @@ $("#tui-settings").addEventListener("click", (event) => {
 });
 
 const welcome = new Welcome({
+  results: (bids) => app.listOf(bids),
   example: () => $<HTMLButtonElement>("#example").click(),
   uploadFiles: () => uploadInput.click(),
   uploadFolder: () => folderInput.click(),

@@ -5,31 +5,25 @@
  * the settings it changes from QSMxT's defaults.
  */
 import { graphElement, methodsElement } from "./runtabs.ts";
+import { fromPage, type PipelineDetail, type PipelineRef } from "../protocol/index.ts";
+
+/** A pipeline as `pipelines show` took it: a configuration file (a page path), else a name. */
+export function pipelineRef(arg: string): PipelineRef {
+  return /\.toml$/.test(arg) ? { by: "file", path: fromPage(arg) } : { by: "name", name: arg };
+}
 import type { MenuEntry } from "./runhead.ts";
 import { el } from "../app/dom.ts";
 
 
 /** `qsmxt pipelines show --json`. */
-export interface PipelineDetails {
-  name: string;
-  id: string;
-  kind: "builtin" | "toolbox" | "saved" | "dataset";
-  description: string;
-  toolbox: string | null;
-  source: string | null;
-  note: string | null;
-  path: string | null;
-  settings_differing_from_defaults: { path: string; label: string; from: string; to: string }[];
-  planned_on: "typical scan" | { run: string };
-  methods: string;
-  graph_svg: string;
-}
+/** `pipelines.show`'s answer (PROTOCOL.md §7). */
+export type PipelineDetails = PipelineDetail;
 
-const KIND: Record<PipelineDetails["kind"], string> = { builtin: "Built in", toolbox: "Toolbox", saved: "Saved", dataset: "Dataset copy" };
+const KIND: Record<PipelineDetails["kind"], string> = { built_in: "Built in", toolbox: "Toolbox", saved: "Saved" };
 
 export interface PipelineViewHost {
-  /** `qsmxt <args>`, quietly. */
-  quiet(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** `pipelines.show`: a pipeline (by name, or its file), planned on a dataset's run. */
+  show(pipeline: PipelineRef, dataset: string | undefined, run: string | undefined): Promise<PipelineDetail>;
   note(text: string): void;
   /** The pipeline's actions (Open in TUI, Run on…, Duplicate, Export…), their menu at `anchor`. */
   actions(anchor: HTMLElement): MenuEntry[];
@@ -64,11 +58,9 @@ export class PipelineView {
   }
 
   private async load(): Promise<void> {
-    const r = await this.host.quiet(["pipelines", "show", this.arg, "--json", ...(this.bids ? ["--bids", this.bids] : []), ...(this.bids && this.options.run ? ["--run", this.options.run] : [])]);
     let d: PipelineDetails;
     try {
-      if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim().split("\n").pop() || "qsmxt pipelines show failed");
-      d = JSON.parse(r.stdout) as PipelineDetails;
+      d = await this.host.show(pipelineRef(this.arg), this.bids, this.bids ? this.options.run : undefined);
     } catch (error) {
       const retry = el("button", "run-head-button", "Retry");
       retry.type = "button";
@@ -90,7 +82,7 @@ export class PipelineView {
     const actions = el("div", "pipeline-view-actions");
     // A saved pipeline's (or a dataset's copy's) actions.
     const wanted = ["Open in TUI", "Run on…", "Duplicate…", "Export"];
-    for (const [label, run, opts] of !o.title && (d.kind === "saved" || d.kind === "dataset") ? this.host.actions(actions) : []) {
+    for (const [label, run, opts] of !o.title && d.kind === "saved" ? this.host.actions(actions) : []) {
       if (!run || !wanted.includes(label)) continue;
       const b = el("button", "run-head-button", label);
       b.type = "button";
@@ -110,12 +102,12 @@ export class PipelineView {
     const facts = [d.toolbox && `Reproduces ${d.toolbox}`, d.source && `Source: ${d.source}`, d.note, d.path && `File: ${d.path}`].filter((x): x is string => !!x);
     for (const f of facts) head.append(el("p", "muted pipeline-view-fact", f));
     if (this.unavailable) head.append(el("p", "pipelines-unavailable", this.unavailable));
-    const on = typeof d.planned_on === "string" ? `Planned on a ${d.planned_on}` : `Planned on ${d.planned_on.run.replace(/_/g, " · ")}`;
+    const on = d.planned_on.on === "typical_scan" ? "Planned on a typical scan" : `Planned on ${d.planned_on.run.replace(/_/g, " · ")}`;
 
     // Settings that differ from QSMxT's defaults.
     const settings = el("section", "pipeline-view-settings");
     settings.append(el("h3", "", o.title ? "Settings (vs QSMxT defaults)" : "Settings that differ from QSMxT defaults"));
-    if (!d.settings_differing_from_defaults.length) settings.append(el("p", "muted", d.kind === "builtin" || o.title ? "None: QSMxT's defaults throughout." : "None."));
+    if (!d.settings_differing_from_defaults.length) settings.append(el("p", "muted", d.kind === "built_in" || o.title ? "None: QSMxT's defaults throughout." : "None."));
     else {
       const table = el("table", "pipeline-view-table");
       const hr = table.createTHead().insertRow();

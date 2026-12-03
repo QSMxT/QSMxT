@@ -6,7 +6,9 @@
  */
 import type { DataCard } from "./guide.ts";
 import type { Found, Pending } from "./recognise.ts";
-import { datasetOf, reconProgress, resultsSources, variantName } from "./datamodel.ts";
+import { datasetOf } from "./datamodel.ts";
+import { reconProgress } from "./recon.ts";
+import { toPage, type ResultsList } from "../protocol/index.ts";
 import type { Vfs } from "./vfs.ts";
 import { el } from "../app/dom.ts";
 
@@ -15,6 +17,8 @@ export interface WelcomeHost {
   vfs?: Vfs;
   /** The datasets running now (their cards say so). */
   processing?(): Set<string>;
+  /** What QSMxT says of a dataset's results folders (`results.list`), as last asked. */
+  results?(bids: string): ResultsList | undefined;
   /** What the intro says (the native back end says where QSMxT runs). */
   intro?: string;
   example(): void;
@@ -263,9 +267,10 @@ export class Welcome {
     const open = this.expanded.get(dataset) ?? (this.datasetCount <= 3);
     const cards = results.map((r) => ({ found: r, card: this.host.card(r) }));
     // Its reconstructions in one line: "QSMxT defaults ✓ · MEDI toolbox 3/4".
-    const summary = this.host.vfs ? resultsSources(this.host.vfs, dataset).map((src) => {
-      const p = reconProgress(this.host.vfs!, src.deriv, total);
-      return `${src.variant ?? "QSMxT results (unnamed)"} ${total && p.ok === total && !p.failed ? "✓" : p.text}`;
+    const list = this.host.results?.(dataset);
+    const summary = list ? list.reconstructions.map((r) => {
+      const p = reconProgress(r, total);
+      return `${r.name} ${total && p.ok === total && !p.failed ? "✓" : p.text}`;
     }).join(" · ") : `${results.length} results`;
     const toggle = el("button", "welcome-results-toggle", `${open ? "▾" : "▸"} ${summary}`);
     toggle.type = "button";
@@ -278,7 +283,7 @@ export class Welcome {
     if (!open) return box;
     for (const { found: r, card } of cards) {
       const row = el("div", "welcome-results-row");
-      const variant = this.host.vfs ? variantName(this.host.vfs, r.path) : undefined;
+      const variant = list?.reconstructions.find((x) => toPage(x.folder) === r.path)?.name;
       row.append(el("strong", "", variant ?? "QSMxT results"), el("span", "welcome-results-detail", card.detail));
       const actions = el("span", "welcome-results-actions");
       for (const a of card.actions) {

@@ -11,7 +11,9 @@ import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { shownPaths } from "../app/paths.ts";
 import { runMenu, type PipelinesHost } from "./pipelines.ts";
 import { runFolder } from "../model/bids.ts";
-import { customMasks, datasetOf, keyParts, reconProgress, resultsSources, runResults, type RunResult } from "./datamodel.ts";
+import { customMasks, datasetOf, keyParts } from "./datamodel.ts";
+import { reconProgress, runResultsOf } from "./recon.ts";
+import { toPage, type ResultsList } from "../protocol/index.ts";
 import type { DataCard, Guide } from "./guide.ts";
 import type { Found, Recogniser, ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
@@ -19,6 +21,8 @@ import { el } from "../app/dom.ts";
 
 
 export interface DatasetsHost {
+  /** What QSMxT says of a dataset's results folders (`results.list`), as last asked. */
+  results?(bids: string): ResultsList | undefined;
   vfs: Vfs;
   recogniser: Recogniser;
   guide: Guide;
@@ -199,12 +203,13 @@ export class DatasetsView {
     // Its reconstructions (the plain results and each variant), each with how many runs it has done.
     if (f.kind === "bids" && f.status === "done") {
       const total = f.report?.runs.length ?? 0;
-      for (const src of resultsSources(this.host.vfs, f.path)) {
-        const p = reconProgress(this.host.vfs, src.deriv, total);
-        const row = this.plainRow("", src.variant ?? "QSMxT results (unnamed)", p.text, () => this.host.viewResults(src.deriv), "variant");
+      for (const src of this.host.results?.(f.path)?.reconstructions ?? []) {
+        const p = reconProgress(src, total);
+        const deriv = toPage(src.folder);
+        const row = this.plainRow("", src.name, p.text, () => this.host.viewResults(deriv), "variant");
         row.classList.add("datasets-recon");
         if (p.running) row.classList.add("running");
-        row.title = `${src.variant ?? "QSMxT results (unnamed)"}: ${p.ok} of ${total} runs done${p.running ? ", running now" : p.failed ? `, ${p.failed} failed` : ""}\nClick: its images in the Dataset view`;
+        row.title = `${src.name}: ${p.ok} of ${total} runs done${p.running ? ", running now" : p.failed ? `, ${p.failed} failed` : ""}\nClick: its images in the Dataset view`;
         entry.append(row);
       }
     }
@@ -223,7 +228,7 @@ export class DatasetsView {
   /** A BIDS dataset's subjects, sessions and runs, as the filters leave them. */
   private subjects(bids: string, report: ValidateReport, results?: Found): HTMLElement {
     const box = el("div", "datasets-tree");
-    const done = results ? runResults(this.host.vfs, results.path) : new Map<string, RunResult>();
+    const done = results ? runResultsOf(this.host.results?.(bids), results.path) : new Map<string, "done" | "failed">();
     const masks = customMasks(this.host.vfs, bids);
     const needle = this.search.value.trim().toLowerCase();
     const keep = (r: Run) => (!needle || r.key.toLowerCase().includes(needle))
@@ -265,7 +270,7 @@ export class DatasetsView {
   }
 
   /** A subject's or run's row: Ctrl/Shift-click selects it, right-click (⋯) runs it. */
-  private row(id: string, label: string, detail: string, pick: Picked, open: () => void, twisty?: string, result?: RunResult, mask = false): HTMLElement {
+  private row(id: string, label: string, detail: string, pick: Picked, open: () => void, twisty?: string, result?: "done" | "failed", mask = false): HTMLElement {
     const row = el("div", `datasets-row${this.picked.has(id) ? " picked" : ""}`);
     const mark = el("span", `datasets-mark ${twisty ? "twisty" : "none"}`, twisty ?? "");
     const status = el("span", `datasets-glyph ${result ?? ""}`, result === "done" ? "✓" : result === "failed" ? "✗" : "");
@@ -313,7 +318,7 @@ export class DatasetsView {
 
   /** A run: its results, or its first magnitude image. */
   private openRun(bids: string, r: Run, results?: Found): void {
-    if (results && runResults(this.host.vfs, results.path).get(r.key) === "done") return this.host.viewResults(results.path, r.key);
+    if (results && runResultsOf(this.host.results?.(bids), results.path).get(r.key) === "done") return this.host.viewResults(results.path, r.key);
     const dir = runFolder(bids, r.key);
     const tokens = r.key.split("_").slice(0, -1);
     let first: string | undefined;

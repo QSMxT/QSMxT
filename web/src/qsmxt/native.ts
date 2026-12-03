@@ -13,6 +13,7 @@
  * over HTTP (`api/file`). URLs are relative, so the page works under a proxy's path.
  */
 import type { FileNode, Vfs } from "./vfs.ts";
+import { requestText, settle } from "../backend/api.ts";
 
 export interface Hello {
   qsmxt: "web";
@@ -113,6 +114,17 @@ export class NativeLink {
     return this.socket?.readyState === WebSocket.OPEN;
   }
 
+  /** A protocol v1 request (`{id, method, params}`): its result, or an ApiFailure. */
+  call(method: string, params?: unknown): Promise<unknown> {
+    const id = this.nextId++;
+    const text = requestText(id, method, params);
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve: (m) => settle(m, resolve, reject), reject });
+      if (this.up) this.socket!.send(text);
+      else this.queued.push(text);
+    });
+  }
+
   request(op: string, fields: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
     const id = this.nextId++;
     const text = JSON.stringify({ id, op, ...fields });
@@ -173,7 +185,9 @@ export class NativeLink {
       const p = this.pending.get(m.id);
       this.pending.delete(m.id);
       if (!p) return;
-      if (m.error) p.reject(new Error(String(m.error)));
+      // A v1 reply (`ok`) is settled by its caller.
+      if ("ok" in m) p.resolve(m);
+      else if (m.error) p.reject(new Error(String(m.error)));
       else p.resolve(m);
       return;
     }

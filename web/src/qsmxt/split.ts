@@ -10,6 +10,7 @@
 import { quote } from "./guide.ts";
 import type { JobScript } from "./jobs.ts";
 import type { Vfs } from "./vfs.ts";
+import type { ApiError } from "../protocol/index.ts";
 
 /** QSMxT's `run_plan` event. */
 export interface RunPlan {
@@ -42,20 +43,22 @@ export function splittable(args: string[]): boolean {
 }
 
 /** The plan of `qsmxt <args>` (a run), from a dry run with events; undefined when there is none. */
-export async function planOf(args: string[], quiet: (args: string[]) => Promise<{ code: number; stderr?: string }>, vfs: Vfs, failed?: (error: string) => void): Promise<RunPlan | undefined> {
+export async function planOf(args: string[], quiet: (args: string[]) => Promise<{ code: number; stderr?: string }>, vfs: Vfs, failed?: (error: string, code?: ApiError) => void): Promise<RunPlan | undefined> {
   const file = `/tmp/qsmxt-plan-${Date.now().toString(36)}.jsonl`;
   try {
     const result = await quiet([...args, "--dry", "--events", file]);
     if (result.code !== 0 || !vfs.exists(file)) {
       // Why it was refused: its run_finished's error, else the last line it wrote.
       let error = "";
+      let code: ApiError | undefined;
       try {
         for (const line of new TextDecoder().decode(await vfs.load(file)).split("\n")) {
-          const e = JSON.parse(line || "{}") as { event?: string; error?: string };
+          const e = JSON.parse(line || "{}") as { event?: string; error?: string; error_code?: ApiError };
           if (e.event === "run_finished" && e.error) error = e.error;
+          if (e.event === "run_finished" && e.error_code) code = e.error_code;
         }
       } catch {}
-      failed?.(error || (result.stderr ?? "").trim().split("\n").pop() || "");
+      failed?.(error || (result.stderr ?? "").trim().split("\n").pop() || "", code);
       return undefined;
     }
     // (Natively the file may not be in memory yet.)

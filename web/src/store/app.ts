@@ -7,8 +7,9 @@
  */
 import { datasetState, type DatasetModel } from "../model/dataset.ts";
 import type { RunEvent, RunStarted } from "../model/events.ts";
-import { endRun, liveState, recordPeak, reduceRun, startRun, type LiveRun, type ReduceCtx } from "../model/reducer.ts";
+import { endRun, liveState, recordPeak, reduceRun, startRun, type LiveRun } from "../model/reducer.ts";
 import type { RunState } from "../model/types.ts";
+import type { ResultsList } from "../protocol/index.ts";
 import { Feed } from "./store.ts";
 import { datasetUi, type DatasetUiState } from "./ui.ts";
 
@@ -35,10 +36,12 @@ export type Change =
   | { kind: "reloaded"; derivs?: string[] };
 
 export interface DiskSource {
-  /** A dataset's results on disk (`running`: whether a folder is written by a run going). */
-  dataset(bids: string, running: (deriv: string) => boolean): RunState;
-  /** One results folder on disk, undefined when it holds none. */
-  folder(deriv: string): RunState | undefined;
+  /** A dataset's results as QSMxT reports them (`results.list`, `results.get`), and the list. */
+  dataset(bids: string): Promise<{ state: RunState; list?: ResultsList }>;
+  /** One results folder's, undefined when it holds none. */
+  folder(deriv: string, bids: string): Promise<RunState | undefined>;
+  /** A dataset's results folders and their status alone (`results.list`). */
+  list(bids: string): Promise<ResultsList | undefined>;
 }
 
 /** How long after a run's end its folders are read back (its last files arriving first). */
@@ -53,7 +56,7 @@ export class AppStore {
   private readonly feeds = new Map<string, Feed<Change>>();
   private soloCount = 0;
 
-  constructor(private readonly ctx: ReduceCtx, private readonly disk: DiskSource) {}
+  constructor(private readonly disk: DiskSource) {}
 
   static datasetKey(bids: string): string {
     return `dataset:${bids}`;
@@ -88,23 +91,80 @@ export class AppStore {
     return [...this.runs.values()].filter((i) => !i.run.finished);
   }
 
-  /** The dataset's model, read from disk the first time. */
+  /** Each dataset's results folders and their status (`results.list`), as last asked. */
+  readonly lists = new Map<string, ResultsList>();
+  private readonly listing = new Map<string, Promise<ResultsList | undefined>>();
+
+  /** The dataset's results folders, as last known (asked again in the background, `fresh`). */
+  listOf(bids: string, fresh = false): ResultsList | undefined {
+    if (fresh || !this.lists.has(bids)) void this.relist(bids);
+    return this.lists.get(bids);
+  }
+
+  /** `results.list` again; its listeners (Welcome, the Datasets tab) told when it changed. */
+  relist(bids: string): Promise<ResultsList | undefined> {
+    const going = this.listing.get(bids);
+    if (going) return going;
+    const p = this.disk.list(bids).then((list) => {
+      this.listing.delete(bids);
+      const before = JSON.stringify(this.lists.get(bids) ?? null);
+      if (list) this.lists.set(bids, list);
+      else this.lists.delete(bids);
+      if (JSON.stringify(list ?? null) !== before) this.listsChanged.emit({ bids });
+      return list;
+    }, () => {
+      this.listing.delete(bids);
+      return undefined;
+    });
+    this.listing.set(bids, p);
+    return p;
+  }
+
+  /** A dataset's list of results folders changed. */
+  readonly listsChanged = new Feed<{ bids: string }>();
+
+  /** The dataset's model (empty until it has been read: `load`). */
   dataset(bids: string): DatasetModel {
     let m = this.datasets.get(bids);
     if (!m) {
-      m = { bids, saved: this.disk.dataset(bids, (d) => this.writing(d)), live: [], version: 0 };
+      m = { bids, saved: { bidsDir: bids, outputDir: `${bids}/derivatives/qsmxt`, runs: [], steps: [], outputs: [], warnings: [], saved: true, sources: [] }, live: [], version: 0 };
       this.datasets.set(bids, m);
     }
     return m;
   }
 
-  /** The dataset read again from disk (its folders changed); its runs going stay over it. */
-  refresh(bids: string): void {
-    const m = this.datasets.get(bids);
-    if (!m) return;
-    m.saved = this.disk.dataset(bids, (d) => this.writing(d));
-    m.version++;
-    this.emit(AppStore.datasetKey(bids), { kind: "reloaded" });
+  private readonly loading = new Map<string, Promise<void>>();
+
+  /** The dataset's model, read from QSMxT (once; `refresh` reads it again). */
+  async load(bids: string): Promise<DatasetModel> {
+    const known = this.datasets.get(bids);
+    if (known && this.loaded.has(bids)) return known;
+    await this.refresh(bids);
+    return this.dataset(bids);
+  }
+
+  /** Datasets read from QSMxT at least once. */
+  readonly loaded = new Set<string>();
+
+  /** The dataset read again (its folders changed); its runs going stay over it. */
+  refresh(bids: string): Promise<void> {
+    const going = this.loading.get(bids);
+    if (going) return going;
+    const p = this.disk.dataset(bids).then(({ state, list }) => {
+      this.loading.delete(bids);
+      const m = this.dataset(bids);
+      m.saved = state;
+      m.version++;
+      this.loaded.add(bids);
+      if (list) this.lists.set(bids, list);
+      this.listsChanged.emit({ bids });
+      this.emit(AppStore.datasetKey(bids), { kind: "reloaded" });
+    }, (error) => {
+      this.loading.delete(bids);
+      console.warn("results of", bids, error);
+    });
+    this.loading.set(bids, p);
+    return p;
   }
 
   /** What model `key` draws: a dataset's state, or a run's own. */
@@ -129,11 +189,12 @@ export class AppStore {
    * of its own (a run on no dataset). Returns its key.
    */
   start(runId: string, start: RunStarted, onDataset: boolean, logTab: string, controls: LiveControls): LiveInfo {
-    const run = startRun(runId, start, this.ctx);
+    const run = startRun(runId, start);
     const key = onDataset ? AppStore.datasetKey(start.bids_dir) : `run:${++this.soloCount}`;
     const info: LiveInfo = { run, key, logTab, controls };
     this.runs.set(runId, info);
     if (onDataset) {
+      if (!this.loaded.has(start.bids_dir)) void this.refresh(start.bids_dir);
       const m = this.dataset(start.bids_dir);
       m.live.push(runId);
       m.version++;
@@ -146,7 +207,7 @@ export class AppStore {
     const info = this.runs.get(runId);
     if (!info) return;
     const was = !!info.run.finished;
-    if (!reduceRun(info.run, event, this.ctx)) return;
+    if (!reduceRun(info.run, event)) return;
     this.emit(info.key, { kind: "event", runId, event });
     if (!was && info.run.finished) this.finished(info);
   }
@@ -175,7 +236,7 @@ export class AppStore {
   }
 
   /** A dataset's run ended a moment ago: its folders read again, and it is taken off the model. */
-  private settle(info: LiveInfo): void {
+  private async settle(info: LiveInfo): Promise<void> {
     const run = info.run;
     const m = this.datasets.get(run.bidsDir);
     this.runs.delete(run.id);
@@ -184,22 +245,25 @@ export class AppStore {
     const why = f?.stopped ? (f.error === "Stopped by you" ? "Stopped by you" : "It stopped") : undefined;
     const derivs = run.parts.map((p) => p.outputDir);
     const sources = (m.saved.sources ??= []);
-    for (const part of run.parts) {
+    const fresh = await Promise.all(run.parts.map((p) => this.disk.folder(p.outputDir, run.bidsDir).catch(() => undefined)));
+    for (const [i, part] of run.parts.entries()) {
       const deriv = part.outputDir;
-      const fresh = this.disk.folder(deriv);
-      if (!fresh) continue;
-      // The run has ended: its unfinished runs are not running any more (whatever the files' times say).
-      for (const r of fresh.running ?? []) (fresh.done ??= {})[r] = { ok: false, error: why ?? "It did not finish" };
-      fresh.running = undefined;
+      const got = fresh[i];
+      if (!got) continue;
+      // The run has ended: its unfinished runs are not running any more (QSMxT's status may not
+      // have caught up yet).
+      for (const r of got.running ?? []) (got.done ??= {})[r] = { ok: false, error: why ?? "It did not finish" };
+      got.running = undefined;
       const src = sources.find((x) => x.deriv === deriv);
       const name = src?.name ?? part.variant ?? "QSMxT defaults";
-      const state = { ...fresh, saved: true, variant: name };
+      const state = { ...got, saved: true, variant: name };
       if (src) src.state = state;
       else sources.push({ deriv, name, state });
-      for (const r of fresh.runs) if (!m.saved.runs.includes(r)) m.saved.runs.push(r);
+      for (const r of got.runs) if (!m.saved.runs.includes(r)) m.saved.runs.push(r);
     }
     m.live = m.live.filter((id) => id !== run.id);
     m.version++;
+    void this.relist(run.bidsDir);
     this.emit(AppStore.datasetKey(run.bidsDir), { kind: "reloaded", derivs });
   }
 }

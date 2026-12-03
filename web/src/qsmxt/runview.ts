@@ -23,7 +23,7 @@ import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
 import { OverviewPanel } from "./overview.ts";
 import { PipelineView } from "./pipelineview.ts";
-import { clock, differsOf, reconsOf, whenRan, type Recon } from "./recon.ts";
+import { clock, differsOf, reconsOf, runResultsOf, whenRan, type Recon } from "./recon.ts";
 import { ProcessingTable, runSteps, stepOutput } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
@@ -35,6 +35,8 @@ import { customMasks, variantOf } from "./datamodel.ts";
 import { chiMap, runStatus, statusText, type Output, type PlannedStep, type RunState, type Step } from "../model/types.ts";
 import { echoOf, nearestEcho, subjectOf } from "../model/bids.ts";
 import type { Change, LiveInfo } from "../store/app.ts";
+import { fromPage, type PipelineDetail, type PipelineRef, type Renamed, type ResultsList, type SettingDiff } from "../protocol/index.ts";
+import { ApiFailure, type Call } from "../backend/api.ts";
 import type { Feed } from "../store/store.ts";
 import type { DatasetTab, DatasetUiState } from "../store/ui.ts";
 import { el } from "../app/dom.ts";
@@ -86,10 +88,14 @@ export interface RunViewHost {
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
-  /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
-  quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
-  /** `qsmxt <args>` quietly, uncached (a command that changes something). */
-  quietOnce?(args: string[]): Promise<{ code: number; stdout: string; stderr?: string }>;
+  /** `pipelines.show` (the Pipeline tab: the one in front first, `urgent`). */
+  show?(pipeline: PipelineRef, dataset: string | undefined, run: string | undefined, urgent?: boolean): Promise<PipelineDetail>;
+  /** `pipelines.diff` of a configuration against QSMxT's defaults. */
+  diff?(config: string): Promise<SettingDiff[]>;
+  /** A protocol v1 request (renaming a reconstruction). */
+  call?: Call;
+  /** What QSMxT says of the dataset's results folders (`results.list`), as last asked. */
+  results?(bids: string): ResultsList | undefined;
   /** A note with an action ("Re-run compare"). */
   noteAction?(text: string, label: string, run: () => void): void;
   /** Runs a qsmxt command line in a job tab; its exit code. */
@@ -432,18 +438,18 @@ export class RunView implements View {
     const st = this.activeState();
     const run = this.pipelineRun ?? (this.tableChosen.length === 1 ? this.tableChosen[0] : undefined) ?? this.selected ?? s.runs[0];
     const note = (t: string) => this.host.note?.(t);
-    const quiet = this.host.quiet;
+    const show = this.host.show;
     const going = !st.saved && !st.finished;
     const config = `${st.outputDir}/pipeline_config.toml`;
     // Without `qsmxt pipelines show` (or a recorded configuration): the run's own files alone.
-    if (!quiet || (this.activeSource !== "" && !this.host.vfs.exists(config))) {
+    if (!show || (this.activeSource !== "" && !this.host.vfs.exists(config))) {
       const box = el("div", "run-pipeline-tab");
       box.append(pipelinePanel(this.host.vfs, st, s.runs.length > 1 ? run : undefined), methodsPanel(this.host.vfs, st, note));
       this.panels.pipeline.replaceChildren(box);
       return;
     }
     // The tab in front: its answer ahead of the Overview's background ones.
-    const host = { quiet: (args: string[]) => quiet(args, true), note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
+    const host = { show: (p: PipelineRef, ds: string | undefined, r: string | undefined) => show(p, ds, r, true), note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
     if (this.activeSource === "") {
       const view = new PipelineView(host, "qsmxt-defaults", s.bidsDir, undefined, { run, note: `No reconstruction chosen (Inputs): QSMxT defaults' pipeline, planned on ${runLabel(run ?? "")}. Choose a reconstruction in the Data tab's Showing list to see its own.` });
       this.panels.pipeline.replaceChildren(view.element);
@@ -461,7 +467,7 @@ export class RunView implements View {
         return undefined;
       }
     })();
-    void whenRan(this.host.vfs, st.outputDir, recon?.seconds ?? 0).then((w) => {
+    void Promise.resolve(recon && whenRan(recon)).then((w) => {
       if (token !== this.pipelineToken) return;
       const when = going ? "running now" : w ? `ran ${clock(w.start)}${w.approx ? " (approx.)" : ""}` : "";
       const facts = [[when, recon?.seconds ? seconds(recon.seconds) : "", version ? `QSMxT ${version}` : "", run ? `planned on ${runLabel(run)}` : ""].filter(Boolean).join(" · ")];
@@ -1445,6 +1451,7 @@ export class RunView implements View {
     this.table?.dispose();
     this.table = new DatasetView({
       ui: this.tableUi,
+      results: () => runResultsOf(this.host.results?.(this.state.bidsDir), `${this.state.bidsDir}/derivatives/qsmxt`),
       vfs: this.host.vfs, openFile: (path) => this.host.openFile(path),
       extra: {
         columns: ["Status", "Run time", "Peak memory"], values,
@@ -1636,7 +1643,7 @@ export class RunView implements View {
 
   /** The reconstructions (results folders) this view shows, in order, each with its colour. */
   private recons(): Recon[] {
-    return reconsOf(this.host.vfs, this.state);
+    return reconsOf(this.state, this.host.results?.(this.state.bidsDir));
   }
 
   /** What the runs table says: the runs it shows, and those chosen. */
@@ -1668,7 +1675,7 @@ export class RunView implements View {
     const s = this.state;
     const h = this.host;
     this.overview = new OverviewPanel({
-      vfs: h.vfs, quiet: (a) => (h.quiet ? h.quiet(a) : Promise.resolve({ code: 1, stdout: "" })), note: (t) => h.note?.(t), canWrite: h.canWrite ?? true,
+      vfs: h.vfs, diff: (c) => (h.diff ? h.diff(c) : Promise.reject(new Error("not here"))), note: (t) => h.note?.(t), canWrite: h.canWrite ?? true,
       view: (deriv) => this.viewSource(deriv),
       details: (deriv) => {
         this.setActive(deriv);
@@ -1717,7 +1724,7 @@ export class RunView implements View {
         const code = await h.command?.(`qsmxt variants keep ${quote(s.bidsDir)} ${quote(name)}`);
         if (code === 0) h.refresh?.(s.bidsDir);
       })()]);
-    } else if (!r.unnamed && h.canWrite !== false && h.quietOnce) {
+    } else if (!r.unnamed && h.canWrite !== false && h.call) {
       items.push(["Rename…", () => void this.renameRecon(r)]);
     }
     const masks = this.maskButton?.count ?? 0;
@@ -1733,41 +1740,40 @@ export class RunView implements View {
    */
   private async renameRecon(r: Recon): Promise<void> {
     const h = this.host;
-    const run = h.quietOnce;
+    const call = h.call;
     const slug = variantOf(r.deriv);
-    if (!run || !slug) return;
+    if (!call || !slug) return;
     const bids = this.state.bidsDir;
     const name = (await askText(`Rename “${r.name}” to:`, r.name))?.trim();
     if (!name || name === r.name) return;
-    const lastLine = (t: string | undefined) => (t ?? "").trim().split("\n").pop()?.replace(/^\[ERROR[^\]]*\]\s*/, "").replace(/^Pipeline configuration error: /, "") || "The rename did not work";
-    type Plan = { slug: string; name: string; moved: boolean; updated: string[]; stale_comparisons: string[] };
-    const ask_ = async (force: boolean, dry: boolean) => run(["variants", "rename", bids, slug, name, "--json", ...(dry ? ["--dry"] : []), ...(force ? ["--force"] : [])]);
+    const rename = (force: boolean, dry: boolean) => call("variants.rename", { dataset: fromPage(bids), variant: slug, name, dry, force });
     let force = false;
-    let dry = await ask_(false, true);
-    if (dry.code !== 0 && /recorded as running/.test(dry.stderr ?? "")) {
-      if (!await ask(`${lastLine(dry.stderr)}.`, { confirm: "Rename anyway", danger: true })) return;
-      force = true;
-      dry = await ask_(true, true);
-    }
-    if (dry.code !== 0) return h.note?.(lastLine(dry.stderr || dry.stdout));
-    let plan: Plan;
+    let plan: Renamed;
     try {
-      plan = JSON.parse(dry.stdout) as Plan;
-    } catch {
-      return h.note?.("The rename's plan could not be read");
+      plan = await rename(false, true);
+    } catch (error) {
+      // A variant recorded as running (a run that stopped before finishing): only when asked again.
+      if (!(error instanceof ApiFailure) || error.code !== "variant_running") return h.note?.(error instanceof Error ? error.message : String(error));
+      if (!await ask(`${error.message}.`, { confirm: "Rename anyway", danger: true })) return;
+      force = true;
+      try {
+        plan = await rename(true, true);
+      } catch (again) {
+        return h.note?.(again instanceof Error ? again.message : String(again));
+      }
     }
     const moves = plan.moved ? ` Its folder becomes qsmxt-variants/${plan.slug}.` : "";
     const files = plan.updated.length ? ` Updated: ${plan.updated.join(", ")}.` : "";
     if (!await ask(`Rename “${r.name}” to “${plan.name}”?${moves}${files}`, { confirm: "Rename" })) return;
-    const done = await ask_(force, false);
-    if (done.code !== 0) return h.note?.(lastLine(done.stderr || done.stdout));
-    let result: Plan = plan;
+    let result: Renamed;
     try {
-      result = JSON.parse(done.stdout) as Plan;
-    } catch {}
+      result = await rename(force, false);
+    } catch (error) {
+      return h.note?.(error instanceof Error ? error.message : String(error));
+    }
     h.note?.(`Renamed to “${result.name}”`);
     if (result.stale_comparisons?.length && h.command) {
-      const sweep = result.stale_comparisons.map((p) => p.match(/\/sweeps\/([^/]+)\//)?.[1]).find(Boolean);
+      const sweep = result.stale_comparisons.map((p) => p.match(/(?:^|\/)sweeps\/([^/]+)\//)?.[1]).find(Boolean);
       h.noteAction?.("Comparisons mention the old name", "Re-run compare", () => void h.command?.(`qsmxt compare ${quote(bids)}${sweep ? ` --sweep ${quote(sweep)}` : ""}`));
     }
     // The moved folder's files arrive (the watcher), then the lists are made again.
@@ -1827,12 +1833,12 @@ export class RunView implements View {
     const report = this.reportHtml();
     const link = report ? el("button", "run-hint-link", "Open report.html") : undefined;
     link?.addEventListener("click", () => this.host.openFile(report!, "view"));
-    const quiet = this.host.quiet;
-    if (!quiet) {
+    const diff = this.host.diff;
+    if (!diff) {
       box.replaceChildren(head, el("p", "muted", "Not available here."), ...(link ? [link] : []));
       return box;
     }
-    void Promise.all(recons.map((r) => differsOf(quiet, this.host.vfs, r.deriv))).then((lists) => {
+    void Promise.all(recons.map((r) => differsOf(diff, r))).then((lists) => {
       const paths = new Map<string, { label: string; from: string }>();
       for (const l of lists) for (const d of l ?? []) if (!paths.has(d.path)) paths.set(d.path, { label: d.label, from: d.from });
       const rows: HTMLElement[] = [];
