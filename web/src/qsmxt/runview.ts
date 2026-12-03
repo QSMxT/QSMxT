@@ -23,7 +23,7 @@ import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtab
 import { ViewerLook } from "./viewerlook.ts";
 import { QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
-import { customMasks } from "./datamodel.ts";
+import { customMasks, variantName } from "./datamodel.ts";
 
 export { seconds };
 
@@ -342,6 +342,8 @@ export class RunView implements View {
       bidsDir: String(start.bids_dir ?? ""), outputDir: String(start.output_dir ?? ""),
       runs: (start.runs as string[]) ?? [], steps: [], outputs: [], warnings: [],
       memory: (start.memory_bytes as Record<string, number> | undefined) ?? undefined,
+      // A variant's run: its pipeline's name (the section's).
+      variant: variantName(host.vfs, String(start.output_dir ?? "")),
     } : start;
     this.selected = this.state.runs[0];
     this.element.tabIndex = -1;
@@ -369,6 +371,7 @@ export class RunView implements View {
     document.addEventListener("keydown", this.onKey);
     this.buildImages();
     this.buildData();
+    this.renderTable();
     for (const [tab, label] of [["images", "Data"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
@@ -773,12 +776,14 @@ export class RunView implements View {
           step.seconds = Number(event.seconds ?? event.time - step.started);
           step.label = String(event.label ?? step.label);
         }
+        // Following the run: its step's newest image, now that the step (and its files) is done.
+        const done = this.following ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
+        if (done) this.show(done, true);
         break;
       }
       case "output": {
         const output = event as unknown as Output;
         s.outputs.push(output);
-        if (this.following && NIFTI.test(output.path) && SHOWN.has(output.kind)) this.show(output, true);
         break;
       }
       case "warning":
@@ -807,6 +812,11 @@ export class RunView implements View {
       this.renderHead();
     }
     this.renderSteps();
+    // The Data view's table: each run's status as it goes.
+    if (!s.saved) {
+      this.renderTable();
+      this.table?.refresh();
+    }
     this.host.changed(s);
   }
 
@@ -1287,7 +1297,8 @@ export class RunView implements View {
   private renderTable(): void {
     const report = this.host.report?.(this.state.bidsDir);
     const s = this.state;
-    const sig = `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}`;
+    // Saved results: made again when they change; a run going: once, its rows refreshed as it goes.
+    const sig = s.saved ? `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}` : `${s.runs.join()}|${!!report}`;
     if (sig === this.tableSig && this.table) return;
     this.tableSig = sig;
     if (!report || s.runs.length < 2) {
@@ -1300,10 +1311,20 @@ export class RunView implements View {
     const active = this.activeState();
     const numbers = new Map<string, Record<string, number>>();
     const values = (run: string): Record<string, string> => {
-      if (!s.runs.includes(run)) return { Status: "" };
+      if (!s.runs.includes(run)) return { Status: "—" };
       // The active pipeline's: its status, time and memory ("—": no results of it).
       const has = active.steps.some((x) => x.run === run);
       const time = active.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
+      // A run going: queued, or running with its current step.
+      if (!active.saved && !active.finished) {
+        const going = [...active.steps].reverse().find((x) => x.run === run && x.seconds === undefined);
+        const status = runStatus(active, run);
+        numbers.set(run, { "Run time": time, "Peak memory": NaN });
+        return {
+          Status: status === "running" ? `running · ${going?.label ?? "starting"}` : status === "done" ? "done ✓" : status === "failed" ? "failed ✗" : "queued",
+          "Run time": time ? seconds(time) : "", "Peak memory": "",
+        };
+      }
       const peak = has ? active.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, active.outputDir, run)) : undefined;
       const error = active.done?.[run]?.error;
       numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN });

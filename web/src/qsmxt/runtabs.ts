@@ -55,22 +55,28 @@ export function graphOf(vfs: Vfs, state: RunState, run: string | undefined): str
 
 /** The pipeline graph QSMxT drew, in the page's colours (shadow DOM keeps its sheet to itself). */
 function graphBox(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement | undefined {
+  const live = !state.finished && !state.saved;
   const graph = graphOf(vfs, state, run);
-  if (!graph) return undefined;
+  if (!graph && !live) return undefined;
   const box = el("div", "run-pipeline-graph");
-  box.append(el("h3", "", graph.includes("desc-ran") ? "Pipeline, as it ran" : "Pipeline"));
+  box.append(el("h3", "", graph?.includes("desc-ran") ? "Pipeline, as it ran" : "Pipeline"));
+  if (!graph) {
+    // A run going: QSMxT draws it as it writes the run's outputs.
+    box.append(el("p", "muted", "The graph appears when the run starts writing outputs."));
+    return box;
+  }
   const host = el("div", "run-graph");
   const root = host.attachShadow({ mode: "open" });
-  try {
-    const svg = new TextDecoder().decode(vfs.readFile(graph));
+  // Read from where it is kept (with qsmxt web, the server: it may not be here yet).
+  void vfs.load(graph).then((bytes) => {
+    const svg = new TextDecoder().decode(bytes);
     const style = document.createElement("style");
     style.textContent = GRAPH_THEME;
     const body = document.createElement("div");
     body.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["style"] });
     root.append(body, style);
-  } catch {
-    root.append("The pipeline graph could not be read.");
-  }
+  }, () => root.append(live ? "The graph appears when the run starts writing outputs." : "The pipeline graph could not be read."));
+  if (live) box.append(el("p", "muted run-graph-note", "Updates as runs finish."));
   box.append(host);
   return box;
 }
@@ -195,26 +201,27 @@ export function pipelinePanel(vfs: Vfs, state: RunState, run: string | undefined
 /** The Methods tab's content: the methods text, rendered, with Copy. */
 export function methodsPanel(vfs: Vfs, state: RunState, note: (text: string) => void): HTMLElement {
   const panel = el("div", "run-methods-tab");
-  const path = state.finished?.methods;
+  // While a run goes on: the methods text QSMxT writes from its plan, when it has one.
+  const live = !state.finished && !state.saved;
+  const draft = `${state.outputDir}/methods.md`;
+  const path = state.finished?.methods ?? (live && vfs.exists(draft) ? draft : undefined);
   if (!path) {
-    panel.append(el("p", "muted", state.finished ? "QSMxT wrote no methods text for these results." : "The methods text is written when the run finishes."));
+    panel.append(el("p", "muted", state.finished ? "QSMxT wrote no methods text for these results." : "The methods text appears as the run goes."));
     return panel;
   }
-  let text = "";
-  try {
-    text = new TextDecoder().decode(vfs.readFile(path));
-  } catch {
-    panel.append(el("p", "muted", `${path} could not be read.`));
-    return panel;
-  }
+  void vfs.load(path).then((bytes) => fillMethods(panel, new TextDecoder().decode(bytes), live, note),
+    () => panel.append(el("p", "muted", live ? "The methods text appears as the run goes." : `${path} could not be read.`)));
+  return panel;
+}
+
+function fillMethods(panel: HTMLElement, text: string, live: boolean, note: (text: string) => void): void {
   const bar = el("div", "run-methods-bar");
   const copy = el("button", "run-copy", "Copy");
   copy.type = "button";
   copy.title = "Copy the methods text (Markdown, with its references)";
   copy.addEventListener("click", () => void navigator.clipboard?.writeText(text).then(() => note("Methods text copied"), () => note("Could not copy")));
-  bar.append(el("span", "muted", "Written by QSMxT to methods.md"), copy);
+  bar.append(el("span", "muted", live ? "Written by QSMxT to methods.md · updates as runs finish" : "Written by QSMxT to methods.md"), copy);
   const body = el("div", "markdown run-methods");
   body.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
   panel.append(bar, body);
-  return panel;
 }

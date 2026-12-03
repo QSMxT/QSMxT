@@ -1275,7 +1275,7 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
           openDatasets.set(bids, new WeakRef(created));
           openSources.set(bids, String(event.output_dir ?? ""));
         }
-        openView(lastRunPanel, bids ? `Dataset · ${bids.replace(/^\/data\/?/, "")}` : `QSM run ${runCount}`, view, `qsmxt run · ${event.output_dir}`, dock.mainPosition());
+        openView(lastRunPanel, bids ? `Dataset · ${bids.replace(/^\/data\/?/, "")}` : `QSM run ${runCount}`, view, `qsmxt run · ${event.output_dir}`, dock.mainPosition(), false);
         dock.logBelow(logTab, lastRunPanel);
         activity.update();
         return;
