@@ -67,6 +67,26 @@ fn is_input(item: &Item) -> bool {
 }
 
 impl FileStore<'_> {
+    /// Another step whose provenance names one of the files `step` now claims as its output no
+    /// longer made what is there (its record is forgotten, or already was): it would be named
+    /// their maker. `written` are the files `step` wrote itself; `claimed` adds, in a variant's
+    /// run, the maps published from them. The return to the acquired grid writes its own files
+    /// in the store and publishes them over the earlier steps' maps, which still made what it
+    /// read: only what it wrote counts for it.
+    fn drop_stale_provenance(&self, step: &str, claimed: &[PathBuf], written: &[PathBuf]) -> crate::Result<()> {
+        let claimed = if step == "output_space" { written } else { claimed };
+        for &other in crate::bids::bidsprov::STEPS.iter().filter(|&&s| s != step && s != "output_space") {
+            let stale = self.output.provenance_path(&self.run.key, other);
+            let Ok(text) = fs_err::read_to_string(&stale) else { continue };
+            let theirs: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            let theirs = theirs["outputs"].as_array().cloned().unwrap_or_default();
+            if theirs.iter().filter_map(|p| p.as_str()).any(|p| claimed.iter().any(|o| o.display().to_string() == p)) {
+                fs_err::remove_file(stale)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Where `item` is kept, when it has a place: in a variant's run, where the step store has it
     /// once the run has written or reused it; otherwise its place among the run's outputs.
     pub(super) fn path(&self, item: &Item) -> Option<PathBuf> {
@@ -425,13 +445,29 @@ impl StageStore for FileStore<'_> {
         let Some(reused) = shared.cached(step, key) else { return false };
         let published: Vec<(PathBuf, PathBuf)> = reused.items.iter()
             .filter_map(|(item, f)| Some((f.clone(), self.published_path(item)?))).collect();
-        for (stored, to) in published {
-            if let Err(e) = super::step_store::publish(&stored, &to) {
+        for (stored, to) in &published {
+            if let Err(e) = super::step_store::publish(stored, to) {
                 log::warn!(target: LOG_TARGET, "{}: could not publish {}: {e}", self.run.key, to.display());
                 return false;
             }
         }
+        let published_to = published.into_iter().map(|(_, to)| to);
+        // Its provenance, as the run that computed it recorded it, names this variant's published
+        // maps too: BIDS-Prov finds which step made each one by its path.
+        if let Some(mut prov) = reused.provenance {
+            let claimed: Vec<PathBuf> = reused.files.iter().cloned().chain(published_to).collect();
+            prov["outputs"] = serde_json::json!(claimed.iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
+            let path = self.output.provenance_path(&self.run.key, step);
+            let written = path.parent().map_or(Ok(()), fs_err::create_dir_all)
+                .and_then(|()| fs_err::write(&path, serde_json::to_string_pretty(&prov).unwrap_or_default()))
+                .map_err(QsmxtError::from)
+                .and_then(|()| self.drop_stale_provenance(step, &claimed, &reused.files));
+            if let Err(e) = written {
+                log::warn!(target: LOG_TARGET, "{}: could not record {step}'s provenance: {e}", self.run.key);
+            }
+        }
         self.state.mark_completed_with_metadata(step, reused.files, Some(key.to_string()), reused.metadata);
+        self.state.set_store(step, reused.dir);
         self.state.set_decisions(step, &reused.decisions);
         self.state.save(&self.state_path).is_ok()
     }
@@ -604,6 +640,16 @@ impl StageStore for FileStore<'_> {
             inputs = outputs.iter().filter_map(|f| f.file_name().map(|n| stash.join(n))).collect();
         }
         outputs.append(&mut self.extra_outputs);
+        // A variant's run: the step wrote into the store, and its published maps are links to
+        // what it wrote there. Its provenance names both, so BIDS-Prov finds the step that made
+        // each published map; its state names only what it wrote.
+        let pairs: Vec<(Item, PathBuf)> = c.outputs.iter().filter_map(|i| Some((*i, self.path(i)?))).collect();
+        let published: Vec<(PathBuf, PathBuf)> = if self.shared.is_some() {
+            pairs.iter().filter_map(|(i, stored)| Some((stored.clone(), self.published_path(i)?))).collect()
+        } else {
+            Vec::new()
+        };
+        let claimed: Vec<PathBuf> = outputs.iter().cloned().chain(published.iter().map(|(_, to)| to.clone())).collect();
         let input_refs: Vec<&Path> = inputs.iter().map(|p| p.as_path()).collect();
         let start = self.started.take().unwrap_or_else(Instant::now);
         // What the step found in the data is recorded next to its parameters; only the parameters
@@ -613,19 +659,8 @@ impl StageStore for FileStore<'_> {
             recorded[*name] = value.clone();
         }
         let prov_path = self.output.provenance_path(&self.run.key, c.step);
-        write_step_provenance(&prov_path, c.step, c.algorithm, &recorded, &input_refs, &outputs, start)?;
-        // Another step whose provenance names one of these files as its output no longer made
-        // what is there (its record is forgotten below, or already was): it would be named their
-        // maker.
-        for &other in crate::bids::bidsprov::STEPS.iter().filter(|&&s| s != c.step && s != "output_space") {
-            let stale = self.output.provenance_path(&self.run.key, other);
-            let Ok(text) = fs_err::read_to_string(&stale) else { continue };
-            let theirs: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-            let theirs = theirs["outputs"].as_array().cloned().unwrap_or_default();
-            if theirs.iter().filter_map(|p| p.as_str()).any(|p| outputs.iter().any(|o| o.display().to_string() == p)) {
-                fs_err::remove_file(stale)?;
-            }
-        }
+        write_step_provenance(&prov_path, c.step, c.algorithm, &recorded, &input_refs, &claimed, start)?;
+        self.drop_stale_provenance(c.step, &claimed, &outputs)?;
 
         // Whatever read this step's previous output is stale now that it has been recomputed with
         // other parameters, or for the first time (a step newly switched on, say), which the
@@ -643,20 +678,21 @@ impl StageStore for FileStore<'_> {
                 }
             }
         }
-        // A variant's run: the step's folder in the store is complete, and its published maps are
-        // linked into the variant.
-        let pairs: Vec<(Item, PathBuf)> = c.outputs.iter().filter_map(|i| Some((*i, self.path(i)?))).collect();
+        // A variant's run: the step's folder in the store is complete (keeping the step's
+        // provenance for the variants that reuse it), and its published maps are linked into the
+        // variant.
+        let mut folder = None;
         if let Some(shared) = self.shared.as_mut() {
-            if let Some(key_file) = shared.complete(c.step, c.key, &pairs, c.decisions, self.metadata.as_ref())? {
-                outputs.push(key_file);
-            }
-            for (item, stored) in &pairs {
-                if let Some(to) = self.published_path(item) {
-                    super::step_store::publish(stored, &to)?;
-                }
+            let prov = fs_err::read_to_string(&prov_path).ok().and_then(|t| serde_json::from_str(&t).ok());
+            folder = shared.complete(c.step, c.key, &pairs, c.decisions, self.metadata.as_ref(), prov)?;
+            for (stored, to) in &published {
+                super::step_store::publish(stored, to)?;
             }
         }
         self.state.mark_completed_with_metadata(c.step, outputs, Some(c.key.to_string()), self.metadata.take());
+        if let Some(dir) = folder {
+            self.state.set_store(c.step, dir);
+        }
         self.state.set_inputs(c.step, inputs);
         self.state.set_decisions(c.step, c.decisions);
         self.state.save(&self.state_path)
