@@ -1410,6 +1410,8 @@ async function runQsmJob(args: string[], line: string): Promise<number | undefin
   const clash = refused.match(/Variant '([^']+)' holds results made with other settings( \((.*)\))?/);
   if (!plan && clash) return variantClash(args, clash[1], clash[3]);
   if (!plan) return jobs.run(line);
+  // Natively, QSMxT runs the runs itself, several at once as memory allows: one process.
+  if (nativeLink) return jobs.run(line);
   const heavy = plan.runs.filter((r) => r.memory_bytes > MEMORY_WARN_BYTES);
   if (heavy.length) {
     const what = heavy.length === 1 ? `${heavy[0].key.replace(/_/g, " · ")} is estimated to need ${gb(heavy[0].memory_bytes)}`
