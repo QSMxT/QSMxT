@@ -1,7 +1,7 @@
 // npm --prefix web test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Selection } from "./selection.ts";
+import { Selection, viewMode } from "./selection.ts";
 
 test("click, Ctrl-click, All runs, Clear", () => {
   const s = new Selection();
@@ -36,4 +36,17 @@ test("runs filtered out are no longer chosen", () => {
   s.choose("c", "toggle");
   s.setShown(["b", "c"]);
   assert.deepEqual(s.list, ["c"]);
+});
+
+test("grid → multi → single → grid: one view mode at a time", () => {
+  const s = new Selection();
+  s.setShown(["a", "b", "c"]);
+  assert.equal(viewMode(s.list), "grid");
+  s.choose("a");
+  s.choose("b", "toggle");
+  assert.equal(viewMode(s.list), "multi");
+  s.choose("c");
+  assert.equal(viewMode(s.list), "single");
+  s.clear();
+  assert.equal(viewMode(s.list), "grid");
 });

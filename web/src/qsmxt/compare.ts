@@ -61,9 +61,30 @@ export class CompareView implements View {
       pane.append(caption, view.element, probe.element);
       grid.append(pane);
       this.panes.push({ view, probe });
-      void vfs.load(c.output.path).then(
-        (bytes) => view.load([{ name: c.output.path.split("/").pop()!, bytes, ...layerStyle(c.output.kind, false) }]),
-        () => caption.append(el("span", "run-error", " · no longer on disk")));
+      // Its image, read once more if the first read fails; else said so, with Retry (never blank).
+      const note = el("div", "compare-missing");
+      note.hidden = true;
+      pane.append(note);
+      const load = async (tries: number): Promise<void> => {
+        try {
+          const bytes = await vfs.load(c.output.path);
+          note.hidden = true;
+          view.element.hidden = false;
+          await view.load([{ name: c.output.path.split("/").pop()!, bytes, ...layerStyle(c.output.kind, false) }]);
+        } catch {
+          if (tries > 0) {
+            await new Promise((r) => setTimeout(r, 700));
+            return load(tries - 1);
+          }
+          view.element.hidden = true;
+          const retry = el("button", "run-head-button", "Retry");
+          retry.type = "button";
+          retry.addEventListener("click", () => void load(0));
+          note.replaceChildren(el("span", "", "Not available for this run."), retry);
+          note.hidden = false;
+        }
+      };
+      void load(1);
     }
     this.element.append(bar, grid);
     // Linked once every pane has its image: the same window/level to start with, then each
@@ -104,5 +125,7 @@ export class CompareView implements View {
       p.probe.dispose();
       p.view.dispose();
     }
+    this.panes.length = 0;
+    this.element.remove();
   }
 }

@@ -862,8 +862,13 @@ button.run-head-name:hover { background: var(--raised); }
 .run-grid-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .run-grid-area[hidden], .run-detail-back[hidden] { display: none; }
 .run-data-grid > .run-main { flex: 1; min-height: 0; }
-.run-detail-back { position: absolute; left: 12px; bottom: 10px; z-index: 5; }
+.run-detail-back { flex: none; margin-right: 8px; }
 .qc-tiles.fit { grid-template-columns: repeat(auto-fill, calc(var(--qc-tile, 180px) * var(--qc-cols, 1))); justify-content: start; }
 .dataset-table tbody { user-select: none; }
 .run-stage-note { display: flex; align-items: center; justify-content: center; gap: 10px; height: 100%; min-height: 120px; color: var(--muted); font-size: 13px; }
 .run-stage-note[hidden] { display: none; }
+.compare-missing { display: flex; align-items: center; justify-content: center; gap: 10px; flex: 1; min-height: 120px; color: var(--muted); font-size: 13px; }
+.compare-missing[hidden] { display: none; }
+/* Several runs side by side: the panes carry their own readouts and ROI; the single viewer's go. */
+.run-main:has(.run-stage > .compare-view) > .run-caption > .probe,
+.run-main:has(.run-stage > .compare-view) > .run-caption > .mask-control { display: none; }

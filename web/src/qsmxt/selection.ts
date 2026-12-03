@@ -5,6 +5,14 @@
  */
 export type ChooseMode = "only" | "toggle" | "range";
 
+/** What the Data view's top panel shows for a selection: every run's tiles, one run's viewer,
+ * or several runs' viewers side by side. One at a time. */
+export type ViewMode = "grid" | "single" | "multi";
+
+export function viewMode(chosen: readonly string[]): ViewMode {
+  return chosen.length === 0 ? "grid" : chosen.length === 1 ? "single" : "multi";
+}
+
 export class Selection {
   private chosen = new Set<string>();
   private anchor: string | undefined;

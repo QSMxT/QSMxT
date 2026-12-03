@@ -20,6 +20,7 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
+import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
@@ -458,6 +459,7 @@ export class RunView implements View {
     this.mode = "grid";
     this.viewSig = "";
     this.leaveCompare();
+    this.gridPane.dataset.mode = "grid";
     // Every row's tiles: none chosen (← All runs, Esc, Clear).
     if (this.tableChosen.length > 0) this.table?.clearSelection();
     this.syncGrid();
@@ -504,6 +506,9 @@ export class RunView implements View {
   openDetail(run?: string): void {
     this.mode = "detail";
     const fromGrid = !this.gridArea.hidden;
+    // One run: its viewer alone (several runs' panes, if shown, go).
+    this.leaveCompare();
+    this.gridPane.dataset.mode = "single";
     this.gridArea.hidden = true;
     this.mainEl.hidden = false;
     this.detailBack.hidden = this.state.runs.length < 2;
@@ -967,14 +972,15 @@ export class RunView implements View {
   }
 
   private showCompared(): void {
-    this.compare?.dispose();
-    this.compare = undefined;
+    // The panes before go entirely (their viewers and DOM), never left black under new ones.
+    this.dropPanes();
     if (this.compared.length < 2) {
       this.leaveCompare();
       return;
     }
     this.compare = new CompareView(this.host.vfs, this.compared.map((output) => ({ output, source: runLabel(output.run) })));
     this.viewer.element.hidden = true;
+    this.stageNote.hidden = true;
     this.stage.append(this.compare.element);
     this.compare.shown();
     this.compare.eachViewer((nv) => this.look.apply(nv, this.paneplane()));
@@ -982,12 +988,17 @@ export class RunView implements View {
     this.renderSteps();
   }
 
-  /** Back to one image. */
-  private leaveCompare(): void {
-    if (!this.compare && !this.compared.length) return;
-    this.compare?.element.remove();
+  /** Removes the side-by-side panes (viewers disposed, DOM gone), and any stray ones. */
+  private dropPanes(): void {
     this.compare?.dispose();
     this.compare = undefined;
+    for (const stray of this.stage.querySelectorAll(":scope > .compare-view")) stray.remove();
+  }
+
+  /** Back to one image. */
+  private leaveCompare(): void {
+    if (!this.compare && !this.compared.length && !this.stage.querySelector(":scope > .compare-view")) return;
+    this.dropPanes();
     this.compared = [];
     this.viewer.element.hidden = false;
     this.viewer.shown?.();
@@ -1022,6 +1033,7 @@ export class RunView implements View {
     const outputs = runs.map((r) => (ref && r !== ref.run ? this.sameIn(r, ref) : ref?.run === r ? ref : undefined) ?? fromCol(r) ?? chiMap(this.activeState(), r)).filter((o): o is Output => !!o);
     this.mode = "detail";
     this.viewSig = runs.join();
+    this.gridPane.dataset.mode = "multi";
     this.gridArea.hidden = true;
     this.mainEl.hidden = false;
     this.detailBack.hidden = false;
@@ -1300,7 +1312,8 @@ export class RunView implements View {
     this.detailBack.title = "Every run's tile (Esc)";
     this.detailBack.hidden = true;
     this.detailBack.addEventListener("click", () => this.showGrid());
-    this.gridPane.append(this.gridArea, this.mainEl, this.detailBack);
+    this.gridPane.append(this.gridArea, this.mainEl);
+    this.caption.prepend(this.detailBack);
     this.dataBox.append(this.gridPane, this.splitter, this.tablePane);
     this.gridBox.append(this.dataBox);
     apply();
@@ -1367,8 +1380,9 @@ export class RunView implements View {
       onSelect: (runs) => {
         this.grid?.markSelected(runs);
         if (runs.join() === this.viewSig) return this.syncGrid();
-        if (runs.length === 1) return this.openDetail(runs[0]);
-        if (runs.length > 1) return this.showRuns(runs);
+        const mode = viewMode(runs);
+        if (mode === "single") return this.openDetail(runs[0]);
+        if (mode === "multi") return this.showRuns(runs);
         this.showGrid();
       },
       hover: (run) => this.grid?.highlight(run),
