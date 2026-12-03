@@ -447,6 +447,7 @@
 --no-mem-limit value=NO_MEM_LIMIT num_args=0 action=SetTrue default=false
 --no-dataset-steps value=NO_DATASET_STEPS num_args=0 action=SetTrue default=false
 --events value=FILE num_args=1 action=Set
+--run-id value=ID num_args=1 action=Set hidden
 --until value=STEP num_args=1 action=Set hidden
 --help -h num_args=0 action=Help
 
