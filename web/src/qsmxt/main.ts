@@ -377,6 +377,14 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     rerun: (state, runs) => rerunRuns(state, runs),
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run),
+    save: (bytes, name, type) => {
+      if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
+      const link = document.createElement("a");
+      link.href = blobUrl(bytes, type);
+      link.download = name;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+    },
     variants: (bids) => resultsSources(vfs, bids).map((r) => ({ label: r.variant ?? "QSMxT results (derivatives/qsmxt)", deriv: r.deriv })),
     switchResults: (from, to, run) => {
       viewResults(to, run);

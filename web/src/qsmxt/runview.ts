@@ -4,6 +4,7 @@
  * written, shown in a NiiVue viewer that follows the run, and at the end a summary with the
  * methods text QSMxT wrote.
  */
+import { AnalysisPanel } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
 import { cachedStep } from "./results.ts";
 import { MaskControl } from "./maskcontrol.ts";
@@ -119,6 +120,8 @@ export interface RunViewHost {
   variants?(bids: string): { label: string; deriv: string }[];
   /** Shows results folder `deriv` in this view's place, on run `run`. */
   switchResults?(from: string, to: string, run?: string): void;
+  /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
+  save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   showLog?(): void;
   /** View dataset on run `run`'s inputs. */
@@ -215,7 +218,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "images" | "pipeline" | "methods";
+type Tab = "images" | "pipeline" | "analysis" | "methods";
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -233,7 +236,7 @@ export class RunView implements View {
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
-  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
+  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
   private tab: Tab = "images";
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
@@ -312,7 +315,7 @@ export class RunView implements View {
     };
     document.addEventListener("keydown", this.onKey);
     this.buildImages();
-    for (const [tab, label] of [["images", "Grid"], ["pipeline", "Pipeline"], ["methods", "Methods"]] as const) {
+    for (const [tab, label] of [["images", "Grid"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
       b.role = "tab";
@@ -322,7 +325,7 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.tabs, this.panels.images, this.panels.pipeline, this.panels.methods);
+    this.element.append(this.head, this.errors, this.tabs, this.panels.images, this.panels.pipeline, this.panels.analysis, this.panels.methods);
     if (this.viewer.niivue) {
       this.probe = new Probe(this.viewer.niivue, {
         units: () => this.base?.units ?? undefined,
@@ -438,6 +441,14 @@ export class RunView implements View {
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
     if (tab === "pipeline") this.renderPipeline();
     if (tab === "methods") this.panels.methods.replaceChildren(methodsPanel(this.host.vfs, this.state, (t) => this.host.note?.(t)));
+    if (tab === "analysis") {
+      // One run's statistics in its detail; every run's from the grid.
+      const panel = new AnalysisPanel({
+        vfs: this.host.vfs, tuiSection: this.host.tuiSection, openRun: (run) => this.selectRun(run),
+        save: (bytes, name, type) => this.host.save?.(bytes, name, type),
+      }, this.state, this.mode === "detail" && this.state.runs.length > 1 ? this.selected : undefined);
+      this.panels.analysis.replaceChildren(panel.element);
+    }
     if (tab === "images") {
       if (this.mode === "grid") return;
       else this.shown();

@@ -685,3 +685,22 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-input-facts dd { margin: 0; font-family: var(--mono); }
 /* qsmxt web's policy: what is off on the server is not offered. */
 body.no-upload #upload, body.no-upload #upload-folder, body.no-upload [data-action="upload-files"], body.no-upload [data-action="upload-folder"] { display: none !important; }
+/* The Analysis tab (analysis.ts). */
+.analysis { display: flex; flex-direction: column; gap: 8px; }
+.analysis .qc-bar { padding: 0 0 8px; border-bottom: 1px solid var(--line); }
+.analysis-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 1.2fr); gap: 14px; align-items: start; }
+.analysis-body:has(> .analysis-chart:only-child) { grid-template-columns: 1fr; }
+.analysis-table { max-height: 70vh; }
+.analysis-chart { width: 100%; height: auto; }
+.analysis-chart text { font: 11px var(--sans, system-ui); fill: #c3c8d1; }
+.analysis-chart .axis { fill: var(--muted); }
+.analysis-chart .bar { fill: #6b56a8; }
+.analysis-chart .sd { stroke: #cdb4ff; stroke-width: 1.5; }
+.analysis-chart .zero { stroke: #555; }
+.analysis-chart .track { stroke: var(--line); }
+.analysis-chart .median { stroke: #cdb4ff; stroke-width: 2; }
+.analysis-chart .dot { fill: #9d6bff; cursor: pointer; }
+.analysis-chart .dot:hover { r: 5; }
+.analysis-chart .dot.out { fill: #ff6b6b; }
+.analysis-empty { color: var(--muted); }
+@media (max-width: 900px) { .analysis-body { grid-template-columns: 1fr; } }
