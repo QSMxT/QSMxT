@@ -21,6 +21,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt run`](#qsmxt-run) | Run the full QSM pipeline on a BIDS dataset |
 | [`qsmxt init`](#qsmxt-init) | Generate a pipeline configuration file |
 | [`qsmxt pipelines`](#qsmxt-pipelines) | List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs |
+| [`qsmxt variants`](#qsmxt-variants) | List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`) |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
 | [`qsmxt slurm`](#qsmxt-slurm) | Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job |
@@ -67,6 +68,8 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
 | `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
 | `--num-echoes <NUM_ECHOES>` | Limit number of echoes to process (if omitted: every echo) |
+| `--variant <NAME>` | Keep the results as a named variant, in &lt;dir&gt;/derivatives/qsmxt-variants/&lt;name&gt;/, beside other variants of the same dataset. Without a name, the name of the pipeline given with --pipeline. A name already holding results made with other settings is refused (if omitted: the results go to derivatives/qsmxt/) |
+| `--replace` | With --variant: replace a variant of the same name made with other settings (its results are removed first) |
 | `--pipeline <PIPELINE>` | Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting. |
 | `--orientation-group <PATTERN>` | Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own) |
 | `--axial-resampling` | Resample oblique acquisitions onto an axial grid when their obliquity exceeds --obliquity-threshold. Off by default (methods that only work on axial data resample regardless) |
@@ -572,13 +575,12 @@ Save settings to your library under a name: a configuration file, or the setting
 qsmxt pipelines save [OPTIONS] <NAME>
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--exclude`, `--force`, `--include`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--source-dicom`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--exclude`, `--force`, `--include`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--source-dicom`, `--variant`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
 | `<NAME>` | The pipeline's name, such as "RTS, PDF, 7T"; its file is named after it (rts-pdf-7t.toml) Required. |
 | `--description <DESCRIPTION>` | A line saying what the pipeline is for (if omitted: none) |
-| `--replace` | Replace a library pipeline of the same name. |
 
 ### `qsmxt pipelines rename`
 
@@ -662,6 +664,65 @@ qsmxt pipelines save-to-dataset [OPTIONS] <NAME> <BIDS_DIR>
 | `--replace` | Replace the dataset's copy of the same name. |
 
 <!-- generated:cli-pipelines-subcommands end -->
+
+## `qsmxt variants`
+
+<!-- generated:cli-variants start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
+
+| Subcommand | Description |
+| --- | --- |
+| [`list`](#qsmxt-variants-list) | List a dataset's variants: name, status and runs |
+| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there) |
+| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results |
+
+<!-- generated:cli-variants end -->
+
+How to use them is in [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/).
+
+<!-- generated:cli-variants-subcommands start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+### `qsmxt variants list`
+
+List a dataset's variants: name, status and runs
+
+```sh
+qsmxt variants list <DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+
+### `qsmxt variants keep`
+
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there)
+
+```sh
+qsmxt variants keep <DIR> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `<NAME>` | The variant's name. Required. |
+
+### `qsmxt variants rm`
+
+Remove a variant and its results
+
+```sh
+qsmxt variants rm [OPTIONS] <DIR> <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `<NAME>` | The variant's name. Required. |
+| `--dry` | Say what would be removed, and remove nothing. |
+
+<!-- generated:cli-variants-subcommands end -->
 
 ## `qsmxt validate`
 
