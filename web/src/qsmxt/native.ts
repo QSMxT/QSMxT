@@ -1,0 +1,364 @@
+/**
+ * The native back end: the page served by `qsmxt web`, with QSMxT running on the machine that
+ * serves it (design: work/handovers/2026-12-03-qsmxt-web-design.md). In place of the in-browser
+ * layers:
+ *
+ * - processes: `NativeProcess`, with `WasiProcess`'s surface (exited, kill, stdin, page
+ *   messages, memory), each a native `qsmxt` on the server, in a pty or with pipes;
+ * - files: the page's Vfs stays the model; it is filled from the server's tree as files not read
+ *   yet (read when used, over HTTP), kept up to date from the server's change notifications, and
+ *   what the page writes, creates, moves or removes is done on the server too.
+ *
+ * One WebSocket (`api/ws`) carries requests, process output, events and changes; file bytes go
+ * over HTTP (`api/file`). URLs are relative, so the page works under a proxy's path.
+ */
+import type { FileNode, Vfs } from "./vfs.ts";
+
+export interface Hello {
+  qsmxt: "web";
+  version: string;
+  host: string;
+  root: string;
+  cpus: number;
+  memory_bytes: number | null;
+  available_bytes: number | null;
+}
+
+/** Whether `qsmxt web` serves this page: its hello, else undefined (a static host). */
+export async function probeNative(): Promise<Hello | undefined> {
+  try {
+    const r = await fetch("api/hello", { cache: "no-store" });
+    if (!r.ok || !(r.headers.get("content-type") ?? "").includes("json")) return undefined;
+    const hello = (await r.json()) as Hello;
+    return hello.qsmxt === "web" ? hello : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface Entry {
+  path: string;
+  kind: "file" | "dir";
+  size: number;
+  mtime: number;
+  head?: string;
+  gone?: boolean;
+}
+
+type Listener = (message: Record<string, unknown>) => void;
+
+const b64 = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+function toB64(bytes: Uint8Array): string {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+export class NativeLink {
+  private socket: WebSocket | undefined;
+  private nextId = 1;
+  private readonly pending = new Map<number, { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }>();
+  private readonly procs = new Map<number, Listener>();
+  private readonly queued: string[] = [];
+  /** The connection changed: up, or lost (reconnecting). */
+  onState: ((up: boolean) => void) | undefined;
+  private vfs: Vfs | undefined;
+  private applying = false;
+  private retry = 500;
+
+  constructor(readonly hello: Hello) {}
+
+  connect(): Promise<void> {
+    return new Promise((resolve) => {
+      const url = new URL("api/ws", location.href);
+      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(url);
+      this.socket = ws;
+      ws.onopen = () => {
+        this.retry = 500;
+        for (const q of this.queued.splice(0)) ws.send(q);
+        this.onState?.(true);
+        resolve();
+      };
+      ws.onmessage = (e) => this.message(JSON.parse(String(e.data)) as Record<string, unknown>);
+      ws.onclose = () => {
+        this.onState?.(false);
+        for (const [, p] of this.pending) p.reject(new Error("the connection to qsmxt web was lost"));
+        this.pending.clear();
+        setTimeout(() => void this.connect().then(() => void this.resync()), this.retry);
+        this.retry = Math.min(10_000, this.retry * 2);
+        resolve();
+      };
+    });
+  }
+
+  get up(): boolean {
+    return this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  request(op: string, fields: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+    const id = this.nextId++;
+    const text = JSON.stringify({ id, op, ...fields });
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      if (this.up) this.socket!.send(text);
+      else this.queued.push(text);
+    });
+  }
+
+  /** Messages for process `proc` (output, events, memory, exit). */
+  listen(proc: number, listener: Listener): void {
+    this.procs.set(proc, listener);
+  }
+
+  forget(proc: number): void {
+    this.procs.delete(proc);
+  }
+
+  private message(m: Record<string, unknown>): void {
+    if (typeof m.id === "number") {
+      const p = this.pending.get(m.id);
+      this.pending.delete(m.id);
+      if (!p) return;
+      if (m.error) p.reject(new Error(String(m.error)));
+      else p.resolve(m);
+      return;
+    }
+    if (m.op === "changed") return this.changed(m.entries as Entry[]);
+    if (typeof m.proc === "number") this.procs.get(m.proc)?.(m);
+  }
+
+  // ─── Files ───
+
+  /** The server's files as the page's /data (and /tmp): read when used. */
+  async attach(vfs: Vfs): Promise<void> {
+    this.vfs = vfs;
+    this.patch(vfs);
+    await this.resync();
+  }
+
+  /** The whole tree again (at the start, and after a reconnect). */
+  private async resync(): Promise<void> {
+    const vfs = this.vfs;
+    if (!vfs) return;
+    const r = await this.request("list", { path: "/data", deep: true });
+    this.applying = true;
+    try {
+      const seen = new Set<string>();
+      for (const e of r.entries as Entry[]) {
+        seen.add(e.path);
+        this.apply(vfs, e);
+      }
+      for (const [path, node] of vfs.walk("/data")) if (!seen.has(path) && node.source) this.originals.remove(path);
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  private changed(entries: Entry[]): void {
+    const vfs = this.vfs;
+    if (!vfs) return;
+    this.applying = true;
+    try {
+      for (const e of entries) {
+        if (e.gone) {
+          if (vfs.exists(e.path) && !this.writing.has(e.path)) {
+            try {
+              this.originals.remove(e.path);
+            } catch {}
+          }
+        } else this.apply(vfs, e);
+      }
+    } finally {
+      this.applying = false;
+    }
+  }
+
+  /** One entry of the server's: a folder, or a file not read yet (unless it is already as it is). */
+  private apply(vfs: Vfs, e: Entry): void {
+    if (e.kind === "dir") {
+      if (!vfs.exists(e.path)) this.originals.mkdirp(e.path);
+      return;
+    }
+    // A file the page itself is writing up: the server's copy is ours.
+    if (this.writing.has(e.path)) return;
+    const node = vfs.lookup(e.path);
+    if (node?.kind === "file" && node.size === e.size && Math.abs(node.mtime - e.mtime) < 2) return;
+    if (node?.kind === "dir") return;
+    const path = e.path;
+    vfs.addStored(path, { read: () => this.read(path), size: e.size, mtime: e.mtime }, e.head ? b64(e.head) : undefined);
+  }
+
+  /** A file's bytes from the server. */
+  async read(path: string): Promise<Uint8Array> {
+    const r = await fetch(`api/file?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+    if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
+    return new Uint8Array(await r.arrayBuffer());
+  }
+
+  private originals!: { mkdirp: Vfs["mkdirp"]; remove: Vfs["remove"]; rename: Vfs["rename"]; writeFile: Vfs["writeFile"] };
+  /** Paths being written up, so their notifications are not taken for someone else's change. */
+  private readonly writing = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /**
+   * What the page does to its files, done on the server too: writes (sent shortly after, the
+   * latest bytes), new folders, moves and removals. Files not read yet are never sent (they have
+   * no bytes here).
+   */
+  private patch(vfs: Vfs): void {
+    const o = {
+      mkdirp: vfs.mkdirp.bind(vfs), remove: vfs.remove.bind(vfs), rename: vfs.rename.bind(vfs), writeFile: vfs.writeFile.bind(vfs),
+    };
+    this.originals = o;
+    const mine = (path: string) => path === "/data" || path.startsWith("/data/") || path.startsWith("/tmp/");
+    vfs.mkdirp = (path: string) => {
+      const existed = vfs.exists(path);
+      const node = o.mkdirp(path);
+      if (!this.applying && !existed && mine(path)) void this.request("mkdir", { path }).catch(() => {});
+      return node;
+    };
+    vfs.writeFile = (path: string, bytes: Uint8Array) => {
+      o.writeFile(path, bytes);
+      if (!this.applying && mine(path)) this.upload(path);
+    };
+    vfs.remove = (path: string) => {
+      o.remove(path);
+      if (!this.applying && mine(path)) void this.request("remove", { path }).catch(() => {});
+    };
+    vfs.rename = (from: string, to: string) => {
+      o.rename(from, to);
+      if (!this.applying && mine(from)) void this.request("rename", { path: from, to }).catch(() => {});
+    };
+  }
+
+  private upload(path: string): void {
+    clearTimeout(this.writing.get(path));
+    this.writing.set(path, setTimeout(() => void this.put(path), 150));
+  }
+
+  private async put(path: string): Promise<void> {
+    const node = this.vfs?.lookup(path) as FileNode | undefined;
+    try {
+      if (node?.kind !== "file" || node.loaded === false) return;
+      const body = node.data.slice(0, node.size);
+      await fetch(`api/file?path=${encodeURIComponent(path)}`, { method: "PUT", body });
+    } finally {
+      // Its own notification is let through once the write is done.
+      setTimeout(() => this.writing.delete(path), 800);
+    }
+  }
+
+  /** Every write the page has queued, sent (before a process reads them). */
+  async flush(): Promise<void> {
+    const paths = [...this.writing.keys()];
+    for (const p of paths) clearTimeout(this.writing.get(p));
+    await Promise.all(paths.map((p) => this.put(p)));
+  }
+}
+
+export interface NativeProcessOptions {
+  args: string[];
+  env: Record<string, string>;
+  cwd: string;
+  pty: boolean;
+  output(fd: number, data: Uint8Array): void;
+  size(): [number, number];
+  event?(json: string): void;
+}
+
+/** A native `qsmxt` on the server, with `WasiProcess`'s surface. */
+export class NativeProcess {
+  readonly exited: Promise<number>;
+  readonly started = Date.now();
+  private resolveExit!: (code: number) => void;
+  private proc: number | undefined;
+  private done = false;
+  private memory = 0;
+  private readonly early: (() => void)[] = [];
+  private lastSize = "";
+  private sizer: ReturnType<typeof setInterval> | undefined;
+
+  constructor(private readonly link: NativeLink, private readonly options: NativeProcessOptions) {
+    this.exited = new Promise((resolve) => { this.resolveExit = resolve; });
+    const [cols, rows] = options.size();
+    this.lastSize = `${cols}x${rows}`;
+    void link.flush().then(() => link.request("spawn", { args: options.args, env: options.env, cwd: options.cwd, pty: options.pty, cols, rows }))
+      .then((r) => {
+        this.proc = Number(r.proc);
+        link.listen(this.proc, (m) => this.message(m));
+        for (const f of this.early.splice(0)) f();
+        if (options.pty) this.sizer = setInterval(() => this.resize(), 400);
+      })
+      .catch((error: Error) => {
+        options.output(2, new TextEncoder().encode(`\r\nqsmxt web: ${error.message}\r\n`));
+        this.finish(127);
+      });
+  }
+
+  private message(m: Record<string, unknown>): void {
+    switch (m.op) {
+      case "output":
+        this.options.output(Number(m.fd ?? 1), b64(String(m.data)));
+        break;
+      case "event":
+        this.options.event?.(JSON.stringify(m.event));
+        break;
+      case "memory":
+        this.memory = Math.max(this.memory, Number(m.bytes));
+        break;
+      case "exit":
+        this.finish(Number(m.code));
+        break;
+    }
+  }
+
+  private finish(code: number): void {
+    if (this.done) return;
+    this.done = true;
+    clearInterval(this.sizer);
+    if (this.proc !== undefined) this.link.forget(this.proc);
+    this.resolveExit(code);
+  }
+
+  private resize(): void {
+    const [cols, rows] = this.options.size();
+    const size = `${cols}x${rows}`;
+    if (size === this.lastSize || this.proc === undefined) return;
+    this.lastSize = size;
+    void this.link.request("resize", { proc: this.proc, cols, rows }).catch(() => {});
+  }
+
+  private when(f: () => void): void {
+    if (this.proc === undefined) this.early.push(f);
+    else f();
+  }
+
+  get running(): boolean {
+    return !this.done;
+  }
+
+  /** Its peak resident memory so far. */
+  get memoryBytes(): number {
+    return this.memory;
+  }
+
+  writeStdin(data: Uint8Array): void {
+    const copy = data.slice();
+    this.when(() => void this.link.request("stdin", { proc: this.proc, data: toB64(copy) }).catch(() => {}));
+  }
+
+  /** A message for the TUI (tuilink.ts), through its page link. */
+  send(json: string): void {
+    this.when(() => void this.link.request("page", { proc: this.proc, message: JSON.parse(json) }).catch(() => {}));
+  }
+
+  kill(code = 130): void {
+    if (this.proc === undefined) {
+      this.early.push(() => void this.link.request("kill", { proc: this.proc }).catch(() => {}));
+      return;
+    }
+    void this.link.request("kill", { proc: this.proc }).catch(() => {});
+    // The server says when it has ended; a lost connection ends it here.
+    setTimeout(() => { if (!this.link.up) this.finish(code); }, 4000);
+  }
+}

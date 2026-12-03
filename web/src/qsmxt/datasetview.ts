@@ -1,0 +1,723 @@
+/**
+ * View dataset: a BIDS dataset's inputs, the counterpart of the results view. Tabs:
+ *
+ * - Grid: a tile per run, grouped by subject, showing the input magnitude (or the last echo, the
+ *   phase, or the echoes combined), with the results grid's plane and slice, cropped to the brain
+ *   (the run's mask when there is one, else where the image is bright).
+ * - Table: a row per run with its acquisition (echoes, TEs, field strength, B0 direction, matrix,
+ *   voxel size, protocol, scanner), whether it has results, a custom mask and validation problems,
+ *   sortable and filterable; values that differ from most runs stand out.
+ *
+ * A tile or row opens the run: its echoes as chips, its magnitude and phase in the viewer, and its
+ * sidecar, with "← All runs" and "Results for this run".
+ */
+import { Gunzip } from "fflate";
+import type { View } from "../app/viewers.ts";
+import { customMasks, keyParts, runResults } from "./datamodel.ts";
+import { readNifti, type Volume } from "./nifti.ts";
+import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice } from "./qcgrid.ts";
+import type { ValidateReport } from "./recognise.ts";
+import { layeredView, layerStyle } from "./volumes.ts";
+import type { FileNode, Vfs } from "./vfs.ts";
+
+type Run = ValidateReport["runs"][number];
+type Content = "first" | "last" | "phase" | "combined";
+
+export interface DatasetViewHost {
+  vfs: Vfs;
+  /** Opens run `run`'s results (`deriv`: its results folder). */
+  viewResults(deriv: string, run?: string): void;
+  /** Opens a file (a sidecar) in the editor. */
+  openFile(path: string): void;
+}
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+
+const NIFTI = /\.nii(\.gz)?$/i;
+const KEY = "qsmxt-dataset-grid";
+const KEEP = 24;
+
+/** A run's input files: its magnitude and phase images, by echo. */
+interface RunFiles {
+  magnitude: string[];
+  phase: string[];
+}
+
+function echoOf(path: string): number {
+  return Number(path.match(/_echo-(\d+)/)?.[1] ?? 1);
+}
+
+/** Run `key`'s images in `bids` (its anat folder's files with every entity of the key). */
+export function runFiles(vfs: Vfs, bids: string, key: string): RunFiles {
+  const parts = keyParts(key);
+  const dir = `${bids}/sub-${parts.subject}${parts.session ? `/ses-${parts.session}` : ""}/anat`;
+  const tokens = key.split("_").slice(0, -1);
+  const suffix = key.split("_").pop() ?? "";
+  let files: string[] = [];
+  try {
+    files = vfs.list(dir).map(([name]) => `${dir}/${name}`).filter((p) => NIFTI.test(p));
+  } catch {}
+  const name = (p: string) => p.split("/").pop()!;
+  const mine = files.filter((p) => tokens.every((t) => name(p).split("_").includes(t)) && name(p).includes(`_${suffix}.`))
+    .filter((p) => {
+      // No other run's entities (acq-, run-) that the key does not have.
+      const extra = name(p).split("_").filter((t) => /^(acq|run|rec|inv)-/.test(t) && !tokens.includes(t));
+      return !extra.length;
+    });
+  const byEcho = (a: string, b: string) => echoOf(a) - echoOf(b);
+  return {
+    magnitude: mine.filter((p) => /_part-mag_/.test(name(p))).sort(byEcho),
+    phase: mine.filter((p) => /_part-phase_/.test(name(p))).sort(byEcho),
+  };
+}
+
+/** A NIfTI's sidecar (its `.json`), if readable. */
+function sidecar(vfs: Vfs, path: string): Record<string, unknown> | undefined {
+  const json = path.replace(NIFTI, ".json");
+  try {
+    return JSON.parse(new TextDecoder().decode(vfs.readFile(json))) as Record<string, unknown>;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A NIfTI file's first bytes (its header), decompressed: without reading the whole file. */
+async function headerBytes(vfs: Vfs, path: string): Promise<Uint8Array | undefined> {
+  const node = vfs.lookup(path) as FileNode | undefined;
+  if (node?.kind !== "file") return undefined;
+  let raw: Uint8Array | undefined = node.loaded === false ? node.head : node.data.subarray(0, Math.min(node.size, 1 << 16));
+  if (!raw || raw.length < 64) raw = (await vfs.load(path)).subarray(0, 1 << 16);
+  if (raw[0] !== 0x1f || raw[1] !== 0x8b) return raw;
+  const out: Uint8Array[] = [];
+  let have = 0;
+  try {
+    const gunzip = new Gunzip((chunk) => {
+      out.push(chunk);
+      have += chunk.length;
+    });
+    gunzip.push(raw, false);
+  } catch {}
+  if (have < 348) return undefined;
+  const bytes = new Uint8Array(have);
+  let at = 0;
+  for (const c of out) {
+    bytes.set(c, at);
+    at += c.length;
+  }
+  return bytes;
+}
+
+/**
+ * The main field's direction in the image's voxel axes (from the qform, else the sform): the
+ * scanner's z axis, (0, 0, 1) for an axial acquisition.
+ */
+function b0Direction(h: Uint8Array): number[] | undefined {
+  const v = new DataView(h.buffer, h.byteOffset, h.byteLength);
+  let le = v.getInt32(0, true) === 348 || v.getInt32(0, true) === 540;
+  if (!le && v.getInt32(0, false) !== 348 && v.getInt32(0, false) !== 540) return undefined;
+  le = v.getInt32(0, true) === 348 || v.getInt32(0, true) === 540;
+  const two = v.getInt32(0, le) === 540;
+  if (two && h.length < 540) return undefined;
+  const qcode = two ? v.getInt32(344, le) : v.getInt16(252, le);
+  const scode = two ? v.getInt32(348, le) : v.getInt16(254, le);
+  let r: number[][] | undefined;
+  if (qcode > 0) {
+    const q = (i: number) => (two ? v.getFloat64(352 + 8 * i, le) : v.getFloat32(256 + 4 * i, le));
+    const [b, c, d] = [q(0), q(1), q(2)];
+    const a = Math.sqrt(Math.max(0, 1 - b * b - c * c - d * d));
+    const qfac = (two ? v.getFloat64(104, le) : v.getFloat32(76, le)) < 0 ? -1 : 1;
+    r = [
+      [a * a + b * b - c * c - d * d, 2 * (b * c - a * d), qfac * 2 * (b * d + a * c)],
+      [2 * (b * c + a * d), a * a + c * c - b * b - d * d, qfac * 2 * (c * d - a * b)],
+      [2 * (b * d - a * c), 2 * (c * d + a * b), qfac * (a * a + d * d - b * b - c * c)],
+    ];
+  } else if (scode > 0) {
+    const s = (row: number, col: number) => (two ? v.getFloat64(400 + 32 * row + 8 * col, le) : v.getFloat32(280 + 16 * row + 4 * col, le));
+    r = [0, 1, 2].map((row) => [0, 1, 2].map((col) => s(row, col)));
+    for (let col = 0; col < 3; col++) {
+      const n = Math.hypot(r[0][col], r[1][col], r[2][col]) || 1;
+      for (let row = 0; row < 3; row++) r[row][col] /= n;
+    }
+  }
+  return r ? [r[2][0], r[2][1], r[2][2]] : undefined;
+}
+
+const fmt = (n: number, digits = 2) => String(+n.toFixed(digits));
+
+/** An input image's acquisition, as lines: TE, field strength, B0 direction, voxel size,
+ * protocol (from its sidecar and header). */
+export async function acquisitionFacts(vfs: Vfs, path: string): Promise<[string, string][]> {
+  const side = sidecar(vfs, path) ?? {};
+  const num = (k: string) => (typeof side[k] === "number" ? (side[k] as number) : undefined);
+  const text = (k: string) => (typeof side[k] === "string" ? (side[k] as string) : "");
+  const facts: [string, string][] = [];
+  const te = num("EchoTime");
+  if (te !== undefined) facts.push(["TE", `${fmt(te * 1000)} ms`]);
+  const field = num("MagneticFieldStrength");
+  if (field !== undefined) facts.push(["Field", `${fmt(field, 1)} T`]);
+  try {
+    const h = await headerBytes(vfs, path);
+    const b0 = h && b0Direction(h);
+    if (b0) facts.push(["B0 direction", `(${b0.map((x) => fmt(Math.abs(x) < 0.005 ? 0 : x)).join(", ")})`]);
+    if (h) {
+      const v = new DataView(h.buffer, h.byteOffset, h.byteLength);
+      const le = v.getInt32(0, true) === 348 || v.getInt32(0, true) === 540;
+      const two = v.getInt32(0, le) === 540;
+      const pix = [1, 2, 3].map((i) => Math.abs(two ? v.getFloat64(104 + 8 * i, le) : v.getFloat32(76 + 4 * i, le)));
+      const dims = [1, 2, 3].map((i) => (two ? Number(v.getBigInt64(16 + 8 * i, le)) : v.getInt16(40 + 2 * i, le)));
+      facts.push(["Matrix", dims.join(" × ")], ["Voxel", `${pix.map((x) => fmt(x)).join(" × ")} mm`]);
+    }
+  } catch {}
+  const protocol = text("ProtocolName") || text("SeriesDescription");
+  if (protocol) facts.push(["Protocol", protocol]);
+  return facts;
+}
+
+/** One run's row: what was acquired, as the table shows it (text per column). */
+interface Row {
+  run: Run;
+  subject: string;
+  session: string;
+  acq: string;
+  runNumber: string;
+  cells: Record<string, string>;
+  results?: "done" | "failed";
+  mask: boolean;
+  problems: string[];
+}
+
+/** The columns compared with the other runs (a value unlike most runs' stands out). */
+const COMPARED = ["Echoes", "TE (ms)", "Field (T)", "B0 direction", "Matrix", "Voxel (mm)", "Protocol", "Scanner"];
+const COLUMNS = ["Subject", "Session", "Acq", "Run", ...COMPARED, "Results", "Mask", "Problems"];
+
+export class DatasetView implements View {
+  readonly element = el("div", "run-view dataset-view");
+  private readonly head = el("div", "run-head");
+  private readonly tabs = el("div", "run-tabs");
+  private readonly body = el("div", "dataset-body");
+  private tab: "grid" | "table" = "grid";
+  private selected: string | undefined;
+  private rows: Row[] = [];
+  private sort: { column: string; up: boolean } = { column: "Subject", up: true };
+  private filter = "";
+  private readonly volumes = new Map<string, Volume | null>();
+  private observer: IntersectionObserver | undefined;
+  private queue: Promise<void> = Promise.resolve();
+  private content: Content = "first";
+  private window: [number, number] | undefined;
+  private place = sharedPlace();
+  private viewer: ReturnType<typeof layeredView> | undefined;
+
+  constructor(private readonly host: DatasetViewHost, readonly bids: string, private readonly report: ValidateReport, run?: string) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { content?: Content } | null;
+      if (saved?.content) this.content = saved.content;
+    } catch {}
+    for (const [id, label] of [["grid", "Grid"], ["table", "Table"]] as const) {
+      const b = el("button", "run-tab", label);
+      b.type = "button";
+      b.dataset.tab = id;
+      b.addEventListener("click", () => {
+        this.tab = id;
+        this.selected = undefined;
+        this.render();
+      });
+      this.tabs.append(b);
+    }
+    this.element.append(this.head, this.tabs, this.body);
+    this.element.tabIndex = -1;
+    this.element.addEventListener("keydown", (event) => {
+      if (this.selected && (event.key === "Escape" || event.key === "Backspace" || event.key === "g") && !(event.target instanceof HTMLInputElement)) {
+        event.preventDefault();
+        this.selected = undefined;
+        this.render();
+      }
+    });
+    this.rows = this.buildRows();
+    this.selected = run;
+    this.render();
+    void this.addHeaders();
+  }
+
+  /** The results folder, when there is one. */
+  private get deriv(): string | undefined {
+    const d = `${this.bids}/derivatives/qsmxt`;
+    return this.host.vfs.exists(d) ? d : undefined;
+  }
+
+  /** Opens run `run`'s detail. */
+  selectRun(run: string): void {
+    this.selected = run;
+    this.render();
+  }
+
+  private buildRows(): Row[] {
+    const results = this.deriv ? runResults(this.host.vfs, this.deriv) : new Map();
+    const masks = customMasks(this.host.vfs, this.bids);
+    return this.report.runs.map((run) => {
+      const tokens = run.key.split("_");
+      const entity = (p: string) => tokens.find((t) => t.startsWith(`${p}-`))?.slice(p.length + 1) ?? "";
+      const files = runFiles(this.host.vfs, this.bids, run.key);
+      const side = sidecar(this.host.vfs, files.magnitude[0] ?? files.phase[0] ?? "") ?? {};
+      const text = (k: string) => (typeof side[k] === "string" ? (side[k] as string) : "");
+      const scanner = [text("Manufacturer"), text("ManufacturersModelName")].filter(Boolean).join(" ");
+      const cells: Record<string, string> = {
+        Echoes: String(run.echoes),
+        "TE (ms)": run.echo_times_s.map((t) => fmt(t * 1000)).join(", "),
+        "Field (T)": run.field_strength_t ? fmt(run.field_strength_t, 1) : "",
+        "B0 direction": "…",
+        Matrix: run.dims.slice(0, 3).join(" × "),
+        "Voxel (mm)": run.voxel_size_mm ? run.voxel_size_mm.map((x) => fmt(x)).join(" × ") : "",
+        Protocol: text("ProtocolName") || text("SeriesDescription"),
+        Scanner: scanner,
+      };
+      return {
+        run, subject: entity("sub"), session: entity("ses"), acq: entity("acq"), runNumber: entity("run"), cells,
+        results: results.get(run.key), mask: masks.has(run.key),
+        problems: this.report.problems.filter((p) => p.includes(run.key) || p.includes(`sub-${entity("sub")}`)),
+      };
+    });
+  }
+
+  /** The B0 directions, from the headers (a moment: compressed headers are unpacked). */
+  private async addHeaders(): Promise<void> {
+    for (const row of this.rows) {
+      const files = runFiles(this.host.vfs, this.bids, row.run.key);
+      const path = files.magnitude[0] ?? files.phase[0];
+      let text = "";
+      try {
+        const h = path ? await headerBytes(this.host.vfs, path) : undefined;
+        const b0 = h && b0Direction(h);
+        if (b0) text = `(${b0.map((x) => fmt(Math.abs(x) < 0.005 ? 0 : x)).join(", ")})`;
+      } catch {}
+      row.cells["B0 direction"] = text;
+    }
+    if (this.tab === "table" && !this.selected) this.render();
+  }
+
+  private render(): void {
+    this.observer?.disconnect();
+    this.viewer?.dispose?.();
+    this.viewer = undefined;
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) b.classList.toggle("on", !this.selected && b.dataset.tab === this.tab);
+    this.tabs.hidden = !!this.selected;
+    this.renderHead();
+    if (this.selected) this.body.replaceChildren(this.detail(this.selected));
+    else this.body.replaceChildren(this.tab === "grid" ? this.grid() : this.table());
+  }
+
+  private renderHead(): void {
+    const parts: HTMLElement[] = [];
+    if (this.selected) {
+      const back = el("button", "run-head-button run-back", "← All runs");
+      back.type = "button";
+      back.title = "Every run (Esc)";
+      back.addEventListener("click", () => {
+        this.selected = undefined;
+        this.render();
+      });
+      parts.push(back);
+    }
+    const name = this.bids.replace(/^\/data\/?/, "");
+    parts.push(el("strong", "run-title", this.selected ? `${name} · ${this.selected.replace(/_/g, " · ")}` : name));
+    const subjects = new Set(this.rows.map((r) => r.subject)).size;
+    if (!this.selected) parts.push(el("span", "run-verdict", `${subjects} subject${subjects === 1 ? "" : "s"} · ${this.rows.length} run${this.rows.length === 1 ? "" : "s"}${this.report.problems.length ? ` · ⚠ ${this.report.problems.length} problem${this.report.problems.length === 1 ? "" : "s"}` : ""}`));
+    parts.push(el("span", "run-head-gap"));
+    const deriv = this.deriv;
+    if (deriv) {
+      const row = this.selected ? this.rows.find((r) => r.run.key === this.selected) : undefined;
+      if (!this.selected || row?.results) {
+        const results = el("button", "run-head-button", this.selected ? "Results for this run" : "View results");
+        results.type = "button";
+        results.addEventListener("click", () => this.host.viewResults(deriv, this.selected));
+        parts.push(results);
+      }
+    }
+    this.head.replaceChildren(...parts);
+  }
+
+  // The grid.
+
+  private grid(): HTMLElement {
+    const box = el("div", "qc-grid");
+    const bar = el("div", "qc-bar");
+    bar.append(el("span", "qc-count", `${this.rows.length} runs`));
+    const content = el("select", "qc-output");
+    content.setAttribute("aria-label", "What the tiles show");
+    for (const [value, label] of [["first", "Magnitude, echo 1"], ["last", "Magnitude, last echo"], ["phase", "Phase, echo 1"], ["combined", "Magnitude, echoes combined"]] as const) {
+      const o = el("option", "", label);
+      o.value = value;
+      content.append(o);
+    }
+    content.value = this.content;
+    content.addEventListener("change", () => {
+      this.content = content.value as Content;
+      this.window = undefined;
+      try {
+        localStorage.setItem(KEY, JSON.stringify({ content: this.content }));
+      } catch {}
+      this.render();
+    });
+    const planes = el("span", "viewer-look-group");
+    for (const [plane, label] of [["axial", "Axial"], ["coronal", "Coronal"], ["sagittal", "Sagittal"]] as const) {
+      const b = el("button", `viewer-look-button${this.place.plane === plane ? " on" : ""}`, label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        this.place.plane = plane;
+        saveSharedPlace(this.place.plane, this.place.fraction);
+        this.render();
+      });
+      planes.append(b);
+    }
+    const sliceBox = el("label", "qc-field");
+    const range = el("input", "qc-range");
+    range.type = "range";
+    range.min = "0";
+    range.max = "100";
+    range.value = String(Math.round(this.place.fraction * 100));
+    range.setAttribute("aria-label", "Slice");
+    range.addEventListener("input", () => {
+      this.place.fraction = Number(range.value) / 100;
+      saveSharedPlace(this.place.plane, this.place.fraction);
+      this.redraw(tiles);
+    });
+    sliceBox.append(el("span", "", "Slice"), range);
+    bar.append(content, planes, sliceBox);
+    const tiles = el("div", "qc-tiles");
+    this.observer = new IntersectionObserver((entries) => {
+      for (const e of entries) if (e.isIntersecting) this.drawTile(e.target as HTMLElement);
+    }, { root: tiles, rootMargin: "200px" });
+    let subject: string | undefined;
+    for (const row of this.sorted(this.rows, { column: "Subject", up: true })) {
+      if (row.subject !== subject) {
+        subject = row.subject;
+        tiles.append(el("div", "qc-group", `sub-${subject}`));
+      }
+      const tile = el("button", "qc-tile");
+      tile.type = "button";
+      tile.dataset.run = row.run.key;
+      const rest = keyParts(row.run.key);
+      const label = [rest.session ? `ses-${rest.session}` : "", rest.rest].filter(Boolean).join(" · ");
+      tile.title = `${row.run.key.replace(/_/g, " · ")}\nClick: this run's images and sidecar`;
+      const frame = el("div", "qc-frame");
+      frame.append(el("canvas", "qc-canvas"));
+      const text = el("span", "qc-label", label);
+      if (row.mask) text.prepend(el("span", "qc-mark", "● "));
+      if (row.problems.length) text.prepend(el("span", "qc-fail", "⚠ "));
+      tile.append(frame, text);
+      tile.addEventListener("click", () => this.selectRun(row.run.key));
+      tiles.append(tile);
+      this.observer.observe(tile);
+    }
+    box.append(bar, tiles);
+    return box;
+  }
+
+  private redraw(tiles: HTMLElement): void {
+    for (const tile of tiles.querySelectorAll<HTMLElement>(".qc-tile")) {
+      const box = tile.getBoundingClientRect();
+      const area = tiles.getBoundingClientRect();
+      if (box.bottom > area.top - 200 && box.top < area.bottom + 200) this.drawTile(tile);
+    }
+  }
+
+  private async volume(path: string | undefined): Promise<Volume | undefined> {
+    if (!path) return undefined;
+    if (this.volumes.has(path)) {
+      const v = this.volumes.get(path)!;
+      this.volumes.delete(path);
+      this.volumes.set(path, v);
+      return v ?? undefined;
+    }
+    let v: Volume | null = null;
+    try {
+      v = readNifti(await this.host.vfs.load(path));
+    } catch {}
+    this.volumes.set(path, v);
+    while (this.volumes.size > KEEP) this.volumes.delete(this.volumes.keys().next().value!);
+    return v ?? undefined;
+  }
+
+  /** The image a tile shows, as the content picker says. */
+  private async image(key: string): Promise<Volume | undefined> {
+    const files = runFiles(this.host.vfs, this.bids, key);
+    if (this.content === "phase") return this.volume(files.phase[0]);
+    if (this.content === "last") return this.volume(files.magnitude[files.magnitude.length - 1]);
+    if (this.content === "first" || files.magnitude.length < 2) return this.volume(files.magnitude[0]);
+    // The echoes combined (root sum of squares), for display.
+    const id = `combined:${key}`;
+    if (this.volumes.has(id)) return this.volumes.get(id) ?? undefined;
+    const echoes = (await Promise.all(files.magnitude.map((p) => this.volume(p)))).filter((v): v is Volume => !!v);
+    if (!echoes.length) return undefined;
+    const out = new Float32Array(echoes[0].data.length);
+    for (const e of echoes) if (e.data.length === out.length) for (let i = 0; i < out.length; i++) out[i] += e.data[i] * e.data[i];
+    for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(out[i]);
+    const v: Volume = { ...echoes[0], data: out };
+    this.volumes.set(id, v);
+    return v;
+  }
+
+  /** The run's brain mask: its custom mask, else its results' brain mask. */
+  private async mask(key: string, like: Volume): Promise<Volume | undefined> {
+    let path = customMasks(this.host.vfs, this.bids).get(key);
+    if (!path && this.deriv) {
+      const tokens = key.split("_").slice(0, -1);
+      try {
+        for (const [p] of this.host.vfs.walk(this.deriv)) {
+          const name = p.split("/").pop()!;
+          if (/mask\.nii(\.gz)?$/.test(name) && !/workflow/.test(p) && tokens.every((t) => name.includes(t))) {
+            path = p;
+            break;
+          }
+        }
+      } catch {}
+    }
+    const m = path ? await this.volume(path) : undefined;
+    if (m && m.dims.join() === like.dims.join()) return m;
+    // No mask: where the image is bright (above a fifth of its 99th percentile).
+    const id = `bright:${key}:${this.content}`;
+    if (this.volumes.has(id)) return this.volumes.get(id) ?? undefined;
+    const sample: number[] = [];
+    const step = Math.max(1, Math.floor(like.data.length / 20000));
+    for (let i = 0; i < like.data.length; i += step) sample.push(Math.abs(like.data[i]));
+    sample.sort((a, b) => a - b);
+    const cut = (sample[Math.floor(sample.length * 0.99)] ?? 0) * 0.2;
+    const data = new Float32Array(like.data.length);
+    for (let i = 0; i < data.length; i++) data[i] = Math.abs(like.data[i]) > cut ? 1 : 0;
+    const bright: Volume = { ...like, data };
+    this.volumes.set(id, bright);
+    return bright;
+  }
+
+  private drawTile(tile: HTMLElement): void {
+    this.queue = this.queue.then(async () => {
+      await new Promise((r) => requestAnimationFrame(r));
+      if (!tile.isConnected) return;
+      const key = tile.dataset.run!;
+      const canvas = tile.querySelector("canvas");
+      const image = await this.image(key);
+      if (!canvas || !image) {
+        tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
+        return;
+      }
+      const mask = this.content === "phase" ? await this.mask(key, (await this.volume(runFiles(this.host.vfs, this.bids, key).magnitude[0])) ?? image) : await this.mask(key, image);
+      const t = tileSlice(image, mask && mask.dims.join() === image.dims.join() ? mask : undefined, this.place.plane, this.place.fraction);
+      // One window for every tile: phase's is ±π, the magnitude's 0 to the first tile's 98th percentile.
+      this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
+      const [min, max] = this.window ?? [0, 1];
+      paintTile(canvas, t, min, max);
+    }).catch(() => undefined);
+  }
+
+  // The table.
+
+  private sorted(rows: Row[], sort = this.sort): Row[] {
+    const value = (r: Row, c: string): string => {
+      switch (c) {
+        case "Subject": return r.subject;
+        case "Session": return r.session;
+        case "Acq": return r.acq;
+        case "Run": return r.runNumber;
+        case "Results": return r.results ?? "";
+        case "Mask": return r.mask ? "●" : "";
+        case "Problems": return String(r.problems.length).padStart(4, "0");
+        default: return r.cells[c] ?? "";
+      }
+    };
+    const out = [...rows].sort((a, b) => {
+      const x = value(a, sort.column);
+      const y = value(b, sort.column);
+      const n = Number(x) - Number(y);
+      const c = Number.isFinite(n) && x !== "" && y !== "" ? n : x.localeCompare(y, undefined, { numeric: true });
+      return (sort.up ? c : -c) || a.run.key.localeCompare(b.run.key, undefined, { numeric: true });
+    });
+    return out;
+  }
+
+  /** Each compared column's most common value. */
+  private majority(): Record<string, string> {
+    const out: Record<string, string> = {};
+    for (const c of COMPARED) {
+      const counts = new Map<string, number>();
+      for (const r of this.rows) counts.set(r.cells[c], (counts.get(r.cells[c]) ?? 0) + 1);
+      out[c] = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? "";
+    }
+    return out;
+  }
+
+  private table(): HTMLElement {
+    const box = el("div", "dataset-table-box");
+    const bar = el("div", "qc-bar");
+    const search = el("input", "dataset-filter");
+    search.type = "search";
+    search.placeholder = "Filter runs (any column)";
+    search.value = this.filter;
+    bar.append(search);
+    const differing = el("span", "qc-count");
+    bar.append(differing);
+    const wrap = el("div", "dataset-table-wrap");
+    const table = el("table", "dataset-table");
+    const headRow = el("tr");
+    for (const c of COLUMNS) {
+      const th = el("th", "", c);
+      th.tabIndex = 0;
+      th.title = `Sort by ${c}`;
+      if (this.sort.column === c) th.append(el("span", "dataset-sort", this.sort.up ? " ▲" : " ▼"));
+      const sortBy = () => {
+        this.sort = { column: c, up: this.sort.column === c ? !this.sort.up : true };
+        this.render();
+      };
+      th.addEventListener("click", sortBy);
+      th.addEventListener("keydown", (e) => { if (e.key === "Enter") sortBy(); });
+      headRow.append(th);
+    }
+    const thead = el("thead");
+    thead.append(headRow);
+    const tbody = el("tbody");
+    const most = this.majority();
+    const fill = () => {
+      const words = this.filter.toLowerCase().split(/\s+/).filter(Boolean);
+      let odd = 0;
+      const rows = this.sorted(this.rows).filter((r) => {
+        const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems].join(" ").toLowerCase();
+        return words.every((w) => text.includes(w));
+      });
+      tbody.replaceChildren(...rows.map((r) => {
+        const tr = el("tr");
+        const differs = this.rows.length > 2 && COMPARED.some((c) => r.cells[c] !== most[c] && r.cells[c] !== "…");
+        if (differs) {
+          tr.className = "differs";
+          odd++;
+        }
+        tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: this run's images and sidecar`;
+        tr.tabIndex = 0;
+        const cell = (text: string, cls = "") => tr.append(el("td", cls, text));
+        cell(r.subject);
+        cell(r.session);
+        cell(r.acq);
+        cell(r.runNumber);
+        for (const c of COMPARED) cell(r.cells[c], this.rows.length > 2 && r.cells[c] !== most[c] && r.cells[c] !== "…" ? "odd" : "");
+        cell(r.results === "done" ? "✓" : r.results === "failed" ? "✗" : "", r.results === "failed" ? "bad" : "");
+        cell(r.mask ? "●" : "", "mark");
+        const problems = el("td", r.problems.length ? "bad" : "", r.problems.length ? `⚠ ${r.problems.length}` : "");
+        if (r.problems.length) problems.title = r.problems.join("\n");
+        tr.append(problems);
+        tr.addEventListener("click", () => this.selectRun(r.run.key));
+        tr.addEventListener("keydown", (e) => { if (e.key === "Enter") this.selectRun(r.run.key); });
+        return tr;
+      }));
+      differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;
+    };
+    search.addEventListener("input", () => {
+      this.filter = search.value;
+      fill();
+    });
+    fill();
+    table.append(thead, tbody);
+    wrap.append(table);
+    box.append(bar, wrap);
+    return box;
+  }
+
+  // A run's detail.
+
+  private detail(key: string): HTMLElement {
+    const files = runFiles(this.host.vfs, this.bids, key);
+    const row = this.rows.find((r) => r.run.key === key);
+    const box = el("div", "dataset-detail");
+    const chips = el("div", "dataset-chips");
+    const echoes = Math.max(files.magnitude.length, files.phase.length);
+    let echo = 0;
+    let part: "magnitude" | "phase" = "magnitude";
+    const viewer = layeredView();
+    this.viewer = viewer;
+    const show = async () => {
+      for (const c of chips.querySelectorAll<HTMLButtonElement>("button[data-echo]")) c.classList.toggle("on", Number(c.dataset.echo) === echo);
+      for (const c of chips.querySelectorAll<HTMLButtonElement>("button[data-part]")) c.classList.toggle("on", c.dataset.part === part);
+      const path = (part === "phase" ? files.phase : files.magnitude)[echo] ?? files.magnitude[echo] ?? files.phase[echo];
+      if (!path) return;
+      const bytes = await this.host.vfs.load(path);
+      viewer.set([{ name: path.split("/").pop()!, bytes, ...layerStyle(part === "phase" ? "phase" : "magnitude", false) }]);
+      info.replaceChildren(...this.sidecarRows(path));
+    };
+    for (const p of ["magnitude", "phase"] as const) {
+      if (!(p === "phase" ? files.phase : files.magnitude).length) continue;
+      const b = el("button", "dataset-chip", p === "phase" ? "Phase" : "Magnitude");
+      b.type = "button";
+      b.dataset.part = p;
+      b.addEventListener("click", () => {
+        part = p;
+        void show();
+      });
+      chips.append(b);
+    }
+    chips.append(el("span", "dataset-chips-gap"));
+    for (let i = 0; i < echoes; i++) {
+      const te = row?.run.echo_times_s[i];
+      const b = el("button", "dataset-chip", `Echo ${i + 1}${te !== undefined ? ` · ${fmt(te * 1000)} ms` : ""}`);
+      b.type = "button";
+      b.dataset.echo = String(i);
+      b.addEventListener("click", () => {
+        echo = i;
+        void show();
+      });
+      chips.append(b);
+    }
+    const stage = el("div", "dataset-stage");
+    stage.append(viewer.element);
+    const side = el("div", "dataset-side");
+    const info = el("div", "dataset-info");
+    side.append(el("h3", "", "Sidecar"), info);
+    if (row) {
+      const facts = el("dl", "dataset-facts");
+      for (const c of COMPARED) {
+        if (!row.cells[c]) continue;
+        facts.append(el("dt", "", c), el("dd", "", row.cells[c]));
+      }
+      side.prepend(el("h3", "", "Acquisition"), facts);
+      if (row.problems.length) {
+        const list = el("ul", "dataset-problems");
+        list.append(...row.problems.map((p) => el("li", "", p)));
+        side.prepend(el("h3", "", "Validation"), list);
+      }
+    }
+    const main = el("div", "dataset-main");
+    main.append(chips, stage);
+    box.append(main, side);
+    requestAnimationFrame(() => {
+      viewer.shown?.();
+      void show();
+    });
+    return box;
+  }
+
+  private sidecarRows(path: string): HTMLElement[] {
+    const side = sidecar(this.host.vfs, path);
+    const json = path.replace(NIFTI, ".json");
+    if (!side) return [el("p", "muted", "No sidecar.")];
+    const list = el("dl", "dataset-facts");
+    for (const [k, v] of Object.entries(side)) {
+      if (v === null || typeof v === "object") continue;
+      list.append(el("dt", "", k), el("dd", "", String(v)));
+    }
+    const open = el("button", "run-hint-link", json.split("/").pop()!);
+    open.type = "button";
+    open.addEventListener("click", () => this.host.openFile(json));
+    return [open, list];
+  }
+
+  shown(): void {
+    this.viewer?.shown?.();
+  }
+
+  dispose(): void {
+    this.observer?.disconnect();
+    this.viewer?.dispose?.();
+    this.volumes.clear();
+  }
+}

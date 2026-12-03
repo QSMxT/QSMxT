@@ -65,3 +65,7 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[build-dependencies]
+# The shared build.rs (it packs qsmxt web's page for the binary only).
+flate2 = "1"

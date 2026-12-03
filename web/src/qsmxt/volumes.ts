@@ -1,0 +1,47 @@
+/**
+ * NiiVue views of the page's NIfTI files that change after they open: a run's latest output, or
+ * one volume over another ("Overlay on…").
+ */
+import { NiivueView, type VolumeLayer } from "../app/niivueview.ts";
+import type { View } from "../app/viewers.ts";
+
+export type Layer = VolumeLayer;
+
+/** How a layer of this kind of output shows best. */
+export function layerStyle(kind: string | undefined, overlay: boolean): Partial<Layer> {
+  if (kind === "mask" || kind === "segmentation") return overlay ? { colormap: "red", opacity: 0.35 } : { colormap: "gray" };
+  if (kind === "chi") return { colormap: "gray", cal_min: -0.1, cal_max: 0.1, opacity: overlay ? 0.7 : 1 };
+  if (overlay) return { colormap: "warm", opacity: 0.6 };
+  return { colormap: "gray" };
+}
+
+export interface LayeredView extends View {
+  /** Shows these layers, the first at the bottom. */
+  set(layers: Layer[]): void;
+  /** Runs `work` once the view is attached (after the loads before it). */
+  ready(work: (nv: import("@niivue/niivue").Niivue) => void): void;
+}
+
+export function layeredView(initial: Layer[] = []): LayeredView {
+  const view = new NiivueView("view-niivue", { isColorbar: false });
+  let pending: Layer[] | undefined = initial;
+  return {
+    element: view.element,
+    niivue: view.nv,
+    shown: () => {
+      view.shown();
+      // The first layers wait for the first show (a hidden canvas has no size).
+      if (pending) void view.load(pending);
+      pending = undefined;
+    },
+    set: (layers) => {
+      if (pending) pending = layers;
+      else void view.load(layers);
+    },
+    ready: (work) => void view.whenReady(work),
+    dispose: () => {
+      pending = undefined;
+      view.dispose();
+    },
+  };
+}

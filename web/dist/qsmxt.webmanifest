@@ -1,0 +1,16 @@
+{
+  "name": "QSMxT in your browser",
+  "short_name": "QSMxT",
+  "description": "Quantitative susceptibility mapping (QSMxT), run entirely in the browser.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#111318",
+  "theme_color": "#111318",
+  "icons": [
+    { "src": "brand/qsmxt.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "brand/qsmxt-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "brand/qsmxt-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "brand/qsmxt-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

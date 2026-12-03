@@ -81,5 +81,7 @@ pub(crate) fn dispatch(command: Command) -> qsmxt_io::Result<()> {
         Command::Update(args) => commands::update::execute(args),
         Command::News => commands::news::execute(),
         Command::Serve => commands::serve::execute(),
+        #[cfg(not(target_os = "wasi"))]
+        Command::Web(args) => commands::web::execute(args),
         }
 }

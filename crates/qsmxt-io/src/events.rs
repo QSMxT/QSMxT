@@ -65,7 +65,7 @@ pub fn start(file: Option<&Path>) -> crate::Result<()> {
 /// Whether anything receives events: a file, or the page.
 pub fn enabled() -> bool {
     match &*sink() {
-        Some(s) => s.file.is_some() || cfg!(target_os = "wasi"),
+        Some(s) => s.file.is_some() || crate::page::linked(),
         None => false,
     }
 }
@@ -74,7 +74,8 @@ pub fn enabled() -> bool {
 pub fn emit(event: &str, fields: serde_json::Value) {
     let mut guard = sink();
     let Some(sink) = guard.as_mut() else { return };
-    if sink.file.is_none() && !cfg!(target_os = "wasi") {
+    let page = crate::page::linked();
+    if sink.file.is_none() && !page {
         return;
     }
     let mut object = serde_json::Map::new();
@@ -89,8 +90,9 @@ pub fn emit(event: &str, fields: serde_json::Value) {
         let _ = writeln!(file, "{line}");
         let _ = file.flush();
     }
-    #[cfg(target_os = "wasi")]
-    qsmxt_browser_host::event(&line);
+    if page {
+        crate::page::send_event(&line);
+    }
 }
 
 /// `path` made absolute against the working directory, for an event.

@@ -19,6 +19,7 @@ pub mod home;
 pub mod library;
 pub mod nifti;
 pub mod news;
+pub mod page;
 pub mod pipeline;
 pub mod release;
 pub mod run_options;

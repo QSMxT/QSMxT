@@ -116,7 +116,7 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::p
         app.input_mode = app::InputMode::Bids;
     }
     app.advanced = prefs::advanced();
-    if browser::LAUNCH_POP_UPS {
+    if browser::launch_pop_ups() {
         app.tip_modal = prefs::basic_tip()
             .map(|tip| app::TipModal::new(tip, tips::enabled()))
             .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));

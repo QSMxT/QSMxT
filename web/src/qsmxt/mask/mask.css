@@ -1,0 +1,62 @@
+/* The Mask preview panel (mask/preview.ts) */
+
+.mask-preview { display: grid; grid-template-rows: auto auto minmax(200px, 1fr) auto auto auto; height: 100%; min-height: 0; min-width: 0; font-size: 12.5px; }
+.mask-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.mask-headline { flex: 1 1 220px; min-width: 0; font: 12px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mask-check { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
+.mask-preview select { width: auto; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: inherit; }
+.mask-preview button { padding: 3px 9px; font: inherit; }
+.mask-preview button.primary { border-color: #9d6bff; color: #e5d8ff; }
+.mask-run { max-width: 220px; }
+
+.mask-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+.mask-compare { max-width: 200px; }
+.mask-edit { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
+.mask-stage { position: relative; min-height: 200px; min-width: 0; overflow: hidden; }
+.mask-stage > .mask-viewer { position: absolute; inset: 0; }
+.mask-viewer { min-height: 200px; transition: filter 0.2s; }
+.mask-preview.updating .mask-viewer { filter: saturate(0.35) brightness(0.7); }
+
+/* What is being computed, over the viewer (or why it failed) */
+.mask-badge { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
+  padding: 6px 12px; border: 1px solid #6b4fb0; border-radius: 999px; background: rgb(26 22 40 / 0.92); color: #e5d8ff; font-size: 12.5px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); pointer-events: none; }
+.mask-badge[hidden] { display: none; }
+.mask-badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mask-badge.error { border-color: var(--bad); background: rgb(48 20 22 / 0.94); color: #ffc9c9; border-radius: 8px; pointer-events: auto; }
+.mask-badge.error .mask-badge-text { white-space: normal; }
+.mask-badge.error .mask-spinner { display: none; }
+.mask-spinner { flex: none; width: 13px; height: 13px; border: 2px solid rgb(205 180 255 / 0.3); border-top-color: #cdb4ff; border-radius: 50%; animation: mask-spin 0.8s linear infinite; }
+@keyframes mask-spin { to { transform: rotate(360deg); } }
+.mask-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #0d0f13; color: var(--muted); font-size: 13px; }
+.mask-placeholder[hidden] { display: none; }
+.mask-placeholder.empty { padding: 20px; }
+.mask-empty { max-width: 420px; text-align: center; }
+.mask-empty p { margin: 0 0 12px; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.mask-empty-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+/* Before the first image the badge sits in the middle, in place of the placeholder's own text. */
+.mask-preview.updating .mask-placeholder > * { display: none; }
+.mask-preview.updating .mask-placeholder:not([hidden]) ~ .mask-badge { top: 50%; transform: translate(-50%, -50%); }
+
+/* Stale numbers are marked as such while a preview runs */
+.mask-preview.updating .mask-stats, .mask-preview.updating .mask-charts { opacity: 0.45; transition: opacity 0.2s; }
+.mask-preview.updating .mask-stats::before { content: "updating…"; color: #f5c46b; font-style: italic; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mask-spinner { animation: none; border-top-color: rgb(205 180 255 / 0.3); background: #cdb4ff; transform: scale(0.55); }
+  .mask-viewer, .mask-preview.updating .mask-stats, .mask-preview.updating .mask-charts { transition: none; }
+}
+.mask-status { padding: 3px 10px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }
+.mask-status.busy { color: #f5c46b; }
+.mask-status.failed { color: var(--bad); white-space: pre-wrap; }
+.mask-stats { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 4px 10px; }
+.mask-stat { display: inline-flex; gap: 6px; align-items: baseline; }
+.mask-charts { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 10px; padding: 4px 10px 8px; }
+.mask-histogram canvas, .mask-coverage canvas { display: block; width: 100%; height: 72px; background: #0d0f13; border-radius: 4px; cursor: crosshair; touch-action: none; }
+.mask-caption { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+@media (max-width: 760px) {
+  .mask-charts { grid-template-columns: 1fr; }
+  .mask-edit { margin-left: 0; }
+}
+.mask-run-filter { width: 120px; height: 24px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 12px; }

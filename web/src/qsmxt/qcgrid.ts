@@ -1,0 +1,393 @@
+/**
+ * The QC grid: one slice of every run's χ map, side by side, for checking many runs at a glance.
+ * One window/level, plane and slice for every tile: each tile is cropped to its run's brain mask
+ * (with a margin) and starts at the mask's centre, the slider moving every tile from there; the
+ * mask's outer edge can be drawn over it (off at first); a ✗ tile
+ * for a run that failed and ● for one with a mask edited by hand. A click opens that run in the
+ * results view.
+ *
+ * Tiles are small 2D canvases (no WebGL context each), drawn only when they scroll into view,
+ * from volumes read once and kept a while (a few at a time), so fifty runs or more stay usable.
+ * The source is a run view's state, so a sweep's variant can be a grid of its own.
+ */
+import type { View } from "../app/viewers.ts";
+import { customMasks } from "./datamodel.ts";
+import { axisOf, maskExtent, outerEdge, readNifti, sliceAt, type Plane, type Volume } from "./nifti.ts";
+import { runLabel } from "./runhead.ts";
+import { chiMap, runStatus, type Output, type RunState } from "./runview.ts";
+
+const NIFTI = /\.nii(\.gz)?$/i;
+/** The kinds of output a tile can show. */
+const TILE_KINDS = new Set(["chi", "mask", "field", "magnitude", "relaxometry", "swi", "phase"]);
+import type { Vfs } from "./vfs.ts";
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text) element.textContent = text;
+  return element;
+}
+
+export interface GridHost {
+  vfs: Vfs;
+  /** Opens run `run` in the results view. */
+  open(run: string): void;
+}
+
+/** Volumes kept read (χ maps and masks): the most recently drawn. */
+const KEEP = 24;
+/** A tile's canvas, in pixels (square). */
+const TILE = 256;
+const KEY = "qsmxt-qc-grid";
+
+interface Settings {
+  plane: Plane;
+  fraction: number;
+  min: number;
+  max: number;
+  outline: boolean;
+  /** What the tiles show: an output's label (χ map, the brain mask, the local field, …). */
+  output?: string;
+}
+
+/** The window an output is first shown with: χ in ppm, a mask 0–1, else from the first tile. */
+function defaultWindow(o: Output | undefined): [number, number] | undefined {
+  if (!o || o.kind === "chi") return [-0.1, 0.1];
+  if (o.kind === "mask") return [0, 1];
+  return undefined;
+}
+
+export class QcGrid implements View {
+  readonly element = el("div", "qc-grid");
+  private readonly tiles = el("div", "qc-tiles");
+  private readonly volumes = new Map<string, Volume | null>();
+  private readonly observer: IntersectionObserver;
+  private readonly visible = new Set<HTMLElement>();
+  private settings: Settings = { plane: "axial", fraction: 0.5, min: -0.1, max: 0.1, outline: false };
+  private queue: Promise<void> = Promise.resolve();
+  private drawn = new WeakMap<HTMLElement, string>();
+  private minInput!: HTMLInputElement;
+  private maxInput!: HTMLInputElement;
+  /** The window comes from the first tile drawn (an output without a fixed one). */
+  private autoWindow = false;
+
+  constructor(private readonly host: GridHost, private readonly state: RunState) {
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as Partial<Settings> | null;
+      if (saved) this.settings = { ...this.settings, ...saved, outline: false };
+      // The outline is off unless turned on in this session.
+      this.settings.outline = sessionStorage.getItem(`${KEY}-outline`) === "1";
+    } catch {}
+    this.observer = new IntersectionObserver((entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) this.visible.add(e.target as HTMLElement);
+        else this.visible.delete(e.target as HTMLElement);
+      }
+      this.drawVisible();
+    }, { root: this.tiles, rootMargin: "200px" });
+    this.element.append(this.toolbar(), this.tiles);
+    this.build();
+  }
+
+  private save(): void {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(this.settings));
+      sessionStorage.setItem(`${KEY}-outline`, this.settings.outline ? "1" : "0");
+    } catch {}
+  }
+
+  private toolbar(): HTMLElement {
+    const bar = el("div", "qc-bar");
+    const s = this.state;
+    const failed = s.runs.filter((r) => runStatus(s, r) === "failed").length;
+    bar.append(el("span", "qc-count", `${s.runs.length} runs${failed ? ` · ${failed} failed` : ""}${s.variant ? ` · ${s.variant}` : ""}`));
+    const planes = el("span", "viewer-look-group");
+    for (const [plane, label] of [["axial", "Axial"], ["coronal", "Coronal"], ["sagittal", "Sagittal"]] as const) {
+      const b = el("button", `viewer-look-button${this.settings.plane === plane ? " on" : ""}`, label);
+      b.type = "button";
+      b.addEventListener("click", () => {
+        this.settings.plane = plane;
+        for (const x of planes.children) x.classList.toggle("on", x === b);
+        this.changed();
+      });
+      planes.append(b);
+    }
+    const sliceBox = el("label", "qc-field");
+    const range = el("input", "qc-range");
+    range.type = "range";
+    range.min = "0";
+    range.max = "100";
+    range.value = String(Math.round(this.settings.fraction * 100));
+    range.setAttribute("aria-label", "Slice");
+    range.addEventListener("input", () => {
+      this.settings.fraction = Number(range.value) / 100;
+      this.changed();
+    });
+    range.title = "Through each run from its brain mask's centre (the middle)";
+    sliceBox.append(el("span", "", "Slice"), range);
+    const windowBox = el("label", "qc-field");
+    const number = (value: number, label: string, set: (v: number) => void) => {
+      const input = el("input", "qc-number");
+      input.type = "number";
+      input.step = "0.01";
+      input.value = String(value);
+      input.setAttribute("aria-label", label);
+      input.addEventListener("change", () => {
+        const v = Number(input.value);
+        if (Number.isFinite(v)) {
+          set(v);
+          this.changed();
+        }
+      });
+      return input;
+    };
+    this.minInput = number(this.settings.min, "Window minimum", (v) => { this.settings.min = v; this.autoWindow = false; });
+    this.maxInput = number(this.settings.max, "Window maximum", (v) => { this.settings.max = v; this.autoWindow = false; });
+    windowBox.append(el("span", "", "Window"), this.minInput, el("span", "", "to"), this.maxInput);
+    const outline = el("button", `viewer-look-button wide${this.settings.outline ? " on" : ""}`, "Mask outline");
+    outline.type = "button";
+    outline.addEventListener("click", () => {
+      this.settings.outline = !this.settings.outline;
+      outline.classList.toggle("on", this.settings.outline);
+      this.changed();
+    });
+    // What the tiles show: χ, the brain mask, a field, the magnitude, …
+    const choices = this.choices();
+    const output = el("select", "qc-output");
+    output.setAttribute("aria-label", "What the tiles show");
+    for (const label of choices) {
+      const option = el("option", "", label);
+      option.value = label;
+      output.append(option);
+    }
+    output.value = this.settings.output && choices.includes(this.settings.output) ? this.settings.output : choices[0] ?? "";
+    this.settings.output = output.value || undefined;
+    output.addEventListener("change", () => {
+      this.settings.output = output.value;
+      // Its own window: χ's and a mask's fixed, others from the first tile drawn.
+      const first = this.state.runs.map((r) => this.shownOutput(r)).find(Boolean);
+      const w = defaultWindow(first);
+      this.autoWindow = !w;
+      if (w) [this.settings.min, this.settings.max] = w;
+      this.updateWindowInputs();
+      this.rebuildTiles();
+      this.changed();
+    });
+    bar.append(output, planes, sliceBox, windowBox, outline);
+    return bar;
+  }
+
+  /** The outputs the tiles can show, by label (one image per run: no per-echo ones). */
+  private choices(): string[] {
+    const labels: string[] = [];
+    for (const o of this.state.outputs) {
+      if (!NIFTI.test(o.path) || !TILE_KINDS.has(o.kind) || /_echo-\d+_/.test(o.path) || labels.includes(o.label)) continue;
+      labels.push(o.label);
+    }
+    // χ first, then the masks, then the rest as written.
+    const rank = (l: string) => {
+      const o = this.state.outputs.find((x) => x.label === l)!;
+      return o.kind === "chi" ? (o.published ? 0 : 1) : o.kind === "mask" ? 2 : 3;
+    };
+    return labels.sort((a, b) => rank(a) - rank(b));
+  }
+
+  /** The output a run's tile shows. */
+  private shownOutput(run: string): Output | undefined {
+    const label = this.settings.output;
+    if (!label) return chiMap(this.state, run);
+    const matches = this.state.outputs.filter((o) => o.run === run && o.label === label && NIFTI.test(o.path) && !/_echo-\d+_/.test(o.path));
+    return matches.find((o) => o.published) ?? matches.pop();
+  }
+
+  private changed(): void {
+    this.save();
+    this.drawn = new WeakMap();
+    this.drawVisible();
+  }
+
+  private updateWindowInputs(): void {
+    this.minInput.value = String(+this.settings.min.toPrecision(4));
+    this.maxInput.value = String(+this.settings.max.toPrecision(4));
+  }
+
+  /** The tiles again (another output: which runs have one changes). */
+  private rebuildTiles(): void {
+    for (const t of this.tiles.querySelectorAll("button")) this.observer.unobserve(t);
+    this.visible.clear();
+    this.tiles.replaceChildren();
+    this.build();
+  }
+
+  private build(): void {
+    const masks = customMasks(this.host.vfs, this.state.bidsDir);
+    for (const run of this.state.runs) {
+      const failed = runStatus(this.state, run) === "failed";
+      const chi = this.shownOutput(run);
+      const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
+      tile.type = "button";
+      tile.dataset.run = run;
+      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\nClick: open it in the results view`;
+      const frame = el("div", "qc-frame");
+      if (chi) frame.append(el("canvas", "qc-canvas"));
+      else frame.append(el("span", "qc-missing", failed ? "✗" : "not made"));
+      const label = el("span", "qc-label", runLabel(run));
+      if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
+      if (failed) label.prepend(el("span", "qc-fail", "✗ "));
+      tile.append(frame, label);
+      tile.addEventListener("click", () => this.host.open(run));
+      this.tiles.append(tile);
+      if (chi) this.observer.observe(tile);
+    }
+  }
+
+  private drawVisible(): void {
+    for (const tile of this.visible) {
+      const key = JSON.stringify(this.settings);
+      if (this.drawn.get(tile) === key) continue;
+      this.drawn.set(tile, key);
+      this.queue = this.queue.then(() => this.draw(tile)).catch(() => undefined);
+    }
+  }
+
+  /** A volume, read once and kept among the last few used. */
+  private async volume(path: string | undefined): Promise<Volume | undefined> {
+    if (!path) return undefined;
+    if (this.volumes.has(path)) {
+      const v = this.volumes.get(path)!;
+      this.volumes.delete(path);
+      this.volumes.set(path, v);
+      return v ?? undefined;
+    }
+    let v: Volume | null = null;
+    try {
+      v = readNifti(await this.host.vfs.load(path));
+    } catch {
+      v = null;
+    }
+    this.volumes.set(path, v);
+    while (this.volumes.size > KEEP) this.volumes.delete(this.volumes.keys().next().value!);
+    return v ?? undefined;
+  }
+
+  private brainMask(run: string): Output | undefined {
+    return this.state.outputs.filter((o) => o.run === run && o.kind === "mask" && /\.nii(\.gz)?$/.test(o.path)).find((o) => o.step === "mask")
+      ?? this.state.outputs.filter((o) => o.run === run && o.kind === "mask").pop();
+  }
+
+  private async draw(tile: HTMLElement): Promise<void> {
+    // One tile a frame: the page stays responsive while many draw.
+    await new Promise((r) => requestAnimationFrame(r));
+    if (!tile.isConnected) return;
+    const run = tile.dataset.run!;
+    const canvas = tile.querySelector<HTMLCanvasElement>("canvas");
+    const chi = await this.volume(this.shownOutput(run)?.path);
+    if (!canvas || !chi) return;
+    const { plane, fraction, outline } = this.settings;
+    const maskVolume = await this.volume(this.brainMask(run)?.path);
+    const mask = maskVolume && maskVolume.dims.join() === chi.dims.join() ? maskVolume : undefined;
+    const tile_ = tileSlice(chi, mask, plane, fraction);
+    if (this.autoWindow) {
+      const w = percentileWindow(tile_.slice.values);
+      if (w) {
+        [this.settings.min, this.settings.max] = w;
+        this.autoWindow = false;
+        this.updateWindowInputs();
+        this.save();
+        this.drawn = new WeakMap();
+        this.drawVisible();
+        return;
+      }
+    }
+    paintTile(canvas, tile_, this.settings.min, this.settings.max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
+  }
+
+  dispose(): void {
+    this.observer.disconnect();
+    this.volumes.clear();
+  }
+}
+
+/** A tile's slice of `image`: across `plane` at the mask's centre (else the middle) moved by
+ * `fraction` through the volume, and its crop (the mask's box with a 5% margin, else all). */
+export function tileSlice(image: Volume, mask: Volume | undefined, plane: Plane, fraction: number) {
+  const extent = mask && maskExtent(mask);
+  const axis = axisOf(plane);
+  const n = image.dims[axis];
+  const centre = extent ? extent.centre[axis] : (n - 1) / 2;
+  const index = Math.max(0, Math.min(n - 1, Math.round(centre + (fraction - 0.5) * n)));
+  const s = sliceAt(image, plane, index);
+  let [c0, r0, c1, r1] = [0, 0, s.width - 1, s.height - 1];
+  if (extent) {
+    const [a, b] = [s.place(extent.min), s.place(extent.max)];
+    [c0, c1] = [Math.min(a[0], b[0]), Math.max(a[0], b[0])];
+    [r0, r1] = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+    const mc = Math.round((c1 - c0 + 1) * 0.05);
+    const mr = Math.round((r1 - r0 + 1) * 0.05);
+    [c0, c1, r0, r1] = [Math.max(0, c0 - mc), Math.min(s.width - 1, c1 + mc), Math.max(0, r0 - mr), Math.min(s.height - 1, r1 + mr)];
+  }
+  return { slice: s, index, crop: [c0, r0, c1, r1] as [number, number, number, number] };
+}
+
+/** A slice's 2nd to 98th percentile (its nonzero values), for a window. */
+export function percentileWindow(values: Float32Array): [number, number] | undefined {
+  const v = Array.from(values).filter((x) => Number.isFinite(x) && x !== 0).sort((a, b) => a - b);
+  return v.length ? [v[Math.floor(v.length * 0.02)], v[Math.floor(v.length * 0.98)]] : undefined;
+}
+
+/** Draws a tile: its crop fitted in a square (the voxels' aspect kept) on black, `edge` (a
+ * mask's slice) as a thin outline over it. */
+export function paintTile(canvas: HTMLCanvasElement, t: ReturnType<typeof tileSlice>, min: number, max: number, edgeOf?: Float32Array): void {
+  const s = t.slice;
+  const [c0, r0, c1, r1] = t.crop;
+  const image = new ImageData(s.width, s.height);
+  const span = max - min || 1;
+  for (let i = 0; i < s.values.length; i++) {
+    const g = Math.max(0, Math.min(255, Math.round(((s.values[i] - min) / span) * 255)));
+    image.data[4 * i] = image.data[4 * i + 1] = image.data[4 * i + 2] = g;
+    image.data[4 * i + 3] = 255;
+  }
+  if (edgeOf) {
+    const edge = outerEdge(edgeOf, s.width, s.height);
+    for (let i = 0; i < edge.length; i++) {
+      if (!edge[i]) continue;
+      // 1 px, a little transparent over the image.
+      image.data[4 * i] = Math.round(image.data[4 * i] * 0.35 + 255 * 0.65);
+      image.data[4 * i + 1] = Math.round(image.data[4 * i + 1] * 0.35 + 107 * 0.65);
+      image.data[4 * i + 2] = Math.round(image.data[4 * i + 2] * 0.35 + 107 * 0.65);
+    }
+  }
+  const scratch = document.createElement("canvas");
+  scratch.width = s.width;
+  scratch.height = s.height;
+  scratch.getContext("2d")!.putImageData(image, 0, 0);
+  const size = TILE;
+  canvas.width = canvas.height = size;
+  const cropW = c1 - c0 + 1;
+  const cropH = r1 - r0 + 1;
+  const scale = Math.min(size / cropW, size / (cropH * s.aspect));
+  const w = cropW * scale;
+  const h = cropH * s.aspect * scale;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, size, size);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(scratch, c0, r0, cropW, cropH, (size - w) / 2, (size - h) / 2, w, h);
+}
+
+/** The plane and slice the grids share (results and dataset), kept between sessions. */
+export function sharedPlace(): { plane: Plane; fraction: number } {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { plane?: Plane; fraction?: number } | null;
+    return { plane: saved?.plane ?? "axial", fraction: saved?.fraction ?? 0.5 };
+  } catch {
+    return { plane: "axial", fraction: 0.5 };
+  }
+}
+
+export function saveSharedPlace(plane: Plane, fraction: number): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}") as object;
+    localStorage.setItem(KEY, JSON.stringify({ ...saved, plane, fraction }));
+  } catch {}
+}

@@ -32,6 +32,8 @@ pub mod unwrap;
 pub mod update;
 pub mod validate;
 pub mod variants;
+#[cfg(not(target_os = "wasi"))]
+pub mod web;
 
 #[cfg(test)]
 mod integration_tests;

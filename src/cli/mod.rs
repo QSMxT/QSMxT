@@ -138,6 +138,36 @@ pub enum Command {
     /// ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that
     /// asks often, without starting a process each time
     Serve,
+    /// Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and
+    /// files (under --root), in a browser on this computer or, through an SSH tunnel, another
+    #[cfg(not(target_os = "wasi"))]
+    Web(WebArgs),
+}
+
+/// `qsmxt web`'s options.
+#[cfg(not(target_os = "wasi"))]
+#[derive(clap::Args, Debug)]
+pub struct WebArgs {
+    /// The port to listen on
+    #[arg(long, default_value_t = 8080)]
+    pub port: u16,
+    /// The address to listen on: this computer only by default (reach it from elsewhere through an
+    /// SSH tunnel)
+    #[arg(long, default_value = "127.0.0.1")]
+    pub bind: String,
+    /// The folder the page works in (its /data): its files, and where runs write
+    #[arg(long, default_value = ".")]
+    pub root: PathBuf,
+    /// The page's files from this folder instead of the ones built in (developing the page:
+    /// web/dist)
+    #[arg(long)]
+    pub ui: Option<PathBuf>,
+    /// Do not open the address in a browser
+    #[arg(long)]
+    pub no_browser: bool,
+    /// The access token (default: a random one, printed in the address)
+    #[arg(long)]
+    pub token: Option<String>,
 }
 
 #[derive(Parser, Debug)]

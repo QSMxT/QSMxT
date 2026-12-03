@@ -89,7 +89,9 @@ use crate::mask_viewer::{MaskStats, ViewerSet};
 
 /// Whether the TUI opens its "Did you know?" tip and the announcements on its own at launch. Not in
 /// the browser build, where the page is the front door; `?` and `n` still show them there.
-pub(crate) const LAUNCH_POP_UPS: bool = !cfg!(target_os = "wasi");
+pub(crate) fn launch_pop_ups() -> bool {
+    !qsmxt_io::page::linked()
+}
 
 /// One change a message asks for, in the order they are applied.
 #[derive(Debug, Clone, PartialEq)]
@@ -713,7 +715,7 @@ impl PageLink {
         }
         // The saved pipelines, looked at every two seconds at most (a page reads the same folder).
         // Only where there is a page to tell (the browser build).
-        if cfg!(target_os = "wasi") && self.pipelines_checked.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(2)) {
+        if qsmxt_io::page::linked() && self.pipelines_checked.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(2)) {
             self.pipelines_checked = Some(std::time::Instant::now());
             let now = pipelines(app);
             if self.sent_pipelines.as_ref() != Some(&now) {
@@ -755,23 +757,18 @@ impl PageLink {
     }
 }
 
-#[cfg(target_os = "wasi")]
 fn next_message() -> Option<Vec<u8>> {
-    qsmxt_io::browser::page_command()
+    if !qsmxt_io::page::linked() {
+        return None;
+    }
+    qsmxt_io::page::page_command()
 }
 
-#[cfg(not(target_os = "wasi"))]
-fn next_message() -> Option<Vec<u8>> {
-    None
-}
-
-#[cfg(target_os = "wasi")]
 fn send(event: &Value) {
-    qsmxt_io::browser::send_event(&event.to_string());
+    if qsmxt_io::page::linked() {
+        qsmxt_io::page::send_event(&event.to_string());
+    }
 }
-
-#[cfg(not(target_os = "wasi"))]
-fn send(_event: &Value) {}
 
 #[cfg(test)]
 mod tests {

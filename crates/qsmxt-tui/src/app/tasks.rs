@@ -105,7 +105,7 @@ impl App {
     pub fn receive_news(&mut self, loaded: qsmxt_io::news::Loaded) {
         use qsmxt_io::{news, release as update};
         // The browser build opens none on its own (`n` still lists them all).
-        self.announcements.queue = if crate::browser::LAUNCH_POP_UPS {
+        self.announcements.queue = if crate::browser::launch_pop_ups() {
             news::pop_ups(&loaded.items, update::current_version(), &news::load_seen())
         } else {
             Vec::new()
