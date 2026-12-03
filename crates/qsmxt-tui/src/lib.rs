@@ -6,6 +6,7 @@
 mod app;
 mod clipboard;
 mod command;
+mod custom_pipelines;
 mod form_from_config;
 mod mask_builder;
 mod mouse;
@@ -184,6 +185,7 @@ fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut A
 
         // Kept a second after each change, and at once on the way out.
         let leaving = app.should_quit || app.should_build_main || app.should_run;
+        app.track_pipeline(leaving);
         app.keep_session(leaving);
         if app.should_quit {
             return Ok(Left::Quit);

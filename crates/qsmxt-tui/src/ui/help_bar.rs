@@ -25,6 +25,16 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
         vec![("\u{2190}\u{2192}", "Tabs"), ("\u{2193}/Enter", "Open tab"), ("F5", "Run"), ("?", "Tip"), ("n", "News"), ("q", "Quit")]
     } else if app.active_tab == TAB_PIPELINE && app.pipelines.preview.is_some() {
         vec![("\u{2190}\u{2192}", "Choose"), ("Enter", "Select"), ("\u{2191}\u{2193}", "Scroll"), ("Esc", "Close (nothing changes)")]
+    } else if app.active_tab == TAB_PIPELINE && app.pipelines.library.editor.is_some() {
+        vec![("Enter", "Confirm"), ("Esc", "Cancel")]
+    } else if app.active_tab == TAB_PIPELINE && app.highlighted_custom().is_some() {
+        use crate::custom_pipelines::CustomEntry as E;
+        match app.highlighted_custom() {
+            Some(E::New) => vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "New pipeline"), ("i", "Import"), ("F5", "Run"), ("q", "Quit")],
+            Some(E::Draft) => vec![("Enter", "Open"), ("s", "Save as"), ("c", "Duplicate"), ("x", "Discard"), ("u", "Undo changes"), ("F5", "Run"), ("q", "Quit")],
+            _ => vec![("Enter", "Open"), ("n", "Rename"), ("c", "Duplicate"), ("x", "Delete"), ("e", "Export"), ("i", "Import"),
+                      ("D", "To dataset"), ("u", "Undo changes"), ("q", "Quit")],
+        }
     } else if app.active_tab == TAB_PIPELINE && app.about_highlighted() {
         vec![(&tabs, "Tabs"), ("\u{2191}\u{2193}", "Choose a pipeline"), ("Enter", "Copy link"), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]
     } else if app.active_tab == TAB_PIPELINE {

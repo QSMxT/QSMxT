@@ -200,11 +200,16 @@ fn now() -> String {
 
 /// The library file a name is saved in, refusing a built-in pipeline's.
 fn library_path(name: &str) -> crate::Result<(String, PathBuf)> {
+    path_in(&library_dir()?, name)
+}
+
+/// The file a name is saved as in `dir`, refusing a built-in pipeline's.
+fn path_in(dir: &Path, name: &str) -> crate::Result<(String, PathBuf)> {
     let slug = saved::slug(name).map_err(err)?;
     if saved::is_reserved(&slug) {
         return Err(err(format!("'{name}' is a built-in pipeline's name: choose another")));
     }
-    Ok((slug.clone(), library_dir()?.join(format!("{slug}.toml"))))
+    Ok((slug.clone(), dir.join(format!("{slug}.toml"))))
 }
 
 /// Write `config` as saved pipeline `header` to `path` (through a temporary file, so a reader
@@ -227,7 +232,12 @@ fn write(path: &Path, header: &Header, config: &PipelineConfig, replace: bool) -
 /// ([`saved::for_library`]); their labels are returned for the front end to say so. Replacing
 /// keeps the first save's date.
 pub fn save(name: &str, description: &str, config: &PipelineConfig, replace: bool) -> crate::Result<(Saved, Vec<&'static str>)> {
-    let (slug, path) = library_path(name)?;
+    save_in(&library_dir()?, name, description, config, replace)
+}
+
+/// [`save`] into the library folder `dir` (a front end that keeps its own).
+pub fn save_in(dir: &Path, name: &str, description: &str, config: &PipelineConfig, replace: bool) -> crate::Result<(Saved, Vec<&'static str>)> {
+    let (slug, path) = path_in(dir, name)?;
     let (config, dropped) = saved::for_library(config);
     let created = path.is_file().then(|| read(&path, Place::Library).ok()).flatten()
         .map(|s| s.header.created).filter(|c| !c.is_empty()).unwrap_or_else(now);
@@ -247,6 +257,41 @@ pub fn get(name: &str) -> crate::Result<Saved> {
         return Err(err(format!("Your library has no pipeline named '{name}' (`qsmxt pipelines list`)")));
     }
     read(&path, Place::Library)
+}
+
+/// Write `config` to saved pipeline `s`'s own file (the library's or a dataset's), as changed now:
+/// what a front end's auto-save does. Returns it as written.
+pub fn update(s: &Saved, config: &PipelineConfig) -> crate::Result<Saved> {
+    let (config, _) = saved::for_library(config);
+    let header = Header { modified: now(), qsmxt_version: crate::version::describe_version().to_string(), ..s.header.clone() };
+    write(&s.path, &header, &config, true)?;
+    Ok(Saved { header, config, ..s.clone() })
+}
+
+/// Rename saved pipeline `s` where it is (the library or a dataset's folder).
+pub fn rename_saved(s: &Saved, new: &str) -> crate::Result<Saved> {
+    let slug = saved::slug(new).map_err(err)?;
+    if saved::is_reserved(&slug) {
+        return Err(err(format!("'{new}' is a built-in pipeline's name: choose another")));
+    }
+    let path = s.path.with_file_name(format!("{slug}.toml"));
+    let header = Header { name: new.trim().to_string(), modified: now(), ..s.header.clone() };
+    write(&path, &header, &s.config, path == s.path)?;
+    if path != s.path {
+        fs_err::remove_file(&s.path)?;
+    }
+    Ok(Saved { slug, header, path, ..s.clone() })
+}
+
+/// Remove saved pipeline `s`'s file. Results made with it keep their own copy of its settings.
+pub fn delete(s: &Saved) -> crate::Result<()> {
+    fs_err::remove_file(&s.path)?;
+    Ok(())
+}
+
+/// Write saved pipeline `s` to `file`, with its header.
+pub fn export_saved(s: &Saved, file: &Path) -> crate::Result<()> {
+    write(file, &s.header, &s.config, true)
 }
 
 /// Rename a library pipeline. Its settings, and any results made with them, are unchanged.
@@ -291,13 +336,18 @@ pub fn export(name: &str, file: &Path, bids: Option<&Path>) -> crate::Result<()>
 /// Add the pipeline in `file` to the library: under `name` if given, else its own. A file without a
 /// `[saved_pipeline]` table (a `pipeline_config.toml`) needs a name.
 pub fn import(file: &Path, name: Option<&str>, replace: bool) -> crate::Result<(Saved, Vec<&'static str>)> {
+    import_in(&library_dir()?, file, name, replace)
+}
+
+/// [`import`] into the library folder `dir`.
+pub fn import_in(dir: &Path, file: &Path, name: Option<&str>, replace: bool) -> crate::Result<(Saved, Vec<&'static str>)> {
     let s = read(file, Place::File)?;
     let name = match name {
         Some(n) => n.to_string(),
         None if !s.header.name.is_empty() => s.header.name.clone(),
         None => return Err(err(format!("{} has no [saved_pipeline] name: give one with --name", file.display()))),
     };
-    save(&name, &s.header.description, &s.config, replace)
+    save_in(dir, &name, &s.header.description, &s.config, replace)
 }
 
 /// Copy library pipeline `name` into the dataset's `code/qsmxt/pipelines/`.
