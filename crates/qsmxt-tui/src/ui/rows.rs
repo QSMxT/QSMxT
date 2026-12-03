@@ -116,7 +116,7 @@ pub(super) fn draw_rows_tab(f: &mut Frame, app: &mut App, area: ratatui::layout:
             }
             Drawn::Line(line) => line,
         };
-        let line = with_marker(line, &view, row, inner.width, focused);
+        let line = with_axis(with_marker(line, &view, row, inner.width, focused), app, row);
         lines.push(if drop_line == Some(i) { with_drop_line(line, inner.width) } else { line });
     }
     if on_strip && app.sidebar() {
@@ -645,6 +645,14 @@ fn action_line(ctx: &RowCtx, row: &PipelineRow, focused: bool, focused_help: &mu
         }
         _ => unreachable!("not an action row"),
     }
+}
+
+/// `line` with how many values the Variants tab sweeps `row`'s setting over, when it does.
+fn with_axis(mut line: Line<'static>, app: &App, row: &PipelineRow) -> Line<'static> {
+    if let Some(axis) = crate::recommend::row_path(row).and_then(|p| app.variants.axis(p)) {
+        line.spans.push(Span::styled(format!(" ⟲ {} values", axis.values.len()), Style::default().fg(Color::Magenta)));
+    }
+    line
 }
 
 /// `line` with the rule marker of `row`'s setting, if it has one, fitted to `width`.

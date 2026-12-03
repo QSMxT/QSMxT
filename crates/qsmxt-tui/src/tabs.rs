@@ -32,7 +32,7 @@ use ratatui::{
 use super::app::{App, Page, TAB_NAMES};
 
 /// Short names, used for inactive tabs when the full names do not fit the width.
-const SHORT: [&str; TAB_NAMES.len()] = ["Input", "Pipe", "Recon", "Exec", "Methods"];
+const SHORT: [&str; TAB_NAMES.len()] = ["Input", "Pipe", "Recon", "Vars", "Exec", "Methods"];
 
 /// Columns the sidebar takes, its divider included.
 pub const SIDEBAR_WIDTH: u16 = 22;

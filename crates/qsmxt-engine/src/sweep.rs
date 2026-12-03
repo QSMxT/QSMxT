@@ -160,6 +160,65 @@ impl SweepSpec {
     }
 }
 
+impl SweepSpec {
+    /// The sweep as a sweep file, which [`SweepSpec::parse`] reads back as the same sweep: what a
+    /// front end saves (the TUI's Variants tab).
+    pub fn to_toml(&self) -> String {
+        let mut t = toml::Table::new();
+        t.insert("name".into(), self.name.clone().into());
+        if let Some(base) = &self.base {
+            t.insert("base".into(), base.clone().into());
+        }
+        t.insert("mode".into(), "product".into());
+        if self.skip_invalid {
+            t.insert("skip_invalid".into(), true.into());
+        }
+        if self.max_variants != MAX_VARIANTS {
+            t.insert("max_variants".into(), (self.max_variants as i64).into());
+        }
+        if !self.axes.is_empty() {
+            t.insert("axes".into(), toml::Value::Table(axes_table(&self.axes)));
+        }
+        if !self.variants.is_empty() {
+            t.insert("variant".into(), toml::Value::Array(self.variants.iter().map(|v| {
+                let mut e = toml::Table::new();
+                if let Some(label) = &v.label {
+                    e.insert("label".into(), label.clone().into());
+                }
+                if let Some(p) = &v.pipeline {
+                    e.insert("pipeline".into(), p.clone().into());
+                }
+                e.extend(v.settings.iter().filter_map(|(k, v)| Some((k.clone(), toml_of(v)?))));
+                toml::Value::Table(e)
+            }).collect()));
+        }
+        if !self.exclude.is_empty() {
+            t.insert("exclude".into(), toml::Value::Array(self.exclude.iter().map(|ex| {
+                toml::Value::Table(ex.iter().filter_map(|(k, v)| Some((k.clone(), toml_of(v)?))).collect())
+            }).collect()));
+        }
+        toml::to_string(&t).unwrap_or_default()
+    }
+}
+
+/// A setting's value as TOML (none for JSON's null, which TOML has no word for).
+fn toml_of(value: &Value) -> Option<toml::Value> {
+    toml::Value::try_from(value).ok()
+}
+
+/// `[axes]` as [`axes_of`] reads it: a list of values, or a map of value → sub-axes where any
+/// value has sub-axes.
+fn axes_table(axes: &[Axis]) -> toml::Table {
+    axes.iter().map(|a| {
+        let value = if a.values.iter().all(|v| v.axes.is_empty()) {
+            toml::Value::Array(a.values.iter().filter_map(|v| toml_of(&v.value)).collect())
+        } else {
+            toml::Value::Table(a.values.iter().map(|v| (value_word(&v.value), toml::Value::Table(axes_table(&v.axes)))).collect())
+        };
+        (a.key.clone(), value)
+    }).collect()
+}
+
 fn text_of(value: &toml::Value, what: &str) -> Result<String, String> {
     value.as_str().map(str::to_string).ok_or_else(|| format!("sweep file: {what} is text"))
 }

@@ -117,6 +117,9 @@ pub struct AdviceModal {
     pub button: Option<usize>,
     /// What "Undo my change" sets back, in a required-change pop-up opened by a change.
     pub undo: Option<Undo>,
+    /// The sweep variant it is for (`!` on the Variants tab): Apply gives that variant settings
+    /// of its own, and the form is not changed.
+    pub variant: Option<String>,
 }
 
 impl std::ops::Deref for AdviceModal {
@@ -134,7 +137,7 @@ impl std::ops::DerefMut for AdviceModal {
 
 impl From<Offer> for AdviceModal {
     fn from(offer: Offer) -> Self {
-        AdviceModal { offer, cursor: 0, scroll: 0, button: None, undo: None }
+        AdviceModal { offer, cursor: 0, scroll: 0, button: None, undo: None, variant: None }
     }
 }
 
@@ -353,6 +356,14 @@ impl App {
             Some(Act::Apply) if modal.ticked() == 0 => {
                 self.status_message = Some("Nothing ticked: Space or Enter ticks a row".to_string());
             }
+            Some(Act::Apply) if modal.variant.is_some() => {
+                let modal = slot.take().expect("open");
+                self.apply_variant_advice(modal.variant.as_deref().expect("checked"), &modal.offer);
+            }
+            Some(Act::Keep) if modal.variant.is_some() => {
+                *slot = None;
+                self.status_message = Some("Kept the variant's settings".to_string());
+            }
             Some(Act::Apply) => {
                 let modal = slot.take().expect("open");
                 self.settle_advice(&modal, false);
@@ -552,7 +563,7 @@ impl App {
 const REFERENCE_VALUES_MAX: usize = 40;
 
 /// The config setting a row edits, for the rules (the mask recipe's rows edit `masking.sections`).
-fn row_path(row: &PipelineRow) -> Option<&'static str> {
+pub(crate) fn row_path(row: &PipelineRow) -> Option<&'static str> {
     match row {
         PipelineRow::AlgoSelect { field, .. } | PipelineRow::Toggle { field, .. } | PipelineRow::Param { field, .. } => {
             if *field == "mask_preset" { Some("masking.sections") } else { super::app::field_path(field) }

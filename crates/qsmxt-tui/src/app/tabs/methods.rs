@@ -9,7 +9,7 @@ impl App {
     /// Put the methods text for the current settings on the clipboard (written out by the main
     /// loop as an OSC 52 sequence, which reaches the local clipboard through SSH).
     pub fn copy_methods(&mut self) {
-        match crate::command::methods_text(self) {
+        match self.methods_text_shown() {
             Ok(text) => {
                 self.clipboard = Some(text);
                 self.status_message = Some(METHODS_COPIED.to_string());
@@ -40,6 +40,10 @@ impl App {
             KeyCode::Char('q') | KeyCode::Esc => return self.should_quit = true,
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
             _ if self.switch_tab(key) => return,
+            // With a sweep set, [ and ] choose whose methods and graph show (the pages are the
+            // sidebar's or the strip's).
+            KeyCode::Char('[') if self.variants.sweeping() => return self.cycle_methods_variant(-1),
+            KeyCode::Char(']') if self.variants.sweeping() => return self.cycle_methods_variant(1),
             KeyCode::Char('[') => return self.cycle_page(-1),
             KeyCode::Char(']') => return self.cycle_page(1),
             KeyCode::F(5) => return self.try_run(),

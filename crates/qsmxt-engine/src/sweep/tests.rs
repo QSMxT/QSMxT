@@ -143,3 +143,18 @@ fn the_sweep_methods_say_what_was_varied() {
     assert!(text.contains("RTS or TV") && text.contains("V-SHARP or PDF"), "{text}");
     assert!(text.contains("Not run: `inv.x`.") && text.contains("`inv.y` (as `inv.z`)"), "{text}");
 }
+
+/// A sweep written as a file reads back as the same sweep: list and map axes, explicit variants,
+/// exclusions and the limits.
+#[test]
+fn a_sweep_written_as_a_file_reads_back_the_same() {
+    let mut spec = SweepSpec::parse(TEMPLATE).unwrap();
+    spec.variants.push(ExplicitVariant { label: Some("medi-paper".into()), pipeline: Some("medi-toolbox".into()),
+        settings: [("inversion.tv.lambda".to_string(), serde_json::json!(0.004))].into() });
+    spec.exclude.push([("bg_removal.algorithm".to_string(), serde_json::json!("pdf"))].into());
+    spec.skip_invalid = true;
+    spec.max_variants = 40;
+    spec.base = Some("My pipeline".into());
+    let text = spec.to_toml();
+    assert_eq!(SweepSpec::parse(&text).unwrap(), spec, "{text}");
+}

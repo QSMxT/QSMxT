@@ -29,6 +29,7 @@ pub use page::*;
 pub use rows::*;
 pub use tasks::*;
 pub use update_window::*;
+pub use tabs::{SweepRun, VRow};
 use line_edit::{char_len, edit_line};
 
 use std::collections::HashSet;
@@ -150,6 +151,10 @@ pub struct App {
     pub refs: super::recommend::RefState,
     /// The Pipeline tab ([`super::pipelines_tab`]).
     pub pipelines: super::pipelines_tab::PipelinesState,
+    /// The Variants tab's sweep ([`super::variants`]).
+    pub variants: super::variants::VariantsState,
+    /// The pop-up choosing a swept setting's values ([`AxisModal`]).
+    pub axis_modal: Option<AxisModal>,
     /// Where the clickable things of the last frame are ([`super::mouse`]).
     pub hits: super::mouse::Hits,
     /// Advanced mode: every setting shows. In Basic mode a Reconstruction section shows the
@@ -227,6 +232,8 @@ impl App {
             rec_snapshot: None,
             refs: Default::default(),
             pipelines: Default::default(),
+            variants: Default::default(),
+            axis_modal: None,
             hits: Default::default(),
             advanced: true,
             basic_cache: Default::default(),
@@ -283,8 +290,17 @@ impl App {
             return;
         }
 
-        // A saved pipeline whose variant holds results made with other settings asks first.
-        if self.ask_variant_conflict() {
+        // A sweep shows what it runs first; a variant holding results made with other settings
+        // asks first (the one named on the Variants tab, else the open saved pipeline's).
+        if self.variants.sweeping() {
+            if self.ask_sweep() {
+                return;
+            }
+        } else if !self.variants.name.trim().is_empty() {
+            if self.ask_named_variant() {
+                return;
+            }
+        } else if self.ask_variant_conflict() {
             return;
         }
 

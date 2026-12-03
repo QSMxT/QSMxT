@@ -477,7 +477,7 @@ fn test_methods_tab_scroll_up_at_zero() {
 #[test]
 fn the_pipeline_is_the_methods_tabs_second_sub_tab() {
     let mut app = App::new();
-    app.handle_key(key(KeyCode::Char('5')));
+    app.handle_key(key(KeyCode::Char('6')));
     assert_eq!(app.active_tab, TAB_METHODS);
     assert_eq!(app.pages(TAB_METHODS), vec![Page::MethodsText, Page::Pipeline]);
     assert_eq!(app.page(), Some(Page::MethodsText));

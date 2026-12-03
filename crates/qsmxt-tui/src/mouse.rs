@@ -353,7 +353,7 @@ impl App {
                     m.button = i;
                 }
             }
-            Some(M::Update | M::News | M::Options) | None => return,
+            Some(M::Update | M::News | M::Options | M::Axis) | None => return,
         }
         self.handle_key(key(KeyCode::Enter));
     }

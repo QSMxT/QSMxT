@@ -620,7 +620,7 @@ fn the_tab_bar_is_reachable_from_every_tab() {
 #[test]
 fn setting_keys_do_nothing_on_the_tab_bar() {
     let mut app = App::new();
-    app.handle_key(key(KeyCode::Char('4')));
+    app.handle_key(key(KeyCode::Char('5')));
     app.handle_key(key(KeyCode::Up));
     assert!(app.tab_focus);
     let before = crate::command::build_command_string(&app);
