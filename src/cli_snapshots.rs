@@ -172,6 +172,10 @@ fn samples(arg: &Arg) -> Vec<Vec<String>> {
         return vec![Vec::new()];
     }
     let n = arg.get_num_args().map_or(1, |r| r.min_values().max(1));
+    // `--pipeline` takes any name (a saved pipeline's too): each built-in one is a sample.
+    if arg.get_long() == Some("pipeline") {
+        return qsmxt_engine::pipelines::ids().into_iter().map(|id| vec![id.to_string()]).collect();
+    }
     let possible = arg.get_possible_values();
     if !possible.is_empty() {
         return possible.iter().map(|p| vec![p.get_name().to_string(); n]).collect();
@@ -192,7 +196,7 @@ fn flag_lines(cmd: &mut Command, base: &serde_json::Value, arg: &Arg) -> String 
         return out;
     }
     let flag = format!("--{long}");
-    let free = arg.get_possible_values().is_empty() && arg.get_default_values().is_empty()
+    let free = arg.get_long() != Some("pipeline") && arg.get_possible_values().is_empty() && arg.get_default_values().is_empty()
         && !matches!(arg.get_action(), ArgAction::SetTrue | ArgAction::SetFalse | ArgAction::Count);
     let mut tries: Vec<_> = samples(arg).iter().map(|values| try_flag(cmd, &flag, values)).collect();
     if free {
