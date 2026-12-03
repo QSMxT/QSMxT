@@ -4,10 +4,10 @@ Usage: qsmxt pipelines save-to-dataset [OPTIONS] <NAME> <BIDS_DIR>
 
 Arguments:
   <NAME>
-
+          The library pipeline's name
 
   <BIDS_DIR>
-
+          The BIDS dataset
 
 Options:
       --replace

@@ -10,8 +10,6 @@ Options:
       --description <DESCRIPTION>
           A line saying what the pipeline is for
 
-          [default: ""]
-
       --replace
           Replace a library pipeline of the same name
 

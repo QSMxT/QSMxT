@@ -457,7 +457,7 @@
 
 ## qsmxt pipelines save
 <name> value=NAME num_args=1 action=Set required
---description value=DESCRIPTION num_args=1 action=Set default=
+--description value=DESCRIPTION num_args=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --config value=CONFIG num_args=1 action=Set
 --pipeline value=PIPELINE num_args=1 action=Set

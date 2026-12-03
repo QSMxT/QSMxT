@@ -4,10 +4,10 @@ Usage: qsmxt pipelines export [OPTIONS] <NAME> <FILE>
 
 Arguments:
   <NAME>
-
+          The pipeline: a built-in id, a saved pipeline's name, or a file
 
   <FILE>
-
+          The file to write (TOML)
 
 Options:
       --bids <BIDS>

@@ -4,7 +4,7 @@ Usage: qsmxt pipelines rm <NAME>
 
 Arguments:
   <NAME>
-
+          The library pipeline's name
 
 Options:
   -h, --help
