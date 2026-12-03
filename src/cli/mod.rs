@@ -208,6 +208,12 @@ pub struct DicomConvertArgs {
     /// patient, its patient ID is its label
     #[arg(long = "subject", value_name = "PATIENT=LABEL")]
     pub subjects: Vec<String>,
+
+    /// Subject labels from a file: one patient ID and its label per line, separated by a tab or
+    /// a comma (a header line starting `patient` is skipped). If omitted, each patient's ID is
+    /// its label (and --subject still applies, after the file)
+    #[arg(long, value_name = "FILE")]
+    pub subject_map: Option<PathBuf>,
 }
 
 /// `qsmxt nifti-convert`: guesses where each image goes, from sidecars, names, folders, headers

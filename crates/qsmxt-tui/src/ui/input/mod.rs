@@ -184,7 +184,7 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
     } else {
         match app.dicom_state.focus {
             crate::app::DicomFocus::Series(_) => "Enter: choose the series type",
-            crate::app::DicomFocus::Subject(_) => "Enter: the subject label this patient's scans get (letters and digits); Enter again to keep it, Esc to leave it",
+            crate::app::DicomFocus::Subject(_) => "Enter: the subject label this patient's scans get (letters and digits) · n: number every patient 01, 02, … · s: take off the start all labels share",
             crate::app::DicomFocus::KeepUids => "Space/Enter: keep the study's DICOM UIDs and dates in the sidecars, so a DICOM export files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to that study: don't share it outside your site",
             crate::app::DicomFocus::ConvertButton => "Enter: run dcm2niix conversion",
         }

@@ -332,6 +332,18 @@ impl App {
 
             KeyCode::F(5) => self.try_run(),
 
+            // Every patient's label at once: numbered, or a shared start taken off.
+            KeyCode::Char('n') if matches!(self.dicom_state.focus, DicomFocus::Subject(_)) => {
+                if let Some(session) = self.dicom_state.session.as_mut() {
+                    session.renumber_subjects();
+                }
+            }
+            KeyCode::Char('s') if matches!(self.dicom_state.focus, DicomFocus::Subject(_)) => {
+                if let Some(Err(e)) = self.dicom_state.session.as_mut().map(|s| s.strip_subject_prefix()) {
+                    self.error_message = Some(e);
+                }
+            }
+
             _ => {}
         }
     }

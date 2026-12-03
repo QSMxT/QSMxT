@@ -508,3 +508,25 @@ fn a_patient_can_be_given_another_subject_label() {
     s.set_subject_label("p1", None).unwrap();
     assert!(names(&s).iter().any(|n| n.2.starts_with("sub-p1_")));
 }
+
+#[test]
+fn many_patients_are_renumbered_stripped_or_labelled_from_a_file() {
+    let mut files = Vec::new();
+    for (i, p) in ["NACC07", "NACC03", "NACC11"].iter().enumerate() {
+        let mut s = series(&format!("u{i}"), 4, "QSM", "QSM", M, &[20.0], 100.0, 4);
+        for f in &mut s {
+            f.patient_id = (*p).into();
+        }
+        files.extend(s);
+    }
+    let mut s = build_session(files, never_identical);
+    s.strip_subject_prefix().unwrap();
+    assert_eq!(s.subjects.iter().map(|x| x.label()).collect::<std::collections::BTreeSet<_>>(), ["03", "07", "11"].into());
+    s.renumber_subjects();
+    let by: std::collections::BTreeMap<&str, &str> = s.subjects.iter().map(|x| (x.patient_id.as_str(), x.label())).collect();
+    assert_eq!(by["NACC03"], "01");
+    assert_eq!(by["NACC11"], "03");
+    s.set_subject_labels_from("patient\tlabel\nNACC03\tctrl1\nNACC07,ctrl2\n").unwrap();
+    assert!(names(&s).iter().any(|n| n.2.starts_with("sub-ctrl1_")));
+    assert!(s.set_subject_labels_from("NACC03 ctrl1").is_err());
+}

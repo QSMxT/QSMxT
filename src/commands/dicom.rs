@@ -16,6 +16,10 @@ pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
     let scanned = dicom::scan_dicom_directory(&args.dicom_dir, Arc::new(AtomicUsize::new(0)))
         .map_err(QsmxtError::Dicom)
         .and_then(|mut session| {
+            if let Some(path) = &args.subject_map {
+                let text = std::fs::read_to_string(path).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?;
+                session.set_subject_labels_from(&text).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?;
+            }
             set_subjects(&mut session, &args.subjects)?;
             Ok(session)
         })
