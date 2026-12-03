@@ -19,38 +19,11 @@ use ratatui::{
 };
 
 use qsmxt_engine::pipeline_graph::text::{model_name, wrap_parts, Part};
-use qsmxt_engine::pipeline_graph::{pipeline_graph, PipelineGraph};
+use qsmxt_engine::pipeline_graph::{planned_graph, PipelineGraph};
 use qsmxt_engine::plan::Plan;
-use qsmxt_engine::scan::ScanFacts;
+use qsmxt_engine::scan::{typical_scan, ScanFacts};
 
 use super::app::{App, InputMode};
-
-/// The facts of the scan the view plans for when no run is chosen: a 5-echo, 3 T whole-brain
-/// scan with magnitude.
-pub fn typical_scan() -> ScanFacts {
-    ScanFacts {
-        dims: (256, 256, 176),
-        voxel_size: None,
-        n_echoes: 5,
-        echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
-        has_magnitude: true,
-        n_coils: 1,
-        real_imaginary: false,
-        field_strength: 3.0,
-        nominal_field_strength: None,
-        imaging_frequency: None,
-        b0_dir: None,
-        mese_echo_times: None,
-        custom_mask: false,
-        custom_dseg: false,
-        custom_qsm: false,
-        custom_r2: false,
-        custom_r2prime: false,
-        manufacturer: None,
-        readout_polarity: None,
-        phase_in_radians: None,
-    }
-}
 
 /// Where the view gets the scan's facts from.
 #[derive(Debug, Clone)]
@@ -183,8 +156,7 @@ impl App {
     /// [`App::planned`] for `config` (a variant's, on the Methods tab).
     pub fn planned_for(&mut self, config: qsmxt_engine::PipelineConfig) -> Result<Planned, String> {
         let (source, facts) = self.plan_scan(&config);
-        let plan = qsmxt_engine::plan::plan(&config, &facts);
-        let graph = pipeline_graph(&plan, &config, &facts, None);
+        let (plan, graph) = planned_graph(&config, &facts);
         let motion = qsmxt_engine::requirements::motion_correction_summary(&motion_runs(self, &config));
         Ok(Planned { source, facts, plan, graph, motion })
     }

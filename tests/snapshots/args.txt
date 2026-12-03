@@ -465,6 +465,10 @@
 <name> value=NAME num_args=1 action=Set required
 --diff value=PIPELINE num_args=1 action=Set
 --bids value=BIDS num_args=1 action=Set
+--run value=RUN num_args=1 action=Set
+--methods value=METHODS num_args=0 action=SetTrue default=false
+--graph value=FORMAT num_args=1 action=Set values=svg,mermaid,json,text
+--json value=JSON num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt pipelines save

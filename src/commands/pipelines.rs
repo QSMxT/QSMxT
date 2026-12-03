@@ -11,7 +11,21 @@ use crate::cli::{PipelinesCommand, PipelinesSaveArgs};
 pub fn execute(command: PipelinesCommand) -> qsmxt_io::Result<()> {
     match command {
         PipelinesCommand::List { bids } => print!("{}", list_text(bids.as_deref())?),
-        PipelinesCommand::Show { name, diff, bids } => print!("{}", show_text(&name, diff.as_deref(), bids.as_deref())?),
+        PipelinesCommand::Show { name, diff, bids, run, methods, graph, json } => {
+            let (bids, run) = (bids.as_deref(), run.as_deref());
+            if json {
+                print!("{}", details::json_text(&name, bids, run)?);
+            } else if methods || graph.is_some() {
+                let config = library::config_of(&library::find(&name, bids)?)?;
+                let d = details::details(&config, bids, run)?;
+                match graph {
+                    Some(format) => print!("{}", details::graph_text(&d.graph, format)),
+                    None => print!("{}", d.methods),
+                }
+            } else {
+                print!("{}", show_text(&name, diff.as_deref(), bids)?);
+            }
+        }
         PipelinesCommand::Save(args) => save(args)?,
         PipelinesCommand::Rename { name, new_name } => {
             let s = library::rename(&name, &new_name)?;
@@ -150,6 +164,8 @@ pub(crate) fn show_text(name: &str, diff: Option<&str>, bids: Option<&Path>) -> 
     out.push_str(&table(&rows));
     Ok(out)
 }
+
+mod details;
 
 #[cfg(test)]
 mod tests;
