@@ -46,6 +46,8 @@ export interface PipelinesPanelHost extends PipelinesHost {
   found(): Found[];
   /** What the running TUI has open, and its untitled draft; undefined when no TUI runs. */
   tuiState(): TuiState | undefined;
+  /** Shows a pipeline's details tab (pipelineview.ts): a preview, or kept (`pin`). */
+  showDetails?(pipeline: { key: string; arg: string; name: string; dataset?: string; unavailable?: string }, actions: (anchor: HTMLElement) => MenuEntry[], pin: boolean): void;
 }
 
 export class PipelinesPanel {
@@ -165,14 +167,20 @@ export class PipelinesPanel {
     const row = el("div", `datasets-row${this.selected === key ? " picked" : ""}${item.unavailable ? " unavailable" : ""}${item.draft ? " draft" : ""}${item.open ? " open" : ""}`);
     const main = el("button", "datasets-row-main");
     main.type = "button";
-    main.title = `${item.name}${item.unavailable ? `\n${item.unavailable}` : ""}\nClick: what it is · double-click: open in the TUI`;
+    main.title = `${item.name}${item.unavailable ? `\n${item.unavailable}` : ""}\nClick: what it is · double-click: keep its tab · ↑ ↓: the next`;
     main.append(el("span", "datasets-row-label pipeline-name", this.short.get(item.name) ?? item.name), el("span", "datasets-row-detail", item.dataset ? `this dataset: ${item.dataset.replace(/^\/data\//, "")}` : item.description));
-    main.addEventListener("click", () => {
-      this.selected = key;
-      this.render();
-      void this.showSummary(item);
+    main.dataset.key = key;
+    main.addEventListener("click", () => this.pick(item, false));
+    // Double-click: its tab kept (the untitled draft: the TUI).
+    main.addEventListener("dblclick", () => (item.draft || !this.host.showDetails ? this.open(item) : this.pick(item, true)));
+    main.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+      event.preventDefault();
+      const rows = [...this.list.querySelectorAll<HTMLButtonElement>(".datasets-row-main")];
+      const next = rows[rows.indexOf(main) + (event.key === "ArrowDown" ? 1 : -1)];
+      next?.click();
+      this.list.querySelector<HTMLButtonElement>(`.datasets-row-main[data-key="${CSS.escape(next?.dataset.key ?? "")}"]`)?.focus();
     });
-    main.addEventListener("dblclick", () => this.open(item));
     const more = el("button", "datasets-more", "⋯");
     more.type = "button";
     more.title = "Actions";
@@ -183,6 +191,17 @@ export class PipelinesPanel {
     });
     row.append(main, more);
     return row;
+  }
+
+  /** A pipeline chosen: its details tab (a preview; `pin`: kept), or the draft's summary here. */
+  private pick(item: Item, pin: boolean): void {
+    const key = `${item.kind}:${item.dataset ?? ""}:${item.arg}`;
+    this.selected = key;
+    this.render();
+    this.list.querySelector<HTMLButtonElement>(`.datasets-row-main[data-key="${CSS.escape(key)}"]`)?.focus();
+    if (item.draft || !this.host.showDetails) return void this.showSummary(item);
+    this.summary.hidden = true;
+    this.host.showDetails({ key, arg: item.arg, name: item.name, dataset: item.dataset, unavailable: item.unavailable }, (anchor) => this.actions(item, anchor), pin);
   }
 
   private open(item: Item): void {

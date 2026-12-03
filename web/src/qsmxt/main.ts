@@ -33,6 +33,8 @@ import { LinkedFolders, linkingSupported } from "./linked.ts";
 import type { CustomMaskHost } from "./custommasks.ts";
 import { downloadZip as zipDownload, type ZipItem } from "./download.ts";
 import { LIBRARY, runMenu, saveTuiAsPipeline, type PipelinesHost } from "./pipelines.ts";
+import { PipelineView } from "./pipelineview.ts";
+import type { MenuEntry } from "./runhead.ts";
 import { stopAndClose } from "./jobs.ts";
 import { PipelinesPanel } from "./pipelinespanel.ts";
 import { sampleProcess, workflowDir } from "./resources.ts";
@@ -1697,6 +1699,21 @@ function viewProblems(bids: string): void {
   openDatasets.get(bids)?.deref()?.showProblems();
 }
 
+/** A pipeline's details tab (the Pipelines sidebar): a preview the next one replaces, or kept. */
+function showPipeline(p: { key: string; arg: string; name: string; dataset?: string; unavailable?: string }, actions: (anchor: HTMLElement) => MenuEntry[], pin: boolean): void {
+  const id = `pipeline:${p.key}`;
+  if (dock.has(id)) {
+    if (pin) dock.pin(id);
+    dock.focus(id);
+    return;
+  }
+  const view = new PipelineView({ quiet, note: (text) => toast(text, "info"), actions }, p.arg, p.dataset, p.unavailable);
+  dock.open({
+    id, title: `Pipeline · ${p.name}`, tooltip: `${p.name}${p.dataset ? ` (${p.dataset})` : ""}`, preview: !pin, position: dock.mainPosition(),
+    view: { element: view.element },
+  });
+}
+
 /** The bytes under `path` (from the files' sizes; nothing is read). */
 function bytesUnder(path: string): number {
   let bytes = 0;
@@ -1834,7 +1851,7 @@ const datasets = new DatasetsView({
 });
 $("#datasets-pane").append(datasets.element);
 // The Pipelines tab (pipelinespanel.ts).
-const pipelinesPanel = new PipelinesPanel({ ...pipelinesHost, found: () => [...recogniser.found.values()], tuiState: () => tuiState });
+const pipelinesPanel = new PipelinesPanel({ ...pipelinesHost, found: () => [...recogniser.found.values()], tuiState: () => tuiState, showDetails: showPipeline });
 $("#pipelines-pane").append(pipelinesPanel.element);
 datasetsSoon = () => { datasets.soon(); pipelinesPanel.render(); };
 function sideTab(which: "files" | "datasets" | "pipelines"): void {

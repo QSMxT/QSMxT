@@ -17,7 +17,7 @@ export interface Ability {
 /** The χ-separation flavours, shown as one chip (on when any can run). */
 const CHISEP: [string, string][] = [["chisep_r2star_qsm", "from R2* and QSM"], ["chisep_decompose", "DECOMPOSE (QSM alone)"], ["chisep_r2prime", "from R2′ (MESE/R2)"]];
 
-const SINGLE: [string, string][] = [["qsm", "QSM"], ["r2star", "R2*"], ["r2_mese", "R2 (MESE)"], ["swi", "SWI"]];
+const SINGLE: [string, string][] = [["qsm", "QSM"], ["r2star", "R2*"], ["r2_mese", "R2 (MESE)"], ["swi", "SWI"], ["segmentation", "Segmentation"]];
 
 /** A run's abilities, in a fixed order (only those validate reports). */
 export function abilities(run: Run): Ability[] {

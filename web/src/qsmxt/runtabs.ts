@@ -68,17 +68,34 @@ function graphBox(vfs: Vfs, state: RunState, run: string | undefined): HTMLEleme
   const host = el("div", "run-graph");
   const root = host.attachShadow({ mode: "open" });
   // Read from where it is kept (with qsmxt web, the server: it may not be here yet).
-  void vfs.load(graph).then((bytes) => {
-    const svg = new TextDecoder().decode(bytes);
-    const style = document.createElement("style");
-    style.textContent = GRAPH_THEME;
-    const body = document.createElement("div");
-    body.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["style"] });
-    root.append(body, style);
-  }, () => root.append(live ? "The graph appears when the run starts writing outputs." : "The pipeline graph could not be read."));
+  void vfs.load(graph).then((bytes) => fillGraph(root, new TextDecoder().decode(bytes)),
+    () => root.append(live ? "The graph appears when the run starts writing outputs." : "The pipeline graph could not be read."));
   if (live) box.append(el("p", "muted run-graph-note", "Updates as runs finish."));
   box.append(host);
   return box;
+}
+
+/** QSMxT's pipeline graph (SVG text) in `root`, in the page's colours. */
+function fillGraph(root: ShadowRoot, svg: string): void {
+  const style = document.createElement("style");
+  style.textContent = GRAPH_THEME;
+  const body = document.createElement("div");
+  body.innerHTML = DOMPurify.sanitize(svg, { USE_PROFILES: { svg: true, svgFilters: true }, ADD_TAGS: ["style"] });
+  root.append(body, style);
+}
+
+/** A pipeline graph (SVG text) as an element, in the page's colours (the Pipeline details tab). */
+export function graphElement(svg: string): HTMLElement {
+  const host = el("div", "run-graph");
+  fillGraph(host.attachShadow({ mode: "open" }), svg);
+  return host;
+}
+
+/** A methods text (Markdown) rendered, with Copy; `where` says where it is from. */
+export function methodsElement(text: string, where: string, note: (text: string) => void): HTMLElement {
+  const panel = el("div", "run-methods-tab");
+  fillMethods(panel, text, false, note, where);
+  return panel;
 }
 
 const label = (run: string) => run.replace(/_/g, " · ");
@@ -217,7 +234,7 @@ export function methodsPanel(vfs: Vfs, state: RunState, note: (text: string) => 
 /** The first line QSMxT writes on a methods text not final yet (`qsmxt_io::dataset::PROVISIONAL`). */
 const PROVISIONAL = "<!-- qsmxt: provisional -->";
 
-function fillMethods(panel: HTMLElement, raw: string, live: boolean, note: (text: string) => void): void {
+function fillMethods(panel: HTMLElement, raw: string, live: boolean, note: (text: string) => void, from = "Written by QSMxT to methods.md"): void {
   // Provisional (as planned, or from the runs finished so far): said so, the marker never shown.
   const provisional = raw.startsWith(PROVISIONAL);
   const text = provisional ? raw.slice(PROVISIONAL.length).replace(/^\r?\n/, "") : raw;
@@ -227,7 +244,7 @@ function fillMethods(panel: HTMLElement, raw: string, live: boolean, note: (text
   copy.type = "button";
   copy.title = "Copy the methods text (Markdown, with its references)";
   copy.addEventListener("click", () => void navigator.clipboard?.writeText(text).then(() => note("Methods text copied"), () => note("Could not copy")));
-  const where = el("span", "muted", "Written by QSMxT to methods.md");
+  const where = el("span", "muted", from);
   if (live) where.append(el("span", "run-methods-provisional", " · Updates as runs finish"));
   bar.append(where, copy);
   const body = el("div", "markdown run-methods");
