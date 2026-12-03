@@ -38,7 +38,7 @@ fn test_pipeline_tab_switch_from_pipeline() {
     let mut app = App::new();
     app.active_tab = TAB_RECONSTRUCTION;
     app.handle_key(key(KeyCode::Tab));
-    assert_eq!(app.active_tab, TAB_EXECUTION);
+    assert_eq!(app.active_tab, crate::app::TAB_VARIANTS);
     app.active_tab = TAB_RECONSTRUCTION;
     app.handle_key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT));
     assert_eq!(app.active_tab, TAB_PIPELINE);

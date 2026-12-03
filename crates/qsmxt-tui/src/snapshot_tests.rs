@@ -131,6 +131,7 @@ fn the_frames_config_is_the_forms() {
 fn the_variants_tab_with_a_sweep() {
     let mut app = app_on(super::app::TAB_VARIANTS, None, false);
     app.variants.name = "inv".into();
+    app.variants.dir = Some("/sweeps".into());
     app.variants.set_axis("inversion.algorithm", vec!["rts".into(), "tv".into()]);
     app.variants.set_axis("bg_removal.algorithm", vec!["vsharp".into(), "pdf".into()]);
     app.variants.also_run.push("medi-toolbox".into());
