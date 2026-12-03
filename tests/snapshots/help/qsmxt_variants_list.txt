@@ -1,0 +1,11 @@
+List a dataset's variants: name, status and runs
+
+Usage: qsmxt variants list <DIR>
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+Options:
+  -h, --help
+          Print help

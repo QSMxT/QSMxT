@@ -1,0 +1,17 @@
+Remove a variant and its results
+
+Usage: qsmxt variants rm [OPTIONS] <DIR> <NAME>
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+  <NAME>
+          The variant's name
+
+Options:
+      --dry
+          Say what would be removed, and remove nothing
+
+  -h, --help
+          Print help

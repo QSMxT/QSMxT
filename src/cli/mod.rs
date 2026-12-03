@@ -46,6 +46,11 @@ pub enum Command {
         #[command(subcommand)]
         command: PipelinesCommand,
     },
+    /// List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
+    Variants {
+        #[command(subcommand)]
+        command: VariantsCommand,
+    },
     /// Validate BIDS dataset structure for QSM processing
     Validate(ValidateArgs),
     /// Convert a DICOM directory to BIDS using automatic series classification
@@ -206,6 +211,7 @@ mod multi_orient;
 mod parsers;
 mod pipeline;
 mod pipelines;
+mod variants;
 mod separate;
 mod standalone;
 mod unwrap;
@@ -219,6 +225,7 @@ pub use multi_orient::*;
 pub use parsers::*;
 pub use pipeline::*;
 pub use pipelines::*;
+pub use variants::*;
 pub use separate::*;
 pub use standalone::*;
 pub use unwrap::*;

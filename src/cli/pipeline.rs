@@ -96,10 +96,29 @@ pub struct AcceptArgs {
     pub accept_reference_settings: bool,
 }
 
+/// A named variant: results kept beside other pipelines' results for the same dataset.
+#[derive(Args, Debug, Default, Clone)]
+pub struct VariantArgs {
+    /// Keep the results as a named variant, in <dir>/derivatives/qsmxt-variants/<name>/, beside
+    /// other variants of the same dataset. Without a name, the name of the pipeline given with
+    /// --pipeline. A name already holding results made with other settings is refused (if
+    /// omitted: the results go to derivatives/qsmxt/)
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "")]
+    pub variant: Option<String>,
+
+    /// With --variant: replace a variant of the same name made with other settings (its results
+    /// are removed first)
+    #[arg(long, requires = "variant")]
+    pub replace: bool,
+}
+
 #[derive(Parser, Debug)]
 pub struct RunArgs {
     #[command(flatten)]
     pub dataset: DatasetArgs,
+
+    #[command(flatten)]
+    pub variant: VariantArgs,
 
     #[command(flatten)]
     pub pipeline: crate::cli_settings::SettingsArgs,
@@ -141,6 +160,9 @@ pub struct AggregateArgs {
     pub dataset: DatasetArgs,
 
     #[command(flatten)]
+    pub variant: VariantArgs,
+
+    #[command(flatten)]
     pub pipeline: crate::cli_settings::SettingsArgs,
 
     #[command(flatten)]
@@ -172,6 +194,9 @@ pub struct ValidateArgs {
 pub struct SlurmArgs {
     #[command(flatten)]
     pub dataset: DatasetArgs,
+
+    #[command(flatten)]
+    pub variant: VariantArgs,
 
     /// The jobs' account and resources (`--account`, `--partition`, `--time`, `--mem`,
     /// `--cpus-per-task`, `--submit`)

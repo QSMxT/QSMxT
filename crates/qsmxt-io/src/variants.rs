@@ -1,0 +1,290 @@
+//! Named variants: the results of several pipelines kept side by side for one dataset.
+//!
+//! `qsmxt run … --variant <name>` writes to `<dir>/derivatives/qsmxt-variants/<slug>/`, a complete
+//! derivatives dataset laid out as `derivatives/qsmxt/` is, instead of `derivatives/qsmxt/`. The
+//! container holds one such folder per variant, and `variants.tsv`, an index rebuilt from each
+//! variant's `variant.json` whenever one changes. The container's other names (`steps`, `sweeps`,
+//! `compare`) are kept for the shared step store, sweeps and comparisons.
+//!
+//! A name keeps its results: a variant is identified by its slug and the hash of the settings it
+//! was made with (`qsmxt_engine::cache::config_hash`), and a run with other settings under the
+//! same name is refused before anything is computed, unless `--replace` is given.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use qsmxt_engine::PipelineConfig;
+
+use crate::error::QsmxtError;
+
+/// The container's folder name, under `derivatives/`.
+pub const CONTAINER: &str = "qsmxt-variants";
+
+/// Names in the container that are not variants.
+pub const RESERVED: [&str; 3] = ["steps", "sweeps", "compare"];
+
+/// A variant's own record of itself.
+pub const RECORD: &str = "variant.json";
+
+/// The container's index.
+pub const INDEX: &str = "variants.tsv";
+
+fn err(msg: String) -> QsmxtError {
+    QsmxtError::Config(msg)
+}
+
+/// A variant's name and slug.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Variant {
+    pub slug: String,
+    /// What it is called ("RTS, PDF, 7T"): the name given, or the pipeline's.
+    pub name: String,
+}
+
+impl Variant {
+    /// The variant called `name`, with its slug ([`qsmxt_engine::saved_pipeline::slug`]).
+    pub fn new(name: &str) -> crate::Result<Variant> {
+        let slug = qsmxt_engine::saved_pipeline::slug(name).map_err(err)?;
+        if RESERVED.contains(&slug.as_str()) {
+            return Err(err(format!("'{name}' cannot name a variant: {} are QSMxT's own folders in {CONTAINER}/",
+                RESERVED.join(", "))));
+        }
+        Ok(Variant { slug, name: name.trim().to_string() })
+    }
+
+    /// Its folder under `base` (the BIDS directory, or the output directory given to `qsmxt run`).
+    pub fn dir(&self, base: &Path) -> PathBuf {
+        container(base).join(&self.slug)
+    }
+}
+
+/// The variants' container under `base`.
+pub fn container(base: &Path) -> PathBuf {
+    base.join("derivatives").join(CONTAINER)
+}
+
+/// `variant.json`.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Record {
+    pub slug: String,
+    pub name: String,
+    /// The settings' identity: `qsmxt_engine::cache::config_hash`.
+    pub config_hash: String,
+    /// The toolbox pipeline the settings follow, if any (`reference_pipeline`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_pipeline: Option<String>,
+    /// The sweep that made it, and its axis values (sweeps).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sweep: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub axis_values: BTreeMap<String, serde_json::Value>,
+    /// `running`, `done`, or `failed: <n> run(s)`.
+    pub status: String,
+    pub runs_ok: usize,
+    pub runs_failed: usize,
+    /// When it was first made (RFC 3339).
+    pub created: String,
+}
+
+/// A variant folder's record, if it has one.
+pub fn read(dir: &Path) -> Option<Record> {
+    serde_json::from_str(&fs_err::read_to_string(dir.join(RECORD)).ok()?).ok()
+}
+
+/// Write `text` to `path` through a temporary file of this process, so a reader (or another
+/// worker writing the same) never sees half a file.
+fn write_atomic(path: &Path, text: &str) -> crate::Result<()> {
+    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    fs_err::write(&tmp, text)?;
+    fs_err::rename(&tmp, path)?;
+    Ok(())
+}
+
+fn write(dir: &Path, record: &Record) -> crate::Result<()> {
+    fs_err::create_dir_all(dir)?;
+    let json = serde_json::to_string_pretty(record).map_err(|e| err(e.to_string()))?;
+    write_atomic(&dir.join(RECORD), &json)
+}
+
+/// Every variant under `base`, by slug.
+pub fn list(base: &Path) -> Vec<Record> {
+    let Ok(entries) = fs_err::read_dir(container(base)) else { return vec![] };
+    let mut records: Vec<Record> = entries.filter_map(|e| e.ok()).filter_map(|e| read(&e.path())).collect();
+    records.sort_by(|a, b| a.slug.cmp(&b.slug));
+    records
+}
+
+/// Rebuild `variants.tsv` from the variants' records.
+pub fn write_index(base: &Path) -> crate::Result<()> {
+    let dir = container(base);
+    fs_err::create_dir_all(&dir)?;
+    let mut tsv = String::from("slug\tname\tconfig_hash\tsweep\tstatus\truns_ok\truns_failed\tcreated\n");
+    for r in list(base) {
+        let clean = |s: &str| s.replace(['\t', '\n'], " ");
+        tsv.push_str(&format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n", r.slug, clean(&r.name), r.config_hash,
+            r.sweep.as_deref().map(clean).unwrap_or_default(), clean(&r.status), r.runs_ok, r.runs_failed, r.created));
+    }
+    write_atomic(&dir.join(INDEX), &tsv)
+}
+
+/// Where `config` differs from the settings `dir`'s results were made with, as the refusal says it
+/// ("Inversion: iLSQR → RTS"), when the variant's `pipeline_config.toml` can be read.
+fn what_differs(dir: &Path, config: &PipelineConfig) -> String {
+    let Ok(old) = crate::pipeline::config::load_config(&dir.join("pipeline_config.toml")) else { return String::new() };
+    let d = qsmxt_engine::saved_pipeline::differences(&old, config);
+    let mut parts: Vec<String> = d.iter().take(3).map(|d| format!("{}: {} → {}", d.label, d.from, d.to)).collect();
+    if d.len() > 3 {
+        parts.push(format!("{} more", d.len() - 3));
+    }
+    if parts.is_empty() { String::new() } else { format!(" ({})", parts.join("; ")) }
+}
+
+/// Check that `variant` under `base` can take results made with `config`: it is new, or holds
+/// results made with the same settings. Writes nothing.
+pub fn check(base: &Path, variant: &Variant, config: &PipelineConfig, replace: bool) -> crate::Result<()> {
+    let dir = variant.dir(base);
+    let Some(record) = read(&dir) else { return Ok(()) };
+    if replace || record.config_hash == qsmxt_engine::cache::config_hash(config) {
+        return Ok(());
+    }
+    Err(err(format!(
+        "Variant '{}' holds results made with other settings{}. Choose another name, or pass --replace to replace them",
+        variant.slug, what_differs(&dir, config))))
+}
+
+/// Take the variant's folder for a run with `config`: [`check`], then, with `replace` and other
+/// settings recorded, remove its results; record the variant (when new or replaced) and index it.
+/// Returns its folder.
+pub fn claim(base: &Path, variant: &Variant, config: &PipelineConfig, replace: bool) -> crate::Result<PathBuf> {
+    check(base, variant, config, replace)?;
+    let dir = variant.dir(base);
+    let hash = qsmxt_engine::cache::config_hash(config);
+    let existing = read(&dir);
+    if let Some(r) = &existing {
+        if r.config_hash == hash {
+            return Ok(dir);
+        }
+        // Everything but this invocation's own log, already open.
+        log::info!("Replacing variant '{}' (made with other settings): removing its results in {}", variant.slug, dir.display());
+        for entry in fs_err::read_dir(&dir)?.flatten() {
+            let path = entry.path();
+            if path.file_name().is_some_and(|n| n == "qsmxt.log") {
+                continue;
+            }
+            if path.is_dir() { fs_err::remove_dir_all(&path)? } else { fs_err::remove_file(&path)? }
+        }
+    }
+    let record = Record {
+        slug: variant.slug.clone(), name: variant.name.clone(), config_hash: hash,
+        base_pipeline: config.reference_pipeline.clone(), status: "running".into(),
+        created: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+        ..Default::default()
+    };
+    write(&dir, &record)?;
+    write_index(base)?;
+    Ok(dir)
+}
+
+/// Record how a variant's runs ended, once its dataset-level steps are done.
+pub fn finish(base: &Path, variant: &Variant, runs_ok: usize, runs_failed: usize) -> crate::Result<()> {
+    let dir = variant.dir(base);
+    let mut r = read(&dir).unwrap_or_default();
+    r.runs_ok = runs_ok;
+    r.runs_failed = runs_failed;
+    r.status = if runs_failed == 0 { "done".into() } else { format!("failed: {runs_failed} run(s)") };
+    write(&dir, &r)?;
+    write_index(base)
+}
+
+/// Name the variant in its `dataset_description.json`, so a tool reading the outputs can tell
+/// variants apart: `GeneratedBy[0].Description`, and a top-level `QSMxTVariant` (a custom key, which
+/// BIDS allows in a derivatives dataset).
+pub fn describe(dir: &Path, variant: &Variant, config: &PipelineConfig) -> crate::Result<()> {
+    let path = dir.join("dataset_description.json");
+    let Ok(text) = fs_err::read_to_string(&path) else { return Ok(()) };
+    let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| err(e.to_string()))?;
+    if let Some(first) = json.pointer_mut("/GeneratedBy/0").and_then(|v| v.as_object_mut()) {
+        first.insert("Description".into(), format!("QSMxT variant '{}'", variant.name).into());
+    }
+    json["QSMxTVariant"] = serde_json::json!({
+        "slug": variant.slug, "name": variant.name, "config_hash": qsmxt_engine::cache::config_hash(config),
+    });
+    let text = serde_json::to_string_pretty(&json).map_err(|e| err(e.to_string()))?;
+    fs_err::write(path, text)?;
+    Ok(())
+}
+
+/// Every string in `value` that starts with `from`, rewritten to start with `to`.
+fn rewrite_prefix(value: &mut serde_json::Value, from: &str, to: &str) {
+    match value {
+        serde_json::Value::String(s) => {
+            if let Some(rest) = s.strip_prefix(from) {
+                *s = format!("{to}{rest}");
+            }
+        }
+        serde_json::Value::Array(a) => a.iter_mut().for_each(|v| rewrite_prefix(v, from, to)),
+        serde_json::Value::Object(m) => m.values_mut().for_each(|v| rewrite_prefix(v, from, to)),
+        _ => {}
+    }
+}
+
+/// The `.pipeline_state.json` files under `dir`.
+fn state_files(dir: &Path) -> Vec<PathBuf> {
+    let pattern = format!("{}/workflow/**/.pipeline_state.json", glob::Pattern::escape(&dir.display().to_string()));
+    glob::glob(&pattern).map(|g| g.filter_map(|p| p.ok()).collect()).unwrap_or_default()
+}
+
+/// `qsmxt variants keep`: make the results in `derivatives/qsmxt/` the variant `variant`, moving
+/// them into the container. The state files record outputs by absolute path; those under the old
+/// folder are rewritten to the new one, so the runs stay cached.
+pub fn keep(base: &Path, variant: &Variant) -> crate::Result<Record> {
+    let from = base.join("derivatives").join("qsmxt");
+    let config = crate::pipeline::config::load_config(&from.join("pipeline_config.toml")).map_err(|_| err(format!(
+        "{} holds no results to keep: it has no pipeline_config.toml", from.display())))?;
+    let to = variant.dir(base);
+    if to.exists() {
+        return Err(err(format!("Variant '{}' already exists ({}): choose another name", variant.slug, to.display())));
+    }
+    fs_err::create_dir_all(container(base))?;
+    fs_err::rename(&from, &to)?;
+    let (old, new) = (from.display().to_string(), to.display().to_string());
+    for state in state_files(&to) {
+        let text = fs_err::read_to_string(&state)?;
+        let mut json: serde_json::Value = serde_json::from_str(&text).map_err(|e| err(format!("{}: {e}", state.display())))?;
+        rewrite_prefix(&mut json, &old, &new);
+        let text = serde_json::to_string_pretty(&json).map_err(|e| err(e.to_string()))?;
+        write_atomic(&state, &text)?;
+    }
+    let done = state_files(&to).len();
+    let record = Record {
+        slug: variant.slug.clone(), name: variant.name.clone(), config_hash: qsmxt_engine::cache::config_hash(&config),
+        base_pipeline: config.reference_pipeline.clone(), status: "done".into(), runs_ok: done,
+        created: chrono::Local::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, false),
+        ..Default::default()
+    };
+    write(&to, &record)?;
+    describe(&to, variant, &config)?;
+    write_index(base)?;
+    Ok(record)
+}
+
+/// `qsmxt variants rm`: remove a variant's folder and its line in the index. With `dry`, only say
+/// what would go.
+pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
+    let variant = Variant::new(slug)?;
+    let dir = variant.dir(base);
+    if read(&dir).is_none() {
+        return Err(err(format!("No variant '{slug}' in {} (`qsmxt variants list`)", container(base).display())));
+    }
+    if !dry {
+        fs_err::remove_dir_all(&dir)?;
+        write_index(base)?;
+    }
+    Ok(dir)
+}
+
+#[cfg(test)]
+mod tests;

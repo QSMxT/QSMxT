@@ -22,6 +22,12 @@ Options:
       --num-echoes <NUM_ECHOES>
           Limit number of echoes to process (if omitted: every echo)
 
+      --variant [<NAME>]
+          Keep the results as a named variant, in <dir>/derivatives/qsmxt-variants/<name>/, beside other variants of the same dataset. Without a name, the name of the pipeline given with --pipeline. A name already holding results made with other settings is refused (if omitted: the results go to derivatives/qsmxt/)
+
+      --replace
+          With --variant: replace a variant of the same name made with other settings (its results are removed first)
+
       --account <ACCOUNT>
           SLURM account name
 

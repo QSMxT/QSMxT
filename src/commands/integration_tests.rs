@@ -23,6 +23,7 @@ mod recommendations_tests;
 fn default_run_args(bids_dir: PathBuf, output_dir: PathBuf) -> RunArgs {
     RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir: Some(output_dir), ..Default::default() },
+        variant: Default::default(),
         pipeline: Default::default(),
         dicom: Default::default(),
         dry: true,
@@ -72,7 +73,7 @@ fn aggregate_args(bids: PathBuf, out: PathBuf, include: Vec<String>) -> Aggregat
             bids_dir: bids, output_dir: Some(out), filter: RunFilterArgs { include: Some(include), exclude: None },
             ..Default::default()
         },
-        pipeline: cheap_pipeline(), exec: Default::default(), command_line: None,
+        variant: Default::default(), pipeline: cheap_pipeline(), exec: Default::default(), command_line: None,
     }
 }
 
