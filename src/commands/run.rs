@@ -297,7 +297,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     if let Some(planned) = planned {
         let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
-        return run_sweep(&worker, dataset.base_dir(), &planned, sweep.replace, &runs, subjects.len(), &exec_config, which);
+        return run_sweep(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
     }
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,

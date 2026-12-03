@@ -177,7 +177,7 @@ pub(crate) fn plan(
     let mut conflicts = Vec::new();
     for v in kept {
         let variant = Variant::new(&v.slug)?;
-        if let Err(e) = variants::check(dataset.base_dir(), &variant, &v.config, args.replace) {
+        if let Err(e) = variants::check(dataset.base_dir(), &variant, &v.config, args.replace_variants) {
             conflicts.push(e.to_string());
         }
         planned.push(PlannedVariant { variant, sweep: v });

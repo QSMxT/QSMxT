@@ -153,8 +153,8 @@ pub struct SweepArgs {
 
     /// Replace variants of the same names made with other settings (their results are removed
     /// first)
-    #[arg(long = "replace-variants")]
-    pub replace: bool,
+    #[arg(long)]
+    pub replace_variants: bool,
 }
 
 impl SweepArgs {

@@ -40,7 +40,7 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
             if which.any() {
                 super::recommend::accept(&mut config, &runs, which);
             }
-            qsmxt_io::variants::claim(dataset.base_dir(), &p.variant, &config, sweep.replace)?;
+            qsmxt_io::variants::claim(dataset.base_dir(), &p.variant, &config, sweep.replace_variants)?;
             qsmxt_io::variants::tag_sweep(dataset.base_dir(), &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
             all.push(qsmxt_io::executor::slurm::generate_all_slurm(
                 &runs, &dataset.bids_dir, dataset.base_dir(), &config, &options(Some(&p.variant)))?);
