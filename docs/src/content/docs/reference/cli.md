@@ -674,7 +674,7 @@ List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`)
 | Subcommand | Description |
 | --- | --- |
 | [`list`](#qsmxt-variants-list) | List a dataset's variants: name, status and runs |
-| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there) |
+| [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
 | [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
 | [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
@@ -698,7 +698,7 @@ qsmxt variants list <DIR>
 
 ### `qsmxt variants keep`
 
-Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ (they stay cached there)
+Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/
 
 ```sh
 qsmxt variants keep <DIR> <NAME>
