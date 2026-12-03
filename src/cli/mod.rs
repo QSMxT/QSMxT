@@ -155,6 +155,7 @@ pub enum Command {
 /// `qsmxt web`'s options.
 #[cfg(not(target_os = "wasi"))]
 #[derive(clap::Args, Debug)]
+#[cfg_attr(test, derive(Default))]
 pub struct WebArgs {
     /// The port to listen on
     #[arg(long, default_value_t = 8080)]
@@ -180,7 +181,9 @@ pub struct WebArgs {
     pub no_browser: bool,
     /// What the page may do with the files: open (everything), restricted (no downloads,
     /// identifying sidecar fields hidden, an access log), outputs-only (restricted, and only
-    /// derivatives are seen); default: open. The flags below change single parts
+    /// derivatives are seen); default: open. The flags below change single parts. Only open is
+    /// accepted for now: the others, and the flags that restrict, are refused until the server
+    /// enforces them for every operation
     #[arg(long, value_name = "PRESET")]
     pub policy: Option<String>,
     /// No downloads (files or zips)
@@ -213,7 +216,12 @@ pub struct WebArgs {
     /// Print a hash of the password typed on standard input, for --password-file, and exit
     #[arg(long)]
     pub hash_password: bool,
-    /// The access token (default: a random one, printed in the address)
+    /// A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN.
+    /// Default: a random token, printed in the address
+    #[arg(long, value_name = "FILE")]
+    pub token_file: Option<PathBuf>,
+    /// The access token (default: a random one, as for --token-file). Every user of this
+    /// computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN
     #[arg(long)]
     pub token: Option<String>,
 }

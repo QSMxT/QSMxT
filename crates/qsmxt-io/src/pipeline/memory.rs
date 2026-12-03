@@ -1,7 +1,7 @@
 //! Memory: the engine's estimates of a run's peak (re-exported), and what the host has.
 
-// The browser build reads none of the Linux sources.
-#![cfg_attr(target_os = "wasi", allow(dead_code))]
+// The browser build, macOS and Windows read none of the Linux sources.
+#![cfg_attr(not(target_os = "linux"), allow(dead_code))]
 
 use std::path::{Path, PathBuf};
 

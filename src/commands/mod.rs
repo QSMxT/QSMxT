@@ -34,8 +34,19 @@ pub mod validate;
 pub mod compare;
 pub mod sweep;
 pub mod variants;
-#[cfg(not(target_os = "wasi"))]
+#[cfg(unix)]
 pub mod web;
+/// `qsmxt web` on Windows: not yet (it needs Unix sockets for its page links, process groups for
+/// its runs and Unix signals); the command is there and says so.
+#[cfg(windows)]
+pub mod web {
+    pub fn execute(_args: crate::cli::WebArgs) -> qsmxt_io::Result<()> {
+        Err(qsmxt_io::error::QsmxtError::Config(
+            "qsmxt web is not available on Windows yet: run it on Linux or macOS (a workstation, a server or              a cluster node) and open its page from here through an SSH tunnel, or use the browser QSMxT"
+                .into(),
+        ))
+    }
+}
 
 #[cfg(test)]
 mod integration_tests;

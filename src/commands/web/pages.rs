@@ -61,51 +61,50 @@ pub(super) async fn embedded(req: Request) -> Response {
     ([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], bytes.clone()).into_response()
 }
 
-pub(super) fn random_token() -> String {
-    let mut bytes = [0u8; 24];
-    if std::fs::File::open("/dev/urandom").and_then(|mut f| f.read_exact(&mut bytes)).is_err() {
-        let n = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_nanos());
-        bytes[..16].copy_from_slice(&n.to_le_bytes());
-    }
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+/// The value of cookie `name` in a request.
+fn cookie(req: &Request, name: &str) -> Option<String> {
+    req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'))
+        .find_map(|c| c.trim().strip_prefix(name)?.strip_prefix('=').map(str::to_string))
 }
 
-/// Every request: the token, as `?token=` (then kept as a cookie) or the cookie.
-pub(super) async fn auth(State(s): State<Shared>, req: Request, next: Next) -> Response {
-    // With a password: a session from the login page (the token alone is not enough).
-    if s.policy.password.is_some() {
-        let path = req.uri().path();
-        if path == "/api/login" || path == "/login" {
-            if path == "/login" {
-                return login_page().into_response();
-            }
-            return next.run(req).await;
-        }
-        let session = req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok()).flat_map(|v| v.split(';'))
-            .filter_map(|c| c.trim().strip_prefix("qsmxt_session=").map(str::to_string)).next();
-        let ok = session.is_some_and(|v| s.sessions.lock().unwrap_or_else(|e| e.into_inner()).contains(&v));
-        if !ok {
-            if path.starts_with("/api/") {
-                return (StatusCode::UNAUTHORIZED, "sign in first").into_response();
-            }
-            return login_page().into_response();
-        }
-        return next.run(req).await;
+/// A cookie for this server: HttpOnly, SameSite=Strict, and no Path, so the browser keeps it
+/// for the folder the page was opened at (the server's own, or the prefix a proxy serves it at).
+fn set_cookie(response: &mut Response, name: &str, value: &str) {
+    if let Ok(v) = HeaderValue::from_str(&format!("{name}={value}; HttpOnly; SameSite=Strict")) {
+        response.headers_mut().append(header::SET_COOKIE, v);
     }
+}
+
+/// Every request: the token, as `?token=` (on opening the page, then kept as this server's
+/// cookie) or the cookie; with a password, also a signed-in session (the token opens the sign-in
+/// page, the password the rest).
+pub(super) async fn auth(State(s): State<Shared>, req: Request, next: Next) -> Response {
     let query_token = req.uri().query().and_then(|q| q.split('&').find_map(|kv| kv.strip_prefix("token=")).map(str::to_string));
-    let cookie_ok = req.headers().get_all(header::COOKIE).iter().filter_map(|v| v.to_str().ok())
-        .flat_map(|v| v.split(';')).any(|c| c.trim() == format!("{COOKIE}={}", s.token));
+    let cookie_ok = cookie(&req, &s.cookie).is_some_and(|t| t == s.token);
     let query_ok = query_token.as_deref() == Some(s.token.as_str());
     if !cookie_ok && !query_ok {
         return (StatusCode::FORBIDDEN, "QSMxT web: open the address qsmxt web printed (with its token)").into_response();
     }
-    let mut response = next.run(req).await;
-    if query_ok && !cookie_ok {
-        if let Ok(v) = HeaderValue::from_str(&format!("{COOKIE}={}; HttpOnly; SameSite=Strict; Path=/", s.token)) {
-            response.headers_mut().append(header::SET_COOKIE, v);
-        }
+    let path = req.uri().path().to_string();
+    // The page opened with the token in its address keeps it (API requests do not set it).
+    let keep = query_ok && !cookie_ok && !path.starts_with("/api/");
+    let mut response = if s.policy.password.is_some() && path != "/api/login" && !signed_in(&s, &req) {
+        if path.starts_with("/api/") { (StatusCode::UNAUTHORIZED, "sign in first").into_response() } else { login_page() }
+    } else {
+        next.run(req).await
+    };
+    if keep {
+        set_cookie(&mut response, &s.cookie, &s.token);
     }
     response
+}
+
+/// Whether `req` carries a password session that has not expired.
+fn signed_in(s: &Server, req: &Request) -> bool {
+    let Some(session) = cookie(req, &format!("{}_session", s.cookie)) else { return false };
+    let mut sessions = s.sessions.lock().unwrap_or_else(|e| e.into_inner());
+    sessions.retain(|_, at| at.elapsed() < SESSION_LIFE);
+    sessions.contains_key(&session)
 }
 
 /// The sign-in page (a policy with a password).
@@ -116,20 +115,26 @@ fn login_page() -> Response {
 <script>f.onsubmit=async(e)=>{e.preventDefault();const r=await fetch("api/login",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({password:pw.value})});if(r.ok)location.href=location.href.replace(/login$/,"");else m.textContent="That password is not right."}</script>"#).into_response()
 }
 
-/// Sign in with the password: a session cookie.
+/// Sign in with the password: a session cookie. Two checks at most run at once, off the async
+/// workers, each after a wait that grows with the failures before it (a guesser in parallel is
+/// slowed as much as one in turn).
 pub(super) async fn login(State(s): State<Shared>, body: axum::body::Bytes) -> Response {
     let password = serde_json::from_slice::<Value>(&body).ok().and_then(|v| v.get("password")?.as_str().map(str::to_string)).unwrap_or_default();
-    if !s.policy.password_ok(&password) {
+    let Some(hash) = s.policy.password.clone() else { return StatusCode::NOT_FOUND.into_response() };
+    let Ok(_permit) = s.login.checks.acquire().await else { return StatusCode::SERVICE_UNAVAILABLE.into_response() };
+    let failures = s.login.failures.load(Ordering::Relaxed).min(25);
+    tokio::time::sleep(Duration::from_millis(200 * u64::from(failures))).await;
+    let ok = tokio::task::spawn_blocking(move || policy::password_ok(&hash, &password)).await.unwrap_or(false);
+    if !ok {
+        s.login.failures.fetch_add(1, Ordering::Relaxed);
         s.policy.record("?", "sign-in refused", "", "");
-        tokio::time::sleep(Duration::from_millis(800)).await;
         return (StatusCode::UNAUTHORIZED, "wrong password").into_response();
     }
-    let session = random_token();
-    s.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone());
+    s.login.failures.store(0, Ordering::Relaxed);
+    let Ok(session) = sys::random_hex(24) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    s.sessions.lock().unwrap_or_else(|e| e.into_inner()).insert(session.clone(), Instant::now());
     s.policy.record("password", "signed in", "", "");
     let mut r = StatusCode::NO_CONTENT.into_response();
-    if let Ok(v) = HeaderValue::from_str(&format!("qsmxt_session={session}; HttpOnly; SameSite=Strict; Path=/")) {
-        r.headers_mut().append(header::SET_COOKIE, v);
-    }
+    set_cookie(&mut r, &format!("{}_session", s.cookie), &session);
     r
 }

@@ -20,6 +20,10 @@ pub(super) struct Job {
     pub events: PathBuf,
     /// Seconds since the epoch when it started.
     pub started: u64,
+    /// When its process started, as the system tells ([`sys::start_time`]): a later process
+    /// given the same pid differs, so it is never taken for the run (nor stopped).
+    #[serde(default)]
+    pub start: Option<String>,
 }
 
 /// The events of each followed run so far (the page's view of one it did not start).
@@ -65,9 +69,13 @@ pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(St
         cmd.env(k, v);
     }
     let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-    let job = Job { pid: child.id(), args, log, events, started };
+    let job = Job { pid: child.id(), start: sys::start_time(child.id()), args, log, events, started };
+    // The record appears whole (a server starting meanwhile never reads half of one).
     if let Ok(text) = serde_json::to_string_pretty(&job) {
-        let _ = std::fs::write(record_path(&job), text);
+        let tmp = record_path(&job).with_extension("json.new");
+        if std::fs::write(&tmp, text).is_ok() {
+            let _ = std::fs::rename(&tmp, record_path(&job));
+        }
     }
     let done = Arc::new(Mutex::new(None::<i64>));
     {
@@ -81,12 +89,40 @@ pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(St
     Ok(json!({ "proc": id, "pid": job.pid }))
 }
 
-/// Whether process `pid` is still running (not gone, not a zombie).
-fn alive(pid: u32) -> bool {
-    std::fs::read_to_string(format!("/proc/{pid}/stat")).is_ok_and(|stat| {
-        // The state follows the command's closing parenthesis.
-        stat.rsplit_once(')').and_then(|(_, rest)| rest.split_whitespace().next()).is_some_and(|state| state != "Z" && state != "X")
-    })
+/// Whether `job`'s process is still the run: alive, and started when the record says (not a
+/// later process given its pid).
+pub(super) fn still_running(job: &Job) -> bool {
+    sys::alive(job.pid) && job.start.is_some() && sys::start_time(job.pid) == job.start
+}
+
+/// Whether `job` is going on, to follow it: [`still_running`], or for a record an older server
+/// wrote (no start time), its pid alive and running `qsmxt run` (Linux; such a run is followed
+/// but not stopped from the page).
+fn going(job: &Job) -> bool {
+    if job.start.is_some() {
+        return still_running(job);
+    }
+    #[cfg(target_os = "linux")]
+    return sys::alive(job.pid) && std::fs::read(format!("/proc/{}/cmdline", job.pid)).is_ok_and(|c| c.split(|b| *b == 0).any(|a| a == b"run"));
+    #[cfg(not(target_os = "linux"))]
+    false
+}
+
+/// Stops `job`'s process group: SIGTERM, then SIGKILL after 3 s if it is still going; only while
+/// its pid is still the run's.
+fn stop(job: Job) {
+    if !still_running(&job) {
+        log::warn!("Not stopping pid {}: it is no longer the run that was started", job.pid);
+        return;
+    }
+    // The whole group: the run and anything it started.
+    sys::signal_group(job.pid, false);
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        if still_running(&job) {
+            sys::signal_group(job.pid, true);
+        }
+    });
 }
 
 /// Registers run `job` as process `id` and follows its files until it ends; `done` (a run this
@@ -94,16 +130,17 @@ fn alive(pid: u32) -> bool {
 fn follow(s: &Shared, id: u64, job: Job, done: Option<Arc<Mutex<Option<i64>>>>) {
     let (kill_tx, mut kill_rx) = mpsc::unbounded_channel::<()>();
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
-        stdin: None, master: None, kill: None, pid: Some(job.pid), page: None, tokio_kill: Some(kill_tx), interactive: false,
+        stdin: None, master: None, kill: None, pid: Some(job.pid), page: None, link: None, tokio_kill: Some(kill_tx), interactive: false,
     });
     HISTORY.lock().unwrap_or_else(|e| e.into_inner()).push((id, job.clone(), Vec::new()));
-    let pid = job.pid;
-    tokio::spawn(async move {
-        while kill_rx.recv().await.is_some() {
-            // The whole group: the run and anything it started.
-            let _ = std::process::Command::new("kill").args(["-TERM", &format!("-{pid}")]).status();
-        }
-    });
+    {
+        let job = job.clone();
+        tokio::spawn(async move {
+            while kill_rx.recv().await.is_some() {
+                stop(job.clone());
+            }
+        });
+    }
     let s = s.clone();
     tokio::spawn(async move {
         let (mut log_at, mut events_at) = (0u64, 0u64);
@@ -111,7 +148,7 @@ fn follow(s: &Shared, id: u64, job: Job, done: Option<Arc<Mutex<Option<i64>>>>) 
         loop {
             let ended = match &done {
                 Some(d) => *d.lock().unwrap_or_else(|e| e.into_inner()),
-                None => (!alive(job.pid)).then_some(-1),
+                None => (!going(&job)).then_some(-1),
             };
             // What the files gained (read once more after the end: its last lines).
             if let Some(bytes) = read_from(&job.log, &mut log_at) {
@@ -136,7 +173,7 @@ fn follow(s: &Shared, id: u64, job: Job, done: Option<Arc<Mutex<Option<i64>>>>) 
                 let _ = std::fs::remove_file(record_path(&job));
                 HISTORY.lock().unwrap_or_else(|e| e.into_inner()).retain(|h| h.0 != id);
                 tokio::time::sleep(Duration::from_millis(300)).await;
-                super::finished(&s, id, code);
+                procs::finished(&s, id, code);
                 break;
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
@@ -178,8 +215,7 @@ pub(super) fn rediscover(s: &Shared) {
             continue;
         }
         let Some(job) = std::fs::read_to_string(&path).ok().and_then(|t| serde_json::from_str::<Job>(&t).ok()) else { continue };
-        let ours = std::fs::read(format!("/proc/{}/cmdline", job.pid)).is_ok_and(|c| c.split(|b| *b == 0).any(|a| a == b"run"));
-        if !alive(job.pid) || !ours {
+        if !going(&job) {
             let _ = std::fs::remove_file(&path);
             continue;
         }

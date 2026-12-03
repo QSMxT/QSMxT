@@ -3531,4 +3531,8 @@ qsmxt web [OPTIONS]
 `qsmxt web` prints an address with an access token (`http://127.0.0.1:8080/?token=…`) and opens
 it. The page is the browser QSMxT, but its terminal, TUI and runs are this computer's QSMxT,
 natively, on the files under `--root` (shown as `/data`). On a cluster node, reach it through an
-SSH tunnel (`ssh -L 8080:localhost:8080 <node>`) rather than `--bind`.
+SSH tunnel (`ssh -L 8080:localhost:8080 <node>`) rather than `--bind`. To choose the token, put
+it in a file only you can read (`--token-file`) or in `QSMXT_WEB_TOKEN`: a `--token` on the
+command line is visible to every user of the computer. With a password set, both are needed.
+Only the `open` policy is accepted for now: the restricted ones are refused until the server
+enforces them for every operation. `qsmxt web` runs on Linux and macOS, not yet on Windows.

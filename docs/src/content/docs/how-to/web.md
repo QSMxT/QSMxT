@@ -8,8 +8,17 @@ open QSMxT's page there from your browser at any time.
 
 ## Steps
 
-1. Pick the folder it serves and a token (any long random string; the page's address carries
-   it once, then a cookie does).
+1. Pick the folder it serves, and make a token (a long random string; the page's address
+   carries it once, then a cookie does) in a file only you can read:
+
+   ```bash
+   mkdir -p ~/.config/qsmxt
+   (umask 077; openssl rand -hex 24 > ~/.config/qsmxt/web.token)
+   ```
+
+   Give it as a file (or in `QSMXT_WEB_TOKEN`), not with `--token`: every user of the computer
+   can read a command line in the process list, and on a shared server or cluster node they can
+   also reach its 127.0.0.1.
 
 2. Write a systemd user unit, `~/.config/systemd/user/qsmxt-web.service`:
 
@@ -18,7 +27,7 @@ open QSMxT's page there from your browser at any time.
    Description=QSMxT web
 
    [Service]
-   ExecStart=%h/.local/bin/qsmxt web --port 8613 --no-browser --root %h/qsm-data --token YOUR-TOKEN
+   ExecStart=%h/.local/bin/qsmxt web --port 8613 --no-browser --root %h/qsm-data --token-file %h/.config/qsmxt/web.token
    Restart=on-failure
    # Stop the server alone: the QSMxT runs it started keep going.
    KillMode=process
@@ -35,8 +44,8 @@ open QSMxT's page there from your browser at any time.
    loginctl enable-linger "$USER"
    ```
 
-4. Open `http://127.0.0.1:8613/?token=YOUR-TOKEN` there, or from another computer through an
-   SSH tunnel (`ssh -L 8613:127.0.0.1:8613 server`).
+4. Open `http://127.0.0.1:8613/?token=` followed by the token (`cat ~/.config/qsmxt/web.token`)
+   there, or from another computer through an SSH tunnel (`ssh -L 8613:127.0.0.1:8613 server`).
 
 ## Why `KillMode=process`
 
@@ -50,3 +59,14 @@ it stop the server alone, so the runs live on. The TUI and the terminals end wit
 either way. Without the setting, restarting the service stops every run going.
 
 A `qsmxt web` started in a terminal needs nothing: Ctrl-C stops the server, and its runs go on.
+
+## Who can get in
+
+Anyone with the token, and with the password too if you set one (`qsmxt web --hash-password`,
+then `--password-file` or `QSMXT_WEB_PASSWORD_HASH`): the token opens the sign-in page, the
+password the rest. Restricted access policies (`--policy restricted`, `--no-download` and the
+like) are not accepted yet: the server does not yet enforce them for everything the page can do,
+so `qsmxt web` refuses to start with them. Serve only files everyone with the token may have.
+
+`qsmxt web` runs on Linux and macOS. On Windows, run it on a Linux or macOS machine and open its
+page through an SSH tunnel.

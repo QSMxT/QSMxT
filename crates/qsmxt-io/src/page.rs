@@ -9,12 +9,11 @@
 
 /// Whether this process is linked to a page.
 pub fn linked() -> bool {
-    if cfg!(target_os = "wasi") {
-        return true;
-    }
+    #[cfg(target_os = "wasi")]
+    return true;
     #[cfg(unix)]
     return native::link().is_some();
-    #[cfg(not(unix))]
+    #[allow(unreachable_code)]
     false
 }
 
@@ -48,6 +47,8 @@ pub fn send_event(json: &str) {
     if let Some(link) = native::link() {
         link.send(json);
     }
+    #[cfg(not(any(unix, target_os = "wasi")))]
+    let _ = json;
 }
 
 #[cfg(unix)]

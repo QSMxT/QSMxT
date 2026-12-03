@@ -1,6 +1,5 @@
-//! The browser build's link between the running TUI and its page: the page changes the open TUI's
-//! settings, and the TUI tells the page what it has chosen. Native builds have no page: nothing
-//! arrives and nothing is sent.
+//! The link between the running TUI and its page (the browser build's, or `qsmxt web`'s): the
+//! page changes the open TUI's settings, and the TUI tells the page what it has chosen.
 //!
 //! **Page → TUI.** The page queues messages, each a JSON object; the TUI takes them without
 //! waiting, every pass of its event loop (`qsmxt.page_command`, `qsmxt-browser-host`), and applies
@@ -299,12 +298,16 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
     if let Some(v) = o.get("include") {
         match v {
             Value::Null => m.changes.push(Change::Include(None)),
-            Value::Array(a) if a.iter().all(Value::is_string) => {
-                m.changes.push(Change::Include(Some(a.iter().filter_map(|x| x.as_str().map(String::from)).collect())));
-            }
+            Value::Array(a) if a.iter().all(Value::is_string) => m.changes.push(Change::Include(Some(a.iter().filter_map(|x| x.as_str().map(String::from)).collect()))),
             _ => m.errors.push("include: give a list of runs (--include patterns), or null".into()),
         }
     }
+    parse_actions(&o, &mut m);
+    Ok(m)
+}
+
+/// The rest of a page message: where the TUI shows, what it does, what the page reports back.
+fn parse_actions(o: &Map<String, Value>, m: &mut Message) {
     if let Some(v) = o.get("tab") {
         match TAB_NAMES.iter().position(|t| v.as_str().is_some_and(|s| s.eq_ignore_ascii_case(t))) {
             Some(i) => m.changes.push(Change::Tab(i)),
@@ -353,7 +356,6 @@ pub(crate) fn parse(text: &str) -> Result<Message, String> {
     if let Some(v) = o.get("mask_error") {
         m.changes.push(Change::MaskError(v.as_str().map_or_else(|| v.to_string(), str::to_string)));
     }
-    Ok(m)
 }
 
 impl App {

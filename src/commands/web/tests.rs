@@ -1,0 +1,267 @@
+//! `qsmxt web`'s wiring: the token, cookie and password gate, the WebSocket's origin check, paths
+//! kept inside the root (symbolic links included), what listing shows, files the page writes for
+//! QSMxT, the jobs registry, page links and the pages' queues. Requests go to the router without
+//! a socket.
+
+use axum::http::Method;
+use tower::ServiceExt;
+
+use super::*;
+
+const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+/// `qsmxt web --root <root> --browse none --no-browser --port 8099 --token …`, changed by `more`.
+fn args(root: &Path, more: impl FnOnce(&mut WebArgs)) -> WebArgs {
+    let mut a = WebArgs {
+        root: Some(root.to_path_buf()), browse: Some("none".into()), no_browser: true, port: 8099, bind: "127.0.0.1".into(),
+        token: Some(TOKEN.into()), ..Default::default()
+    };
+    more(&mut a);
+    a
+}
+
+/// A root with a dataset folder, a folder outside it, and links: out of the root (to a folder,
+/// to a file, to nothing) and within it.
+struct Fixture {
+    _dir: tempfile::TempDir,
+    root: PathBuf,
+    outside: PathBuf,
+}
+
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let base = std::fs::canonicalize(dir.path()).unwrap();
+    let (root, outside) = (base.join("root"), base.join("outside"));
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(outside.join("secret.json"), r#"{"secret": "outside"}"#).unwrap();
+    std::fs::write(root.join("sub").join("in.json"), r#"{"inside": true}"#).unwrap();
+    let link = |to: &Path, at: &str| std::os::unix::fs::symlink(to, root.join(at)).unwrap();
+    link(&outside, "ln");
+    link(&outside.join("secret.json"), "x.json");
+    link(&outside.join("nothere"), "broken");
+    link(&root.join("sub"), "inner");
+    Fixture { _dir: dir, root, outside }
+}
+
+fn server(f: &Fixture, more: impl FnOnce(&mut WebArgs)) -> Shared {
+    Server::new(&args(&f.root, more)).unwrap()
+}
+
+fn request(method: Method, uri: &str, cookie: Option<&str>, body: &str) -> Request {
+    let mut r = axum::http::Request::builder().method(method).uri(uri).header(header::HOST, "127.0.0.1:8099");
+    if let Some(c) = cookie {
+        r = r.header(header::COOKIE, c);
+    }
+    r.body(Body::from(body.to_string())).unwrap()
+}
+
+async fn send(s: &Shared, req: Request) -> Response {
+    app(s.clone(), None).unwrap().oneshot(req).await.unwrap()
+}
+
+async fn text(r: Response) -> String {
+    String::from_utf8_lossy(&axum::body::to_bytes(r.into_body(), 1 << 24).await.unwrap()).to_string()
+}
+
+fn token_cookie(s: &Server) -> String {
+    format!("{}={TOKEN}", s.cookie)
+}
+
+/// Without the token nothing answers; the address's token gives a cookie named for this server
+/// (no Path: the folder the page is served at), which then is enough.
+#[tokio::test]
+async fn the_token_opens_the_page_and_its_cookie_is_this_servers() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    assert!(s.cookie.starts_with("qsmxt_8099_") && s.cookie.len() == "qsmxt_8099_".len() + 8, "{}", s.cookie);
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", None, "")).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&format!("qsmxt_token={TOKEN}")), "")).await.status(), StatusCode::FORBIDDEN);
+    let opened = send(&s, request(Method::GET, &format!("/?token={TOKEN}"), None, "")).await;
+    assert_eq!(opened.status(), StatusCode::OK);
+    let set = opened.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap().to_string();
+    assert!(set.starts_with(&token_cookie(&s)) && set.contains("HttpOnly") && !set.contains("Path"), "{set}");
+    let api = send(&s, request(Method::GET, &format!("/api/hello?token={TOKEN}"), None, "")).await;
+    assert_eq!(api.status(), StatusCode::OK);
+    assert!(api.headers().get(header::SET_COOKIE).is_none(), "API requests set no cookie");
+    let hello: Value = serde_json::from_str(&text(send(&s, request(Method::GET, "/api/hello", Some(&token_cookie(&s)), "")).await).await).unwrap();
+    assert_eq!(hello["root"], f.root.display().to_string());
+}
+
+/// With a password, the token and a signed-in session are both needed; a wrong password is
+/// refused.
+#[tokio::test]
+async fn a_password_adds_to_the_token() {
+    let f = fixture();
+    let hash_file = f.outside.join("hash");
+    std::fs::write(&hash_file, policy::hash_with(b"0123456789abcdef", "secret").unwrap()).unwrap();
+    let s = server(&f, |a| a.password_file = Some(hash_file.clone()));
+    let token = token_cookie(&s);
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&token), "")).await.status(), StatusCode::UNAUTHORIZED);
+    let page = send(&s, request(Method::GET, "/", Some(&token), "")).await;
+    assert!(text(page).await.contains("sign in"), "the sign-in page");
+    let login = |cookie: Option<String>, pw: &str| request(Method::POST, "/api/login", cookie.as_deref(), &json!({ "password": pw }).to_string());
+    assert_eq!(send(&s, login(None, "secret")).await.status(), StatusCode::FORBIDDEN, "no token, no sign-in");
+    assert_eq!(send(&s, login(Some(token.clone()), "guess")).await.status(), StatusCode::UNAUTHORIZED);
+    let ok = send(&s, login(Some(token.clone()), "secret")).await;
+    assert_eq!(ok.status(), StatusCode::NO_CONTENT);
+    let session = ok.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap().split(';').next().unwrap().to_string();
+    assert!(session.starts_with(&format!("{}_session=", s.cookie)), "{session}");
+    let both = format!("{token}; {session}");
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&both), "")).await.status(), StatusCode::OK);
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&session), "")).await.status(), StatusCode::FORBIDDEN);
+}
+
+/// A WebSocket from another origin is refused before anything else; the page's own (directly or
+/// through a proxy) gets as far as the upgrade.
+#[tokio::test]
+async fn a_websocket_from_another_origin_is_refused() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let ws = |origin: Option<&str>, forwarded: Option<&str>| {
+        let mut r = request(Method::GET, "/api/ws", Some(&token_cookie(&s)), "");
+        if let Some(o) = origin {
+            r.headers_mut().insert(header::ORIGIN, HeaderValue::from_str(o).unwrap());
+        }
+        if let Some(h) = forwarded {
+            r.headers_mut().insert("x-forwarded-host", HeaderValue::from_str(h).unwrap());
+        }
+        r
+    };
+    assert_eq!(send(&s, ws(Some("http://127.0.0.1:8888"), None)).await.status(), StatusCode::FORBIDDEN);
+    assert_eq!(send(&s, ws(Some("https://evil.example"), Some("tail.example"))).await.status(), StatusCode::FORBIDDEN);
+    for (origin, forwarded) in [(Some("http://127.0.0.1:8099"), None), (Some("https://tail.example"), Some("tail.example")), (None, None)] {
+        assert_ne!(send(&s, ws(origin, forwarded)).await.status(), StatusCode::FORBIDDEN, "{origin:?}");
+    }
+}
+
+/// Page paths are refused when they lead outside the root: `..`, a link out of it on the way to
+/// a new file, a link to a file outside, a broken link.
+#[test]
+fn page_paths_never_lead_outside_the_root() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    for bad in ["/data/../outside", "/data/ln", "/data/ln/new.txt", "/data/ln/a/b/new.txt", "/data/x.json", "/data/broken", "/etc/passwd", "/data2"] {
+        assert!(s.native(bad).is_err(), "{bad}");
+    }
+    assert_eq!(s.native("/data/new/deeper.txt").unwrap(), f.root.join("new/deeper.txt"));
+    assert_eq!(s.native("/data/inner/in.json").unwrap(), f.root.join("inner/in.json"));
+    assert!(s.native("/tmp/plan.toml").unwrap().starts_with(&f.root));
+}
+
+/// Writing through a link out of the root writes nothing there; a JSON file the page writes
+/// for QSMxT gets the paths here on disk and the page's when read back.
+#[tokio::test]
+async fn writes_stay_inside_and_get_native_paths() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let token = token_cookie(&s);
+    for (page, outside) in [("/data/ln/new.txt", "new.txt"), ("/data/broken", "nothere")] {
+        let r = send(&s, request(Method::PUT, &format!("/api/file?path={page}"), Some(&token), "x")).await;
+        assert_eq!(r.status(), StatusCode::FORBIDDEN, "{page}");
+        assert!(!f.outside.join(outside).exists(), "{page}");
+    }
+    let mapping = r#"{"files": [{"path": "/data/sub/a.nii", "role": "mag"}], "note": "/database"}"#;
+    let r = send(&s, request(Method::PUT, "/api/file?path=/data/sub/x.mapping.json", Some(&token), mapping)).await;
+    assert_eq!(r.status(), StatusCode::NO_CONTENT);
+    let on_disk: Value = serde_json::from_slice(&std::fs::read(f.root.join("sub/x.mapping.json")).unwrap()).unwrap();
+    assert_eq!(on_disk["files"][0]["path"], f.root.join("sub/a.nii").display().to_string());
+    assert_eq!(on_disk["note"], "/database", "only whole /data paths");
+    let back: Value = serde_json::from_str(&text(send(&s, request(Method::GET, "/api/file?path=/data/sub/x.mapping.json", Some(&token), "")).await).await).unwrap();
+    assert_eq!(back["files"][0]["path"], "/data/sub/a.nii");
+    assert!(std::fs::read_dir(f.root.join("sub")).unwrap().flatten().all(|e| !e.file_name().to_string_lossy().ends_with(".upload")), "no temporary left");
+    let plain = send(&s, request(Method::PUT, "/api/file?path=/data/sub/notes.md", Some(&token), "see /data/sub")).await;
+    assert_eq!(plain.status(), StatusCode::NO_CONTENT);
+    assert_eq!(std::fs::read_to_string(f.root.join("sub/notes.md")).unwrap(), "see /data/sub", "other files as they come");
+}
+
+/// Listing never shows (nor inlines) what a link out of the root points to, and never follows a
+/// link down; `stat`, `mkdir`, `rename` (either end) and `remove` through one are refused.
+#[tokio::test]
+async fn listing_and_changes_stay_inside() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let listed = ws::handle(&s, &json!({ "op": "list", "path": "/data", "deep": true })).await.unwrap();
+    let paths: Vec<&str> = listed["entries"].as_array().unwrap().iter().filter_map(|e| e["path"].as_str()).collect();
+    for hidden in ["/data/ln", "/data/x.json", "/data/broken", "/data/inner/in.json"] {
+        assert!(!paths.contains(&hidden), "{hidden} in {paths:?}");
+    }
+    assert!(paths.contains(&"/data/inner") && paths.contains(&"/data/sub/in.json"), "{paths:?}");
+    assert!(!listed.to_string().contains(&base64::engine::general_purpose::STANDARD.encode(r#"{"secret": "outside"}"#)));
+    for op in [
+        json!({ "op": "stat", "path": "/data/x.json" }),
+        json!({ "op": "mkdir", "path": "/data/ln/d" }),
+        json!({ "op": "rename", "path": "/data/sub/in.json", "to": "/data/ln/moved.json" }),
+        json!({ "op": "rename", "path": "/data/ln", "to": "/data/sub/got" }),
+        json!({ "op": "remove", "path": "/data/ln" }),
+    ] {
+        assert!(ws::handle(&s, &op).await.is_err(), "{op}");
+    }
+    assert!(f.root.join("sub/in.json").exists() && f.outside.join("secret.json").exists());
+    assert!(ws::handle(&s, &json!({ "op": "remove", "path": "/data/inner" })).await.is_ok(), "a link inside goes");
+    assert!(f.root.join("sub/in.json").exists(), "not what it pointed to");
+}
+
+/// Text served to the page names the root's files as /data/…, and only whole names.
+#[test]
+fn served_text_maps_whole_root_names_only() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let root = f.root.display().to_string();
+    let out = String::from_utf8(s.page_text(format!("{root}/sub {root}2/x {root}").into_bytes())).unwrap();
+    assert_eq!(out, format!("/data/sub {root}2/x /data"));
+}
+
+/// A run's record keeps its process's start time; a pid with another start time (reused) is not
+/// the run, and is never stopped.
+#[test]
+fn the_jobs_registry_knows_its_runs_by_pid_and_start_time() {
+    let me = std::process::id();
+    let job = jobs::Job { pid: me, args: vec!["run".into()], log: "a.log".into(), events: "a.events".into(), started: 1, start: sys::start_time(me) };
+    let back: jobs::Job = serde_json::from_str(&serde_json::to_string(&job).unwrap()).unwrap();
+    assert_eq!(back.start, job.start);
+    assert!(jobs::still_running(&back));
+    assert!(!jobs::still_running(&jobs::Job { start: Some("1".into()), ..back.clone() }), "another process given its pid");
+    assert!(!jobs::still_running(&jobs::Job { start: None, ..back }), "no start time: not stopped");
+    let old: jobs::Job = serde_json::from_str(r#"{"pid": 1, "args": [], "log": "l", "events": "e", "started": 0}"#).unwrap();
+    assert!(old.start.is_none(), "an older record reads");
+}
+
+/// A quiet check on pipes gets no page link (no listener, no socket); a terminal and the TUI do,
+/// and it goes with the process. (The process is this test binary, asked for its help.)
+#[tokio::test]
+async fn only_terminals_and_the_tui_get_a_page_link() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let quiet = ws::handle(&s, &json!({ "op": "spawn", "args": ["--help"] })).await.unwrap();
+    let id = quiet["proc"].as_u64().unwrap();
+    assert!(!s.sockets.path().join(format!("p{id}.sock")).exists(), "no socket for a quiet check");
+    let linked = |args: Value, pty: bool| json!({ "op": "spawn", "args": args, "pty": pty });
+    let tui = ws::handle(&s, &linked(json!(["--help"]), true)).await.unwrap();
+    let id = tui["proc"].as_u64().unwrap();
+    assert!(s.sockets.path().join(format!("p{id}.sock")).exists(), "a terminal has its link");
+    assert!(s.procs.lock().unwrap().get(&id).is_some_and(|p| p.link.is_some()));
+    for _ in 0..100 {
+        if !s.procs.lock().unwrap().contains_key(&id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(!s.procs.lock().unwrap().contains_key(&id), "ended");
+    assert!(!s.sockets.path().join(format!("p{id}.sock")).exists(), "its socket went with it");
+}
+
+/// A page that falls behind loses output beyond its backlog, never an exit or a reply.
+#[test]
+fn a_slow_page_loses_output_never_exits() {
+    let o = ws::Outbox::default();
+    let big = "x".repeat(20 << 20);
+    o.push(big.clone(), true);
+    o.push(big, true);
+    o.push(r#"{"op":"exit"}"#.into(), false);
+    let mut got = Vec::new();
+    while let Some(m) = o.try_pop() {
+        got.push(m.len());
+    }
+    assert_eq!(got, vec![20 << 20, r#"{"op":"exit"}"#.len()]);
+}

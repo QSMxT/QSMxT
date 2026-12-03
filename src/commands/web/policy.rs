@@ -36,6 +36,8 @@ pub struct Policy {
     /// An argon2id hash (PHC string), from QSMXT_WEB_PASSWORD_HASH or --password-file.
     pub password: Option<String>,
     log: Option<Mutex<std::fs::File>>,
+    /// The access log's file (resolved), never served, written or removed through the page.
+    log_path: Option<std::path::PathBuf>,
 }
 
 /// Sidecar fields that identify a person or a session, removed when identifiers are hidden.
@@ -50,7 +52,7 @@ impl Policy {
         let preset = args.policy.as_deref().unwrap_or("open");
         let mut p = Policy {
             name: preset.to_string(), download: true, upload: true, outputs_only: false, quantitative_only: false,
-            hide_identifiers: false, shell: Shell::Qsmxt, password: None, log: None,
+            hide_identifiers: false, shell: Shell::Qsmxt, password: None, log: None, log_path: None,
         };
         match preset {
             "open" => {}
@@ -99,6 +101,7 @@ impl Policy {
             }
             let file = std::fs::OpenOptions::new().create(true).append(true).open(&path).map_err(|e| format!("{}: {e}", path.display()))?;
             p.log = Some(Mutex::new(file));
+            p.log_path = std::fs::canonicalize(&path).ok();
         }
         Ok(p)
     }
@@ -168,6 +171,12 @@ impl Policy {
         }
     }
 
+    /// Whether `path` is the access log's file (never served, written or removed through the page).
+    pub fn is_log(&self, path: &Path) -> bool {
+        path.ends_with(".qsmxt/access.log")
+            || self.log_path.as_ref().is_some_and(|log| log.file_name() == path.file_name() && std::fs::canonicalize(path).is_ok_and(|p| p == *log))
+    }
+
     /// One line of the access log, when there is one.
     pub fn record(&self, who: &str, op: &str, path: &str, detail: &str) {
         let Some(log) = &self.log else { return };
@@ -177,12 +186,6 @@ impl Policy {
         }
     }
 
-    /// Whether `password` is the one set.
-    pub fn password_ok(&self, password: &str) -> bool {
-        use argon2::PasswordVerifier;
-        let Some(h) = &self.password else { return true };
-        argon2::PasswordHash::new(h).is_ok_and(|hash| argon2::Argon2::default().verify_password(password.as_bytes(), &hash).is_ok())
-    }
 }
 
 fn chrono_now() -> String {
@@ -197,19 +200,42 @@ pub fn hash_with(salt: &[u8], password: &str) -> Result<String, String> {
     argon2::Argon2::default().hash_password(password.as_bytes(), &salt).map(|h| h.to_string()).map_err(|e| e.to_string())
 }
 
-/// `qsmxt web --hash-password`: an argon2id hash of the password read from standard input, for
-/// QSMXT_WEB_PASSWORD_HASH or --password-file.
-pub fn hash_password(salt: &[u8]) -> std::io::Result<()> {
-    let mut password = String::new();
-    std::io::stdin().read_line(&mut password)?;
-    let hash = hash_with(salt, password.trim_end_matches(['\n', '\r'])).map_err(std::io::Error::other)?;
-    println!("{hash}");
-    Ok(())
+/// Whether `password` is the one `hash` (argon2, a PHC string) was made from. Slow on purpose:
+/// call it off the async workers.
+pub fn password_ok(hash: &str, password: &str) -> bool {
+    use argon2::PasswordVerifier;
+    argon2::PasswordHash::new(hash).is_ok_and(|h| argon2::Argon2::default().verify_password(password.as_bytes(), &h).is_ok())
 }
 
-/// Whether `path` names a file the access log is in (never served).
-pub fn is_log(path: &Path) -> bool {
-    path.ends_with(".qsmxt/access.log")
+/// Refuses access policies the server does not enforce yet. Until every operation (`stat`, both
+/// ends of `rename`, the arguments of what it starts, the TUI's messages, the access log's own
+/// file, downloads) is checked on the server, a restricted policy would only hide things in the
+/// page: so only `open` is accepted (with a password and an access log if wanted).
+pub fn refuse_unenforced(args: &WebArgs) -> Result<(), String> {
+    let mut asked: Vec<String> = Vec::new();
+    if let Some(p) = args.policy.as_deref().filter(|p| *p != "open") {
+        asked.push(format!("--policy {p}"));
+    }
+    for (on, flag) in [
+        (args.no_download, "--no-download"), (args.no_upload, "--no-upload"), (args.outputs_only, "--outputs-only"),
+        (args.quantitative_only, "--quantitative-only"), (args.hide_identifiers, "--hide-identifiers"),
+    ] {
+        if on {
+            asked.push(flag.to_string());
+        }
+    }
+    if args.shell.as_deref() == Some("none") {
+        asked.push("--shell none".into());
+    }
+    if asked.is_empty() {
+        return Ok(());
+    }
+    Err(format!(
+        "{}: restricted access policies are not enforced yet (the server does not yet check them for every operation), \
+         so qsmxt web does not start with them. Serve only data everyone with the token may have in full, or keep it \
+         off qsmxt web for now",
+        asked.join(", ")
+    ))
 }
 
 #[cfg(test)]
@@ -217,9 +243,7 @@ mod tests {
     use super::*;
 
     fn policy(name: &str) -> Policy {
-        use clap::Parser;
-        let cli = crate::cli::Cli::parse_from(["qsmxt", "web", "--policy", name, "--access-log", "/dev/null"]);
-        let crate::cli::Command::Web(args) = cli.command else { panic!("not web") };
+        let args = WebArgs { policy: Some(name.into()), access_log: Some("/dev/null".into()), ..Default::default() };
         Policy::from_args(&args).unwrap()
     }
 
@@ -248,12 +272,37 @@ mod tests {
         assert_eq!(v["EchoTime"], 0.01);
     }
 
+    /// Every restricting preset and flag is refused at startup (not enforced yet); open, a
+    /// password and an access log are not.
+    #[test]
+    fn restricted_policies_are_refused_until_enforced() {
+        let flag = |f: fn(&mut WebArgs)| {
+            let mut a = WebArgs::default();
+            f(&mut a);
+            a
+        };
+        let refused: [fn(&mut WebArgs); 8] = [
+            |a| a.policy = Some("restricted".into()), |a| a.policy = Some("outputs-only".into()), |a| a.no_download = true,
+            |a| a.no_upload = true, |a| a.outputs_only = true, |a| a.quantitative_only = true, |a| a.hide_identifiers = true,
+            |a| a.shell = Some("none".into()),
+        ];
+        for (i, f) in refused.into_iter().enumerate() {
+            let e = refuse_unenforced(&flag(f)).unwrap_err();
+            assert!(e.contains("not enforced yet"), "{i}: {e}");
+        }
+        let accepted: [fn(&mut WebArgs); 4] = [
+            |_| {}, |a| a.policy = Some("open".into()), |a| a.access_log = Some("/dev/null".into()), |a| a.shell = Some("full".into()),
+        ];
+        for (i, f) in accepted.into_iter().enumerate() {
+            assert!(refuse_unenforced(&flag(f)).is_ok(), "{i}");
+        }
+    }
+
     #[test]
     fn a_password_checks_against_its_hash() {
-        let mut p = policy("open");
-        p.password = Some(hash_with(b"0123456789abcdef", "secret").unwrap());
-        assert!(p.password.as_deref().unwrap().starts_with("$argon2id$"));
-        assert!(p.password_ok("secret"));
-        assert!(!p.password_ok("guess"));
+        let hash = hash_with(b"0123456789abcdef", "secret").unwrap();
+        assert!(hash.starts_with("$argon2id$"));
+        assert!(password_ok(&hash, "secret"));
+        assert!(!password_ok(&hash, "guess"));
     }
 }

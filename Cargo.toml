@@ -82,18 +82,27 @@ ureq.workspace = true
 # build.rs packs web/dist (qsmxt web's page) into the binary, compressed.
 flate2 = "1"
 
-# `qsmxt web` (native builds only): its HTTP and WebSocket server, terminals and file watching.
+# Native builds only: settings files read by native-only commands.
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
+toml.workspace = true
+
+# `qsmxt web` (Unix only for now: Unix sockets, process groups, signals): its HTTP and WebSocket
+# server, terminals, file watching, sign-in, the page it packs (flate2), its own system calls
+# (signals, liveness, free space, the host name, a password typed unechoed: safe wrappers, as the
+# crate forbids unsafe code) and its random token.
+[target.'cfg(unix)'.dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "sync", "time", "fs", "signal"] }
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.6", features = ["fs"] }
 portable-pty = "0.9"
 flate2.workspace = true
 argon2 = "0.5"
-toml.workspace = true
 notify = "8"
 base64 = "0.22"
 futures-util = "0.3"
+nix = { version = "0.28", features = ["signal", "fs", "hostname", "term"] }
+getrandom = "0.2"
+sha2.workspace = true
 
 [dev-dependencies]
 qsmxt-io = { path = "crates/qsmxt-io", features = ["testutils"] }
@@ -101,6 +110,10 @@ qsmxt-tui = { path = "crates/qsmxt-tui", features = ["testutils"] }
 chrono.workspace = true
 sha2.workspace = true
 toml.workspace = true
+
+# qsmxt web's wiring tests send requests to its router without a socket.
+[target.'cfg(unix)'.dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 
 # Tests that pass data through qsm-core run its numerical code, which is about ten times slower
 # unoptimised (qsmxt-engine's tests took 195 s at opt-level 0, 18 s at 3, under coverage), so

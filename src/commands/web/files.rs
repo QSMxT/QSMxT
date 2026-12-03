@@ -18,7 +18,7 @@ pub(super) async fn read_file(State(s): State<Shared>, Query(q): Query<FileQuery
         Ok(p) => p,
         Err(e) => return (StatusCode::FORBIDDEN, e).into_response(),
     };
-    if let Err(e) = s.policy.readable(&q.path, q.download).and(if policy::is_log(&path) { Err("not served") } else { Ok(()) }) {
+    if let Err(e) = s.policy.readable(&q.path, q.download).and(if s.policy.is_log(&path) { Err("not served") } else { Ok(()) }) {
         s.policy.record("page", "read refused", &q.path, e);
         return (StatusCode::FORBIDDEN, e).into_response();
     }
@@ -81,7 +81,7 @@ pub(super) async fn write_file(State(s): State<Shared>, Query(q): Query<FileQuer
         Ok(p) => p,
         Err(e) => return (StatusCode::FORBIDDEN, e).into_response(),
     };
-    if let Err(e) = s.policy.writable(&q.path) {
+    if let Err(e) = s.policy.writable(&q.path).and(if s.policy.is_log(&path) { Err("not written") } else { Ok(()) }) {
         s.policy.record("page", "upload refused", &q.path, e);
         return (StatusCode::FORBIDDEN, e).into_response();
     }
@@ -89,20 +89,46 @@ pub(super) async fn write_file(State(s): State<Shared>, Query(q): Query<FileQuer
     if let Some(parent) = path.parent() {
         let _ = tokio::fs::create_dir_all(parent).await;
     }
-    let tmp = path.with_file_name(format!(".{}.upload", path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default()));
-    let Ok(mut file) = tokio::fs::File::create(&tmp).await else { return (StatusCode::INTERNAL_SERVER_ERROR, "could not write").into_response() };
+    // A temporary file of its own (two uploads to one path never mix), created new (never
+    // through a link), renamed over the file when complete, and removed when not.
+    let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let Ok(tag) = sys::random_hex(6) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+    let tmp = path.with_file_name(format!(".{name}.{tag}.upload"));
+    let Ok(mut file) = tokio::fs::OpenOptions::new().write(true).create_new(true).open(&tmp).await else {
+        return (StatusCode::INTERNAL_SERVER_ERROR, "could not write").into_response();
+    };
+    let failed = |status: StatusCode, why: String| {
+        let tmp = tmp.clone();
+        async move {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            (status, why).into_response()
+        }
+    };
+    // QSMxT's own formats (a conversion's mapping, a settings file) get the paths here.
+    let translate = q.path.ends_with(".json") || q.path.ends_with(".toml");
+    let mut held = Vec::new();
     let mut stream = body.into_data_stream();
     while let Some(chunk) = stream.next().await {
-        let Ok(chunk) = chunk else { return (StatusCode::BAD_REQUEST, "upload cut short").into_response() };
-        if file.write_all(&chunk).await.is_err() {
-            return (StatusCode::INTERNAL_SERVER_ERROR, "could not write").into_response();
+        let Ok(chunk) = chunk else { return failed(StatusCode::BAD_REQUEST, "upload cut short".into()).await };
+        let written = if translate && held.len() + chunk.len() <= 16 << 20 {
+            held.extend_from_slice(&chunk);
+            Ok(())
+        } else {
+            let flushed = if held.is_empty() { Ok(()) } else { file.write_all(&std::mem::take(&mut held)).await };
+            flushed.and(file.write_all(&chunk).await)
+        };
+        if written.is_err() {
+            return failed(StatusCode::INTERNAL_SERVER_ERROR, "could not write".into()).await;
         }
+    }
+    if !held.is_empty() && file.write_all(&s.native_file(&q.path, held)).await.is_err() {
+        return failed(StatusCode::INTERNAL_SERVER_ERROR, "could not write".into()).await;
     }
     let _ = file.flush().await;
     drop(file);
     match tokio::fs::rename(&tmp, &path).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+        Err(e) => failed(StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).await,
     }
 }
 
@@ -111,9 +137,9 @@ fn mtime_ms(m: &std::fs::Metadata) -> u64 {
 }
 
 pub(super) fn stat(s: &Server, path: &Path) -> Value {
-    match std::fs::metadata(path) {
-        Ok(m) => entry(s, path, &m),
-        Err(_) => Value::Null,
+    match paths::shown(&s.roots().root, path) {
+        Some((m, _)) => entry(s, path, &m),
+        None => Value::Null,
     }
 }
 
@@ -144,23 +170,25 @@ pub(super) fn entry(s: &Server, path: &Path, m: &std::fs::Metadata) -> Value {
 
 /// The entries under `path` (all of them with `deep`), as the page's paths.
 pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, String> {
+    let root = s.roots().root;
     let mut out = Vec::new();
     let mut stack = vec![path.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(rd) = std::fs::read_dir(&dir) else { continue };
         for e in rd.flatten() {
             let p = e.path();
-            let Ok(m) = std::fs::metadata(&p) else { continue };
             // Uploads in progress are not files yet.
             if e.file_name().to_string_lossy().ends_with(".upload") {
                 continue;
             }
-            let e = entry(s, &p, &m);
-            if !s.policy.visible(e["path"].as_str().unwrap_or("")) || policy::is_log(&p) {
+            // A link is listed (as what it points to) only when that is inside the root, and
+            // never followed down.
+            let Some((m, link)) = paths::shown(&root, &p) else { continue };
+            if !s.policy.visible(&s.page_path(&p.display().to_string())) || s.policy.is_log(&p) {
                 continue;
             }
-            out.push(e);
-            if deep && m.is_dir() && !m.file_type().is_symlink() {
+            out.push(entry(s, &p, &m));
+            if deep && m.is_dir() && !link {
                 stack.push(p);
             }
             if out.len() > 500_000 {
@@ -170,7 +198,6 @@ pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, St
     }
     Ok(out)
 }
-
 
 /// Whether `page` is a text file whose paths are the page's (`/data/…`) when served.
 fn is_text(page: &str) -> bool {
