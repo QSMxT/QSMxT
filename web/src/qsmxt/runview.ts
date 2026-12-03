@@ -19,7 +19,7 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
-import { popupMenu, runLabel, RunFilter, RunSelector, type MenuEntry } from "./runhead.ts";
+import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { QcGrid } from "./qcgrid.ts";
@@ -237,7 +237,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "images" | "table" | "pipeline" | "analysis" | "methods";
+type Tab = "images" | "pipeline" | "analysis" | "methods";
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -255,7 +255,7 @@ export class RunView implements View {
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
-  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), table: el("div", "run-tab-panel run-table-panel"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
+  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
   private tab: Tab = "images";
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
@@ -281,7 +281,17 @@ export class RunView implements View {
   private readonly selector: RunSelector;
   private readonly maskButton: CustomMaskButton | undefined;
   /** Which runs the Grid and Table show (in a run's detail: the run picker instead). */
-  private readonly filter: RunFilter;
+  /** The Data view's table under the grid (its rows filter, sort and select the tiles). */
+  private table: DatasetView | undefined;
+  private tableSig = "";
+  /** The runs the table shows (in its order), and those selected in it. */
+  private tableRuns: string[] | undefined;
+  private tableChosen: string[] = [];
+  private readonly dataBox = el("div", "run-data");
+  private readonly gridPane = el("div", "run-data-grid");
+  private readonly tablePane = el("div", "run-data-table");
+  private readonly splitter = el("div", "run-data-split");
+  private readonly chosenNote = el("div", "run-data-chosen");
   /** The mask layers' indices in the viewer. */
   private maskLayers: number[] = [];
   /** Redraws asked for (the newest one draws). */
@@ -319,14 +329,7 @@ export class RunView implements View {
       pick: (r) => this.select(r), compare: (r) => this.compareWithRun(r),
       marked: (r) => customMasks(this.host.vfs, this.state.bidsDir).has(r),
     });
-    this.filter = new RunFilter({
-      runs: () => this.state.runs, status: (r) => runStatus(this.state, r),
-      marked: (r) => customMasks(this.host.vfs, this.state.bidsDir).has(r),
-      changed: () => {
-        this.grid?.rebuildTiles();
-        if (this.tab === "table") this.renderTable();
-      },
-    });
+    this.buildData();
     if (host.masks) {
       const masks = host.masks;
       this.maskButton = new CustomMaskButton({ ...masks, changed: () => { masks.changed?.(); this.renderHead(); } }, () => this.state.bidsDir);
@@ -345,7 +348,7 @@ export class RunView implements View {
     };
     document.addEventListener("keydown", this.onKey);
     this.buildImages();
-    for (const [tab, label] of [["images", "Grid"], ["table", "Table"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
+    for (const [tab, label] of [["images", "Data"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
       b.role = "tab";
@@ -355,7 +358,7 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.panels.images, this.panels.table, this.panels.pipeline, this.panels.analysis, this.panels.methods);
+    this.element.append(this.head, this.errors, this.panels.images, this.panels.pipeline, this.panels.analysis, this.panels.methods);
     if (this.viewer.niivue) {
       this.probe = new Probe(this.viewer.niivue, {
         units: () => this.base?.units ?? undefined,
@@ -408,13 +411,20 @@ export class RunView implements View {
 
   /** Every run's tile (qcgrid.ts); a click opens that run here. */
   private showGrid(): void {
-    const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}`;
+    this.renderTable();
+    const sig = `${this.state.runs.join()}|${this.state.outputs.length}|${!!this.state.finished}|${!!this.table}`;
     if (!this.grid || sig !== this.gridSig) {
       this.grid?.dispose();
-      this.grid = new QcGrid({ vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true, extraOutputs: (run) => this.inputsOf(run), shows: (run) => this.filter.shows(run),
-        sourceName: (deriv) => this.state.sources?.find((x) => x.deriv === deriv)?.name }, this.state);
+      this.grid = new QcGrid({
+        vfs: this.host.vfs, open: (run) => this.openDetail(run), slice: this.host.slice, sidebar: true, extraOutputs: (run) => this.inputsOf(run),
+        sourceName: (deriv) => this.state.sources?.find((x) => x.deriv === deriv)?.name,
+        runs: () => this.gridRuns(),
+        hover: (run) => this.table?.highlight(run),
+        ...(this.table ? { select: (run: string, mode: "only" | "toggle" | "range") => this.table?.choose(run, mode) } : {}),
+      }, this.state);
       this.gridSig = sig;
-      this.gridBox.replaceChildren(this.grid.element);
+      this.gridPane.replaceChildren(this.grid.element, this.chosenNote);
+      this.grid.markSelected(this.tableChosen);
     }
     this.mode = "grid";
     this.leaveCompare();
@@ -500,7 +510,6 @@ export class RunView implements View {
     this.renderHead();
     if (tab === "pipeline") this.renderPipeline();
     if (tab === "methods") this.fill("methods", methodsPanel(this.host.vfs, this.activeState(), (t) => this.host.note?.(t)));
-    if (tab === "table") this.renderTable();
     if (tab === "analysis") {
       // One run's statistics in its detail; every run's from the grid.
       const panel = new AnalysisPanel({
@@ -527,9 +536,9 @@ export class RunView implements View {
       ...(this.host.reveal ? [["Show in Files", () => this.host.reveal?.(path)] as MenuEntry] : []),
     ]));
     // Every run's (the Grid, the Table): which runs show; one run's: the run picker.
-    const many = s.runs.length > 1 && (this.tab === "table" || (this.mode === "grid" && this.tab === "images"));
-    const parts: HTMLElement[] = [name, this.tabs, many ? this.filter.element : this.selector.element];
-    if (many) this.filter.render();
+    // One run's (its detail): the run picker; every run's (the Data view): the table picks.
+    const many = s.runs.length > 1 && this.mode === "grid" && this.tab === "images";
+    const parts: HTMLElement[] = [name, this.tabs, ...(many ? [] : [this.selector.element])];
     // Back to every run's tile, from one run's images (Esc, Backspace or g too).
     if (this.mode === "detail" && (s.finished || s.saved) && s.runs.length > 1) {
       const back = el("button", "run-head-button run-back", "← All runs");
@@ -1100,11 +1109,87 @@ export class RunView implements View {
 
   /** The Table tab: every run's acquisition (datasetview.ts) and, from these results, its status,
    * time, peak memory and mean χ over its structures. */
+  /** The runs the grid shows: those selected in the table, else every row it shows, in its order. */
+  private gridRuns(): string[] {
+    if (this.tableChosen.length) return this.tableChosen;
+    return this.tableRuns ?? this.state.runs;
+  }
+
+  /** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
+  private buildData(): void {
+    const KEY = "qsmxt-data-split";
+    let split = 65;
+    try {
+      split = Number(localStorage.getItem(KEY)) || 65;
+    } catch {}
+    const apply = () => {
+      const top = split <= 0 ? "0px" : split >= 100 ? "100%" : `${split}%`;
+      this.gridPane.style.flexBasis = top;
+      this.dataBox.classList.toggle("grid-closed", split <= 0);
+      this.dataBox.classList.toggle("table-closed", split >= 100);
+      try {
+        localStorage.setItem(KEY, String(split));
+      } catch {}
+    };
+    const collapse = (which: "grid" | "table") => {
+      const b = el("button", "run-data-collapse", which === "grid" ? "▴" : "▾");
+      b.type = "button";
+      b.title = which === "grid" ? "Fold the images away (again: back)" : "Fold the table away (again: back)";
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        split = which === "grid" ? (split <= 0 ? 65 : 0) : (split >= 100 ? 65 : 100);
+        apply();
+      });
+      return b;
+    };
+    this.splitter.title = "Drag: resize the images and the table · double-click: back to the usual split";
+    this.splitter.append(collapse("grid"), el("span", "run-data-grip"), collapse("table"));
+    this.splitter.addEventListener("dblclick", () => {
+      split = 65;
+      apply();
+    });
+    this.splitter.addEventListener("pointerdown", (e) => {
+      if ((e.target as HTMLElement).closest("button")) return;
+      e.preventDefault();
+      this.splitter.setPointerCapture(e.pointerId);
+      const box = this.dataBox.getBoundingClientRect();
+      const move = (ev: PointerEvent) => {
+        const f = ((ev.clientY - box.top) / box.height) * 100;
+        split = f < 6 ? 0 : f > 94 ? 100 : Math.round(f);
+        apply();
+      };
+      const up = () => {
+        this.splitter.removeEventListener("pointermove", move);
+        this.splitter.removeEventListener("pointerup", up);
+      };
+      this.splitter.addEventListener("pointermove", move);
+      this.splitter.addEventListener("pointerup", up);
+    });
+    this.chosenNote.hidden = true;
+    this.dataBox.append(this.gridPane, this.splitter, this.tablePane);
+    this.gridBox.append(this.dataBox);
+    apply();
+  }
+
+  /**
+   * The Data view's table: every run's acquisition (datasetview.ts) and, from these results, its
+   * status, time, peak memory and mean χ. Its filters, sort and selection choose the tiles.
+   */
   private renderTable(): void {
     const report = this.host.report?.(this.state.bidsDir);
-    if (!report) return void this.panels.table.replaceChildren(el("p", "muted", "The dataset's runs are not known yet (it is being checked)."));
     const s = this.state;
+    const sig = `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}`;
+    if (sig === this.tableSig && this.table) return;
+    this.tableSig = sig;
+    if (!report || s.runs.length < 2) {
+      this.table = undefined;
+      this.tablePane.replaceChildren();
+      this.dataBox.classList.add("no-table");
+      return;
+    }
+    this.dataBox.classList.remove("no-table");
     const stats = readStats(this.host.vfs, s);
+    const numbers = new Map<string, Record<string, number>>();
     const values = (run: string): Record<string, string> => {
       if (!s.runs.includes(run)) return { Status: "" };
       const time = s.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
@@ -1112,18 +1197,48 @@ export class RunView implements View {
       const chi = stats.filter((r) => r.run === run && r.map === "Chimap" && Number.isFinite(r.mean) && r.n_valid > 0);
       const n = chi.reduce((a, r) => a + r.n_valid, 0);
       const mean = n ? chi.reduce((a, r) => a + r.mean * r.n_valid, 0) / n : NaN;
+      numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN, "Mean χ (ppm)": mean });
       return {
         Status: runStatus(s, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
         "Mean χ (ppm)": Number.isFinite(mean) ? mean.toFixed(4) : "",
       };
     };
-    const table = new DatasetView({
+    const refresh = () => {
+      this.grid?.rebuildTiles();
+      this.grid?.markSelected(this.tableChosen);
+      this.chosenNote.hidden = !this.tableChosen.length;
+      if (this.tableChosen.length) {
+        const clear = el("button", "run-copy", "Clear");
+        clear.type = "button";
+        clear.addEventListener("click", () => this.table?.clearSelection());
+        this.chosenNote.replaceChildren(el("span", "", `Showing ${this.tableChosen.length} selected · `), clear);
+      }
+    };
+    this.table = new DatasetView({
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
-      extra: { columns: ["Status", "Run time", "Peak memory", "Mean χ (ppm)"], values },
+      extra: {
+        columns: ["Status", "Run time", "Peak memory", "Mean χ (ppm)"], values,
+        sortKey: (run, c) => {
+          if (!numbers.has(run)) values(run);
+          return numbers.get(run)?.[c];
+        },
+      },
       openRow: (run) => (s.runs.includes(run) ? this.openDetail(run) : undefined),
-      shows: (run) => this.filter.shows(run),
+      onRows: (runs) => {
+        const changed = runs.join() !== (this.tableRuns ?? []).join();
+        this.tableRuns = runs;
+        if (changed && !this.tableChosen.length) refresh();
+      },
+      onSelect: (runs) => {
+        if (runs.join() === this.tableChosen.join()) return;
+        this.tableChosen = runs;
+        refresh();
+      },
+      hover: (run) => this.grid?.highlight(run),
     }, s.bidsDir, report);
-    this.panels.table.replaceChildren(table.tableOnly());
+    this.tablePane.replaceChildren(this.table.tableOnly());
+    // The grid's tiles select rows now: made again.
+    this.gridSig = "";
   }
 
   /** The grid: an output chosen in the sidebar is what every tile shows; a mask, their outline. */

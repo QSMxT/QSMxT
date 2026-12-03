@@ -36,12 +36,16 @@ export interface DatasetViewHost {
   sources?(): { label: string; deriv: string }[];
   /** Shows results set `deriv` ("" the inputs) in this tab's place, on run `run`. */
   switchTo?(deriv: string, run?: string): void;
-  /** More columns (a results set's): their names, and each run's values. */
-  extra?: { columns: string[]; values(run: string): Record<string, string> };
-  /** A row's click (default: the run's inputs here). */
+  /** More columns (a results set's): their names, each run's values, and how they sort. */
+  extra?: { columns: string[]; values(run: string): Record<string, string>; sortKey?(run: string, column: string): number | undefined };
+  /** A row's double-click or Enter (default: the run's inputs here). */
   openRow?(run: string): void;
-  /** Whether run `run`'s row shows (the run filter); default all. */
-  shows?(run: string): boolean;
+  /** The rows shown (filtered, in the table's order), after each change. */
+  onRows?(runs: string[]): void;
+  /** The rows selected (click, Ctrl/Shift-click, ↑ ↓), after each change. */
+  onSelect?(runs: string[]): void;
+  /** A row hovered (undefined: none). */
+  hover?(run: string | undefined): void;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
@@ -613,7 +617,11 @@ export class DatasetView implements View {
         case "Results": return r.results ?? "";
         case "Mask": return r.mask ? "●" : "";
         case "Problems": return String(r.problems.length).padStart(4, "0");
-        default: return r.cells[c] ?? this.host.extra?.values(r.run.key)[c] ?? "";
+        default: {
+          const key = this.host.extra?.sortKey?.(r.run.key, c);
+          if (key !== undefined && Number.isFinite(key)) return String(key);
+          return r.cells[c] ?? this.host.extra?.values(r.run.key)[c] ?? "";
+        }
       }
     };
     const out = [...rows].sort((a, b) => {
@@ -637,19 +645,97 @@ export class DatasetView implements View {
     return out;
   }
 
+  /** The rows selected (the results view's grid shows them alone), and the last clicked. */
+  private chosen = new Set<string>();
+  private anchor: string | undefined;
+  /** Each column's filter ("> 0.1", "< 3", or text). */
+  private readonly columnFilters = new Map<string, string>();
+  private tbody: HTMLTableSectionElement | undefined;
+  private shownKeys: string[] = [];
+
+  /** The rows selected. */
+  get selection(): string[] {
+    return this.shownKeys.filter((k) => this.chosen.has(k));
+  }
+
+  /** Selects run `run` (a tile's click): alone, or added/removed (Ctrl), or a range (Shift). */
+  choose(run: string, mode: "only" | "toggle" | "range" = "only"): void {
+    if (mode === "toggle") {
+      if (this.chosen.has(run)) this.chosen.delete(run);
+      else this.chosen.add(run);
+    } else if (mode === "range" && this.anchor && this.shownKeys.includes(this.anchor)) {
+      const [i, j] = [this.shownKeys.indexOf(this.anchor), this.shownKeys.indexOf(run)].sort((a, b) => a - b);
+      for (const k of this.shownKeys.slice(i, j + 1)) this.chosen.add(k);
+    } else this.chosen = new Set([run]);
+    if (mode !== "range") this.anchor = run;
+    this.marks();
+    this.host.onSelect?.(this.selection);
+  }
+
+  /** No row selected. */
+  clearSelection(): void {
+    this.chosen.clear();
+    this.marks();
+    this.host.onSelect?.([]);
+  }
+
+  /** Row `run` marked as hovered (its tile is), or none. */
+  highlight(run: string | undefined): void {
+    for (const tr of this.tbody?.querySelectorAll<HTMLElement>("tr") ?? []) tr.classList.toggle("linked", tr.dataset.run === run);
+  }
+
+  private marks(): void {
+    for (const tr of this.tbody?.querySelectorAll<HTMLElement>("tr") ?? []) {
+      const on = this.chosen.has(tr.dataset.run ?? "");
+      tr.classList.toggle("chosen", on);
+      tr.setAttribute("aria-selected", String(on));
+    }
+  }
+
+  /** Whether row `r` passes column `c`'s filter: a number compared ("> 0.1"), else text found. */
+  private passes(r: Row, c: string, filter: string): boolean {
+    const f = filter.trim();
+    if (!f) return true;
+    const text = this.cellText(r, c);
+    const m = f.match(/^(>=|<=|>|<|=)\s*(-?[\d.]+(?:e-?\d+)?)$/i);
+    if (m) {
+      const key = this.host.extra?.sortKey?.(r.run.key, c);
+      const v = key !== undefined && Number.isFinite(key) ? key : Number.parseFloat(text);
+      const x = Number(m[2]);
+      if (!Number.isFinite(v)) return false;
+      return m[1] === ">" ? v > x : m[1] === "<" ? v < x : m[1] === ">=" ? v >= x : m[1] === "<=" ? v <= x : v === x;
+    }
+    return text.toLowerCase().includes(f.toLowerCase());
+  }
+
+  private cellText(r: Row, c: string): string {
+    switch (c) {
+      case "Subject": return r.subject;
+      case "Session": return r.session;
+      case "Acq": return r.acq;
+      case "Run": return r.runNumber;
+      case "Results": return r.results ?? "";
+      case "Mask": return r.mask ? "●" : "";
+      case "Problems": return r.problems.join(" ");
+      default: return r.cells[c] ?? this.host.extra?.values(r.run.key)[c] ?? "";
+    }
+  }
+
   private table(): HTMLElement {
     const box = el("div", "dataset-table-box");
-    const bar = el("div", "qc-bar");
+    const bar = el("div", "qc-bar dataset-table-bar");
     const search = el("input", "dataset-filter");
     search.type = "search";
-    search.placeholder = "Filter runs (any column)";
+    search.placeholder = "Search runs (any column)";
     search.value = this.filter;
     bar.append(search);
     const differing = el("span", "qc-count");
     bar.append(differing);
     const wrap = el("div", "dataset-table-wrap");
     const table = el("table", "dataset-table");
+    table.setAttribute("aria-multiselectable", "true");
     const headRow = el("tr");
+    const filterRow = el("tr", "dataset-filters");
     const extra = this.host.extra?.columns ?? [];
     for (const c of [...COLUMNS, ...extra]) {
       const th = el("th", "", c);
@@ -663,27 +749,43 @@ export class DatasetView implements View {
       th.addEventListener("click", sortBy);
       th.addEventListener("keydown", (e) => { if (e.key === "Enter") sortBy(); });
       headRow.append(th);
+      const cell = el("th");
+      const input = el("input", "dataset-column-filter");
+      input.type = "search";
+      input.placeholder = "filter";
+      input.title = `Filter ${c}: text, or a number compared ("> 0.1", "< 3")`;
+      input.setAttribute("aria-label", `Filter ${c}`);
+      input.value = this.columnFilters.get(c) ?? "";
+      input.addEventListener("input", () => {
+        this.columnFilters.set(c, input.value);
+        fill();
+      });
+      cell.append(input);
+      filterRow.append(cell);
     }
     const thead = el("thead");
-    thead.append(headRow);
+    thead.append(headRow, filterRow);
     const tbody = el("tbody");
+    this.tbody = tbody;
     const most = this.majority();
+    const open = (key: string) => (this.host.openRow ? this.host.openRow(key) : this.selectRun(key));
     const fill = () => {
       const words = this.filter.toLowerCase().split(/\s+/).filter(Boolean);
       let odd = 0;
       const rows = this.sorted(this.rows).filter((r) => {
-        if (this.host.shows && !this.host.shows(r.run.key)) return false;
-        const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems].join(" ").toLowerCase();
+        for (const [c, f] of this.columnFilters) if (!this.passes(r, c, f)) return false;
+        const text = [r.run.key, r.subject, r.session, r.acq, r.runNumber, ...Object.values(r.cells), r.results ?? "", ...r.problems, ...Object.values(this.host.extra?.values(r.run.key) ?? {})].join(" ").toLowerCase();
         return words.every((w) => text.includes(w));
       });
       tbody.replaceChildren(...rows.map((r) => {
         const tr = el("tr");
+        tr.dataset.run = r.run.key;
         const differs = this.rows.length > 2 && COMPARED.some((c) => r.cells[c] !== most[c] && r.cells[c] !== "…");
         if (differs) {
           tr.className = "differs";
           odd++;
         }
-        tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: this run's images and sidecar`;
+        tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: show its tile alone (Ctrl/Shift: several) · double-click or Enter: open it`;
         tr.tabIndex = 0;
         const cell = (text: string, cls = "") => tr.append(el("td", cls, text));
         cell(r.subject);
@@ -698,12 +800,31 @@ export class DatasetView implements View {
         tr.append(problems);
         const more = this.host.extra?.values(r.run.key) ?? {};
         for (const c of extra) cell(more[c] ?? "", c === "Status" && more[c] === "failed" ? "bad" : "");
-        const open = () => (this.host.openRow ? this.host.openRow(r.run.key) : this.selectRun(r.run.key));
-        tr.addEventListener("click", open);
-        tr.addEventListener("keydown", (e) => { if (e.key === "Enter") open(); });
+        const key = r.run.key;
+        if (this.host.onSelect) {
+          tr.addEventListener("click", (e) => this.choose(key, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
+          tr.addEventListener("dblclick", () => open(key));
+        } else tr.addEventListener("click", () => open(key));
+        tr.addEventListener("mouseenter", () => this.host.hover?.(key));
+        tr.addEventListener("mouseleave", () => this.host.hover?.(undefined));
+        tr.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") return open(key);
+          if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+          e.preventDefault();
+          const next = (e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling) as HTMLElement | null;
+          if (!next?.dataset.run) return;
+          next.focus();
+          if (this.host.onSelect) this.choose(next.dataset.run, e.shiftKey ? "range" : "only");
+        });
         return tr;
       }));
+      this.shownKeys = rows.map((r) => r.run.key);
+      // Rows filtered out are not selected.
+      for (const k of [...this.chosen]) if (!this.shownKeys.includes(k)) this.chosen.delete(k);
+      this.marks();
       differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;
+      this.host.onRows?.(this.shownKeys);
+      this.host.onSelect?.(this.selection);
     };
     search.addEventListener("input", () => {
       this.filter = search.value;

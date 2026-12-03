@@ -787,15 +787,6 @@ dialog.folder-picker { width: min(560px, calc(100vw - 32px)); max-width: none; }
 .run-section-more { flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
 .run-section-more:hover, .run-section-more:focus-visible { background: var(--raised); color: var(--text); }
 .run-tab-pipeline { margin: 0 0 8px; color: #cdb4ff; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-.run-filter.on { border-color: #9d6bff; color: #cdb4ff; }
-.run-filter-pop { display: flex; flex-direction: column; gap: 8px; max-height: 70vh; overflow: auto; padding: 8px 10px; min-width: 220px; }
-.run-filter-group { margin: 0; padding: 0; border: 0; display: flex; flex-direction: column; gap: 1px; }
-.run-filter-group legend { padding: 0 0 3px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
-.run-filter-item { display: flex; align-items: center; gap: 7px; padding: 2px 4px; border-radius: 4px; cursor: pointer; }
-.run-filter-item:hover { background: rgb(255 255 255 / 0.05); }
-.run-filter-item span:nth-child(2) { flex: 1; }
-.run-filter-count { color: #7c8390; font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.run-filter-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 6px; border-top: 1px solid var(--line); font-size: 12px; }
 
 /* The grid's columns (Ctrl/Shift-click: several outputs per run), windows and colourbars */
 .qc-frames { display: grid; grid-template-columns: repeat(var(--qc-cols, 1), minmax(0, 1fr)); gap: 4px; }
@@ -835,3 +826,30 @@ button.run-head-name:hover { background: var(--raised); }
 .qc-window-bars { display: flex; align-items: center; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); color: var(--text); font-size: 12px; cursor: pointer; }
 .qc-colourbars { padding-top: 8px; }
 .qc-window .qc-number { flex: none; width: 10ch; }
+
+/* The Data view: the grid above, the runs table below, a splitter between */
+.run-data { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; }
+.run-data-grid { position: relative; flex: 0 0 65%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.run-data-grid > .qc-grid { flex: 1; min-height: 0; }
+.run-data-table { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.run-data.no-table .run-data-grid { flex: 1 1 auto; }
+.run-data.no-table .run-data-split, .run-data.no-table .run-data-table { display: none; }
+.run-data.grid-closed .run-data-grid { flex-basis: 0; }
+.run-data.table-closed .run-data-grid { flex: 1 1 auto; }
+.run-data.table-closed .run-data-table { flex: 0 0 0; }
+.run-data-split { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); cursor: row-resize; touch-action: none; }
+.run-data-split:hover { background: var(--raised); }
+.run-data-grip { width: 36px; height: 3px; border-radius: 2px; background: var(--line); }
+.run-data-collapse { height: 12px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 10px; line-height: 12px; cursor: pointer; }
+.run-data-collapse:hover { color: var(--text); }
+.run-data-chosen { position: absolute; right: 12px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid #6b56a8; border-radius: 999px; background: #1d1830; color: #e6dcff; font-size: 12px; }
+.run-data-chosen[hidden] { display: none; }
+.qc-tile.linked { border-color: #f5c46b; }
+.qc-tile.chosen { border-color: #9d6bff; box-shadow: 0 0 0 1px #9d6bff; }
+.dataset-table tbody tr.linked { background: rgb(245 196 107 / 0.10); }
+.dataset-table tbody tr.chosen { background: #2a2142; }
+.dataset-table tbody tr.chosen td:first-child { box-shadow: inset 2px 0 #9d6bff; }
+.dataset-table .dataset-filters th { top: 29px; padding: 2px 6px 4px; cursor: default; }
+.dataset-column-filter { width: 0; min-width: 100%; height: 20px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: 11px var(--mono); }
+.dataset-table-bar { padding: 4px 10px; }
+.dataset-table-bar .dataset-filter { flex: 0 1 280px; width: 280px; height: 24px; }

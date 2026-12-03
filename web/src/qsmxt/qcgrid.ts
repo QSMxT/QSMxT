@@ -35,8 +35,12 @@ export interface GridHost {
   open(run: string): void;
   /** A results folder's pipeline name (a column's caption). */
   sourceName?(deriv: string): string | undefined;
-  /** Whether run `run`'s tile shows (the run filter); default all. */
-  shows?(run: string): boolean;
+  /** The runs whose tiles show, in order (the table's rows: filtered, sorted, selected); default all. */
+  runs?(): string[];
+  /** A tile hovered (its row is marked), or none. */
+  hover?(run: string | undefined): void;
+  /** A tile's click: selects its run (alone, added or a range); without it, a click opens it. */
+  select?(run: string, mode: "only" | "toggle" | "range"): void;
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
@@ -393,7 +397,22 @@ export class QcGrid implements View {
   }
 
 
-  /** The tiles again (another output, or the run filter changed). */
+  /** Tile `run` marked (its row is hovered), or none; brought into view. */
+  highlight(run: string | undefined): void {
+    for (const t of this.tiles.querySelectorAll<HTMLElement>(".qc-tile")) {
+      const on = t.dataset.run === run;
+      t.classList.toggle("linked", on);
+      if (on) t.scrollIntoView({ block: "nearest" });
+    }
+  }
+
+  /** Tiles of runs `runs` marked as selected. */
+  markSelected(runs: string[]): void {
+    const set = new Set(runs);
+    for (const t of this.tiles.querySelectorAll<HTMLElement>(".qc-tile")) t.classList.toggle("chosen", set.has(t.dataset.run ?? ""));
+  }
+
+  /** The tiles again (another output, or the runs shown changed). */
   rebuildTiles(): void {
     for (const t of this.tiles.querySelectorAll("button")) this.observer.unobserve(t);
     this.visible.clear();
@@ -403,7 +422,7 @@ export class QcGrid implements View {
 
   private build(): void {
     const masks = customMasks(this.host.vfs, this.state.bidsDir);
-    const runs = this.state.runs.filter((r) => this.host.shows?.(r) ?? true);
+    const runs = this.host.runs?.() ?? this.state.runs;
     const cols = this.columns;
     this.tiles.style.setProperty("--qc-cols", String(cols.length));
     // Each column's caption: its output, its echo, its pipeline (when they differ).
@@ -415,7 +434,7 @@ export class QcGrid implements View {
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
-      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\nClick: open it in the results view`;
+      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: select its row · double-click: open it" : "Click: open it"}`;
       // A frame per column (one, unless more were added): each its output of this run.
       const frames = el("div", "qc-frames");
       let any = false;
@@ -436,7 +455,12 @@ export class QcGrid implements View {
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
       tile.append(frames, label);
-      tile.addEventListener("click", () => this.host.open(run));
+      if (this.host.select) {
+        tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
+        tile.addEventListener("dblclick", () => this.host.open(run));
+      } else tile.addEventListener("click", () => this.host.open(run));
+      tile.addEventListener("mouseenter", () => this.host.hover?.(run));
+      tile.addEventListener("mouseleave", () => this.host.hover?.(undefined));
       this.tiles.append(tile);
       if (any) this.observer.observe(tile);
     }
