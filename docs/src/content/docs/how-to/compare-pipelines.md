@@ -35,6 +35,13 @@ the maps of the one before. A **named variant** keeps its own folder,
    variant is a complete derivatives dataset with its own `methods.md`, `pipeline_config.toml`
    and statistics.
 
+## Shared steps
+
+Variants share what they compute alike: the second of two variants that differ only in the
+inversion reuses the first one's mask, field map and background removal from
+`derivatives/qsmxt-variants/steps/`, and computes only the inversion and what follows it. See
+[Output files](/QSMxT/reference/outputs/#named-variants-derivativesqsmxt-variants).
+
 ## A name keeps its settings
 
 Running a name again with the same settings reuses its finished steps, as a plain re-run does.
@@ -55,13 +62,18 @@ To make an earlier run's `derivatives/qsmxt/` the first variant before adding ot
 qsmxt variants keep study/bids first
 ```
 
-The results move into `derivatives/qsmxt-variants/first/` and stay cached there.
+The results move into `derivatives/qsmxt-variants/first/`, where they are kept as they are. A later
+run of `first` computes its steps again, into the shared step store, so that other variants can
+reuse them.
 
 ## Remove a variant
 
 ```sh
 qsmxt variants rm study/bids tv --dry   # what would go
 qsmxt variants rm study/bids tv
+qsmxt variants gc study/bids            # shared steps no variant uses any more
 ```
+
+Removing a variant keeps the shared steps the others still use.
 
 Every file is described in [Output files](/QSMxT/reference/outputs/#named-variants-derivativesqsmxt-variants).
