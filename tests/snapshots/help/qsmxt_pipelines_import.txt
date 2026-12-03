@@ -1,0 +1,17 @@
+Add a pipeline file to your library. A settings file without a [saved_pipeline] name, such as a run's pipeline_config.toml, needs --name
+
+Usage: qsmxt pipelines import [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>
+
+
+Options:
+      --name <NAME>
+          The name to save it under (default: the file's own)
+
+      --replace
+          Replace a library pipeline of the same name
+
+  -h, --help
+          Print help

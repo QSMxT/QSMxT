@@ -1,0 +1,17 @@
+Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name
+
+Usage: qsmxt pipelines copy [OPTIONS] <NAME> <NEW_NAME>
+
+Arguments:
+  <NAME>
+
+
+  <NEW_NAME>
+
+
+Options:
+      --bids <BIDS>
+          Also look in this BIDS dataset's pipelines
+
+  -h, --help
+          Print help

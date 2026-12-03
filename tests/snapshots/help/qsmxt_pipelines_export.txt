@@ -1,0 +1,17 @@
+Write a pipeline to a file, with its name and description
+
+Usage: qsmxt pipelines export [OPTIONS] <NAME> <FILE>
+
+Arguments:
+  <NAME>
+
+
+  <FILE>
+
+
+Options:
+      --bids <BIDS>
+          Also look in this BIDS dataset's pipelines
+
+  -h, --help
+          Print help
