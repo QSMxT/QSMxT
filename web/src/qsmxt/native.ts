@@ -317,9 +317,24 @@ export class NativeLink {
     };
   }
 
+  /** Writes not sent yet (debounced), and PUTs on their way: a process starts after both. */
+  private readonly due = new Set<string>();
+  private readonly inflight = new Set<Promise<unknown>>();
+
   private upload(path: string): void {
     clearTimeout(this.writing.get(path));
-    this.writing.set(path, setTimeout(() => void this.put(path), 150));
+    this.due.add(path);
+    this.writing.set(path, setTimeout(() => {
+      this.due.delete(path);
+      this.track(this.put(path));
+    }, 150));
+  }
+
+  /** A PUT followed until it is done (flush waits for it). */
+  private track<T>(p: Promise<T>): Promise<T> {
+    this.inflight.add(p);
+    void p.finally(() => this.inflight.delete(p)).catch(() => {});
+    return p;
   }
 
   private async put(path: string): Promise<void> {
@@ -337,7 +352,7 @@ export class NativeLink {
   /** An upload: `file` streamed to the server's disk at `path` (it then appears through the
    * server's change notice, read when used). */
   async putFile(path: string, file: Blob): Promise<void> {
-    const r = await fetch(`api/file?path=${encodeURIComponent(path)}`, { method: "PUT", body: file });
+    const r = await this.track(fetch(`api/file?path=${encodeURIComponent(path)}`, { method: "PUT", body: file }));
     if (!r.ok) throw new Error(`${path}: ${r.status} ${await r.text()}`);
   }
 
@@ -360,9 +375,15 @@ export class NativeLink {
 
   /** Every write the page has queued, sent (before a process reads them). */
   async flush(): Promise<void> {
-    const paths = [...this.writing.keys()];
-    for (const p of paths) clearTimeout(this.writing.get(p));
-    await Promise.all(paths.map((p) => this.put(p)));
+    // Those still waiting for their debounce go now; then every PUT on its way (theirs, earlier
+    // ones, uploads) has finished before the caller (a spawn) goes on.
+    const paths = [...this.due];
+    this.due.clear();
+    for (const p of paths) {
+      clearTimeout(this.writing.get(p));
+      this.track(this.put(p));
+    }
+    await Promise.allSettled([...this.inflight]);
   }
 }
 
