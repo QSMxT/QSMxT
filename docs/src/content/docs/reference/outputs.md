@@ -149,6 +149,7 @@ pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/comp
 | `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
 | `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
 | `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided) and a `done` marker |
+| `sweeps/<name>/` | A [sweep](/QSMxT/how-to/sweep/)'s folder: `sweep.toml` (the sweep as given), `variants.tsv` (each variant it expanded to, and whether it ran, was excluded, refused or merged as a duplicate), `methods.md` and `qsmxt.log` |
 
 Variants share the steps they have in common. Each step is keyed on its own settings and on the
 keys of the steps it reads from, so two variants that differ only in the dipole inversion compute
