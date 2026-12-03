@@ -1027,3 +1027,4 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .run-analysis-box { flex: 1; min-height: 0; overflow: auto; padding: 8px 12px; }
 .run-analysis-box[hidden] { display: none; }
 .run-pipeline-tab { height: 100%; overflow: auto; padding: 12px 16px; }
+.datasets-recon .datasets-row-main { padding-left: 34px; } .datasets-recon .datasets-row-label { font-size: 12px; }

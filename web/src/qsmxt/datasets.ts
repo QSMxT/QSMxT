@@ -200,6 +200,19 @@ export class DatasetsView {
       popupMenu(more, this.actions(f, card, more, results));
     });
     entry.append(head);
+    // Its reconstructions (the plain results and each variant), each with how many runs it has done.
+    if (f.kind === "bids" && f.status === "done") {
+      const total = f.report?.runs.length ?? 0;
+      for (const src of resultsSources(this.host.vfs, f.path)) {
+        const res = runResults(this.host.vfs, src.deriv);
+        const ok = [...res.values()].filter((x) => x === "done").length;
+        const bad = [...res.values()].filter((x) => x === "failed").length;
+        const row = this.plainRow("", src.variant ?? "QSMxT results (unnamed)", `${ok}/${total}${bad ? ` · ${bad} ✗` : ""}`, () => this.host.viewResults(src.deriv), "variant");
+        row.classList.add("datasets-recon");
+        row.title = `${src.variant ?? "QSMxT results (unnamed)"}: ${ok} of ${total} runs done${bad ? `, ${bad} failed` : ""}\nClick: its images in the Dataset view`;
+        entry.append(row);
+      }
+    }
     if (opened && f.kind === "bids" && f.report) entry.append(this.subjects(f.path, f.report, results));
     return entry;
   }
@@ -224,18 +237,6 @@ export class DatasetsView {
     for (const r of report.runs.filter(keep)) {
       const sub = keyParts(r.key).subject;
       bySubject.set(sub, [...(bySubject.get(sub) ?? []), r]);
-    }
-    // The dataset's results (and its variants) as one child, not repeated per run.
-    const sources = resultsSources(this.host.vfs, bids);
-    if (sources.length) {
-      const id = `${bids}#results`;
-      const opened = this.open.has(id);
-      const many = sources.length > 1;
-      const row = this.plainRow(many ? (opened ? "▾" : "▸") : "", "Results", many ? `${sources.length}` : "", () => (many ? this.toggle(id) : this.host.viewResults(sources[0].deriv)), "results");
-      box.append(row);
-      if (many && opened) {
-        for (const src of sources) box.append(this.plainRow("", src.variant ?? "QSMxT results", "", () => this.host.viewResults(src.deriv), "variant"));
-      }
     }
     if (!bySubject.size) box.append(el("p", "datasets-empty", "No run matches."));
     for (const [sub, runs] of bySubject) {

@@ -6,7 +6,7 @@
  */
 import type { DataCard } from "./guide.ts";
 import type { Found, Pending } from "./recognise.ts";
-import { datasetOf, variantName } from "./datamodel.ts";
+import { datasetOf, resultsSources, runResults, variantName } from "./datamodel.ts";
 import type { Vfs } from "./vfs.ts";
 
 export interface WelcomeHost {
@@ -251,7 +251,7 @@ export class Welcome {
         }
         card.append(actions);
       }
-      if (own?.length) card.append(this.resultsBlock(f.path, own));
+      if (own?.length) card.append(this.resultsBlock(f.path, own, f.kind === "bids" ? f.report?.runs.length ?? 0 : 0));
       return card;
     }));
   }
@@ -263,13 +263,17 @@ export class Welcome {
   private readonly expanded = new Map<string, boolean>();
 
   /** A dataset's results, inside its card: a summary, and when open a row per results set. */
-  private resultsBlock(dataset: string, results: Found[]): HTMLElement {
+  private resultsBlock(dataset: string, results: Found[], total: number): HTMLElement {
     const box = el("div", "welcome-results");
     const open = this.expanded.get(dataset) ?? (this.datasetCount <= 3);
     const cards = results.map((r) => ({ found: r, card: this.host.card(r) }));
-    const variants = results.filter((r) => /qsmxt-variants\//.test(r.path)).length;
-    const plain = cards.find((c) => !/qsmxt-variants\//.test(c.found.path));
-    const summary = `Results: ${plain ? plain.card.detail.replace(/ written by qsmxt run$/, "") : "none plain"}${variants ? ` · ${variants} variant${variants === 1 ? "" : "s"}` : ""}`;
+    // Its reconstructions in one line: "QSMxT defaults ✓ · MEDI toolbox 3/4".
+    const summary = this.host.vfs ? resultsSources(this.host.vfs, dataset).map((src) => {
+      const res = runResults(this.host.vfs!, src.deriv);
+      const ok = [...res.values()].filter((x) => x === "done").length;
+      const bad = [...res.values()].filter((x) => x === "failed").length;
+      return `${src.variant ?? "QSMxT results (unnamed)"} ${total && ok === total && !bad ? "✓" : `${ok}/${total || res.size}`}${bad ? ` (${bad} ✗)` : ""}`;
+    }).join(" · ") : `${results.length} results`;
     const toggle = el("button", "welcome-results-toggle", `${open ? "▾" : "▸"} ${summary}`);
     toggle.type = "button";
     toggle.setAttribute("aria-expanded", String(open));
