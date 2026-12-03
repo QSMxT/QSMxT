@@ -498,7 +498,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--mem-limit-gb <MEM_LIMIT_GB>` | Memory limit in GB for concurrent run scheduling (if omitted: the memory available, within a Slurm job's or container's memory limit when there is one) |
 | `--no-mem-limit` | Disable memory-aware concurrency limiting. |
 | `--no-dataset-steps` | Process each run and stop: skip the dataset-level steps (multi-orientation reconstruction, summary tables, cohort figures, provenance, dataset_description.json, pipeline_config.toml, methods.md, the pipeline graph, changes/) and log to logs/&lt;run&gt;.log instead of qsmxt.log. `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair. |
-| `--events <FILE>` | Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. |
+| `--events <FILE>` | Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. With --dry, the plan instead: each run's estimated memory, the settings and the output folder (a front end that runs each run on its own) |
 
 <!-- generated:cli-run end -->
 

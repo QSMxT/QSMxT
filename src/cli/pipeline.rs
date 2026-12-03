@@ -155,8 +155,10 @@ pub struct RunArgs {
     /// Write what the run does as it happens to this file, one JSON object per line: the run
     /// starting, each step starting and finishing (with its time), each file written (its path
     /// and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For
-    /// front ends and scripts that follow a run
-    #[arg(long, value_name = "FILE", conflicts_with = "dry")]
+    /// front ends and scripts that follow a run. With --dry, the plan instead: each run's
+    /// estimated memory, the settings and the output folder (a front end that runs each run on
+    /// its own)
+    #[arg(long, value_name = "FILE")]
     pub events: Option<PathBuf>,
 }
 

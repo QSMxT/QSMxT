@@ -223,11 +223,9 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         init_logging(LogSink::File(log_file), debug);
     }
 
-    // The events start with the log (a dry run has none): a run refused before it starts still
-    // says so.
-    if !dry {
-        qsmxt_io::events::start(events.as_deref())?;
-    }
+    // The events start with the log: a run refused before it starts still says so (a dry run's
+    // too: a front end planning a run learns why it would be refused).
+    qsmxt_io::events::start(events.as_deref())?;
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -282,7 +280,6 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         // process of its own and aggregate them (as `qsmxt slurm` does), and how much memory each
         // run is estimated to take.
         if events.is_some() {
-            qsmxt_io::events::start(events.as_deref())?;
             let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes, n_procs };
             run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
         }
