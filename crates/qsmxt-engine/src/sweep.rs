@@ -421,6 +421,14 @@ name = "inv"
 
 mode = "product"
 
+# Drop the variants the data cannot run (each is listed) instead of refusing the sweep.
+skip_invalid = false
+
+# The most variants the sweep may have.
+max_variants = 32
+
+# The tables come last: in TOML, a key after a [table] line belongs to that table.
+
 # Every combination of these is run. A setting is named by its path or its qsmxt run option.
 [axes]
 "bf-algorithm" = ["vsharp", "pdf"]
@@ -440,12 +448,6 @@ tv = { "tv-lambda" = [1e-3, 2e-3] }
 # [[exclude]]
 # "bf-algorithm" = "pdf"
 # "qsm-algorithm" = "tv"
-
-# Drop the variants the data cannot run (each is listed) instead of refusing the sweep.
-skip_invalid = false
-
-# The most variants the sweep may have.
-max_variants = 32
 "#;
 
 #[cfg(test)]
