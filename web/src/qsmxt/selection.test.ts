@@ -1,4 +1,4 @@
-// node --test --experimental-strip-types web/src/qsmxt/selection.test.ts
+// npm --prefix web test
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Selection } from "./selection.ts";

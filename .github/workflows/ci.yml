@@ -137,6 +137,8 @@ jobs:
         run: npm --prefix web ci
       - name: Type-check and build
         run: npm --prefix web run build
+      - name: The page's state tests
+        run: npm --prefix web test
       - name: The committed web/dist is the build of web/
         run: |
           if ! git diff --quiet -- web/dist || [ -n "$(git ls-files --others --exclude-standard web/dist)" ]; then
