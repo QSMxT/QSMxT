@@ -17,7 +17,15 @@ pub enum VariantsCommand {
         /// The variant's name
         name: String,
     },
-    /// Remove a variant and its results
+    /// Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
+    Gc {
+        /// The BIDS directory, or the output directory given to `qsmxt run`
+        dir: PathBuf,
+        /// Say what would be removed, and remove nothing
+        #[arg(long)]
+        dry: bool,
+    },
+    /// Remove a variant and its results, and the shared steps only it used
     Rm {
         /// The BIDS directory, or the output directory given to `qsmxt run`
         dir: PathBuf,

@@ -24,6 +24,7 @@ use crate::nifti::write::write_volume;
 use crate::error::QsmxtError;
 
 mod store;
+pub(crate) mod step_store;
 #[cfg(test)]
 use store::copy_nifti;
 use store::FileStore;
@@ -285,6 +286,7 @@ pub fn run_pipeline_applied(
         run: qsm_run, config, output: output.clone(), meta: None, state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
+        shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
     };
     let mut observer = RunObserver {
         key: qsm_run.key.to_string(), progress, bar: None, started: None,
@@ -654,7 +656,7 @@ fn run_engine_step(
     let mut store = FileStore {
         run, config, output: output.clone(), meta: Some(meta.clone()), state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false,
+        metadata: None, working_grid_kept: false, shared: None,
     };
     let step = qsmxt_engine::plan::Step::new(stage, vec![]);
     qsmxt_engine::run::run_step(&plan, config, &facts, meta, &step, &mut store, &mut ()).map(|_| ())

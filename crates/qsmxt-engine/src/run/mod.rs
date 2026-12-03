@@ -37,7 +37,7 @@ pub fn run<S: StageStore + ?Sized>(
     let config = &config.normalised_as_planned(plan);
     // Every front end's config is held to the settings' ranges (qsmxt checks them earlier too).
     crate::schema::check_ranges(config)?;
-    let (meta, load_record, _) = load(config, facts, store, observer)?;
+    let (meta, load_record, load_key) = load(config, facts, store, observer)?;
     check_supplied_grids(plan, &meta, store)?;
     store.begin(&meta)?;
     let mut record = RunRecord {
@@ -56,6 +56,7 @@ pub fn run<S: StageStore + ?Sized>(
         observer.log(Level::Info, "QSM processing disabled — skipping reconstruction");
     }
     let mut r = Run::new(plan, config, facts, meta, store, observer);
+    r.load_key = crate::cache::key_hash(&load_key);
     for step in plan.steps.iter().filter(|s| s.stage != Stage::Load) {
         record.steps.push(r.take(step)?);
     }
@@ -347,6 +348,10 @@ pub(crate) struct Run<'r, S: StageStore + ?Sized> {
     pub(crate) dry: bool,
     /// What the steps taken so far decided.
     pub(crate) decided: Vec<Decision>,
+    /// For a store with chained keys ([`StageStore::chained_keys`]): the hash of the load step's
+    /// key, and of the chained key of the step that wrote each item so far, by [`Item::key`].
+    pub(crate) load_key: String,
+    pub(crate) produced: std::collections::HashMap<String, String>,
 }
 
 /// A computed step, as a step of the run hands it to [`Run::record`]: [`Completed`] without what
@@ -367,7 +372,7 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         observer: &'r mut dyn Observer,
     ) -> Self {
         Run { plan, config, facts, meta, store, observer, state: None, decisions: Vec::new(), computing_from: 0, dry: false,
-              decided: Vec::new() }
+              decided: Vec::new(), load_key: String::new(), produced: Default::default() }
     }
 
     /// Take `step`, and say what it did.
@@ -460,10 +465,11 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
     /// The key `step` is cached under, unless its earlier output is still valid (then `None`, with
     /// `skipping` logged). Otherwise the step starts, `doing` being what it does.
     pub(crate) fn begin(&mut self, stage: Stage, algorithm: Option<&str>, params: &Value, skipping: &str, doing: &str) -> Option<String> {
-        let key = step_cache_key(stage, algorithm, params, self.config);
+        let key = self.cache_key(stage, algorithm, params);
         // The store and the observer know a step by its name.
         let step = &stage.name();
         if self.store.cached(step, &key) {
+            self.produced_by(stage, &key);
             self.observer.log(Level::Info, skipping);
             self.observer.stage(step, algorithm, StageEvent::Cached);
             self.reuse(stage);
@@ -477,6 +483,33 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         self.store.start(step);
         self.computing_from = self.decisions.len();
         Some(key)
+    }
+
+    /// The key `stage` is cached under: [`step_cache_key`], chained to what it reads when the store
+    /// is shared ([`StageStore::chained_keys`]).
+    pub(crate) fn cache_key(&mut self, stage: Stage, algorithm: Option<&str>, params: &Value) -> String {
+        let key = step_cache_key(stage, algorithm, params, self.config);
+        if !self.store.chained_keys() {
+            return key;
+        }
+        let inputs: Vec<(String, String)> = self.reads(stage).iter().map(|i| {
+            let k = i.key();
+            let producer = self.produced.get(&k).cloned().unwrap_or_else(|| self.load_key.clone());
+            (k, producer)
+        }).collect();
+        crate::cache::chained_key(&key, &inputs)
+    }
+
+    /// `stage`, cached or computed under `key`, wrote what the plan says it writes: what reads
+    /// them is keyed on it.
+    pub(crate) fn produced_by(&mut self, stage: Stage, key: &str) {
+        if !self.store.chained_keys() {
+            return;
+        }
+        let hash = crate::cache::key_hash(key);
+        for item in self.details(stage).map(|d| d.writes).unwrap_or_default() {
+            self.produced.insert(item.key(), hash.clone());
+        }
     }
 
     /// In a dry run, record `step` as computed under `key`, with the outputs the plan says it
@@ -519,6 +552,12 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         let Done { stage, algorithm, params, outcome, key, outputs } = c;
         let step = &stage.name();
         self.store.record(&Completed { step, algorithm, params, outcome, key, inputs: &inputs, outputs, decisions: &decisions })?;
+        if self.store.chained_keys() {
+            let hash = crate::cache::key_hash(key);
+            for item in outputs {
+                self.produced.insert(item.key(), hash.clone());
+            }
+        }
         self.state = Some(StepState::Computed);
         Ok(())
     }

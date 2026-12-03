@@ -45,7 +45,7 @@ fn the_two_passes_write_to_different_places() {
         run: &run, config: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: PathBuf::from("/out/s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-    metadata: None, working_grid_kept: false,
+    metadata: None, working_grid_kept: false, shared: None,
     };
     for (a, b) in [
         (Item::BrainMask, Item::ReliableMask),
@@ -83,7 +83,7 @@ fn the_header_carries_the_first_phase_images_orientation() {
         run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false,
+        metadata: None, working_grid_kept: false, shared: None,
     };
     let header = store.header().unwrap();
     let orientation = header.orientation.expect("read from the file");
@@ -118,7 +118,7 @@ fn computed_magnitude_echoes_are_kept_in_double_precision() {
         run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
         meta: Some(meta), state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
         started: None, step: Some("tukey_window".into()), supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false,
+        metadata: None, working_grid_kept: false, shared: None,
     };
     let data: Vec<f64> = (0..24).map(|i| 100.0 / 3.0 + i as f64 * 1e-10).collect();
     let single: Vec<f64> = data.iter().map(|&v| v as f32 as f64).collect();
@@ -148,7 +148,7 @@ fn item_metadata_names_the_files_qsmxt_writes() {
         run: &run, config: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: PathBuf::from("/out/s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false,
+        metadata: None, working_grid_kept: false, shared: None,
     };
     for item in Item::one_of_each() {
         let meta = item.meta();

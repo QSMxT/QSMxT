@@ -158,6 +158,27 @@ fn inversion_read(config: &PipelineConfig, heidi: bool) -> serde_json::Value {
     serde_json::Value::Object(read)
 }
 
+/// A key's 16-hex-digit hash: what names a chained key's entry in a shared store
+/// ([`chained_key`]); the full key text decides reuse.
+pub fn key_hash(key: &str) -> String {
+    format!("{:016x}", md5_simple(key))
+}
+
+/// A step's key chained to what it reads: its own key ([`step_cache_key`]), then each item it
+/// reads (in the plan's order) with the hash ([`key_hash`]) of the chained key of the step that
+/// wrote it, or of the load step for what the scan supplies.
+///
+/// A store shared between configurations (`qsmxt run --variant`'s step store) keys on this: any
+/// change upstream gives every step downstream a new key, without the invalidation walk a single
+/// state file uses ([`crate::graph::readers`]).
+pub fn chained_key(own: &str, inputs: &[(String, String)]) -> String {
+    let mut text = own.to_string();
+    for (item, producer) in inputs {
+        text.push_str(&format!("|{item}={producer}"));
+    }
+    text
+}
+
 /// A step's cache key: its algorithm and recorded parameters, plus the configuration it reads.
 pub fn step_cache_key(
     stage: Stage, algorithm: Option<&str>, params: &serde_json::Value, config: &PipelineConfig,
@@ -282,6 +303,18 @@ mod tests {
             }
         }
         assert!(algorithms >= 15, "only {algorithms} algorithms exercised");
+    }
+
+    /// A chained key changes with its own key and with the key of anything it reads, so any change
+    /// upstream gives every step downstream a new key.
+    #[test]
+    fn a_chained_key_follows_what_it_reads() {
+        let k = |own: &str, producer: &str| chained_key(own, &[("phase".into(), key_hash(producer))]);
+        assert_eq!(k("a", "p"), k("a", "p"));
+        assert_ne!(k("a", "p"), k("b", "p"));
+        assert_ne!(k("a", "p"), k("a", "q"), "a new producer key is a new key");
+        assert_eq!(chained_key("a", &[]), "a");
+        assert_eq!(key_hash("x").len(), 16);
     }
 
     /// The inhomogeneity correction's method and N4's settings key the steps that correct the
