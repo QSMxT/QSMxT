@@ -188,22 +188,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
             return Err(e);
         }
     };
-    // A sweep logs into its own folder; each of its variants writes its own.
-    let sweep_dir = if sweep.any() {
-        match super::sweep::sweep_name(&sweep) {
-            Ok(name) => Some(qsmxt_io::variants::sweep_dir(dataset.base_dir(), &name)),
-            Err(e) => {
-                init_logging(LogSink::Discard, debug);
-                return Err(e);
-            }
+    let derivatives_dir = match output_folder(&variant, &sweep, dataset.base_dir()) {
+        Ok(d) => d,
+        Err(e) => {
+            init_logging(LogSink::Discard, debug);
+            return Err(e);
         }
-    } else {
-        None
-    };
-    let derivatives_dir = match (&variant, &sweep_dir) {
-        (_, Some(dir)) => dir.clone(),
-        (Some(v), None) => v.dir(dataset.base_dir()),
-        (None, None) => dataset.base_dir().join("derivatives").join("qsmxt"),
     };
 
     // The logger goes up before the config is built, because building it is the step that
@@ -218,16 +208,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         init_logging(LogSink::Discard, debug);
         return Err(e);
     }
-    if dry {
-        init_logging(LogSink::Discard, debug);
-    } else if no_dataset_steps {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        init_logging(LogSink::Buffer(Vec::new()), debug);
-    } else {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        let log_file = fs_err::File::create(derivatives_dir.join("qsmxt.log"))?;
-        init_logging(LogSink::File(log_file), debug);
-    }
+    start_log(dry, no_dataset_steps, &derivatives_dir, debug)?;
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -304,6 +285,36 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         variant: variant.as_ref().map(|v| (dataset.base_dir(), v)),
     };
     run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted)
+}
+
+/// Start the log: stderr only for a dry run, held for a worker until it knows its runs, and
+/// `qsmxt.log` in `dir` otherwise.
+fn start_log(dry: bool, no_dataset_steps: bool, dir: &std::path::Path, debug: bool) -> qsmxt_io::Result<()> {
+    if dry {
+        init_logging(LogSink::Discard, debug);
+        return Ok(());
+    }
+    fs_err::create_dir_all(dir)?;
+    if no_dataset_steps {
+        init_logging(LogSink::Buffer(Vec::new()), debug);
+    } else {
+        init_logging(LogSink::File(fs_err::File::create(dir.join("qsmxt.log"))?), debug);
+    }
+    Ok(())
+}
+
+/// Where a run writes (and logs): `derivatives/qsmxt/`, a named variant's folder, or a sweep's own
+/// folder (each of its variants then writes its own).
+fn output_folder(
+    variant: &Option<qsmxt_io::variants::Variant>, sweep: &crate::cli::SweepArgs, base: &std::path::Path,
+) -> qsmxt_io::Result<std::path::PathBuf> {
+    if sweep.any() {
+        return Ok(qsmxt_io::variants::sweep_dir(base, &super::sweep::sweep_name(sweep)?));
+    }
+    Ok(match variant {
+        Some(v) => v.dir(base),
+        None => base.join("derivatives").join("qsmxt"),
+    })
 }
 
 /// Run every variant of a planned sweep, one after another: each claimed and tagged with the
