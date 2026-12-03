@@ -16,7 +16,7 @@ import { customMasks } from "./datamodel.ts";
 import { axisOf, headerSlice, maskExtent, niftiHeader, outerEdge, readNifti, sliceAt, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
 import { runLabel } from "./runhead.ts";
 import { revealIn } from "../app/scroll.ts";
-import { chiMap, nearestEcho, runStatus, type Output, type RunState } from "./runview.ts";
+import { chiMap, nearestEcho, runStatus, type Output, type RunState, type RunStatus } from "./runview.ts";
 
 const NIFTI = /\.nii(\.gz)?$/i;
 import type { Vfs } from "./vfs.ts";
@@ -31,6 +31,8 @@ export interface GridHost {
   open(run: string): void;
   /** A results folder's pipeline name (a column's caption). */
   sourceName?(deriv: string): string | undefined;
+  /** A run's status in the results the tiles show (a Dataset view: the active reconstruction's). */
+  status?(run: string): RunStatus;
   /** The runs whose tiles show, in order (the table's rows: filtered, sorted, selected); default all. */
   runs?(): string[];
   /** A tile hovered (its row is marked), or none. */
@@ -71,7 +73,13 @@ export interface Column {
 }
 
 /** The window an output is first shown with: χ in ppm, a mask 0–1, else from the first tile. */
+/** A χ map before referencing: its offset is the run's own, so no shared fixed window fits. */
+function unreferenced(o: Output | undefined): boolean {
+  return !!o && o.kind === "chi" && (/unreferenced/i.test(o.label) || /desc-unreferenced/i.test(o.path) || o.step === "invert" || o.step?.startsWith("invert-") === true);
+}
+
 function defaultWindow(o: Output | undefined): [number, number] | undefined {
+  if (unreferenced(o)) return undefined;
   if (!o || o.kind === "chi") return o?.input ? undefined : [-0.1, 0.1];
   if (o.kind === "mask") return [0, 1];
   return undefined;
@@ -285,6 +293,19 @@ export class QcGrid implements View {
     return w ?? [this.settings.min, this.settings.max];
   }
 
+  /**
+   * A tile's window: the shared one for its kind, except an unreferenced χ map's (unless set by
+   * hand), from its own slice's percentiles, each run's offset being its own.
+   */
+  private tileWindow(label: string | undefined, values: Float32Array): [number, number] {
+    const key = label ?? "";
+    if (unreferenced(this.sample(label)) && !this.windows.has(key)) {
+      const w = percentileWindow(values);
+      if (w) return w;
+    }
+    return this.windowOf(label);
+  }
+
   private sample(label: string | undefined): Output | undefined {
     return this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
   }
@@ -473,7 +494,7 @@ export class QcGrid implements View {
     const captions = cols.map((c) => [short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
     if (!runs.length) this.tiles.append(el("p", "qc-none muted", "No run matches the filter."));
     for (const run of runs) {
-      const failed = runStatus(this.state, run) === "failed";
+      const failed = (this.host.status?.(run) ?? runStatus(this.state, run)) === "failed";
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
@@ -619,7 +640,7 @@ export class QcGrid implements View {
   /** A column's window from this slice, when it is to come from the first tile: true (redraw). */
   private autoFrom(col: Column, values: Float32Array): boolean {
     const key = col.label ?? "";
-    if (!this.autoWindows.has(key)) return false;
+    if (!this.autoWindows.has(key) || unreferenced(this.sample(col.label))) return false;
     const w = percentileWindow(values);
     if (!w) return false;
     this.autoWindows.delete(key);
@@ -642,7 +663,7 @@ export class QcGrid implements View {
     const tile_ = tileSliceOf({ dims: chi.dims, slice: (p, i) => headerSlice(chi, p, i) }, mask, plane, fraction);
     this.windowOf(col.label);
     if (this.autoFrom(col, tile_.slice.values)) return true;
-    const [min, max] = this.windowOf(col.label);
+    const [min, max] = this.tileWindow(col.label, tile_.slice.values);
     if (!current()) return false;
     paintTile(canvas, tile_, min, max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
     return false;
@@ -657,7 +678,7 @@ export class QcGrid implements View {
     if (!current()) return false;
     this.windowOf(col.label);
     if (this.autoFrom(col, t.slice.values)) return true;
-    const [min, max] = this.windowOf(col.label);
+    const [min, max] = this.tileWindow(col.label, t.slice.values);
     if (!current()) return false;
     paintTile(canvas, t, min, max, outline ? t.mask : undefined);
     return false;

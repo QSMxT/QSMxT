@@ -539,6 +539,7 @@ export class RunView implements View {
         runs: () => this.gridRuns(),
         hover: (run) => this.table?.highlight(run),
         context: (run, anchor) => this.runContext(run, anchor),
+        status: (run) => runStatus(this.activeState(), run),
         ...(this.table ? { select: (run: string, mode: "only" | "toggle" | "range") => this.table?.choose(run, mode) } : {}),
       }, this.state);
       this.gridSig = sig;
@@ -811,6 +812,33 @@ export class RunView implements View {
     this.renderSteps();
   }
 
+  /** Reconstructions whose runs the user asked to see all of (Show all). */
+  private readonly showAllRuns = new Set<string>();
+
+  /**
+   * The runs the table (and so the grid and Processing) shows: a run going, its runs; a
+   * reconstruction active, the runs it has results for ("2 of 4 runs have results · Show all");
+   * the inputs, every run.
+   */
+  private applyRunsFilter(): void {
+    const table = this.table;
+    if (!table) return;
+    const s = this.state;
+    if (this.liveRuns.size) {
+      const runs = [...this.liveRunKeys];
+      if (runs.length && runs.length < s.runs.length) table.restrictTo(runs, `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`);
+      return;
+    }
+    const deriv = this.activeSource;
+    if (!s.sources || !deriv || this.showAllRuns.has(deriv)) return table.restrictTo(undefined);
+    const part = this.activeState();
+    const have = s.runs.filter((r) => part.steps.some((x) => x.run === r));
+    if (!have.length || have.length === s.runs.length) return table.restrictTo(undefined);
+    table.restrictTo(have, `${have.length} of ${s.runs.length} runs have results`, () => {
+      this.showAllRuns.add(deriv);
+    });
+  }
+
   /** [ and ]: the previous or next run of those the table shows (its row chosen). */
   private stepRun(delta: number): void {
     const runs = this.tableRuns ?? this.state.runs;
@@ -949,6 +977,7 @@ export class RunView implements View {
         break;
       }
       case "output": {
+        if (String(event.path ?? "").endsWith("/key.json")) break;
         const output = { ...(event as unknown as Output), source };
         s.outputs.push(output);
         break;
@@ -1639,6 +1668,7 @@ export class RunView implements View {
       tabs.append(b);
     }
     this.tablePane.replaceChildren(tabs, meta, proc);
+    this.applyRunsFilter();
     show(this.tableTab);
     // The grid's tiles select rows now: made again.
     this.gridSig = "";
@@ -1778,7 +1808,7 @@ export class RunView implements View {
     this.renderTable();
     this.switchTableTab?.("processing");
     // A run of some of the runs: those alone, until Show all.
-    if (runs.length && runs.length < s.runs.length) this.table?.restrictTo(runs, `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`);
+    this.applyRunsFilter();
     this.renderHead();
     this.renderSteps();
     if (this.tab === "overview") this.renderOverview();
@@ -1801,7 +1831,7 @@ export class RunView implements View {
       }
       for (const step of s.steps) if (step.seconds === undefined && ended.includes(this.srcOf(step))) Object.assign(step, { failed: true, seconds: 0 });
       this.liveRuns.delete(runId);
-      if (!this.liveRuns.size) this.table?.restrictTo(undefined);
+      this.applyRunsFilter();
       this.renderHead();
       this.renderSteps();
       this.renderShowing();
@@ -2268,6 +2298,11 @@ export class RunView implements View {
     if (this.tab !== "images") this.showTab(this.tab);
     this.renderProcessing(true);
     this.renderViewSwitch();
+    // The table's columns (status, time, memory) are the active reconstruction's: made again.
+    this.renderTable();
+    this.applyRunsFilter();
+    this.grid?.rebuildTiles();
+    this.renderHead();
   }
 
   /** The state of the active pipeline alone (for Pipeline, Analysis and Methods). */

@@ -440,10 +440,13 @@ export class DatasetView implements View {
   }
 
   /** Only these runs (a run going on some of them), with a chip saying so and Show all. */
-  private only: { runs: Set<string>; label: string } | undefined;
+  private only: { runs: Set<string>; label: string; cleared?: () => void } | undefined;
 
-  restrictTo(runs: string[] | undefined, label = ""): void {
-    this.only = runs ? { runs: new Set(runs), label } : undefined;
+  /** Only `runs`, with a quiet chip (`label` · Show all); `cleared`: Show all was clicked. */
+  restrictTo(runs: string[] | undefined, label = "", cleared?: () => void): void {
+    const same = runs && this.only && runs.length === this.only.runs.size && runs.every((r) => this.only!.runs.has(r)) && label === this.only.label;
+    if (same || (!runs && !this.only)) return;
+    this.only = runs ? { runs: new Set(runs), label, cleared } : undefined;
     this.render();
   }
 
@@ -510,7 +513,11 @@ export class DatasetView implements View {
       const chip = el("button", "dataset-filter-chip", `${this.only.label} · Show all ✕`);
       chip.type = "button";
       chip.title = "Show every run of the dataset";
-      chip.addEventListener("click", () => this.restrictTo(undefined));
+      chip.addEventListener("click", () => {
+        const cleared = this.only?.cleared;
+        this.restrictTo(undefined);
+        cleared?.();
+      });
       bar.append(chip);
     }
     if (this.problemsOnly) {
