@@ -7,23 +7,23 @@
 │   + Add axis…  (a, or v on a Reconstruction row)                                                                     │
 │                                                                                                                      │
 │ ─ Also run ─                                                                                                         │
-│   + Add pipeline…  (+)                                                                                               │
+│   Defaults                                                                                                           │
+│     [ ] QSMxT defaults                                                                                               │
+│   Custom pipelines                                                                                                   │
+│     none saved: save one on the Pipeline tab                                                                         │
+│   Toolbox pipelines                                                                                                  │
+│     [ ] MEDI toolbox                                                                                                 │
+│     [ ] STI Suite · iLSQR                                                                                            │
+│     [ ] STI Suite · STAR-QSM                                                                                         │
+│     [ ] QSMART                                                                                                       │
+│     [ ] HEIDI package                                                                                                │
+│     [ ] χ-separation toolbox · iLSQR  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' a│
+│     [ ] χ-separation toolbox · MEDI  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' as│
+│     [ ] χ-separation toolbox · χ-sepnet  cannot run: it runs a deep-learning model, which this build of QSMxT does no│
+│     [ ] DECOMPOSE                                                                                                    │
+│     [ ] UK Biobank  cannot run: it runs a deep-learning model, which this build of QSMxT does not include            │
 │                                                                                                                      │
-│   No axes: F5 runs the Reconstruction settings once. Add an axis (a) or a pipeline (+) to sweep.                     │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
+│   No axes: F5 runs the Reconstruction settings once. Add an axis (a) or tick a pipeline under Also run to sweep.     │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -97,4 +97,4 @@
 ┌ Command preview ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │qsmxt run <bids_dir>                                                                                                  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- 1-6:Tabs  ↑↓:Navigate  Enter:Edit  a:Add axis  +:Add pipeline  s/S:Save/Save as  F5:Run  q:Quit
+ 1-6:Tabs  ↑↓:Navigate  Enter:Edit  a:Add axis  s/S:Save/Save as  F5:Run  q:Quit

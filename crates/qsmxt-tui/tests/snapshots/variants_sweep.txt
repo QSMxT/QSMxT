@@ -9,34 +9,34 @@
 │   + Add axis…  (a, or v on a Reconstruction row)                                                                     │
 │                                                                                                                      │
 │ ─ Also run ─                                                                                                         │
-│   medi-toolbox                                                                                                       │
-│   + Add pipeline…  (+)                                                                                               │
+│   Defaults                                                                                                           │
+│     [ ] QSMxT defaults                                                                                               │
+│   Custom pipelines                                                                                                   │
+│     none saved: save one on the Pipeline tab                                                                         │
+│   Toolbox pipelines                                                                                                  │
+│     [x] MEDI toolbox                                                                                                 │
+│     [ ] STI Suite · iLSQR                                                                                            │
+│     [ ] STI Suite · STAR-QSM                                                                                         │
+│     [ ] QSMART                                                                                                       │
+│     [ ] HEIDI package                                                                                                │
+│     [ ] χ-separation toolbox · iLSQR  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' a│
+│     [ ] χ-separation toolbox · MEDI  cannot run: --do-chisep needs R2', which --r2prime-strategy mese measures R2' as│
+│     [ ] χ-separation toolbox · χ-sepnet  cannot run: it runs a deep-learning model, which this build of QSMxT does no│
+│     [ ] DECOMPOSE                                                                                                    │
+│     [ ] UK Biobank  cannot run: it runs a deep-learning model, which this build of QSMxT does not include            │
 │                                                                                                                      │
 │ ─ Options ─                                                                                                          │
 │   [ ] Skip the variants the data cannot run                                                                          │
 │   Most variants         (32)                                                                                         │
 │                                                                                                                      │
 │ ─ Variants ─ on a typical scan                                                                                       │
-│   inv.qsm-rts_bf-vsharp                  QSM inversion RTS                     3.2 GB  planned                       │
-│ ⚑ inv.qsm-rts_bf-pdf                     BG removal PDF, QSM inversion RTS     4.8 GB  planned                       │
-│   inv.qsm-tv_bf-vsharp                   QSM inversion TV-ADMM                 3.2 GB  planned                       │
-│ ✗ inv.qsm-tv_bf-pdf                      BG removal PDF, QSM inversion TV-…    4.8 GB  excluded                      │
-│ ⚑ inv.medi-toolbox                       Mask BET, Orientation As stored, …    6.0 GB  planned                       │
+│   inv.qsm-rts_bf-vsharp                  QSM inversion RTS, BG removal V-SHARP               3.2 GB  planned         │
+│ ⚑ inv.qsm-rts_bf-pdf                     QSM inversion RTS, BG removal PDF                   4.8 GB  planned         │
+│   inv.qsm-tv_bf-vsharp                   QSM inversion TV-ADMM, BG removal V-SHARP           3.2 GB  planned         │
+│ ✗ inv.qsm-tv_bf-pdf                      QSM inversion TV-ADMM, BG removal PDF               4.8 GB  excluded        │
+│ ⚑ inv.medi-toolbox                       MEDI toolbox (8 settings changed)                   6.0 GB  planned         │
 │                                                                                                                      │
 │   4 variant(s) to run · est. peak 6.0 GB · s saves the sweep · F5 runs all                                           │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
-│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -97,4 +97,4 @@
 ┌ Command preview ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │qsmxt run <bids_dir> --sweep-file /sweeps/inv.toml                                                                    │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
- 1-6:Tabs  ↑↓:Navigate  Enter:Edit  a:Add axis  +:Add pipeline  s/S:Save/Save as  F5:Run  q:Quit
+ 1-6:Tabs  ↑↓:Navigate  Enter:Edit  a:Add axis  s/S:Save/Save as  F5:Run  q:Quit
