@@ -56,6 +56,9 @@ pub enum Command {
         #[command(subcommand)]
         command: SweepCommand,
     },
+    /// Compare a dataset's variants side by side: their statistics and reference tables stacked,
+    /// and a report with a dot plot per structure and a slice of every map
+    Compare(CompareArgs),
     /// Validate BIDS dataset structure for QSM processing
     Validate(ValidateArgs),
     /// Convert a DICOM directory to BIDS using automatic series classification
