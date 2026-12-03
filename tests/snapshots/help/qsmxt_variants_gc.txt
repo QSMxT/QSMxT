@@ -1,0 +1,14 @@
+Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
+
+Usage: qsmxt variants gc [OPTIONS] <DIR>
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+Options:
+      --dry
+          Say what would be removed, and remove nothing
+
+  -h, --help
+          Print help
