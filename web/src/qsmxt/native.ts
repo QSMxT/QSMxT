@@ -95,9 +95,14 @@ export class NativeLink {
       ws.onmessage = (e) => this.message(JSON.parse(String(e.data)) as Record<string, unknown>);
       ws.onclose = () => {
         this.onState?.(false);
+        // Every request so far fails, so none of them may still go when the connection is back
+        // (the caller has been told: a Run would otherwise start unseen). Requests made from now
+        // wait for it.
         for (const [, p] of this.pending) p.reject(new Error("the connection to qsmxt web was lost"));
         this.pending.clear();
-        setTimeout(() => void this.connect().then(() => Promise.all([this.resync(), this.reattach()])).then(() => this.findJobs()), this.retry);
+        this.queued.length = 0;
+        setTimeout(() => void this.connect().then(() => Promise.all([this.resync(), this.reattach()])).then(() => this.findJobs())
+          .catch((error) => console.warn("qsmxt web: catching up after reconnecting failed", error)), this.retry);
         this.retry = Math.min(10_000, this.retry * 2);
         resolve();
       };

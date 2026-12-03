@@ -4,7 +4,7 @@
  * written, shown in a NiiVue viewer that follows the run, and at the end a summary with the
  * methods text QSMxT wrote.
  */
-import { DatasetView } from "./datasetview.ts";
+import { DatasetView, tableUi } from "./datasetview.ts";
 import { ask, askText } from "../app/ui.ts";
 import { quote } from "./guide.ts";
 import type { Candidate } from "./compare.ts";
@@ -227,6 +227,8 @@ export interface RunViewHost {
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
   /** Each event this (followed) run handles, passed on (to its Dataset tab, which follows it too). */
   mirror?(event: RunEvent): void;
+  /** Never shown (its Dataset tab shows the run): it keeps the run's state, reads no images. */
+  offscreen?: boolean;
   /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
   quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
   /** `qsmxt <args>` quietly, uncached (a command that changes something). */
@@ -406,6 +408,8 @@ export class RunView implements View {
   /** The Data view's table under the grid (its rows filter, sort and select the tiles). */
   private table: DatasetView | undefined;
   private tableSig = "";
+  /** The runs table's state (selection, ticks, filters, sort), kept across tables. */
+  private readonly tableUi = tableUi();
   /** The runs the table shows (in its order), and those selected in it. */
   private tableRuns: string[] | undefined;
   /** The runs chosen in the table (its selection is the one truth), and those the view shows. */
@@ -864,6 +868,11 @@ export class RunView implements View {
     return this.viewer.niivue;
   }
 
+  /** Never shown (a run followed in its Dataset tab): disposed when its run ends. */
+  get offscreen(): boolean {
+    return !!this.host.offscreen;
+  }
+
   /** The output shown (or picked last). */
   get current(): Output | undefined {
     return this.base ?? this.selectedOutput;
@@ -938,7 +947,7 @@ export class RunView implements View {
           }
         }
         // Following the run: its step's newest image, now that the step (and its files) is done.
-        const done = this.following ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && o.source === source && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
+        const done = this.following && !this.host.offscreen ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && o.source === source && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
         if (done) this.show(done, true);
         break;
       }
@@ -1588,7 +1597,10 @@ export class RunView implements View {
         Status: !has ? "—" : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
       };
     };
+    // The old table goes (its observers); what it remembered (selection, ticks, filters) stays.
+    this.table?.dispose();
     this.table = new DatasetView({
+      ui: this.tableUi,
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
       extra: {
         columns: ["Status", "Run time", "Peak memory"], values,
@@ -1711,23 +1723,40 @@ export class RunView implements View {
 
   // A run of this dataset followed inside its Dataset tab (main.ts): its reconstruction(s) live.
 
-  /** The results folders a run going now writes (followed through handleLive). */
-  private readonly liveParts = new Set<string>();
-  /** That run's Show log and Stop. */
-  private liveControls: { showLog?(): void; stop?(): void } | undefined;
+  /**
+   * The runs going now on this dataset, followed here (through handleLive), by run id: the
+   * results folders each writes, its runs (`--include`'s), its Show log and Stop. Several at once
+   * (two jobs on one dataset): each ends on its own.
+   */
+  private readonly liveRuns = new Map<string, { derivs: Set<string>; runs: Set<string>; controls: { showLog?(): void; stop?(): void } }>();
+
+  /** The results folders any run going now writes. */
+  private get liveParts(): Set<string> {
+    return new Set([...this.liveRuns.values()].flatMap((r) => [...r.derivs]));
+  }
+
+  /** The runs of the runs going now. */
+  private get liveRunKeys(): Set<string> {
+    return new Set([...this.liveRuns.values()].flatMap((r) => [...r.runs]));
+  }
+
+  /** The newest run's Show log and Stop. */
+  private get liveControls(): { showLog?(): void; stop?(): void } | undefined {
+    return [...this.liveRuns.values()].pop()?.controls;
+  }
   private switchTableTab: ((which: "metadata" | "processing") => void) | undefined;
   private overviewTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** Whether a run of this dataset is being followed here. */
   isLive(): boolean {
-    return this.liveParts.size > 0;
+    return this.liveRuns.size > 0 || (!this.state.saved && !this.state.finished);
   }
 
   /**
    * A run of this dataset started (`run_started`): its reconstruction (or a sweep's, each) followed
    * here, live, beside the others; its runs' earlier results there make way for the new ones.
    */
-  attachLive(start: RunEvent, controls: { showLog?(): void; stop?(): void }): void {
+  attachLive(runId: string, start: RunEvent, controls: { showLog?(): void; stop?(): void }): void {
     const s = this.state;
     s.sources ??= [];
     const runs = (start.runs as string[]) ?? [];
@@ -1738,6 +1767,8 @@ export class RunView implements View {
     const variants = (sweep?.length ? sweep : [{ slug: "", name: named ?? "QSMxT defaults", output_dir: outputDir, plans: start.plans as Record<string, PlannedStep[]> | undefined }])
       .map((v) => ({ ...v, name: variantName(this.host.vfs, v.output_dir) ?? v.name }));
     const keep = (x: { run: string }) => !runs.includes(x.run);
+    const mine = { derivs: new Set<string>(), runs: new Set(runs), controls };
+    this.liveRuns.set(runId, mine);
     for (const v of variants) {
       const deriv = v.output_dir;
       const src = s.sources.find((x) => x.deriv === deriv);
@@ -1752,11 +1783,9 @@ export class RunView implements View {
       else s.sources.push({ deriv, name: v.name, state: part });
       s.steps = s.steps.filter((x) => !(this.srcOf(x) === deriv && runs.includes(x.run)));
       s.outputs = s.outputs.filter((o) => !(this.srcOf(o) === deriv && runs.includes(o.run)));
-      this.liveParts.add(deriv);
+      mine.derivs.add(deriv);
     }
     for (const r of runs) if (!s.runs.includes(r)) s.runs.push(r);
-    this.liveRunKeys = new Set(runs);
-    this.liveControls = controls;
     this.following = true;
     this.followBox.checked = true;
     this.setActive(variants[0].output_dir);
@@ -1769,16 +1798,15 @@ export class RunView implements View {
     if (this.tab === "overview") this.renderOverview();
   }
 
-  /** The runs of the run followed here (`--include`'s), while it goes. */
-  private liveRunKeys = new Set<string>();
-
-  /** An event of the run followed here (through its own view's `mirror`). */
-  handleLive(event: RunEvent): void {
-    if (!this.liveParts.size) return;
+  /** An event of run `runId` followed here (through its own view's `mirror`). */
+  handleLive(runId: string, event: RunEvent): void {
+    const mine = this.liveRuns.get(runId);
+    if (!mine) return;
     const s = this.state;
     if (event.event === "run_started") return;
     if (event.event === "run_finished") {
-      const ended = [...this.liveParts];
+      // That run's folders end; another run going on the dataset goes on.
+      const ended = [...mine.derivs];
       for (const deriv of ended) {
         const part = s.sources?.find((x) => x.deriv === deriv)?.state;
         if (!part) continue;
@@ -1786,9 +1814,8 @@ export class RunView implements View {
         for (const step of part.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
       }
       for (const step of s.steps) if (step.seconds === undefined && ended.includes(this.srcOf(step))) Object.assign(step, { failed: true, seconds: 0 });
-      this.liveParts.clear();
-      this.liveRunKeys = new Set();
-      this.liveControls = undefined;
+      this.liveRuns.delete(runId);
+      if (!this.liveRuns.size) this.table?.restrictTo(undefined);
       this.renderHead();
       this.renderSteps();
       this.renderShowing();
@@ -1798,7 +1825,7 @@ export class RunView implements View {
       return;
     }
     // The run's own events without a folder (a plain run's warnings): its one reconstruction's.
-    const e = typeof event.output_dir !== "string" && this.liveParts.size === 1 ? { ...event, output_dir: [...this.liveParts][0] } : event;
+    const e = typeof event.output_dir !== "string" && mine.derivs.size === 1 ? { ...event, output_dir: [...mine.derivs][0] } : event;
     this.handle(e);
     if (this.tab === "overview" && (event.event === "run_done" || event.event === "step_finished") && this.overviewTimer === undefined) {
       this.overviewTimer = setTimeout(() => {

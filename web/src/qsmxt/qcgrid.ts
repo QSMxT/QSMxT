@@ -520,25 +520,28 @@ export class QcGrid implements View {
   }
 
   private drawVisible(): void {
+    const key = JSON.stringify([this.settings, this.columns, [...this.windows]]);
     for (const tile of this.visible) {
-      const key = JSON.stringify([this.settings, this.columns, [...this.windows]]);
       if (this.drawn.get(tile) === key) continue;
       this.drawn.set(tile, key);
       // Slices cut on the server: a few at once (it cuts them in parallel); else one at a time.
-      if (this.host.slice) this.pool(() => this.draw(tile));
-      else this.queue = this.queue.then(() => this.draw(tile)).catch(() => undefined);
+      // A draw that is no longer the tile's latest paints nothing (scrubbing the slider).
+      if (this.host.slice) this.pool(tile, () => this.draw(tile, key));
+      else this.queue = this.queue.then(() => this.draw(tile, key)).catch(() => undefined);
     }
   }
 
   private running = 0;
-  private readonly waiting: (() => Promise<void>)[] = [];
+  private readonly waiting: { tile: HTMLElement; job: () => Promise<void> }[] = [];
 
-  /** Runs `job` when fewer than four are running. */
-  private pool(job: () => Promise<void>): void {
-    this.waiting.push(job);
+  /** Runs `job` when fewer than four are running; a tile's job still waiting gives way to its newer one. */
+  private pool(tile: HTMLElement, job: () => Promise<void>): void {
+    const old = this.waiting.findIndex((w) => w.tile === tile);
+    if (old >= 0) this.waiting.splice(old, 1);
+    this.waiting.push({ tile, job });
     const next = () => {
       while (this.running < 4 && this.waiting.length) {
-        const j = this.waiting.shift()!;
+        const j = this.waiting.shift()!.job;
         this.running++;
         void j().catch(() => undefined).finally(() => {
           this.running--;
@@ -599,10 +602,11 @@ export class QcGrid implements View {
       ?? this.state.outputs.filter((o) => o.run === run && o.kind === "mask").pop();
   }
 
-  private async draw(tile: HTMLElement): Promise<void> {
+  private async draw(tile: HTMLElement, key: string): Promise<void> {
     // One tile a frame: the page stays responsive while many draw.
     await new Promise((r) => requestAnimationFrame(r));
-    if (!tile.isConnected) return;
+    const current = () => tile.isConnected && this.drawn.get(tile) === key;
+    if (!current()) return;
     const run = tile.dataset.run!;
     const cols = this.columns;
     tile.classList.add("loading");
@@ -611,7 +615,7 @@ export class QcGrid implements View {
         const col = cols[Number(frame.dataset.col ?? 0)];
         const canvas = frame.querySelector<HTMLCanvasElement>("canvas");
         if (!col || !canvas) continue;
-        const again = this.host.slice ? await this.drawNative(canvas, run, col) : await this.drawHere(canvas, run, col);
+        const again = this.host.slice ? await this.drawNative(canvas, run, col, current) : await this.drawHere(canvas, run, col, current);
         if (again) return;
       }
     } finally {
@@ -636,7 +640,7 @@ export class QcGrid implements View {
   }
 
   /** A frame from the image's bytes (no whole volume); the mask read whole (small). */
-  private async drawHere(canvas: HTMLCanvasElement, run: string, col: Column): Promise<boolean> {
+  private async drawHere(canvas: HTMLCanvasElement, run: string, col: Column, current: () => boolean): Promise<boolean> {
     const chi = await this.header(this.shownOutput(run, col)?.path);
     if (!chi) return false;
     const { plane, fraction, outline } = this.settings;
@@ -646,19 +650,22 @@ export class QcGrid implements View {
     this.windowOf(col.label);
     if (this.autoFrom(col, tile_.slice.values)) return true;
     const [min, max] = this.windowOf(col.label);
+    if (!current()) return false;
     paintTile(canvas, tile_, min, max, outline && mask ? sliceAt(mask, plane, tile_.index).values : undefined);
     return false;
   }
 
   /** A frame from a slice cut on the server (qsmxt web): only that slice is fetched and kept. */
-  private async drawNative(canvas: HTMLCanvasElement, run: string, col: Column): Promise<boolean> {
+  private async drawNative(canvas: HTMLCanvasElement, run: string, col: Column, current: () => boolean): Promise<boolean> {
     const output = this.shownOutput(run, col);
     if (!output) return false;
     const { plane, fraction, outline } = this.settings;
     const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
+    if (!current()) return false;
     this.windowOf(col.label);
     if (this.autoFrom(col, t.slice.values)) return true;
     const [min, max] = this.windowOf(col.label);
+    if (!current()) return false;
     paintTile(canvas, t, min, max, outline ? t.mask : undefined);
     return false;
   }

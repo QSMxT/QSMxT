@@ -28,7 +28,23 @@ import type { FileNode, Vfs } from "./vfs.ts";
 type Run = ValidateReport["runs"][number];
 type Content = "first" | "last" | "phase" | "combined";
 
+/** A runs table's state kept across tables (its host's): see DatasetView.ui. */
+export interface TableUi {
+  picked: Selection;
+  ticked: Set<string>;
+  columnFilters: Map<string, string>;
+  shownColumns: Map<string, boolean>;
+  sort: { column: string; up: boolean };
+  filter: string;
+}
+
+export function tableUi(): TableUi {
+  return { picked: new Selection(), ticked: new Set(), columnFilters: new Map(), shownColumns: new Map(), sort: { column: "Subject", up: true }, filter: "" };
+}
+
 export interface DatasetViewHost {
+  /** The table's state, kept by the host across tables (else its own). */
+  ui?: TableUi;
   vfs: Vfs;
   /** Opens run `run`'s results (`deriv`: its results folder). */
   viewResults(deriv: string, run?: string): void;
@@ -229,8 +245,21 @@ export class DatasetView implements View {
   private tab: "grid" | "table" = "grid";
   private selected: string | undefined;
   private rows: Row[] = [];
-  private sort: { column: string; up: boolean } = { column: "Subject", up: true };
-  private filter = "";
+  /** What the table remembers (the rows chosen and ticked, filters, sort, columns): its host's,
+   * so a table made again (its results changed) keeps them. */
+  private readonly ui: TableUi;
+  private get sort(): { column: string; up: boolean } {
+    return this.ui.sort;
+  }
+  private set sort(v: { column: string; up: boolean }) {
+    this.ui.sort = v;
+  }
+  private get filter(): string {
+    return this.ui.filter;
+  }
+  private set filter(v: string) {
+    this.ui.filter = v;
+  }
   private readonly volumes = new Map<string, Volume | null>();
   private observer: IntersectionObserver | undefined;
   private queue: Promise<void> = Promise.resolve();
@@ -240,6 +269,7 @@ export class DatasetView implements View {
   private viewer: ReturnType<typeof layeredView> | undefined;
 
   constructor(private readonly host: DatasetViewHost, readonly bids: string, private readonly report: ValidateReport, run?: string) {
+    this.ui = host.ui ?? tableUi();
     try {
       const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { content?: Content } | null;
       if (saved?.content) this.content = saved.content;
@@ -655,11 +685,17 @@ export class DatasetView implements View {
   }
 
   /** The rows chosen (selection.ts): the one list the results view's tiles and viewers follow. */
-  private readonly picked = new Selection();
+  private get picked(): Selection {
+    return this.ui.picked;
+  }
   /** Each column's filter ("> 0.1", "< 3", or text). */
-  private readonly columnFilters = new Map<string, string>();
+  private get columnFilters(): Map<string, string> {
+    return this.ui.columnFilters;
+  }
   /** Columns shown or hidden by hand (else: hidden when empty for every run). */
-  private readonly shownColumns = new Map<string, boolean>();
+  private get shownColumns(): Map<string, boolean> {
+    return this.ui.shownColumns;
+  }
   private tbody: HTMLTableSectionElement | undefined;
   private shownKeys: string[] = [];
 
@@ -740,7 +776,9 @@ export class DatasetView implements View {
   }
 
   /** The runs ticked (to run a pipeline on): apart from the selection that drives the viewer. */
-  private readonly ticked = new Set<string>();
+  private get ticked(): Set<string> {
+    return this.ui.ticked;
+  }
 
   /** The ticked runs the filters show. */
   get tickedRuns(): string[] {

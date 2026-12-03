@@ -5,7 +5,7 @@
  * `<prefix>_runrecord.json` (the steps' names); the outputs' names and kinds follow from their
  * BIDS file names, as `qsmxt run` names them in its events.
  */
-import { datasetOf, resultsSources, variantName } from "./datamodel.ts";
+import { datasetOf, folderRunning, resultsSources, variantName } from "./datamodel.ts";
 import type { Output, RunState } from "./runview.ts";
 import { describe } from "./outputs.ts";
 import { workflowDir } from "./resources.ts";
@@ -36,14 +36,9 @@ export function resultsFromDisk(vfs: Vfs, deriv: string, running?: (deriv: strin
   const state: RunState = { bidsDir: datasetOf(deriv), outputDir: deriv, runs: [], steps: [], outputs: [], warnings: [], variant: variantName(vfs, deriv) };
   // A variant's `variant.json` says "running" from its start: it is, while its run is going
   // (a run here, or its files written in the last two minutes); else it was interrupted.
+  // One rule with the Welcome cards and the Datasets tab (datamodel.ts folderRunning).
   const said = json<{ status?: string }>(vfs, `${deriv}/variant.json`)?.status === "running";
-  let recent = false;
-  if (said && !running?.(deriv)) {
-    try {
-      for (const [, node] of vfs.walk(`${deriv}/workflow`)) if (Date.now() - node.mtime < 120_000) recent = true;
-    } catch {}
-  }
-  const live = said && (running?.(deriv) || recent);
+  const live = !!running?.(deriv) || folderRunning(vfs, deriv);
   for (const file of states) {
     const ps = json<PipelineState>(vfs, file);
     if (!ps?.completed_steps || !ps.run_key) continue;

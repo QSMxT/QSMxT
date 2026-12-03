@@ -78,10 +78,32 @@ export function resultsSources(vfs: Vfs, bids: string): ResultsSource[] {
  * changed in the last two minutes. Its unfinished runs are then running, not failed.
  */
 export function writingNow(vfs: Vfs, deriv: string): boolean {
+  if (runningProbe(deriv)) return true;
   try {
     for (const [, node] of vfs.walk(`${deriv}/workflow`)) if (Date.now() - node.mtime < 120_000) return true;
   } catch {}
   return false;
+}
+
+/** The page's own knowledge of runs going (main.ts: the runs it follows), by results folder. */
+let runningProbe: (deriv: string) => boolean = () => false;
+export function setRunningProbe(probe: (deriv: string) => boolean): void {
+  runningProbe = probe;
+}
+
+/**
+ * Whether a results folder's unfinished runs are running now (else they failed or were stopped):
+ * a run the page follows writes there, or (a variant recorded as running, or the plain folder,
+ * which records nothing) its files changed in the last two minutes. One rule for every list.
+ */
+export function folderRunning(vfs: Vfs, deriv: string): boolean {
+  if (runningProbe(deriv)) return true;
+  let status: string | undefined;
+  try {
+    status = (JSON.parse(new TextDecoder().decode(vfs.readFile(`${deriv}/variant.json`))) as { status?: string }).status;
+  } catch {}
+  const plain = !variantOf(deriv);
+  return (plain || status === "running") && writingNow(vfs, deriv);
 }
 
 /** A reconstruction's runs in a few words: "4/4 ✓", "2/4 · running", "0/4 · 2 ✗". */
@@ -89,7 +111,7 @@ export function reconProgress(vfs: Vfs, deriv: string, total: number): { text: s
   const res = runResults(vfs, deriv);
   const ok = [...res.values()].filter((x) => x === "done").length;
   const pending = [...res.values()].filter((x) => x === "failed").length;
-  const running = pending > 0 && writingNow(vfs, deriv);
+  const running = pending > 0 && folderRunning(vfs, deriv);
   const failed = running ? 0 : pending;
   const n = total || res.size;
   const text = `${ok}/${n}${running ? " · running" : failed ? ` · ${failed} ✗` : ok === n && n ? " ✓" : ""}`;

@@ -3,7 +3,7 @@
  * threads), in an xterm.js terminal, with the files at /data in an explorer and NiiVue tabs, all
  * in a docking layout (dock.ts).
  */
-import { datasetOf, resultsSources, variantName, variantOf } from "./datamodel.ts";
+import { datasetOf, resultsSources, variantName, variantOf, setRunningProbe } from "./datamodel.ts";
 import { setRealRoot, shownPaths } from "../app/paths.ts";
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ILink } from "@xterm/xterm";
@@ -1267,6 +1267,8 @@ recogniser.onUpdate(() => refreshSoon(50));
 // A run, from its events: a tab that follows it, and the header's activity indicator.
 // Each process's run has its own follower, so runs in the main terminal and in job tabs keep apart.
 let runView: RunView | undefined;
+/** Each followed run's id (its Dataset tab keeps several apart). */
+let liveRunIds = 0;
 let runCount = 0;
 let lastRunPanel = "";
 /** The runs going now, with their tabs. */
@@ -1279,6 +1281,8 @@ function runChanged(view: RunView): void {
   welcome.refresh();
   if (!panel || !view.state.finished) return;
   liveRuns.delete(view);
+  // A run followed in its Dataset tab: its unseen view goes (its key listener, its state).
+  if (view.offscreen) setTimeout(() => view.dispose(), 0);
   const s = view.state;
   const f = view.state.finished;
   const name = s.bidsDir.replace(/^\/data\/?/, "") || "the dataset";
@@ -1339,12 +1343,13 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
           }
         }
         const host = dataset && dataset.state.saved ? dataset : undefined;
+        const runId = `run-${++liveRunIds}`;
         const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created), showLog, ...(stop ? { stop } : {}),
-          ...(host ? { mirror: (e: RunEvent) => host.handleLive(e) } : {}) }, event);
+          ...(host ? { mirror: (e: RunEvent) => host.handleLive(runId, e), offscreen: true } : {}) }, event);
         if (host) {
           lastRunPanel = `dataset:${bids}`;
           liveRuns.set(created, lastRunPanel);
-          host.attachLive(event, { showLog, ...(stop ? { stop } : {}) });
+          host.attachLive(runId, event, { showLog, ...(stop ? { stop } : {}) });
           dock.focus(lastRunPanel);
           dock.logBelow(logTab, lastRunPanel);
           activity.update();
@@ -1353,7 +1358,10 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
         // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
         lastRunPanel = bids ? `dataset:${bids}` : `run:${++runCount}`;
         runCount += bids ? 1 : 0;
-        if (dock.has(lastRunPanel)) dock.close(lastRunPanel);
+        // A tab whose run still goes is never closed: this run gets a tab of its own.
+        const busy = [...liveRuns.entries()].some(([v, panel]) => panel === lastRunPanel && v !== created && !v.state.finished);
+        if (busy) lastRunPanel = `run:${++runCount}`;
+        else if (dock.has(lastRunPanel)) dock.close(lastRunPanel);
         liveRuns.set(created, lastRunPanel);
         if (bids) {
           openDatasets.set(bids, new WeakRef(created));
@@ -1371,17 +1379,24 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
 }
 
 /** After a process ends: the explorer, and the NIfTI files it wrote when no run tab shows them. */
+// What the page knows of runs going: the folders of the runs it follows, for every list's status.
+setRunningProbe((deriv) => [...liveRuns.keys()].some((v) => !v.state.finished && (v.state.outputDir === deriv || !!v.state.sources?.some((x) => x.deriv === deriv))));
+
+/** Each run process's own run view (its follower's), for its memory samples and peak. */
+const processViews = new WeakMap<WasiProcess, RunView>();
+
 function afterExit(process: WasiProcess, emitted: boolean): void {
   void explorer.refresh();
   // A linked folder gets the results now, not after the usual wait.
   void linked.flush();
   datasets.soon();
   // A run in one process: what it took, beside its estimate (kept for calibrating the estimate).
-  if (emitted && runView && !runView.state.saved && runView.state.finished) {
-    const split = runView.state.peaks && Object.keys(runView.state.peaks).length > 0;
-    if (!split) runView.recordPeak(process.memoryBytes);
+  const own = processViews.get(process);
+  if (emitted && own && !own.state.saved && own.state.finished) {
+    const split = own.state.peaks && Object.keys(own.state.peaks).length > 0;
+    if (!split) own.recordPeak(process.memoryBytes);
     const record = ((window as unknown as { qsmxtPeaks?: unknown[] }).qsmxtPeaks ??= []);
-    record.push({ runs: runView.state.runs, estimate: runView.state.memory, peak: process.memoryBytes });
+    record.push({ runs: own.state.runs, estimate: own.state.memory, peak: process.memoryBytes });
   }
   if (emitted) return;
   const outputs = newNifti(process.started);
@@ -1403,17 +1418,25 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
   let runs: string[] = [];
   const at = args.indexOf("--include");
   if (args[0] === "run" && at >= 0) runs = args.slice(at + 1, args.findIndex((a, i) => i > at && a.startsWith("--")) >>> 0);
+  // This process's run view (made by its follower on its run_started): its samples and peak
+  // are its own, whatever other runs start meanwhile.
+  let mine: RunView | undefined;
   const followed = (json: string) => {
-    if (!runs.length && json.includes('"run_started"')) {
+    const started = json.includes('"run_started"');
+    if (!runs.length && started) {
       try {
         runs = (JSON.parse(json) as { runs?: string[] }).runs ?? [];
       } catch {}
     }
     event(json);
+    if (started && !mine) {
+      mine = runView;
+      if (mine) processViews.set(process, mine);
+    }
   };
   const process = newProcess({ module: module!, args: ["qsmxt", ...args], env: { ...environment(), PWD: cwd }, cwd, vfs, host: { ...host, event: followed }, output, size, pty: true });
   if (args[0] === "run" && !(args.includes("--dry") || args.includes("--dry-run"))) {
-    sampleProcess(vfs, () => process.memoryBytes, process.exited, () => runView?.state, () => runs);
+    sampleProcess(vfs, () => process.memoryBytes, process.exited, () => mine?.state, () => runs);
     // What the run reads stays in memory while it goes (vfs.ts hold).
     const release = vfs.hold();
     void process.exited.then(release);
