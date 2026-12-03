@@ -123,7 +123,8 @@ A named `--use-custom-*` derivative that is missing for a run counts as asked fo
 ## Bringing your own inputs
 
 QSMxT will use maps produced by other tools from `<bids>/derivatives/<TOOL>/`,
-following the same `sub-*/[ses-*/]anat/` layout:
+following the same `sub-*/[ses-*/]anat/` layout. With `*` as the tool, every folder
+under `derivatives/` is searched except QSMxT's own (`qsmxt`, `qsmxt-variants`):
 
 | Option | Supplies | Filename |
 | --- | --- | --- |
