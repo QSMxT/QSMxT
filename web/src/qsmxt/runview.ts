@@ -1731,7 +1731,8 @@ export class RunView implements View {
       this.renderSteps();
       this.renderShowing();
       // Read back from disk once its last files have arrived: its records, as any results'.
-      setTimeout(() => this.reloadSources(ended), 1500);
+      const why = event.stopped ? (String(event.error ?? "") === "Stopped by you" ? "Stopped by you" : "It stopped") : undefined;
+      setTimeout(() => this.reloadSources(ended, why), 1500);
       return;
     }
     // The run's own events without a folder (a plain run's warnings): its one reconstruction's.
@@ -1746,12 +1747,15 @@ export class RunView implements View {
   }
 
   /** Reconstructions `derivs` read again from disk (after a run followed here ended). */
-  private reloadSources(derivs: string[]): void {
+  private reloadSources(derivs: string[], stopped?: string): void {
     const s = this.state;
     for (const deriv of derivs) {
       const src = s.sources?.find((x) => x.deriv === deriv);
       const fresh = resultsFromDisk(this.host.vfs, deriv);
       if (!src || !fresh) continue;
+      // The run has ended: its unfinished runs are not running any more (whatever the files' times say).
+      for (const r of fresh.running ?? []) (fresh.done ??= {})[r] = { ok: false, error: stopped ?? "It did not finish" };
+      fresh.running = undefined;
       src.state = { ...fresh, saved: true, variant: src.name };
       s.steps = s.steps.filter((x) => this.srcOf(x) !== deriv).concat(fresh.steps.map((x) => ({ ...x, source: deriv })));
       s.outputs = s.outputs.filter((o) => this.srcOf(o) !== deriv).concat(fresh.outputs.map((o) => ({ ...o, source: deriv })));
