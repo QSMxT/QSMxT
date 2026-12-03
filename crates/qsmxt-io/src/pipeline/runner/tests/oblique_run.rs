@@ -712,6 +712,13 @@ fn a_new_obliquity_threshold_is_honoured_on_a_rerun() {
 fn the_phase_steps_leave_the_acquired_grid_echoes_in_files() {
     let dir = tempfile::tempdir().unwrap();
     let run = oblique_run(dir.path(), "a", 2);
+    // In a scanner's units, so that phase scaling has something to do (the fixture's phase is in
+    // radians, which the load step finds, and phase scaling is skipped).
+    for echo in &run.echoes {
+        let nii = io::read_nifti_file(&echo.phase_nifti).unwrap();
+        let units: Vec<f64> = nii.data.iter().map(|v| (v * 1000.0).round()).collect();
+        io::save_nifti_to_file(&echo.phase_nifti, &units, nii.dims, nii.voxel_size, &nii.affine).unwrap();
+    }
     let output = DerivativeOutputs::new(&dir.path().join("out"));
     let mut config = resampling_config();
     config.pipeline.tukey_window = 0.2;

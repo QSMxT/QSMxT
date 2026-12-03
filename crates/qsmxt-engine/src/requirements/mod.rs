@@ -669,6 +669,7 @@ mod tests {
             custom_r2prime: false,
             manufacturer: None,
             readout_polarity: None,
+            phase_in_radians: None,
         }
     }
 

@@ -467,7 +467,7 @@ fn niftis_with_mtime(dir: &std::path::Path) -> Vec<(PathBuf, std::time::SystemTi
 }
 
 /// `--clean-intermediates` deleted published outputs recorded under a non-final step (the
-/// combined `rec-mcpc3ds` echoes, under `scale_phase`) and the state file, so the next run
+/// combined `rec-mcpc3ds` echoes, then under `scale_phase`, now `combine_coils`) and the state file, so the next run
 /// recomputed everything (#271). Now it removes only `workflow/` images, keeps the state, and
 /// an immediate re-run with the same configuration recomputes nothing.
 #[test]

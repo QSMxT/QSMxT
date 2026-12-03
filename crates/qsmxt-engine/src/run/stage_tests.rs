@@ -12,6 +12,7 @@ use crate::store::{Contrast, Header, MemoryStore};
 #[test]
 fn the_tukey_window_reaches_every_echo_before_the_other_steps() {
     let (facts, mut store) = phantom();
+    in_scanner_units(&mut store);
     let acquired: Vec<(Vec<f64>, Vec<f64>)> = (1..=TES.len()).map(|e| {
         let get = |i: Item| match store.get(&i) { Some(VolumeData::Real(v)) => v.clone(), _ => panic!() };
         (get(Item::AcquiredMagnitude(e)), get(Item::AcquiredPhase(e)))
@@ -20,7 +21,7 @@ fn the_tukey_window_reaches_every_echo_before_the_other_steps() {
     c.pipeline.do_qsm = false;
     c.pipeline.do_r2starmap = true;
     assert!(run_once(&c, &facts, &mut store).computed.iter().any(|s| s == "scale_phase"));
-    assert_eq!(store.get(&Item::Magnitude(2)), store.get(&Item::AcquiredMagnitude(2)), "off: as acquired");
+    assert!(!store.has(&Item::Magnitude(2)), "off: the magnitude as acquired is read where it is");
 
     c.pipeline.tukey_window = 0.4;
     let on = run_once(&c, &facts, &mut store).computed;
@@ -54,6 +55,7 @@ fn a_windowed_resampled_run_gives_the_echoes_the_single_step_gave() {
     let affine = [1.0, 0.0, 0.0, 0.0, 0.0, cos, -sin, 0.0, 0.0, sin, cos, 0.0, 0.0, 0.0, 0.0, 1.0];
     for tukey in [0.0, 0.3] {
         let (facts, mut store) = phantom_on(affine);
+        in_scanner_units(&mut store);
         let acquired: Vec<(Vec<f64>, Vec<f64>)> = (1..=TES.len()).map(|e| {
             let get = |i: Item| match store.get(&i) { Some(VolumeData::Real(v)) => v.clone(), _ => panic!() };
             (get(Item::AcquiredMagnitude(e)), get(Item::AcquiredPhase(e)))
@@ -90,7 +92,8 @@ fn a_windowed_resampled_run_gives_the_echoes_the_single_step_gave() {
             let between = if tukey > 0.0 { Item::WindowedPhase(e) } else { Item::ScaledPhase(e) };
             assert_eq!(store.geometry(&between).cloned(), acquired_grid, "{between:?}");
         }
-        assert!(!store.has(&Item::ScaledMagnitude(1)), "the magnitude given is read where it is");
+        let scaled = &store.recorded().steps["scale_phase"].1;
+        assert!(scaled.iter().all(|k| k.starts_with("ScaledPhase(")), "the magnitude given is read where it is: {scaled:?}");
     }
 }
 
@@ -104,18 +107,57 @@ fn a_run_that_is_not_resampled_skips_the_resampling() {
     c.pipeline.do_qsm = false;
     c.pipeline.do_r2starmap = true;
     let (facts, mut cannot) = phantom();
+    in_scanner_units(&mut cannot);
     run_once(&c, &facts, &mut cannot);
     c.pipeline.axial_resampling = true;
     let (facts, mut can) = phantom();
+    in_scanner_units(&mut can);
     let plan = crate::plan::plan(&c, &facts);
     assert!(plan.has(Stage::ResampleAxial));
     let record = run(&plan, &c, &facts, &mut can, &mut ()).unwrap();
     assert_eq!(record.step("resample_axial").map(|s| s.state), Some(StepState::Skipped));
     assert_eq!(record.resampled, Some(false));
     assert_eq!(held(&can), held(&cannot));
-    assert_eq!(can.get(&Item::Magnitude(2)), can.get(&Item::AcquiredMagnitude(2)), "kept as given");
+    assert!(can.has(&Item::Phase(1)) && !can.has(&Item::Magnitude(2)), "the magnitude given is read where it is");
     assert!(!can.has(&Item::ScaledPhase(1)));
     assert_eq!(can.recorded_keys().get("scale_phase"), cannot.recorded_keys().get("scale_phase"));
+}
+
+/// Phase given in radians is not rescaled: the load step finds it so, phase scaling is skipped,
+/// and the steps after it read the phase and the magnitude as given. A front end that knows says
+/// so, and the plan has no phase scaling at all. Phase in a scanner's units is rescaled.
+#[test]
+fn phase_in_radians_is_read_as_given() {
+    let mut c = config();
+    c.pipeline.do_qsm = false;
+    c.pipeline.do_r2starmap = true;
+    let (facts, mut store) = phantom();
+    let plan = crate::plan::plan(&c, &facts);
+    assert!(plan.has(Stage::ScalePhase));
+    let units = |record: &RunRecord| record.step("load").unwrap().decisions.iter()
+        .find(|d| d.topic == Topic::PhaseUnits).map(|d| d.choice);
+    let record = run(&plan, &c, &facts, &mut store, &mut ()).unwrap();
+    assert_eq!(record.step("scale_phase").map(|s| s.state), Some(StepState::Skipped));
+    assert_eq!(units(&record), Some(Choice::Kept));
+    assert!(store.grid().unwrap().phase_in_radians);
+    assert!(!store.has(&Item::Phase(1)) && !store.has(&Item::Magnitude(1)));
+    let reads = store.recorded().reads;
+    for given in [Item::AcquiredPhase(1), Item::AcquiredMagnitude(1)] {
+        assert!(reads.values().any(|r| r.contains(&given.key())), "{given:?} is read: {reads:?}");
+    }
+    // The graph after the run leaves phase scaling out.
+    let after = crate::pipeline_graph::pipeline_graph_after(&plan, &c, &facts, &record);
+    assert!(after.node("scale_phase").is_none() && after.has_edge("load", "mask"));
+
+    let known = ScanFacts { phase_in_radians: Some(true), ..facts.clone() };
+    assert!(!crate::plan::plan(&c, &known).has(Stage::ScalePhase));
+
+    let (facts, mut store) = phantom();
+    in_scanner_units(&mut store);
+    let record = run(&plan, &c, &facts, &mut store, &mut ()).unwrap();
+    assert_eq!(record.step("scale_phase").map(|s| s.state), Some(StepState::Computed));
+    assert_eq!(units(&record), Some(Choice::Rescaled));
+    assert!(store.has(&Item::Phase(1)) && !store.has(&Item::Magnitude(1)));
 }
 
 /// An empty brain mask stops the run at the mask step, computed or supplied (#251); a section
@@ -525,7 +567,7 @@ fn motion_correction_runs_in_memory() {
     let mut config = config();
     config.motion_correction.enabled = true;
     let events = run_once(&config, &facts, &mut store);
-    assert_eq!(events.computed[..5], ["load", "scale_phase", "magnitude", "mask", "motion"]);
+    assert_eq!(events.computed[..4], ["load", "magnitude", "mask", "motion"], "the phantom's phase is in radians");
     assert!(store.get(&Item::CoverageMask).is_some() && store.get(&Item::CorrectedPhase(3)).is_some());
     let report = store.report(&Item::MotionReport).unwrap();
     assert_eq!(report["echoes"].as_array().map(Vec::len), Some(3));
@@ -534,7 +576,7 @@ fn motion_correction_runs_in_memory() {
     config.motion_correction.enabled = false;
     let off = run_once(&config, &facts, &mut store);
     assert!(store.get(&Item::CoverageMask).is_none(), "the coverage mask is not this run's");
-    assert_eq!(off.computed, ["load", "scale_phase", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
+    assert_eq!(off.computed, ["load", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
 }
 
 /// QSMART's vessel magnitude is the mean over every echo: a run missing one echo's magnitude
@@ -716,7 +758,11 @@ fn coils_and_real_imaginary_parts_run_in_memory() {
         for e in 1..=TES.len() {
             let (p, m) = (&phases[e - 1], &mags[e - 1]);
             let weight = |i: usize| 0.5 + (i % N) as f64 / N as f64 * if c == 1 { 1.0 } else { -1.0 } * 0.4;
-            let phase: Vec<f64> = p.iter().map(|&v| (v + offset + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI).collect();
+            // In a scanner's units, so every coil's phase is rescaled first.
+            let phase: Vec<f64> = p.iter().map(|&v| {
+                let wrapped = (v + offset + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
+                (wrapped * 1000.0).round()
+            }).collect();
             coils.insert(Item::CoilPhase(c, e), VolumeData::Real(phase));
             coils.insert(Item::CoilMagnitude(c, e), VolumeData::Real(m.iter().enumerate().map(|(i, &v)| v * weight(i)).collect()));
         }
@@ -725,7 +771,10 @@ fn coils_and_real_imaginary_parts_run_in_memory() {
     f.n_coils = 2;
     let config = config();
     let events = run_once(&config, &f, &mut coils);
-    assert!(events.computed.contains(&"scale_phase".to_string()) && events.computed.contains(&"reference".to_string()));
+    for step in ["scale_phase", "combine_coils", "reference"] {
+        assert!(events.computed.contains(&step.to_string()), "{step}: {:?}", events.computed);
+    }
+    assert!(coils.get(&Item::ScaledCoilPhase(2, 3)).is_some(), "every coil's phase rescaled, for the combination");
     for e in 1..=TES.len() {
         assert!(coils.get(&Item::CombinedEchoPhase(e)).is_some() && coils.get(&Item::Phase(e)).is_some());
     }

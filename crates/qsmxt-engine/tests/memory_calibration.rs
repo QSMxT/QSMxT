@@ -93,6 +93,7 @@ fn facts_on(fx: &Value, echoes: usize, dims: &Value) -> ScanFacts {
         b0_dir: None,
         mese_echo_times: None,
         custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+        phase_in_radians: None,
     }
 }
 

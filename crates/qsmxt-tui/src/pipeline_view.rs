@@ -48,6 +48,7 @@ pub fn typical_scan() -> ScanFacts {
         custom_r2prime: false,
         manufacturer: None,
         readout_polarity: None,
+        phase_in_radians: None,
     }
 }
 

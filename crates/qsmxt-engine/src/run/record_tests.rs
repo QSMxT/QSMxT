@@ -85,13 +85,15 @@ fn a_run_that_decides_nothing_records_its_steps_computed_then_reused() {
     let planned: Vec<String> = plan.steps.iter().map(|s| s.name.clone()).collect();
     assert_eq!(ids, planned, "one record per step of the plan, in its order");
     assert_eq!(states(&first), [
-        ("load", StepState::Computed), ("scale_phase", StepState::Computed), ("magnitude", StepState::Computed),
+        ("load", StepState::Computed), ("scale_phase", StepState::Skipped), ("magnitude", StepState::Computed),
         ("mask", StepState::Computed), ("motion", StepState::Skipped), ("unwrap", StepState::Computed),
         ("bgremove", StepState::Computed), ("invert", StepState::Computed), ("reference", StepState::Computed),
         ("output_space", StepState::Skipped),
     ]);
-    // Motion correction is off and the run is not resampled: the plan already said so.
-    assert!(!first.decided(), "{first:?}");
+    // Motion correction is off and the run is not resampled: the plan already said so. The load
+    // step decides only that the phantom's phase is in radians (so phase scaling is skipped).
+    let decided: Vec<(&str, Topic, Choice)> = first.decisions().map(|(s, d)| (s.id.as_str(), d.topic, d.choice)).collect();
+    assert_eq!(decided, [("load", Topic::PhaseUnits, Choice::Kept)], "{first:?}");
     assert_eq!(first.resampled, Some(false));
 
     let (_, again) = run_recorded(&config, &facts, &mut store);

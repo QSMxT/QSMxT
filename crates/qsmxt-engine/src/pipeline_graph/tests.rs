@@ -3,7 +3,7 @@ use crate::enums::{QsmAlgorithm, QsmReference, QsmartVesselMagnitude, Separation
 use crate::observe::{Observer, StageEvent, VolumeData};
 use crate::plan::tests::facts;
 use crate::run::tests::Recorder;
-use crate::store::{MemoryStore, StageStore};
+use crate::store::MemoryStore;
 
 fn graph(config: &PipelineConfig, facts: &ScanFacts) -> PipelineGraph {
     pipeline_graph(&crate::plan::plan(config, facts), config, facts, None)
@@ -22,6 +22,7 @@ fn grid(resampled: bool) -> RunMetadata {
         dims: f.dims, voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: f.n_echoes, echo_times: f.echo_times,
         b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
         source_geometry: resampled.then_some(((16, 16, 8), affine)), slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     }
 }
 
@@ -259,21 +260,31 @@ fn the_motion_correction_graph() {
 
 #[test]
 fn uncombined_coil_graphs() {
-    // Uncombined coils: the combination's algorithm on the phase-scaling box.
+    // Uncombined coils: every coil's phase rescaled, then the coils combined in a box of their own.
     let mut f = facts();
     f.n_coils = 4;
     let g = graph(&PipelineConfig::default(), &f);
-    assert_eq!(g.node("scale_phase").unwrap().algorithm.as_deref(), Some("mcpc3ds"));
+    assert_eq!(ids(&g)[..4], ["load", "scale_phase", "combine_coils", "inhomog"]);
+    assert_eq!(g.node("combine_coils").unwrap().algorithm.as_deref(), Some("mcpc3ds"));
+    assert!(g.node("scale_phase").unwrap().algorithm.is_none());
     assert_eq!(g.node("load").unwrap().writes.len(), 4 * 5 * 2);
-    assert!(g.has_edge("scale_phase", "inhomog"), "the combination makes the magnitude");
-    assert!(g.node("scale_phase").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
+    assert_eq!(g.node("scale_phase").unwrap().writes.len(), 4 * 5, "every coil's phase, and nothing else");
+    assert!(g.has_edge("scale_phase", "combine_coils") && g.has_edge("load", "combine_coils"), "phase rescaled, magnitude as given");
+    assert!(g.has_edge("combine_coils", "inhomog"), "the combination makes the magnitude");
+    assert!(!g.has_edge("scale_phase", "inhomog"));
+    assert!(g.node("combine_coils").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
+    assert_consistent(&g);
+    // Coil phase known to be in radians: combined as it is.
+    let radians = ScanFacts { phase_in_radians: Some(true), ..f.clone() };
+    let g = graph(&PipelineConfig::default(), &radians);
+    assert!(g.node("scale_phase").is_none() && g.has_edge("load", "combine_coils"));
     assert_consistent(&g);
     // Resampled, the combined echoes are published as they are on the working grid.
     let mut config = PipelineConfig::default();
     config.pipeline.axial_resampling = true;
     let g = graph(&config, &f);
     assert!(g.node("resample_axial").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
-    assert!(g.node("scale_phase").unwrap().writes.contains(&item_key(&Item::ScaledMagnitude(1))));
+    assert!(g.node("combine_coils").unwrap().writes.contains(&item_key(&Item::CoilCombinedMagnitude(1))));
     assert!(g.has_edge("resample_axial", "output_space"));
     assert_consistent(&g);
 }
@@ -467,10 +478,10 @@ impl Observer for Algorithms {
 fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: MemoryStore) {
     let plan = crate::plan::plan(config, facts);
     let mut store = Recorder::new(store);
-    let header = store.header().unwrap();
-    let meta = crate::scan::resolve_geometry(header.dims, header.voxel_size, header.affine, facts, config);
     let mut observer = Algorithms::default();
     crate::run::run(&plan, config, facts, &mut store, &mut observer).unwrap();
+    // The grid the load step decided, and whether it found the phase in radians.
+    let meta = store.inner.grid().unwrap().clone();
     let g = pipeline_graph(&plan, config, facts, Some(&meta));
     assert_consistent(&g);
     for (step, algorithm) in observer.0.iter().filter(|(s, _)| s != "load") {
@@ -491,10 +502,7 @@ fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: Memory
         let inputs: Vec<String> = inputs.iter().map(item_key).collect();
         assert_eq!(inputs, node.reads, "{step}");
         for item in outputs {
-            // A magnitude phase scaling keeps as it was given is drawn from the load step.
-            let copied = step == "scale_phase" && matches!(item, Item::Magnitude(_))
-                && g.edges.iter().any(|e| e.from == "load" && e.items.contains(&item_key(item)));
-            assert!(copied || node.writes.contains(&item_key(item)), "{step} wrote {item:?}; the graph says {:?}", node.writes);
+            assert!(node.writes.contains(&item_key(item)), "{step} wrote {item:?}; the graph says {:?}", node.writes);
         }
     }
     let ran: Vec<&str> = store.completed.iter().map(|(s, ..)| s.as_str()).collect();

@@ -46,6 +46,7 @@ fn meta_for(dims: (usize, usize, usize), affine: [f64; 16]) -> RunMetadata {
         field_strength: 3.0,
         has_magnitude: true,
         source_geometry: None, slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     }
 }
 

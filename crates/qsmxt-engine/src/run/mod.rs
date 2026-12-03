@@ -256,6 +256,9 @@ fn load<S: StageStore + ?Sized>(
         // Replacing an input in place (a re-export, a corrected sidecar) changes everything
         // computed from it; nothing else would notice.
         "inputs": store.input_identity(),
+        // The load step decides whether the phase is in radians ([`phase_in_radians`]), as the
+        // front end said or from the phase itself.
+        "phase_units": facts.phase_in_radians.map_or(json!("checked"), |r| json!(r)),
     });
     let key = crate::cache::step_params_hash(None, &geometry);
     let done = |meta: &RunMetadata, state: StepState, mut decisions: Vec<Decision>| {
@@ -279,6 +282,14 @@ fn load<S: StageStore + ?Sized>(
         meta.orientation = header.orientation;
     }
     let mut decisions = Vec::new();
+    if let Some(radians) = phase_in_radians(facts, meta.n_echoes, store)? {
+        meta.phase_in_radians = radians;
+        decisions.push(if radians {
+            Decision::new(Topic::PhaseUnits, Choice::Kept, "The phase was given in radians, so it is used as it is.")
+        } else {
+            Decision::new(Topic::PhaseUnits, Choice::Rescaled, "The phase was not in radians, so phase scaling rescales it.")
+        });
+    }
     meta.slice_geometry = match &header.sidecar {
         Some(sc) => {
             let (geometry, gap) = crate::scan::check_slice_gap(sc, header.dims, header.voxel_size, &meta, config)?;
@@ -298,6 +309,35 @@ fn load<S: StageStore + ?Sized>(
     observer.stage("load", None, StageEvent::Finished("Load"));
     let record = done(&meta, StepState::Computed, decisions);
     Ok((meta, record, key))
+}
+
+/// Whether the scan's phase (every coil's, for uncombined coils) is already in radians, so that
+/// phase scaling would leave it as it is ([`stages::phase::RadiansCheck`]): as the front end said
+/// ([`ScanFacts::phase_in_radians`]), or read from the phase, each echo in turn until one says it
+/// is not. `None` for a scan given as real and imaginary parts, whose phase is made in radians.
+fn phase_in_radians<S: StageStore + ?Sized>(facts: &ScanFacts, n_echoes: usize, store: &mut S) -> Result<Option<bool>, S::Error> {
+    if facts.real_imaginary && facts.n_coils <= 1 {
+        return Ok(None);
+    }
+    if let Some(radians) = facts.phase_in_radians {
+        return Ok(Some(radians));
+    }
+    let items: Vec<Item> = if facts.n_coils > 1 {
+        let coils = store.coils().len();
+        (1..=coils).flat_map(|c| (1..=n_echoes).map(move |e| Item::CoilPhase(c, e))).collect()
+    } else {
+        (1..=n_echoes).map(Item::AcquiredPhase).collect()
+    };
+    let mut check = stages::phase::RadiansCheck::default();
+    for item in items {
+        if !store.has(&item) {
+            continue;
+        }
+        if !check.add(&store.real(&item)?) {
+            return Ok(Some(false));
+        }
+    }
+    Ok(Some(check.in_radians()))
 }
 
 /// Refuse a map supplied with the scan that the run reads and that cannot be brought onto its
@@ -409,9 +449,9 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
     fn step(&mut self, step: &Step) -> Result<(), S::Error> {
         match step.stage {
             Stage::Load => Ok(()),
-            Stage::ScalePhase if self.facts.n_coils > 1 => self.combine_coils(),
-            Stage::ScalePhase if self.facts.real_imaginary => self.scale_real_imaginary(),
+            Stage::ComplexToMagPhase => self.complex_to_mag_phase(),
             Stage::ScalePhase => self.scale_phase(),
+            Stage::CoilCombination => self.combine_coils(),
             Stage::TukeyWindow => self.tukey_window(),
             Stage::ResampleAxial => self.resample_axial(),
             Stage::InhomogeneityCorrection => self.homogeneity(),
@@ -572,10 +612,12 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
 
     /// What `step` reads and writes in this run: the plan's, drawn again from the facts as the
     /// run's decisions so far left them, and knowing whether the run is resampled (a run that is
-    /// not writes its working echoes before the resampling step, which it skips).
+    /// not writes its working echoes before the resampling step, which it skips) and whether its
+    /// phase is in radians (then phase scaling is skipped, and the steps after it read the phase
+    /// as given).
     fn details(&self, stage: Stage) -> Option<crate::pipeline_graph::StepDetails> {
         let decided = self.decided.iter().chain(&self.decisions);
-        let ran = crate::pipeline_graph::as_decided(self.facts, decided);
+        let ran = crate::pipeline_graph::with_phase_units(&crate::pipeline_graph::as_decided(self.facts, decided), &self.meta);
         let resampled = Some(self.meta.source_geometry.is_some());
         crate::pipeline_graph::step_details(self.plan, self.config, &ran, resampled).into_iter().zip(&self.plan.steps)
             .find(|(_, s)| s.stage == stage).map(|(d, _)| d)

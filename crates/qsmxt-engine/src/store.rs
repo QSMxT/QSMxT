@@ -499,7 +499,7 @@ mod tests {
     }
 
     /// Which differently named steps write the same output, over every inversion, single- and
-    /// two-pass, with every output on: only the inversions' raw map, and the working echoes, which
+    /// two-pass, with every output on: only the inversions' raw map, and the working phase, which
     /// the last of the phase steps writes (phase scaling, or the resampling where an axial-only
     /// inversion may resample). Not a rule the stores rely on ([`sharing_outputs`] holds for any),
     /// but the list of what they meet.
@@ -531,8 +531,8 @@ mod tests {
             (Item::RawChi(Pass::Reliable), names(&["invert-reliable", "qsmart-reliable", "tgv-reliable"])),
         ]);
         for e in 1..=facts.n_echoes {
+            // The magnitude given is read where it is unless the resampling writes it.
             want.insert(Item::Phase(e), names(&["scale_phase", "resample_axial"]));
-            want.insert(Item::Magnitude(e), names(&["scale_phase", "resample_axial"]));
         }
         assert_eq!(writers, want);
     }
@@ -543,7 +543,8 @@ mod tests {
         let mut items = vec![
             Item::AcquiredPhase(1), Item::AcquiredMagnitude(12), Item::AcquiredReal(3), Item::AcquiredImaginary(2), Item::CoilPhase(3, 1),
             Item::CoilMagnitude(1, 4), Item::CombinedEchoPhase(2), Item::CombinedEchoMagnitude(3),
-            Item::CoilCombinationMask, Item::ScaledPhase(2), Item::ScaledMagnitude(3), Item::WindowedPhase(4),
+            Item::CoilCombinationMask, Item::ScaledCoilPhase(2, 3), Item::ConvertedPhase(1), Item::ConvertedMagnitude(2),
+            Item::ScaledPhase(2), Item::CoilCombinedPhase(3), Item::CoilCombinedMagnitude(1), Item::WindowedPhase(4),
             Item::WindowedMagnitude(1), Item::Phase(3), Item::Magnitude(2), Item::CorrectedPhase(4),
             Item::CorrectedMagnitude(5), Item::HomogeneousMagnitude(2), Item::VesselMagnitude, Item::CombinedMagnitude, Item::BrainMask, Item::SuppliedMask,
             Item::CoverageMask, Item::FieldPpm, Item::TotalFieldHz, Item::TotalFieldMagnitude,

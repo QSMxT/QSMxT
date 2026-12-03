@@ -58,8 +58,19 @@ pub(crate) fn phantom_on(affine: [f64; 16]) -> (ScanFacts, MemoryStore) {
         imaging_frequency: Some(3.0 * qsm_core::constants::GAMMA_BAR_MHZ_PER_T), b0_dir: None,
         mese_echo_times: None, custom_mask: false, custom_dseg: false, custom_qsm: false,
         custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+        phase_in_radians: None,
     };
     (facts, store)
+}
+
+/// The phantom's phase in a scanner's units (radians times 1000, rounded), so that phase scaling
+/// has something to do: the phantom's own phase is in radians, which the load step finds, and
+/// phase scaling is skipped.
+pub(crate) fn in_scanner_units(store: &mut MemoryStore) {
+    for e in 1..=TES.len() {
+        let Some(crate::observe::VolumeData::Real(p)) = store.get(&Item::AcquiredPhase(e)).cloned() else { panic!("no phase") };
+        store.insert(Item::AcquiredPhase(e), crate::observe::VolumeData::Real(p.iter().map(|v| (v * 1000.0).round()).collect()));
+    }
 }
 
 /// A quick configuration for a tiny phantom: a magnitude threshold for the mask, Laplacian

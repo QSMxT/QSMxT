@@ -13,20 +13,21 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
     /// Every echo's phase, and every echo's magnitude (none for a phase-only run): what masking
     /// reads.
     pub(crate) fn echoes(&mut self) -> Result<stages::mask::Echoes, S::Error> {
-        let n = self.n_echoes();
+        let (n, chain) = (self.n_echoes(), self.chain());
         let mut phases = Vec::with_capacity(n);
         for e in 1..=n {
-            if self.store.has(&Item::Phase(e)) {
-                phases.push(self.store.real(&Item::Phase(e))?);
+            let item = chain.phase(e);
+            if self.store.has(&item) {
+                phases.push(self.store.real(&item)?);
             }
         }
         let mut magnitudes = Vec::with_capacity(n);
         for e in 1..=n {
-            if !self.store.has(&Item::Magnitude(e)) {
+            let Some(item) = chain.magnitude(e).filter(|item| self.store.has(item)) else {
                 magnitudes.clear();
                 break;
-            }
-            magnitudes.push(self.store.real(&Item::Magnitude(e))?);
+            };
+            magnitudes.push(self.store.real(&item)?);
         }
         Ok((phases, magnitudes))
     }

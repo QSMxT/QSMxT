@@ -241,13 +241,21 @@ fn step_need(step: &Step, config: &PipelineConfig, s: &Scan) -> u64 {
     let mask_recipe = |sections: &[MaskSection]| mask_need(sections, s, false);
     match step.stage {
         Stage::Load => 0,
-        // Uncombined coils are combined (MCPC-3D-S) first, with every coil's phase and magnitude
-        // held at once.
-        Stage::ScalePhase if s.coils > 1 => (2 * s.coils * e + 4 + 2 * e) * F64 * n,
+        // Every coil's phase rescaled with one conversion, all held at once (counted, not
+        // measured), and the outputs as for a scan's echoes below.
+        Stage::ScalePhase if s.coils > 1 => s.coils * e * F64 * n + if s.host == Host::Native { s.v(16) } else { 0 },
         // `qsmxt run` holds every echo's phase as read and as scaled (peak resident memory: 0.33 GB
-        // on the example, 0.64 GB on twice its voxels); qsmbly's store one echo at a time.
+        // on the example, 0.64 GB on twice its voxels, measured when this step also passed the
+        // magnitude on, which it did not read); qsmbly's store one echo at a time.
         Stage::ScalePhase if s.host == Host::Native => s.v(8 * e + 16),
         Stage::ScalePhase => s.v(8),
+        // Uncombined coils combined (MCPC-3D-S) with every coil's phase and magnitude held at once
+        // (counted, not measured).
+        Stage::CoilCombination => (2 * s.coils * e + 4 + 2 * e) * F64 * n,
+        // Every echo's real and imaginary parts, held while they are converted, as phase scaling
+        // held the echoes when it did the conversion (counted, not measured).
+        Stage::ComplexToMagPhase if s.host == Host::Native => s.v(8 * e + 16),
+        Stage::ComplexToMagPhase => s.v(8),
         // The k-space Tukey window holds the echo's phase and magnitude, its complex image and
         // the FFT's scratch (counted, not measured).
         Stage::TukeyWindow => s.v(48),
@@ -771,6 +779,7 @@ pub fn run_peak_bytes(scan: &RunScan, config: &PipelineConfig, profile: &MemoryP
         b0_dir: None,
         mese_echo_times: None,
         custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+        phase_in_radians: None,
     };
     crate::plan::plan_for(config, &facts, profile).peak_memory_bytes
 }
@@ -807,6 +816,7 @@ mod tests {
             b0_dir: None,
             mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+            phase_in_radians: None,
         }
     }
 
@@ -927,7 +937,7 @@ mod tests {
         assert_eq!(held[0], 10 * 8 * n);
         // Each step adds its outputs: the combined magnitude after `magnitude`, then the mask.
         let after = |name: &str| held[disk.steps.iter().position(|s| s.name == name).unwrap() + 1];
-        assert_eq!(after("scale_phase") - after("load"), 10 * 8 * n, "every echo's phase and magnitude on the working grid");
+        assert_eq!(after("scale_phase") - after("load"), 5 * 8 * n, "every echo's phase on the working grid");
         assert_eq!(after("inhomog") - after("scale_phase"), 5 * 8 * n, "every echo corrected, in double precision");
         assert_eq!(after("magnitude") - after("inhomog"), 8 * n);
         assert_eq!(after("mask") - after("magnitude"), n, "a mask is a byte a voxel");
@@ -1137,8 +1147,11 @@ mod tests {
         // Uncombined coils are combined with every coil held at once.
         let mut coils = example();
         coils.n_coils = 32;
+        let combine = step_bytes(&plan(&d, &coils), "combine_coils");
+        assert!(combine > 32 * 5 * 2 * 8 * 184 * 256 * 128);
+        // Their phase is rescaled with every coil held at once too.
         let scale = |f: &ScanFacts| step_bytes(&plan(&d, f), "scale_phase");
-        assert!(scale(&coils) > scale(&f) + 32 * 5 * 2 * 8 * 184 * 256 * 128);
+        assert!(scale(&coils) > 32 * 5 * 8 * 184 * 256 * 128 && scale(&coils) > scale(&f));
 
         // Without magnitude there is no combined magnitude to compute.
         let mut phase_only = example();
