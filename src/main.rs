@@ -40,6 +40,7 @@ fn main() {
         Command::Pipelines { command } => commands::pipelines::execute(command),
         Command::Variants { command } => commands::variants::execute(command),
         Command::Sweep { command } => commands::sweep::execute(command),
+        Command::Compare(args) => commands::compare::execute(args),
         Command::Validate(args) => commands::validate::execute(args),
         Command::DicomConvert(args) => commands::dicom::execute(args),
         Command::Slurm(args) => commands::slurm::execute(args),

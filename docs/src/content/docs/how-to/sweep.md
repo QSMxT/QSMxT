@@ -81,5 +81,6 @@ estimate of the steps it computes. The log names each line's run and variant (`s
 
 `qsmxt slurm` takes the same flags and writes the graph as jobs: one per part (the steps some
 variants share, or one variant's own), each after the one it follows, and each variant's
-aggregation job after its own. The jobs go in each variant's `slurm/` folder, and the sweep's
+aggregation job after its own, then a job comparing the variants ([`qsmxt compare`](/QSMxT/how-to/compare-pipelines/#compare-the-variants))
+once every aggregation has ended. The jobs go in each variant's `slurm/` folder, and the sweep's
 folder has a `submit.sh` that submits them all.

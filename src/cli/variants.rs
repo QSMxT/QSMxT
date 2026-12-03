@@ -47,3 +47,20 @@ pub enum SweepCommand {
         output: Option<PathBuf>,
     },
 }
+
+/// `qsmxt compare`.
+#[derive(clap::Args, Debug)]
+pub struct CompareArgs {
+    /// The BIDS directory, or the output directory given to `qsmxt run`
+    pub dir: PathBuf,
+
+    /// Compare these variants, comma-separated, by name (if omitted: every variant, or the
+    /// sweep's)
+    #[arg(long, value_delimiter = ',', conflicts_with = "sweep")]
+    pub variants: Vec<String>,
+
+    /// Compare the variants this sweep made, into its folder (if omitted: into
+    /// qsmxt-variants/compare/)
+    #[arg(long, value_name = "NAME")]
+    pub sweep: Option<String>,
+}

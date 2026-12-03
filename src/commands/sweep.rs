@@ -332,6 +332,8 @@ pub(crate) fn run(
             failed.push(format!("{}: {e}", p.variant.slug));
         }
     }
+    // The variants side by side, into the sweep's folder (best-effort).
+    super::compare::after_sweep(base_dir, &planned.name, worker.no_dataset_steps);
     if !failed.is_empty() {
         return Err(qsmxt_io::error::QsmxtError::Algorithm {
             stage: "sweep".to_string(),
