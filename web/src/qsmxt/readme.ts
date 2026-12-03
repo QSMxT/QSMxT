@@ -50,11 +50,6 @@ function text(value: unknown): string {
   return value === undefined || value === null ? "" : String(value);
 }
 
-/** Whether text reads as Markdown: headings, lists, tables, fenced code, links or emphasis. */
-function looksLikeMarkdown(text: string): boolean {
-  return /^(#{1,6} |\s*[-*+] |\s*\d+\. |```|\|.*\|)|\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`/m.test(text);
-}
-
 export class ReadmePanel {
   readonly element = el("div", "readme-tab");
   private editing: { save(): void; dispose?(): void } | undefined;
@@ -120,11 +115,10 @@ export class ReadmePanel {
     if (/\.rst$/i.test(name)) {
       if (content) body.append(el("pre", "readme-text", content));
     } else if (content) {
-      // Markdown (README.md, or a README that reads as Markdown) rendered as the Methods text is;
-      // plain text keeps its line breaks. Links open in a tab of their own.
+      // Rendered as Markdown, as the Methods text is; single line breaks reflow (never <br>), so
+      // hard-wrapped text fills the panel. Links open in a tab of their own.
       body.classList.add("markdown", "run-methods");
-      const md = /\.md$/i.test(name) || looksLikeMarkdown(content);
-      body.innerHTML = DOMPurify.sanitize(marked.parse(content, { async: false, breaks: !md, gfm: true }));
+      body.innerHTML = DOMPurify.sanitize(marked.parse(content, { async: false, breaks: false, gfm: true }));
       for (const a of body.querySelectorAll<HTMLAnchorElement>("a[href]")) {
         a.target = "_blank";
         a.rel = "noopener noreferrer";

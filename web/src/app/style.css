@@ -316,7 +316,7 @@ dialog.ask p { margin: 0 0 16px; }
 .ask-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 .ask-buttons .primary { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 600; }
 .ask-buttons .danger { background: #c94848; border-color: #c94848; color: #fff; font-weight: 600; }
-.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; flex-direction: column; gap: 8px; max-width: 420px; }
+.toasts { position: fixed; right: 16px; bottom: 16px; z-index: 20; display: flex; flex-direction: column; gap: 8px; max-width: min(720px, calc(100vw - 32px)); }
 .toast { padding: 10px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 6px 20px rgb(0 0 0 / 0.4); font-size: 13px; cursor: pointer; }
 .toast.error { border-color: #7a3030; }
 

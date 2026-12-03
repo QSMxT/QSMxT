@@ -264,7 +264,7 @@ button.link.muted { color: var(--muted); font-size: 11px; }
 .run-timings td:nth-child(2) { width: 50%; }
 .run-timings .bar { display: block; height: 8px; border-radius: 4px; background: #9d6bff; }
 .run-timings-box, .run-methods { margin-top: 8px; }
-.run-methods .markdown { font-size: 13px; line-height: 1.55; max-width: 900px; }
+.run-methods .markdown { font-size: 13px; line-height: 1.55; }
 
 /* Choosing a file */
 dialog.choose .choose-list { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow: auto; margin-bottom: 10px; }
@@ -483,7 +483,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-warning-list { margin: 0; padding-left: 18px; color: #f5c46b; font-size: 12.5px; }
 .run-graph { margin-top: 4px; padding: 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); overflow: auto; }
 .run-methods-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 12px; }
-.run-methods-tab .markdown { max-width: 80ch; line-height: 1.6; }
+.run-methods-tab .markdown { line-height: 1.6; }
 .run-output.compared { background: #1b2433; box-shadow: inset 2px 0 #5aa9ff; }
 .run-output-icon.on svg { stroke: currentColor; }
 .viewer-look { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
@@ -826,7 +826,6 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .readme-facts dt { color: var(--muted); }
 .readme-facts dd { margin: 0; overflow-wrap: anywhere; }
 .readme-bar { display: flex; align-items: center; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
-.readme-body { max-width: 860px; }
 .readme-text { white-space: pre-wrap; font-family: var(--mono); font-size: 12px; }
 .readme-editor { flex: 1; min-height: 260px; }
 /* The runs table's ticks: a narrow first column, and the bar that runs a pipeline on them. */

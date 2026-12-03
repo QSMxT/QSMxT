@@ -162,7 +162,7 @@ export function viewFor(name: string, bytes: Uint8Array): View {
   if (!TEXT.test(name) && !looksLikeText(bytes)) return binary(bytes, name);
   const content = text(bytes);
   if (/\.(md|markdown)$/i.test(name)) {
-    const body = marked.parse(content, { async: false });
+    const body = marked.parse(content, { async: false, breaks: false });
     return frame(`<!doctype html><meta charset="utf-8"><style>
       body{font:15px/1.6 system-ui,sans-serif;max-width:860px;margin:24px auto;padding:0 20px;color:#e6e8ec;background:#111318}
       a{color:#5aa9ff}code,pre{background:#1a1d24;border-radius:4px}pre{padding:10px;overflow:auto}code{padding:1px 4px}

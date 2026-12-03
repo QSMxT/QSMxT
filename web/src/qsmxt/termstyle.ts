@@ -46,6 +46,7 @@ export function xtermTheme(t: Tokens = tokens()): ITheme {
     background: t.background, foreground: t.text, cursor: t.accent, cursorAccent: t.background,
     selectionBackground: "rgba(157, 107, 255, 0.35)",
     black: t.background, red: t.danger, green: t.success, yellow: t.warning, blue: "#5aa9ff", magenta: t.accent, cyan: "#4fd1e8", white: t.text,
+    // DarkGray: the page's muted grey (about 7:1 on the background).
     brightBlack: t.muted, brightRed: "#ff8f8f", brightGreen: "#7ddcaa", brightYellow: "#f8d48f", brightBlue: "#8cc4ff", brightMagenta: "#bb98ff", brightCyan: "#80e0f0", brightWhite: "#ffffff",
   };
 }
@@ -56,6 +57,9 @@ export function terminalOptions(): ITerminalOptions {
     fontFamily: FONT, fontSize: 13, lineHeight: 1.12, letterSpacing: 0,
     cursorBlink: true, convertEol: true, allowProposedApi: true, scrollback: 5000,
     customGlyphs: true, theme: xtermTheme(),
+    // Greyed-out text (the TUI's dark greys, its faint colour, DIM) lifted to at least 3:1 on the
+    // background, so it reads; still well below the text's own contrast, so it looks dimmer.
+    minimumContrastRatio: 3,
   };
 }
 

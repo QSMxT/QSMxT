@@ -176,6 +176,6 @@ function fillMethods(panel: HTMLElement, raw: string, live: boolean, note: (text
   if (live) where.append(el("span", "run-methods-provisional", " · Updates as runs finish"));
   bar.append(where, copy);
   const body = el("div", "markdown run-methods");
-  body.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false }));
+  body.innerHTML = DOMPurify.sanitize(marked.parse(text, { async: false, breaks: false }));
   panel.append(bar, body);
 }
