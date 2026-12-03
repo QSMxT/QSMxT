@@ -349,6 +349,7 @@ function openView(key: string, name: string, view: View, note = "", position?: P
   bar.append(where);
   // A view that names its own folder (the Dataset view) goes without the path line.
   if (pathBar) panel.append(bar);
+  else panel.style.gridTemplateRows = "minmax(0, 1fr)";
   panel.append(view.element);
   dock.open({
     id: key,
