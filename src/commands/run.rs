@@ -280,7 +280,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         // process of its own and aggregate them (as `qsmxt slurm` does), and how much memory each
         // run is estimated to take.
         if events.is_some() {
-            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes, n_procs };
+            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes, n_procs, variant: variant.as_ref() };
             run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
         }
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
@@ -329,6 +329,8 @@ struct Plan<'a> {
     mem_limit_bytes: Option<u64>,
     /// The threads each run computes on (its memory estimate depends on them).
     n_procs: usize,
+    /// The named variant the results go to (each process of the run is given it).
+    variant: Option<&'a qsmxt_io::variants::Variant>,
 }
 
 /// `--force`, `--debug` and `--clean-intermediates`, as the plan reports them.
@@ -351,6 +353,7 @@ fn run_plan_event(
         "source_dicom": source_dicom.map(qsmxt_io::events::absolute),
         "dicom_outputs": dicom_outputs,
         "accepts": accept.accept_recommendations || accept.accept_reference_settings,
+        "variant": variant_event(p.variant),
     });
     if let (Some(e), Some(x)) = (event.as_object_mut(), exec.as_object()) {
         e.extend(x.clone());
