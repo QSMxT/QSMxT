@@ -18,6 +18,7 @@ import { headerSlice, niftiHeader, readNifti, type NiftiHeader, type Plane, type
 import type { NativeSlice } from "./native.ts";
 import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice, tileSliceOf } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
+import { popupMenu } from "./runhead.ts";
 import { layeredView, layerStyle } from "./volumes.ts";
 import type { FileNode, Vfs } from "./vfs.ts";
 
@@ -650,6 +651,8 @@ export class DatasetView implements View {
   private anchor: string | undefined;
   /** Each column's filter ("> 0.1", "< 3", or text). */
   private readonly columnFilters = new Map<string, string>();
+  /** Columns shown or hidden by hand (else: hidden when empty for every run). */
+  private readonly shownColumns = new Map<string, boolean>();
   private tbody: HTMLTableSectionElement | undefined;
   private shownKeys: string[] = [];
 
@@ -659,7 +662,9 @@ export class DatasetView implements View {
   }
 
   /** Selects run `run` (a tile's click): alone, or added/removed (Ctrl), or a range (Shift). */
-  choose(run: string, mode: "only" | "toggle" | "range" = "only"): void {
+  choose(run: string, mode: "only" | "toggle" | "range" = "only", quiet = false): void {
+    // The one row chosen, clicked again: none.
+    if (mode === "only" && !quiet && this.chosen.size === 1 && this.chosen.has(run)) return this.clearSelection();
     if (mode === "toggle") {
       if (this.chosen.has(run)) this.chosen.delete(run);
       else this.chosen.add(run);
@@ -669,6 +674,10 @@ export class DatasetView implements View {
     } else this.chosen = new Set([run]);
     if (mode !== "range") this.anchor = run;
     this.marks();
+    if (quiet) {
+      this.tbody?.querySelector<HTMLElement>(`tr[data-run="${CSS.escape(run)}"]`)?.scrollIntoView({ block: "nearest" });
+      return;
+    }
     this.host.onSelect?.(this.selection);
   }
 
@@ -739,14 +748,25 @@ export class DatasetView implements View {
     search.value = this.filter;
     bar.append(search);
     const differing = el("span", "qc-count");
-    bar.append(differing);
+    // Columns empty for every run are left out unless asked for (Columns ▾).
+    const all = [...COLUMNS, ...(this.host.extra?.columns ?? [])];
+    const blank = (t: string) => !t.trim() || t.trim() === "—";
+    const empty = new Set(all.filter((c) => this.rows.every((r) => blank(this.cellText(r, c)))));
+    const visible = all.filter((c) => this.shownColumns.get(c) ?? !empty.has(c));
+    const chooser = el("button", "run-head-button dataset-columns", "Columns ▾");
+    chooser.type = "button";
+    chooser.title = "Which columns show (those empty for every run are hidden at first)";
+    chooser.addEventListener("click", () => popupMenu(chooser, all.map((c) => [`${visible.includes(c) ? "✓ " : "\u2003"}${c}${empty.has(c) ? " (empty)" : ""}`, () => {
+      this.shownColumns.set(c, !visible.includes(c));
+      this.render();
+    }])));
+    bar.append(differing, el("span", "run-head-gap"), chooser);
     const wrap = el("div", "dataset-table-wrap");
     const table = el("table", "dataset-table");
     table.setAttribute("aria-multiselectable", "true");
     const headRow = el("tr");
     const filterRow = el("tr", "dataset-filters");
-    const extra = this.host.extra?.columns ?? [];
-    for (const c of [...COLUMNS, ...extra]) {
+    for (const c of visible) {
       const th = el("th", "", c);
       th.tabIndex = 0;
       th.title = `Sort by ${c}`;
@@ -795,30 +815,34 @@ export class DatasetView implements View {
           tr.className = "differs";
           odd++;
         }
-        tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: show its tile alone (Ctrl/Shift: several) · double-click or Enter: open it`;
+        tr.title = `${r.run.key.replace(/_/g, " · ")}\nClick: its images above (again: every run's) · Ctrl/Shift-click: several runs' tiles · ↑ ↓: the next run`;
         tr.tabIndex = 0;
-        const cell = (text: string, cls = "") => tr.append(el("td", cls, text));
-        cell(r.subject);
-        cell(r.session);
-        cell(r.acq);
-        cell(r.runNumber);
-        for (const c of COMPARED) cell(r.cells[c], this.rows.length > 2 && r.cells[c] !== most[c] && r.cells[c] !== "…" ? "odd" : "");
-        cell(r.results === "done" ? "✓" : r.results === "failed" ? "✗" : "", r.results === "failed" ? "bad" : "");
-        cell(r.mask ? "●" : "", "mark");
-        const problems = el("td", r.problems.length ? "bad" : "", r.problems.length ? `⚠ ${r.problems.length}` : "");
-        if (r.problems.length) problems.title = r.problems.join("\n");
-        tr.append(problems);
         const more = this.host.extra?.values(r.run.key) ?? {};
-        for (const c of extra) cell(more[c] ?? "", c === "Status" && more[c] === "failed" ? "bad" : "");
+        for (const c of visible) {
+          let td: HTMLElement;
+          if (COMPARED.includes(c)) td = el("td", this.rows.length > 2 && r.cells[c] !== most[c] && r.cells[c] !== "…" ? "odd" : "", r.cells[c]);
+          else if (c === "Results") td = el("td", r.results === "failed" ? "bad" : "", r.results === "done" ? "✓" : r.results === "failed" ? "✗" : "");
+          else if (c === "Mask") td = el("td", "mark", r.mask ? "●" : "");
+          else if (c === "Problems") {
+            td = el("td", r.problems.length ? "bad" : "", r.problems.length ? `⚠ ${r.problems.length}` : "");
+            if (r.problems.length) td.title = r.problems.join("\n");
+          } else if (c in more) td = el("td", c === "Status" && /failed|interrupted/.test(more[c]) ? "bad" : "", more[c]);
+          else td = el("td", "", this.cellText(r, c));
+          // Long text (the scanner, the protocol): cut, in full on hover.
+          if ((td.textContent ?? "").length > 24) {
+            td.classList.add("long");
+            td.title ||= td.textContent ?? "";
+          }
+          tr.append(td);
+        }
         const key = r.run.key;
-        if (this.host.onSelect) {
-          tr.addEventListener("click", (e) => this.choose(key, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
-          tr.addEventListener("dblclick", () => open(key));
-        } else tr.addEventListener("click", () => open(key));
+        if (this.host.onSelect) tr.addEventListener("click", (e) => this.choose(key, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
+        else tr.addEventListener("click", () => open(key));
         tr.addEventListener("mouseenter", () => this.host.hover?.(key));
         tr.addEventListener("mouseleave", () => this.host.hover?.(undefined));
         tr.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") return open(key);
+          if (e.key === "Enter") return this.host.onSelect ? this.choose(key, "only", false) : open(key);
+          if (e.key === "Escape" && this.host.onSelect) return this.clearSelection();
           if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
           e.preventDefault();
           const next = (e.key === "ArrowDown" ? tr.nextElementSibling : tr.previousElementSibling) as HTMLElement | null;

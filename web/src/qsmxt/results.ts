@@ -31,10 +31,19 @@ function json<T>(vfs: Vfs, path: string): T | undefined {
 }
 
 /** The runs QSMxT finished in `deriv`, as one run view's state; undefined when there are none. */
-export function resultsFromDisk(vfs: Vfs, deriv: string): RunState | undefined {
+export function resultsFromDisk(vfs: Vfs, deriv: string, running?: (deriv: string) => boolean): RunState | undefined {
   const states = [...vfs.walk(`${deriv}/workflow`)].map(([path]) => path).filter((p) => p.endsWith("/.pipeline_state.json")).sort();
   const state: RunState = { bidsDir: datasetOf(deriv), outputDir: deriv, runs: [], steps: [], outputs: [], warnings: [], variant: variantName(vfs, deriv) };
-  const live = json<{ status?: string }>(vfs, `${deriv}/variant.json`)?.status === "running";
+  // A variant's `variant.json` says "running" from its start: it is, while its run is going
+  // (a run here, or its files written in the last two minutes); else it was interrupted.
+  const said = json<{ status?: string }>(vfs, `${deriv}/variant.json`)?.status === "running";
+  let recent = false;
+  if (said && !running?.(deriv)) {
+    try {
+      for (const [, node] of vfs.walk(`${deriv}/workflow`)) if (Date.now() - node.mtime < 120_000) recent = true;
+    } catch {}
+  }
+  const live = said && (running?.(deriv) || recent);
   for (const file of states) {
     const ps = json<PipelineState>(vfs, file);
     if (!ps?.completed_steps || !ps.run_key) continue;
@@ -48,7 +57,9 @@ export function resultsFromDisk(vfs: Vfs, deriv: string): RunState | undefined {
     // results are still being written (a variant's `variant.json` says it is running).
     if (ps.status !== "complete") {
       if (live) (state.running ??= []).push(run);
-      else (state.done ??= {})[run] = { ok: false, error: "it did not finish: see its log in the workflow folder" };
+      else (state.done ??= {})[run] = said
+        ? { ok: false, error: "interrupted: its run stopped before it finished" }
+        : { ok: false, error: "it did not finish: see its log in the workflow folder" };
     }
     const order = record?.steps?.filter((s) => s.state !== "skipped") ?? Object.keys(ps.completed_steps).map((id) => ({ id, label: id, state: "computed" }));
     for (const step of order) {
@@ -96,11 +107,11 @@ export function cachedStep(vfs: Vfs, deriv: string, run: string, step: string): 
  * runs: the dataset's (`runs`, its inputs) and any with results; with no results, those alone.
  * `active`: the set first shown (else the one written last).
  */
-export function datasetFromDisk(vfs: Vfs, bids: string, runs: string[], active?: string): { state: RunState; active?: string } {
+export function datasetFromDisk(vfs: Vfs, bids: string, runs: string[], active?: string, running?: (deriv: string) => boolean): { state: RunState; active?: string } {
   const state: RunState = { bidsDir: bids, outputDir: `${bids}/derivatives/qsmxt`, runs: [...runs], steps: [], outputs: [], warnings: [], saved: true, sources: [] };
   let latest: [number, string] | undefined;
   for (const src of resultsSources(vfs, bids)) {
-    const part = resultsFromDisk(vfs, src.deriv);
+    const part = resultsFromDisk(vfs, src.deriv, running);
     if (!part) continue;
     const name = src.variant ?? "QSMxT defaults";
     state.sources!.push({ deriv: src.deriv, name, state: { ...part, saved: true, variant: name } });

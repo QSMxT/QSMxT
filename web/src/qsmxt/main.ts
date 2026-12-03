@@ -419,7 +419,8 @@ function viewDataset(bids: string, run?: string, source?: string): void {
   const name = bids.replace(/^\/data\/?/, "");
   const found = recogniser.found.get(bids);
   const inputs = found?.kind === "bids" && found.report ? found.report.runs.map((r) => r.key) : [];
-  const { state } = datasetFromDisk(vfs, bids, inputs, source || undefined);
+  const running = (deriv: string) => [...liveRuns.keys()].some((v) => v.state.outputDir === deriv && !v.state.finished);
+  const { state } = datasetFromDisk(vfs, bids, inputs, source || undefined, running);
   if (!state.runs.length) return toast(`${name} has not been checked as a BIDS dataset yet.`, "info");
   const view = new RunView({ ...resultsHost(), changed: () => {} }, state);
   lastResults = new WeakRef(view);

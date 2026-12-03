@@ -567,7 +567,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .qc-field { display: inline-flex; align-items: center; gap: 6px; }
 .qc-range { width: 120px; accent-color: #9d6bff; }
 .qc-number { width: 7ch; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: var(--text); font: 11.5px var(--mono); }
-.qc-tiles { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(150px * var(--qc-cols, 1)), 1fr)); align-content: start; gap: 8px; padding: 10px 12px; }
+.qc-tiles { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--qc-tile, 180px) * var(--qc-cols, 1)), 1fr)); align-content: start; gap: 8px; padding: 10px 12px; }
 .qc-tile { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .qc-tile:hover { border-color: #6b56a8; }
 .qc-tile:focus-visible { outline: 2px solid #9d6bff; outline-offset: 1px; }
@@ -828,15 +828,6 @@ button.run-head-name:hover { background: var(--raised); }
 .qc-window .qc-number { flex: none; width: 10ch; }
 
 /* The Data view: the grid above, the runs table below, a splitter between */
-.run-data { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; }
-.run-data-grid { position: relative; flex: 0 0 65%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.run-data-grid > .qc-grid { flex: 1; min-height: 0; }
-.run-data-table { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
-.run-data.no-table .run-data-grid { flex: 1 1 auto; }
-.run-data.no-table .run-data-split, .run-data.no-table .run-data-table { display: none; }
-.run-data.grid-closed .run-data-grid { flex-basis: 0; }
-.run-data.table-closed .run-data-grid { flex: 1 1 auto; }
-.run-data.table-closed .run-data-table { flex: 0 0 0; }
 .run-data-split { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); cursor: row-resize; touch-action: none; }
 .run-data-split:hover { background: var(--raised); }
 .run-data-grip { width: 36px; height: 3px; border-radius: 2px; background: var(--line); }
@@ -853,3 +844,23 @@ button.run-head-name:hover { background: var(--raised); }
 .dataset-column-filter { box-sizing: border-box; width: 100%; min-width: 0; height: 20px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: 11px var(--mono); }
 .dataset-table-bar { padding: 4px 10px; }
 .dataset-table-bar .dataset-filter { flex: 0 1 280px; width: 280px; height: 24px; }
+
+.run-data { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+.run-data-grid { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.run-data-grid > .qc-grid { flex: 1; min-height: 0; }
+.run-data-table { flex: 0 0 auto; max-height: 40%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.run-data-table > .dataset-table-box { flex: 1 1 auto; min-height: 0; }
+.run-data-table .dataset-table-wrap { flex: 0 1 auto; }
+.run-data.no-table .run-data-split, .run-data.no-table .run-data-table { display: none; }
+.run-data.grid-closed .run-data-grid { flex: 0 0 0; }
+.run-data.grid-closed .run-data-table { flex: 1 1 auto; max-height: none; }
+.run-data.table-closed .run-data-table { display: none; }
+.dataset-table td.long { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
+.dataset-columns { margin-left: auto; height: 24px; }
+.qc-controls .viewer-look-button { height: 28px; min-width: 28px; font-size: 12px; }
+.qc-controls .qc-range { width: 120px; height: 24px; }
+.run-grid-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.run-grid-area[hidden], .run-detail-back[hidden] { display: none; }
+.run-data-grid > .run-main { flex: 1; min-height: 0; }
+.run-detail-back { position: absolute; left: 12px; bottom: 10px; z-index: 5; }
+.qc-tiles.fit { grid-template-columns: repeat(auto-fill, calc(var(--qc-tile, 180px) * var(--qc-cols, 1))); justify-content: start; }

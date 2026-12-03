@@ -61,6 +61,8 @@ interface Settings {
   min: number;
   max: number;
   outline: boolean;
+  /** The tiles' size: small, medium, large. */
+  size?: "fit" | "s" | "m" | "l";
   /** What the tiles show: an output's label (χ map, the brain mask, the local field, …). */
   output?: string;
 }
@@ -106,6 +108,7 @@ export class QcGrid implements View {
     // The window kept from before, for the output it was of.
     if (this.settings.output) this.windows.set(this.settings.output, [this.settings.min, this.settings.max]);
     this.toolbar();
+    this.fit.observe(this.tiles);
     this.element.append(this.colourbarBox, this.tiles);
     this.build();
   }
@@ -179,9 +182,47 @@ export class QcGrid implements View {
       outline.setAttribute("aria-pressed", String(this.settings.outline));
       this.changed();
     });
-    this.controls.append(planes, range, windowButton, outline);
+    const sizes = el("span", "viewer-look-group qc-sizes");
+    for (const [size, title] of [["fit", "Tiles as large as fit the panel"], ["s", "Small tiles"], ["m", "Medium tiles"], ["l", "Large tiles"]] as const) {
+      const b = el("button", `viewer-look-button${(this.settings.size ?? "fit") === size ? " on" : ""}`, size === "fit" ? "Fit" : size.toUpperCase());
+      b.type = "button";
+      b.title = title;
+      b.setAttribute("aria-label", title);
+      b.addEventListener("click", () => {
+        this.settings.size = size;
+        for (const x of sizes.children) x.classList.toggle("on", x === b);
+        this.applySize();
+        this.save();
+      });
+      sizes.append(b);
+    }
+    this.applySize();
+    this.controls.append(planes, range, windowButton, outline, sizes);
     this.renderWindows();
   }
+
+  /** The tiles' size: the one chosen, or (Fit) the largest at which every tile shows at once. */
+  private applySize(): void {
+    const size = this.settings.size ?? "fit";
+    this.tiles.classList.toggle("fit", size === "fit");
+    if (size !== "fit") return this.tiles.style.setProperty("--qc-tile", `${{ s: 120, m: 180, l: 280 }[size]}px`);
+    const n = this.tiles.querySelectorAll(".qc-tile").length;
+    const cols = this.columns.length;
+    const w = this.tiles.clientWidth - 24;
+    const h = this.tiles.clientHeight - 20;
+    if (!n || w <= 0 || h <= 0) return;
+    let best = 120;
+    for (let s = 120; s <= 520; s += 10) {
+      const across = Math.max(1, Math.floor((w + 8) / (s * cols + 8 + 12)));
+      const rows = Math.ceil(n / across);
+      if (rows * (s + 34 + 8) <= h) best = s;
+    }
+    this.tiles.style.setProperty("--qc-tile", `${best}px`);
+  }
+
+  private readonly fit = new ResizeObserver(() => {
+    if ((this.settings.size ?? "fit") === "fit") this.applySize();
+  });
 
   private windowPop: { pop: HTMLElement; close: () => void } | undefined;
 
@@ -418,6 +459,7 @@ export class QcGrid implements View {
     this.visible.clear();
     this.tiles.replaceChildren();
     this.build();
+    this.applySize();
   }
 
   private build(): void {
@@ -434,7 +476,7 @@ export class QcGrid implements View {
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
-      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: select its row · double-click: open it" : "Click: open it"}`;
+      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: its images (Ctrl/Shift-click: several runs' tiles)" : "Click: open it"}`;
       // A frame per column (one, unless more were added): each its output of this run.
       const frames = el("div", "qc-frames");
       let any = false;
@@ -455,10 +497,8 @@ export class QcGrid implements View {
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
       tile.append(frames, label);
-      if (this.host.select) {
-        tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
-        tile.addEventListener("dblclick", () => this.host.open(run));
-      } else tile.addEventListener("click", () => this.host.open(run));
+      if (this.host.select) tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
+      else tile.addEventListener("click", () => this.host.open(run));
       tile.addEventListener("mouseenter", () => this.host.hover?.(run));
       tile.addEventListener("mouseleave", () => this.host.hover?.(undefined));
       this.tiles.append(tile);
@@ -612,6 +652,7 @@ export class QcGrid implements View {
 
   dispose(): void {
     this.observer.disconnect();
+    this.fit.disconnect();
     this.volumes.clear();
     this.headers.clear();
   }
