@@ -29,6 +29,7 @@ fn main() {
     if !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui) {
         env_logger::Builder::new()
             .filter_level(log::LevelFilter::Info)
+            .filter_module("tract_linalg", commands::run::TRACT_LINALG_LEVEL)
             .format_timestamp(None)
             .init();
     }
