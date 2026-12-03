@@ -538,7 +538,7 @@ export class RunView implements View {
         sourceName: (deriv) => this.state.sources?.find((x) => x.deriv === deriv)?.name,
         runs: () => this.gridRuns(),
         hover: (run) => this.table?.highlight(run),
-        context: (run, anchor) => this.runContext(run, anchor),
+        context: (run, anchor, at) => this.runContext(run, anchor, at),
         status: (run) => runStatus(this.activeState(), run),
         ...(this.table ? { select: (run: string, mode: "only" | "toggle" | "range") => this.table?.choose(run, mode) } : {}),
       }, this.state);
@@ -1350,7 +1350,7 @@ export class RunView implements View {
    * A run's right-click menu (a table row or a tile): on the ticked or chosen runs when it is one
    * of them ("on N runs"), else on it alone.
    */
-  private runContext(run: string, anchor: HTMLElement): void {
+  private runContext(run: string, anchor: HTMLElement, at?: MouseEvent): void {
     const h = this.host;
     const s = this.state;
     const st = this.activeState();
@@ -1390,7 +1390,7 @@ export class RunView implements View {
     if (withResults.length && h.deleteRunResults && (st.saved || st.finished)) {
       items.push([`Delete ${withResults.length > 1 ? `${withResults.length} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(), { danger: true }]);
     }
-    popupMenu(anchor, items);
+    popupMenu(anchor, items, at);
   }
 
   /** A step to come (or skipped, the run over): its name dimmed, no outputs yet. */
@@ -1635,7 +1635,7 @@ export class RunView implements View {
       // side; none, every row's tiles. The view changes only when the selection does.
       onSelect: (runs) => this.applySelection(runs),
       hover: (run) => this.grid?.highlight(run),
-      context: (run: string, anchor: HTMLElement) => this.runContext(run, anchor),
+      context: (run: string, anchor: HTMLElement, at: MouseEvent) => this.runContext(run, anchor, at),
       ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
     }, s.bidsDir, report);
     // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
@@ -2040,7 +2040,7 @@ export class RunView implements View {
       if (recon) {
         main.addEventListener("contextmenu", (e) => {
           e.preventDefault();
-          popupMenu(main, this.reconMenu(recon, main));
+          popupMenu(main, this.reconMenu(recon, main), e);
         });
         const on = this.comparing.includes(deriv);
         const cmp = el("button", `showing-compare${on ? " on" : ""}`, "⇄");

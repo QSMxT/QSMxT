@@ -26,7 +26,7 @@ import { el } from "../app/dom.ts";
 export interface GridHost {
   vfs: Vfs;
   /** A tile's right-click: that run's menu at the tile. */
-  context?(run: string, anchor: HTMLElement): void;
+  context?(run: string, anchor: HTMLElement, at: MouseEvent): void;
   /** Opens run `run` in the results view. */
   open(run: string): void;
   /** A results folder's pipeline name (a column's caption). */
@@ -524,7 +524,7 @@ export class QcGrid implements View {
       tile.addEventListener("contextmenu", (e) => {
         if (!this.host.context) return;
         e.preventDefault();
-        this.host.context(run, tile);
+        this.host.context(run, tile, e);
       });
       tile.addEventListener("mouseenter", () => this.host.hover?.(run));
       tile.addEventListener("mouseleave", () => this.host.hover?.(undefined));

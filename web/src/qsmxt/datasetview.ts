@@ -49,7 +49,7 @@ export interface DatasetViewHost {
   /** A row hovered (undefined: none). */
   hover?(run: string | undefined): void;
   /** A row's right-click: that run's menu at the row. */
-  context?(run: string, anchor: HTMLElement): void;
+  context?(run: string, anchor: HTMLElement, at: MouseEvent): void;
   /** Run pipeline… on the ticked runs (the tick column shows only with this). */
   runOn?(runs: string[], anchor: HTMLElement): void;
 }
@@ -663,7 +663,7 @@ export class DatasetView implements View {
         tr.addEventListener("contextmenu", (e) => {
           if (!this.host.context) return;
           e.preventDefault();
-          this.host.context(key, tr);
+          this.host.context(key, tr, e);
         });
         tr.addEventListener("mouseenter", () => this.host.hover?.(key));
         tr.addEventListener("mouseleave", () => this.host.hover?.(undefined));

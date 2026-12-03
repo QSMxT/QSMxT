@@ -38,9 +38,28 @@ function place(pop: HTMLElement, anchor: HTMLElement, alignRight = false): void 
   document.body.append(pop);
   const box = anchor.getBoundingClientRect();
   const width = pop.offsetWidth;
+  const height = pop.offsetHeight;
   const left = alignRight ? box.right - width : box.left;
   pop.style.left = `${Math.max(8, Math.min(left, innerWidth - width - 8))}px`;
-  pop.style.top = `${box.bottom + 4}px`;
+  // Under the anchor, else above it when it would leave the window.
+  const below = box.bottom + 4;
+  pop.style.top = `${Math.max(8, below + height > innerHeight - 8 && box.top - height - 4 > 8 ? box.top - height - 4 : Math.min(below, innerHeight - height - 8))}px`;
+}
+
+/**
+ * A menu at a point (a right-click's cursor), in the viewport's coordinates (fixed, in the
+ * page's body, not inside a scrolled or transformed panel): to the right of and below it, flipped
+ * to the left or above where it would leave the window, and kept inside it.
+ */
+export function placeAt(pop: HTMLElement, x: number, y: number): void {
+  if (pop.parentElement !== document.body) document.body.append(pop);
+  pop.style.position = "fixed";
+  const width = pop.offsetWidth;
+  const height = pop.offsetHeight;
+  const left = x + width > innerWidth - 4 ? x - width : x;
+  const top = y + height > innerHeight - 4 ? y - height : y;
+  pop.style.left = `${Math.max(4, Math.min(left, innerWidth - width - 4))}px`;
+  pop.style.top = `${Math.max(4, Math.min(top, innerHeight - height - 4))}px`;
 }
 
 /**
@@ -50,8 +69,11 @@ function place(pop: HTMLElement, anchor: HTMLElement, alignRight = false): void 
 /** `danger`: removes something (red, after a separator). */
 export type MenuEntry = [string, (() => void) | null, { title?: string; disabled?: boolean; danger?: boolean }?];
 
-/** A small menu of actions under `anchor`: actions that start something in the accent colour, no repeats. */
-export function popupMenu(anchor: HTMLElement, items: MenuEntry[]): void {
+/**
+ * A small menu of actions under `anchor` (or, a right-click's, at its cursor `at`): actions that
+ * start something in the accent colour, no repeats.
+ */
+export function popupMenu(anchor: HTMLElement, items: MenuEntry[], at?: { clientX: number; clientY: number }): void {
   document.querySelector(".layout-popup")?.remove();
   const menu = el("div", "context-menu layout-popup");
   menu.role = "menu";
@@ -73,7 +95,8 @@ export function popupMenu(anchor: HTMLElement, items: MenuEntry[]): void {
     });
     menu.append(item);
   }
-  place(menu, anchor, true);
+  if (at) placeAt(menu, at.clientX, at.clientY);
+  else place(menu, anchor, true);
   close = dismissible(menu, anchor, () => {});
   menu.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
 }

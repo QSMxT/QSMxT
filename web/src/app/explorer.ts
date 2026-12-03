@@ -492,10 +492,13 @@ export class Explorer {
 
   private placeMenu(event: MouseEvent): void {
     this.menu.hidden = false;
+    // At the cursor: flipped left or up where it would leave the window, kept inside it.
     const { innerWidth, innerHeight } = window;
     const box = this.menu.getBoundingClientRect();
-    this.menu.style.left = `${Math.min(event.clientX, innerWidth - box.width - 4)}px`;
-    this.menu.style.top = `${Math.min(event.clientY, innerHeight - box.height - 4)}px`;
+    const left = event.clientX + box.width > innerWidth - 4 ? event.clientX - box.width : event.clientX;
+    const top = event.clientY + box.height > innerHeight - 4 ? event.clientY - box.height : event.clientY;
+    this.menu.style.left = `${Math.max(4, Math.min(left, innerWidth - box.width - 4))}px`;
+    this.menu.style.top = `${Math.max(4, Math.min(top, innerHeight - box.height - 4))}px`;
   }
 
   private showMenu(event: MouseEvent, entry: Entry | undefined): void {
