@@ -465,7 +465,9 @@ fn differs(base: &PipelineConfig, v: &SweepVariant, candidates: &[Candidate]) ->
             pipeline = true;
             continue;
         }
-        parts.push(format!("{} {}", axis_label(k), value_name(k, value)));
+        // The short label, as the other differences are named.
+        let label = schema::setting(k).map_or_else(|| axis_label(k), |s| s.label.to_string());
+        parts.push(format!("{label} {}", value_name(k, value)));
         covered.push(k);
     }
     // A pipeline's own changes are summed up in its count.
