@@ -93,7 +93,7 @@ fn the_header_orientation_reaches_the_run_only_on_the_acquired_grid() {
     let mut config = config();
     let loaded = |config: &PipelineConfig| {
         let mut store = MemoryStore::new(header.clone(), json!("oriented"));
-        load(config, &facts, &mut store, &mut ()).unwrap().0
+        load(config, &facts, &mut store, &mut (), true).unwrap().0
     };
     let meta = loaded(&config);
     assert!(meta.source_geometry.is_none());
@@ -529,7 +529,7 @@ fn a_new_inversion_redoes_the_two_pass_combination_as_a_fresh_run_would() {
 fn pretend_run<V: crate::store::Volumes>(config: &PipelineConfig, facts: &ScanFacts, store: &mut MemoryStore<V>) -> Vec<String> {
     let plan = crate::plan::plan(config, facts);
     let mut quiet = ();
-    let (meta, loaded, _) = load(config, facts, store, &mut quiet).unwrap();
+    let (meta, loaded, _) = load(config, facts, store, &mut quiet, true).unwrap();
     store.begin(&meta).unwrap();
     let mut computed: Vec<String> = Some(loaded).filter(|l| l.state == StepState::Computed).map(|l| l.id).into_iter().collect();
     let mut r = Run::new(&plan, config, facts, meta, store, &mut quiet);
