@@ -122,7 +122,7 @@ fn config_of(cmd: &mut Command, flags: &[String]) -> Result<serde_json::Value, S
     let matches = cmd.try_get_matches_from_mut(argv).map_err(|e| format!("clap: {}", e.to_string().trim_end()))?;
     let cli = Cli::from_arg_matches(&matches).map_err(|e| format!("clap: {e}"))?;
     let crate::cli::Command::Run(run) = cli.command else { unreachable!() };
-    let config = crate::commands::run::build_config(None, &run.pipeline).map_err(|e| format!("refused: {e}"))?;
+    let config = crate::commands::run::build_config(None, None, &run.pipeline).map_err(|e| format!("refused: {e}"))?;
     Ok(serde_json::to_value(&config).unwrap())
 }
 

@@ -858,7 +858,7 @@ fn tgv_wiring(echo_times: &[f64], b0_t: f64)
     args.pipeline.add(&["--qsm-algorithm", "tgv"]);
     args.pipeline.add(&["--tgv-alpha1", "0.0021"]);
     args.pipeline.add(&["--tgv-alpha0", "0.0037"]);
-    let config = super::run::build_config(None, &args.pipeline).unwrap();
+    let config = super::run::build_config(None, None, &args.pipeline).unwrap();
     let runs = qsmxt_io::bids::discovery::discover_runs(dir.path(), &Default::default()).unwrap();
     let facts = qsmxt_io::pipeline::requirements::scan_facts(&runs[0], &config);
     let plan = qsmxt_engine::plan::plan(&config, &facts);
