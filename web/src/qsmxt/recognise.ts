@@ -25,6 +25,12 @@ export interface ValidateReport {
     pipelines: { id: string; name: string; ok: boolean; reason?: string }[];
     /** What stops or limits this run, in words. */
     problems?: string[];
+    /** Its sidecar's protocol and scanner, and its B0 direction (`dataset.inspect`). */
+    protocol?: string | null;
+    scanner?: string | null;
+    b0_direction?: number[];
+    /** Its images by echo (page paths). */
+    images?: { phase: string[]; magnitude: string[] };
   }[];
   problems: string[];
 }
@@ -273,7 +279,7 @@ export class Recogniser {
   /** An activity ended and its files have not been looked at yet. */
   private afterActivity = false;
 
-  constructor(private readonly vfs: Vfs, private readonly quiet: Quiet) {
+  constructor(private readonly vfs: Vfs, private readonly quiet: Quiet, private readonly inspect?: (dataset: string) => Promise<ValidateReport>) {
     vfs.onChange((path) => {
       if (!path.startsWith("/data")) return;
       this.lastWrite = performance.now();
@@ -548,7 +554,9 @@ export class Recogniser {
         const t0 = performance.now();
         let result: QuietResult;
         try {
-          result = found.kind === "bids"
+          result = found.kind === "bids" && this.inspect
+            ? await this.inspect(path).then((r) => ({ code: 0, stdout: JSON.stringify(r), stderr: "" }), () => this.quiet(["validate", path, "--json"]))
+            : found.kind === "bids"
             ? await this.quiet(["validate", path, "--json"])
             : found.kind === "nifti"
               ? await this.quiet(["nifti-convert", ...niftiOf(this.vfs, path), niftiTarget(this.vfs, path), "--dry-run", "--json"])

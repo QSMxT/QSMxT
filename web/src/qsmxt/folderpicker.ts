@@ -3,6 +3,7 @@
  * `--browse` base). A breadcrumb, the folders here (datasets marked), recent folders, and Open
  * this folder. An in-page dialog, as the page's other questions.
  */
+import { ApiFailure } from "../backend/api.ts";
 import type { NativeLink } from "./native.ts";
 import { el } from "../app/dom.ts";
 
@@ -39,7 +40,7 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
     status.textContent = "";
     list.replaceChildren(el("p", "muted", "Reading…"));
     try {
-      const r = await link.request("list_dirs", { path });
+      const r = await link.call("root.list_dirs", { path }) as Record<string, unknown>;
       here = String(r.path);
       // The breadcrumb, from the base.
       crumbs.replaceChildren();
@@ -83,12 +84,13 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
     if (here === hello.root) return close();
     const go = async (): Promise<void> => {
       try {
-        await link.request("set_root", { path: here });
+        await link.call("root.set", { path: here });
         status.textContent = "Opening…";
         // The server tells every page; this one reloads on it (native.ts onRoot).
       } catch (error) {
         const message = (error as Error).message;
-        if (!message.startsWith("busy")) return void (status.textContent = message);
+        // Runs go in the root: the server says so by its code.
+        if (!(error instanceof ApiFailure && error.code === "busy")) return void (status.textContent = message);
         status.replaceChildren(el("span", "", `${message.replace(/^busy: /, "")}. `));
         const stop = el("button", "danger", "Stop and switch");
         stop.type = "button";

@@ -14,6 +14,7 @@
  */
 import type { FileNode, Vfs } from "./vfs.ts";
 import { requestText, settle } from "../backend/api.ts";
+import { fromPage, PROTOCOL, toPage, type Spawn, type Spawned, type Entry as ProtocolEntry, type FolderStatus, type Hello as V1Hello, type Listing, type ProcessList } from "../protocol/index.ts";
 
 export interface Hello {
   qsmxt: "web";
@@ -45,16 +46,29 @@ export async function probeNative(): Promise<Hello | undefined> {
   }
 }
 
+/** An entry as the page keeps it (its path a page path). */
 interface Entry {
   path: string;
   kind: "file" | "dir";
   size: number;
   mtime: number;
+  /** A NIfTI's header, or an unknown file's first bytes (base64). */
   head?: string;
   /** A small text file's bytes (base64), sent with it. */
   data?: string;
   gone?: boolean;
 }
+
+/** An entry on the wire (protocol v1: a data path; `data`/`head` as `INLINE` asks). */
+type WireEntry = ProtocolEntry & { data?: string | null; head?: string | null };
+
+function pageEntry(e: WireEntry): Entry {
+  return { path: toPage(e.path), kind: e.kind === "dir" ? "dir" : "file", size: e.size, mtime: e.mtime, gone: e.gone, data: e.data ?? undefined, head: e.head ?? undefined };
+}
+
+/** What listings and changes carry of each file: small text files' bytes (read synchronously,
+ * as stored small files are), NIfTI headers, DICOM's preamble. */
+const INLINE = { max_bytes: 65536, nifti_head: true, sniff: true };
 
 type Listener = (message: Record<string, unknown>) => void;
 
@@ -89,9 +103,19 @@ export class NativeLink {
       this.socket = ws;
       ws.onopen = () => {
         this.retry = 500;
-        for (const q of this.queued.splice(0)) ws.send(q);
-        this.onState?.(true);
-        resolve();
+        // Protocol v1 from the first message on (PROTOCOL.md §2): its notices, the small files'
+        // bytes and NIfTI headers in the `changed` ones.
+        const id = this.nextId++;
+        this.pending.set(id, {
+          resolve: (m) => {
+            this.server = (m as { result?: V1Hello }).result;
+            for (const q of this.queued.splice(0)) ws.send(q);
+            this.onState?.(true);
+            resolve();
+          },
+          reject: () => resolve(),
+        });
+        ws.send(requestText(id, "hello", { protocol: PROTOCOL, client: "qsmxt-page", inline: INLINE }));
       };
       ws.onmessage = (e) => this.message(JSON.parse(String(e.data)) as Record<string, unknown>);
       ws.onclose = () => {
@@ -111,8 +135,14 @@ export class NativeLink {
   }
 
   get up(): boolean {
-    return this.socket?.readyState === WebSocket.OPEN;
+    return this.socket?.readyState === WebSocket.OPEN && this.server !== undefined;
   }
+
+  /** The server's `hello` (protocol v1), once connected. */
+  server: V1Hello | undefined;
+
+  /** A results folder's status changed (QSMxT's status files; `status` notices). */
+  onStatus: ((folder: string, status: FolderStatus) => void) | undefined;
 
   /** A protocol v1 request (`{id, method, params}`): its result, or an ApiFailure. */
   call(method: string, params?: unknown): Promise<unknown> {
@@ -125,24 +155,14 @@ export class NativeLink {
     });
   }
 
-  request(op: string, fields: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
-    const id = this.nextId++;
-    const text = JSON.stringify({ id, op, ...fields });
-    return new Promise((resolve, reject) => {
-      this.pending.set(id, { resolve, reject });
-      if (this.up) this.socket!.send(text);
-      else this.queued.push(text);
-    });
-  }
-
   /** After a reconnect: processes still running on the server keep their tabs (their output
    * goes on from now); those that ended meanwhile end here too. */
   private async reattach(): Promise<void> {
-    const r = await this.request("procs").catch(() => undefined);
+    const r = await this.processes();
     if (!r) return;
-    const alive = new Set((r.procs as number[]) ?? []);
+    const alive = new Set(r.procs);
     // A run that went on while the server restarted: followed again under its new number.
-    const found = ((await this.request("jobs").catch(() => undefined))?.jobs as ServerJob[] | undefined) ?? [];
+    const found = r.jobs;
     for (const [proc, listener] of [...this.procs]) {
       const args = this.argsOf.get(proc);
       const again = !alive.has(proc) && args && found.find((j) => !this.procs.has(j.proc) && args.every((a, i) => j.args[i] === a));
@@ -154,16 +174,24 @@ export class NativeLink {
       this.moved.get(proc)?.(again.proc);
     }
     for (const [proc, listener] of [...this.procs]) {
-      if (!alive.has(proc)) listener({ op: "output", proc, fd: 2, data: btoa("\r\n[it ended while the connection was down]\r\n") });
-      if (!alive.has(proc)) listener({ op: "exit", proc, code: -1 });
+      if (!alive.has(proc)) listener({ notice: "output", proc, fd: 2, data: btoa("\r\n[it ended while the connection was down]\r\n") });
+      if (!alive.has(proc)) listener({ notice: "exit", proc, code: -1 });
     }
   }
 
   /** Runs going on on the server that this page does not follow yet (its `onJobs`). */
   async findJobs(): Promise<void> {
-    const r = await this.request("jobs").catch(() => undefined);
-    const jobs = ((r?.jobs as ServerJob[] | undefined) ?? []).filter((j) => !this.procs.has(j.proc));
+    const r = await this.processes();
+    const jobs = (r?.jobs ?? []).filter((j) => !this.procs.has(j.proc));
     if (jobs.length) this.onJobs?.(jobs);
+  }
+
+  /** The server's processes and detached runs (`process.list`), its runs' events as JSON text. */
+  private async processes(): Promise<{ procs: number[]; jobs: ServerJob[] } | undefined> {
+    const r = await this.call("process.list").catch(() => undefined) as ProcessList | undefined;
+    if (!r) return undefined;
+    const jobs = ((r.jobs as unknown as (Omit<ServerJob, "events"> & { events: unknown[] })[]) ?? []).map((j) => ({ ...j, events: (j.events ?? []).map((e) => (typeof e === "string" ? e : JSON.stringify(e))) }));
+    return { procs: r.procs, jobs };
   }
 
   onJobs: ((jobs: ServerJob[]) => void) | undefined;
@@ -191,8 +219,18 @@ export class NativeLink {
       else p.resolve(m);
       return;
     }
-    if (m.op === "changed") return this.changed(m.entries as Entry[]);
-    if (m.op === "root") return this.onRoot?.(String(m.root));
+    switch (m.notice) {
+      case "changed": return this.changed((m.entries as WireEntry[]).map(pageEntry));
+      case "root": return this.onRoot?.(String(m.root_label));
+      case "status": return this.onStatus?.(toPage(String(m.folder)), m.status as FolderStatus);
+      case "resync":
+        // Notices were dropped: the tree and the processes again.
+        void this.resync().then(() => this.reattach()).catch(() => {});
+        return;
+      case "run_event":
+        // A detached run's (not started here): found with the others.
+        if (m.proc === null || m.proc === undefined) return void this.findJobs();
+    }
     if (typeof m.proc === "number") this.procs.get(m.proc)?.(m);
   }
 
@@ -209,13 +247,13 @@ export class NativeLink {
   private async resync(): Promise<void> {
     const vfs = this.vfs;
     if (!vfs) return;
-    const r = await this.request("list", { path: "/data", deep: true });
+    const r = await this.list("/data", true);
     // The whole tree: no folder needs listing on its own.
     this.resyncing = true;
     this.applying = true;
     try {
       const seen = new Set<string>();
-      for (const e of r.entries as Entry[]) {
+      for (const e of r) {
         seen.add(e.path);
         this.apply(vfs, e);
       }
@@ -252,14 +290,20 @@ export class NativeLink {
     const vfs = this.vfs;
     if (!vfs) return;
     try {
-      const r = await this.request("list", { path, deep: true });
+      const r = await this.list(path, true);
       this.applying = true;
       try {
-        for (const e of r.entries as Entry[]) if (!vfs.exists(e.path) || e.kind !== "dir") this.apply(vfs, e);
+        for (const e of r) if (!vfs.exists(e.path) || e.kind !== "dir") this.apply(vfs, e);
       } finally {
         this.applying = false;
       }
     } catch {}
+  }
+
+  /** A folder's entries (`files.list`), with the small files' bytes and NIfTI headers. */
+  private async list(path: string, deep: boolean): Promise<Entry[]> {
+    const r = await this.call("files.list", { dir: fromPage(path), depth: deep ? 64 : 1, inline: INLINE }) as Listing;
+    return (r.entries as WireEntry[]).map(pageEntry);
   }
 
   /** One entry of the server's: a folder, or a file not read yet (unless it is already as it is). */
@@ -314,7 +358,7 @@ export class NativeLink {
     vfs.mkdirp = (path: string) => {
       const existed = vfs.exists(path);
       const node = o.mkdirp(path);
-      if (!this.applying && !existed && mine(path)) void this.request("mkdir", { path }).catch(() => {});
+      if (!this.applying && !existed && path.startsWith("/data/")) void this.call("files.mkdir", { path: fromPage(path) }).catch(() => {});
       return node;
     };
     vfs.writeFile = (path: string, bytes: Uint8Array) => {
@@ -323,11 +367,11 @@ export class NativeLink {
     };
     vfs.remove = (path: string) => {
       o.remove(path);
-      if (!this.applying && mine(path)) void this.request("remove", { path }).catch(() => {});
+      if (!this.applying && path.startsWith("/data/")) void this.call("files.remove", { path: fromPage(path) }).catch(() => {});
     };
     vfs.rename = (from: string, to: string) => {
       o.rename(from, to);
-      if (!this.applying && mine(from)) void this.request("rename", { path: from, to }).catch(() => {});
+      if (!this.applying && from.startsWith("/data/")) void this.call("files.rename", { from: fromPage(from), to: fromPage(to) }).catch(() => {});
     };
   }
 
@@ -457,7 +501,7 @@ export class NativeProcess {
       link.listen(this.proc, (m) => this.message(m));
       return;
     }
-    void link.flush().then(() => link.request("spawn", { args: options.args, env: options.env, cwd: options.cwd, pty: options.pty, cols, rows, shell: options.shell ?? false }))
+    void link.flush().then(() => link.call("process.spawn", { spawn: spawnOf(options), terminal: options.pty ? { cols, rows } : null, link: false }) as Promise<Spawned>)
       .then((r) => {
         this.proc = Number(r.proc);
         link.listen(this.proc, (m) => this.message(m));
@@ -473,12 +517,16 @@ export class NativeProcess {
   }
 
   private message(m: Record<string, unknown>): void {
-    switch (m.op) {
+    switch (m.notice) {
       case "output":
         this.options.output(Number(m.fd ?? 1), b64(String(m.data)));
         break;
-      case "event":
+      case "run_event":
         this.options.event?.(JSON.stringify(m.event));
+        break;
+      case "tui_event":
+        // The TUI's events with the page's paths (the TUI link and its panels use them).
+        this.options.event?.(JSON.stringify(tuiPaths(m.event as Record<string, unknown>)));
         break;
       case "memory":
         this.memory = Math.max(this.memory, Number(m.bytes));
@@ -502,7 +550,7 @@ export class NativeProcess {
     const size = `${cols}x${rows}`;
     if (size === this.lastSize || this.proc === undefined) return;
     this.lastSize = size;
-    void this.link.request("resize", { proc: this.proc, cols, rows }).catch(() => {});
+    void this.link.call("process.resize", { proc: this.proc, size: { cols, rows } }).catch(() => {});
   }
 
   private when(f: () => void): void {
@@ -521,21 +569,43 @@ export class NativeProcess {
 
   writeStdin(data: Uint8Array): void {
     const copy = data.slice();
-    this.when(() => void this.link.request("stdin", { proc: this.proc, data: toB64(copy) }).catch(() => {}));
+    this.when(() => void this.link.call("process.stdin", { proc: this.proc, data: toB64(copy) }).catch(() => {}));
   }
 
   /** A message for the TUI (tuilink.ts), through its page link. */
   send(json: string): void {
-    this.when(() => void this.link.request("page", { proc: this.proc, message: JSON.parse(json) }).catch(() => {}));
+    this.when(() => void this.link.call("process.page", { proc: this.proc, message: JSON.parse(json) }).catch(() => {}));
   }
 
   kill(code = 130): void {
     if (this.proc === undefined) {
-      this.early.push(() => void this.link.request("kill", { proc: this.proc }).catch(() => {}));
+      this.early.push(() => void this.link.call("process.kill", { proc: this.proc }).catch(() => {}));
       return;
     }
-    void this.link.request("kill", { proc: this.proc }).catch(() => {});
+    void this.link.call("process.kill", { proc: this.proc }).catch(() => {});
     // The server says when it has ended; a lost connection ends it here.
     setTimeout(() => { if (!this.link.up) this.finish(code); }, 4000);
   }
+}
+
+/**
+ * What a process is, for `process.spawn` (PROTOCOL.md §8): the TUI, the Mask preview, a login
+ * shell, else a qsmxt command line (the terminal's, the page's jobs).
+ */
+function spawnOf(o: NativeProcessOptions): Spawn {
+  if (o.shell) return { command: "shell" };
+  const [first, second] = o.args;
+  if (first === "tui" && o.args.length <= 2) return { command: "tui", dataset: second ? fromPage(second) : null };
+  if (first === "mask" && second === "preview" && o.args.length === 2) return { command: "mask_preview" };
+  return { command: "cli", argv: o.args };
+}
+
+/** A TUI event's paths (data paths on the wire) as the page's (`/data/…`). */
+function tuiPaths(e: Record<string, unknown>): Record<string, unknown> {
+  const out = { ...e };
+  for (const k of ["bids_dir", "output_dir", "config_file", "magnitude", "phase"]) {
+    const v = out[k];
+    if (typeof v === "string" && v && !v.startsWith("/")) out[k] = toPage(v);
+  }
+  return out;
 }

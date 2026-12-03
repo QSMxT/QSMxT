@@ -1277,7 +1277,8 @@ export class RunView implements View {
   private inputsOf(run: string): Output[] {
     const known = this.inputs.get(run);
     if (known) return known;
-    const files = runFiles(this.host.vfs, this.state.bidsDir, run);
+    // Its images as QSMxT's report lists them (`dataset.inspect`), else as its folder has them.
+    const files = this.host.report?.(this.state.bidsDir)?.runs.find((r) => r.key === run)?.images ?? runFiles(this.host.vfs, this.state.bidsDir, run);
     const input = (path: string, kind: string, label: string): Output => ({ run, step: "load", path, kind, label, units: null, published: false, input: true });
     const out = [
       ...files.phase.map((p) => input(p, "phase", "Phase (input)")),

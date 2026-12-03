@@ -240,18 +240,21 @@ export class DatasetView implements View {
     return this.report.runs.map((run) => {
       const tokens = run.key.split("_");
       const entity = (p: string) => tokens.find((t) => t.startsWith(`${p}-`))?.slice(p.length + 1) ?? "";
-      const files = runFiles(this.host.vfs, this.bids, run.key);
-      const side = sidecar(this.host.vfs, files.magnitude[0] ?? files.phase[0] ?? "") ?? {};
+      // QSMxT's report says what the sidecars and headers do (`dataset.inspect`); an older one, read here.
+      const told = run.protocol !== undefined || run.scanner !== undefined;
+      const files = told ? undefined : runFiles(this.host.vfs, this.bids, run.key);
+      const side = files ? sidecar(this.host.vfs, files.magnitude[0] ?? files.phase[0] ?? "") ?? {} : {};
       const text = (k: string) => (typeof side[k] === "string" ? (side[k] as string) : "");
-      const scanner = [text("Manufacturer"), text("ManufacturersModelName")].filter(Boolean).join(" ");
+      const scanner = told ? run.scanner ?? "" : [text("Manufacturer"), text("ManufacturersModelName")].filter(Boolean).join(" ");
+      const b0 = run.b0_direction;
       const cells: Record<string, string> = {
         Echoes: String(run.echoes),
         "TE (ms)": run.echo_times_s.map((t) => fmt(t * 1000)).join(", "),
         "Field (T)": run.field_strength_t ? fmt(run.field_strength_t, 1) : "",
-        "B0 direction": "…",
+        "B0 direction": b0 ? `(${b0.map((x) => fmt(Math.abs(x) < 0.005 ? 0 : x)).join(", ")})` : "…",
         Matrix: run.dims.slice(0, 3).join(" × "),
         "Voxel (mm)": run.voxel_size_mm ? run.voxel_size_mm.map((x) => fmt(x)).join(" × ") : "",
-        Protocol: text("ProtocolName") || text("SeriesDescription"),
+        Protocol: told ? run.protocol ?? "" : text("ProtocolName") || text("SeriesDescription"),
         Scanner: scanner,
       };
       return {
@@ -264,6 +267,7 @@ export class DatasetView implements View {
 
   /** The B0 directions, from the headers (a moment: compressed headers are unpacked). */
   private async addHeaders(): Promise<void> {
+    if (this.rows.every((r) => r.run.b0_direction)) return;
     for (const row of this.rows) {
       const files = runFiles(this.host.vfs, this.bids, row.run.key);
       const path = files.magnitude[0] ?? files.phase[0];

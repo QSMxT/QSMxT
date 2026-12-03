@@ -1,5 +1,6 @@
 /** The native back end: QSMxT on the server that serves the page (`qsmxt web`, qsmxt/native.ts). */
 import { NativeProcess, type Hello, type NativeLink } from "../qsmxt/native.ts";
+import { PROTOCOL } from "../protocol/index.ts";
 import { refusalText, type Backend, type SpawnOptions } from "./backend.ts";
 
 export function nativeBackend(link: NativeLink, hello: Hello): Backend {
@@ -16,7 +17,7 @@ export function nativeBackend(link: NativeLink, hello: Hello): Backend {
     runsAsJobs: true,
     filesOnServer: true,
     freeBytes: async () => {
-      const h = await link.request("hello").catch(() => undefined);
+      const h = await link.call("hello", { protocol: PROTOCOL, client: "qsmxt-page", inline: { max_bytes: 65536, nifti_head: true, sniff: true } }).catch(() => undefined) as { free_bytes?: number | null } | undefined;
       return Number(h?.free_bytes ?? 0) || undefined;
     },
     spawn(o: SpawnOptions) {

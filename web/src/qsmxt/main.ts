@@ -26,7 +26,7 @@ import { pickFolder } from "./folderpicker.ts";
 import { MaskPreview } from "./mask/preview.ts";
 import type { Spawn } from "./mask/server.ts";
 import { DataStore, storageUse } from "./persist.ts";
-import { niftiOf, Recogniser, type QuietResult } from "./recognise.ts";
+import { niftiOf, Recogniser, type QuietResult, type ValidateReport } from "./recognise.ts";
 import { overlayKind } from "./outputs.ts";
 import { datasetState as resultsState, folderState } from "../model/results.ts";
 import { fromPage, toPage, type ApiError, type PipelineDetail, type PipelineRef } from "../protocol/index.ts";
@@ -1285,7 +1285,12 @@ function designMask(dir?: string, options: { config?: string; run?: string } = {
 }
 
 
-const recogniser = new Recogniser(vfs, quiet);
+const recogniser = new Recogniser(vfs, quiet, async (dataset) => {
+  // `dataset.inspect` (QSMxT's validate report; its paths data paths): the page's paths.
+  const r = await backend.call("dataset.inspect", { dataset: fromPage(dataset) }) as unknown as ValidateReport;
+  const page = (p: string) => (p.startsWith("/") ? p : toPage(p));
+  return { ...r, bids_dir: page(r.bids_dir), runs: r.runs.map((x) => ({ ...x, images: x.images && { phase: x.images.phase.map(page), magnitude: x.images.magnitude.map(page) } })) };
+});
 recogniser.onUpdate(() => refreshSoon(50));
 // A dataset checked again (its runs known now, or changed): its open tab's model follows.
 recogniser.onUpdate(() => {
