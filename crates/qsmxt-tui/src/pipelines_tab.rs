@@ -810,10 +810,9 @@ mod tests {
         let mut app = four_echoes();
         key(&mut app, KeyCode::Char('2'));
         let star = pipelines::pipelines().iter().position(|p| p.id == "sti-suite-star").expect("STI Suite STAR-QSM");
-        // The list starts at QSMxT's defaults, which is the first of `pipelines()`.
-        for _ in 0..star {
-            key(&mut app, KeyCode::Down);
-        }
+        // The list's cursor is an index into `pipelines()` (the custom pipelines sit between the
+        // defaults and the toolboxes on screen).
+        app.pipelines.cursor = star;
         let text = screen(&mut app);
         assert!(text.contains("Note: STI Suite's STAR-QSM path"), "{text}");
         key(&mut app, KeyCode::Enter);
@@ -829,7 +828,8 @@ mod tests {
         assert_eq!(app.active_tab, super::super::app::TAB_PIPELINE);
         let text = screen(&mut app);
         assert!(text.contains("TOOLBOX PIPELINES") && text.contains("Pipeline: QSMxT defaults") && !text.contains("Note:"), "{text}");
-        key(&mut app, KeyCode::Down);
+        // MEDI, the first toolbox pipeline (below the custom pipelines on screen).
+        app.pipelines.cursor = 1;
         let text = screen(&mut app);
         assert!(text.contains("MEDI toolbox 2024.11.26") && text.contains("Choosing it changes"), "{text}");
         // A pipeline with no known gap has no note (MEDI's bipolar gap closed in QSM.rs#496).
@@ -842,8 +842,9 @@ mod tests {
         assert!(app.pipelines.preview.is_none());
         assert_eq!(app.pipeline_status().text(), "MEDI toolbox");
         // Esc on a preview changes nothing.
-        key(&mut app, KeyCode::Up);
+        app.pipelines.cursor = 0;
         key(&mut app, KeyCode::Enter);
+        assert!(app.pipelines.preview.is_some());
         key(&mut app, KeyCode::Esc);
         assert_eq!(app.pipeline_status().text(), "MEDI toolbox");
         // P from a settings page comes back here.
