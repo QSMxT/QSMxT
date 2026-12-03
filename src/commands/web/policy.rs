@@ -212,3 +212,48 @@ pub fn hash_password(salt: &str) -> std::io::Result<()> {
 pub fn is_log(path: &Path) -> bool {
     path.ends_with(".qsmxt/access.log")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn policy(name: &str) -> Policy {
+        use clap::Parser;
+        let cli = crate::cli::Cli::parse_from(["qsmxt", "web", "--policy", name, "--access-log", "/dev/null"]);
+        let crate::cli::Command::Web(args) = cli.command else { panic!("not web") };
+        Policy::from_args(&args).unwrap()
+    }
+
+    /// The presets refuse what they say, and the open one nothing.
+    #[test]
+    fn presets_refuse_what_they_say() {
+        let open = policy("open");
+        assert!(open.readable("/data/ds/sub-1/anat/x.nii.gz", true).is_ok());
+        let restricted = policy("restricted");
+        assert!(restricted.readable("/data/ds/sub-1/anat/x.nii.gz", false).is_ok());
+        assert!(restricted.readable("/data/ds/sub-1/anat/x.nii.gz", true).is_err(), "no downloads");
+        assert!(!restricted.visible("/data/ds/participants.tsv"));
+        let outputs = policy("outputs-only");
+        assert!(!outputs.visible("/data/ds/sub-1/anat/x.nii.gz"));
+        assert!(outputs.visible("/data/ds/derivatives/qsmxt/sub-1/anat/x_Chimap.nii"));
+        assert!(outputs.writable("/tmp/plan.toml").is_ok());
+    }
+
+    /// Identifying sidecar fields go, the rest stays.
+    #[test]
+    fn identifiers_are_stripped_from_sidecars() {
+        let p = policy("restricted");
+        let out = p.filter("/data/ds/x.json", br#"{"PatientName": "A", "EchoTime": 0.01}"#.to_vec());
+        let v: Value = serde_json::from_slice(&out).unwrap();
+        assert!(v.get("PatientName").is_none());
+        assert_eq!(v["EchoTime"], 0.01);
+    }
+
+    #[test]
+    fn a_password_checks_against_its_hash() {
+        let mut p = policy("open");
+        p.password = Some(format!("sha256:salt:{}", hash_with("salt", "secret")));
+        assert!(p.password_ok("secret"));
+        assert!(!p.password_ok("guess"));
+    }
+}

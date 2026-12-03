@@ -564,101 +564,112 @@ async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
         return Err("a shell is not offered on this server (qsmxt web --shell full)".into());
     }
     if pty {
-        let system = portable_pty::native_pty_system();
-        let pair = system.openpty(pty_size(req)).map_err(|e| e.to_string())?;
-        let mut cmd = if shell {
-            let mut c = portable_pty::CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()));
-            c.arg("-l");
-            c
-        } else {
-            let mut c = portable_pty::CommandBuilder::new(&s.exe);
-            c.args(&args);
-            c
-        };
-        cmd.cwd(&cwd);
-        cmd.env("TERM", "xterm-256color");
-        cmd.env("COLORTERM", "truecolor");
-        for (k, v) in &env {
-            cmd.env(k, v);
+        spawn_pty(s, req, id, &args, &cwd, &env, page_tx)
+    } else {
+        spawn_pipes(s, id, &args, &cwd, &env, page_tx)
+    }
+}
+
+/// `spawn` in a terminal (a pty): a real shell with `--shell full`, else `qsmxt <args>`.
+fn spawn_pty(s: &Shared, req: &Value, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], page_tx: mpsc::UnboundedSender<String>) -> Result<Value, String> {
+    let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
+    let system = portable_pty::native_pty_system();
+    let pair = system.openpty(pty_size(req)).map_err(|e| e.to_string())?;
+    let mut cmd = if shell {
+        let mut c = portable_pty::CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()));
+        c.arg("-l");
+        c
+    } else {
+        let mut c = portable_pty::CommandBuilder::new(&s.exe);
+        c.args(args);
+        c
+    };
+    cmd.cwd(cwd);
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
+    drop(pair.slave);
+    let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
+    let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
+    let pid = child.process_id();
+    let killer = child.clone_killer();
+    s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
+        stdin: Some(writer), master: Some(pair.master), kill: Some(killer), pid, page: Some(page_tx), tokio_kill: None,
+    });
+    let s2 = s.clone();
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 16384];
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => s2.tell(json!({ "op": "output", "proc": id, "fd": 1, "data": base64::engine::general_purpose::STANDARD.encode(&buf[..n]) })),
+            }
         }
-        let mut child = pair.slave.spawn_command(cmd).map_err(|e| e.to_string())?;
-        drop(pair.slave);
-        let mut reader = pair.master.try_clone_reader().map_err(|e| e.to_string())?;
-        let writer = pair.master.take_writer().map_err(|e| e.to_string())?;
-        let pid = child.process_id();
-        let killer = child.clone_killer();
-        s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
-            stdin: Some(writer), master: Some(pair.master), kill: Some(killer), pid, page: Some(page_tx), tokio_kill: None,
-        });
-        let s2 = s.clone();
-        std::thread::spawn(move || {
-            let mut buf = [0u8; 16384];
-            loop {
-                match reader.read(&mut buf) {
-                    Ok(0) | Err(_) => break,
-                    Ok(n) => s2.tell(json!({ "op": "output", "proc": id, "fd": 1, "data": base64::engine::general_purpose::STANDARD.encode(&buf[..n]) })),
+    });
+    let s3 = s.clone();
+    std::thread::spawn(move || {
+        let code = child.wait().map(|st| st.exit_code() as i64).unwrap_or(-1);
+        // The last output and the files it wrote first.
+        std::thread::sleep(Duration::from_millis(300));
+        finished(&s3, id, code);
+    });
+    Ok(json!({ "proc": id, "pid": pid }))
+}
+
+/// `spawn` with pipes (quiet checks, servers the page talks to line by line).
+fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], page_tx: mpsc::UnboundedSender<String>) -> Result<Value, String> {
+    let mut cmd = tokio::process::Command::new(&s.exe);
+    cmd.args(args).current_dir(cwd).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
+    for (k, v) in env {
+        cmd.env(k, v);
+    }
+    cmd.kill_on_drop(true);
+    let mut child = cmd.spawn().map_err(|e| e.to_string())?;
+    let pid = child.id();
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let stdin = child.stdin.take();
+    let (kill_tx, mut kill_rx) = mpsc::unbounded_channel::<()>();
+    // Stdin: written from the page through a blocking writer over a channel.
+    let (in_tx, mut in_rx) = mpsc::unbounded_channel::<Vec<u8>>();
+    if let Some(mut stdin) = stdin {
+        tokio::spawn(async move {
+            while let Some(d) = in_rx.recv().await {
+                if stdin.write_all(&d).await.is_err() {
+                    break;
                 }
             }
         });
-        let s3 = s.clone();
-        std::thread::spawn(move || {
-            let code = child.wait().map(|st| st.exit_code() as i64).unwrap_or(-1);
-            // The last output and the files it wrote first.
-            std::thread::sleep(Duration::from_millis(300));
-            finished(&s3, id, code);
-        });
-        Ok(json!({ "proc": id, "pid": pid }))
-    } else {
-        let mut cmd = tokio::process::Command::new(&s.exe);
-        cmd.args(&args).current_dir(&cwd).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
-        for (k, v) in &env {
-            cmd.env(k, v);
-        }
-        cmd.kill_on_drop(true);
-        let mut child = cmd.spawn().map_err(|e| e.to_string())?;
-        let pid = child.id();
-        let stdout = child.stdout.take();
-        let stderr = child.stderr.take();
-        let stdin = child.stdin.take();
-        let (kill_tx, mut kill_rx) = mpsc::unbounded_channel::<()>();
-        // Stdin: written from the page through a blocking writer over a channel.
-        let (in_tx, mut in_rx) = mpsc::unbounded_channel::<Vec<u8>>();
-        if let Some(mut stdin) = stdin {
-            tokio::spawn(async move {
-                while let Some(d) = in_rx.recv().await {
-                    if stdin.write_all(&d).await.is_err() {
-                        break;
-                    }
-                }
-            });
-        }
-        s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
-            stdin: Some(Box::new(ChannelWriter(in_tx))), master: None, kill: None, pid, page: Some(page_tx), tokio_kill: Some(kill_tx),
-        });
-        for (fd, pipe) in [(1, stdout.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)), (2, stderr.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>))] {
-            let Some(mut pipe) = pipe else { continue };
-            let s2 = s.clone();
-            tokio::spawn(async move {
-                let mut buf = vec![0u8; 16384];
-                loop {
-                    match pipe.read(&mut buf).await {
-                        Ok(0) | Err(_) => break,
-                        Ok(n) => s2.tell(json!({ "op": "output", "proc": id, "fd": fd, "data": base64::engine::general_purpose::STANDARD.encode(&buf[..n]) })),
-                    }
-                }
-            });
-        }
-        let s3 = s.clone();
-        tokio::spawn(async move {
-            let code = tokio::select! {
-                st = child.wait() => st.ok().and_then(|st| st.code()).map_or(-1, i64::from),
-                _ = kill_rx.recv() => { let _ = child.kill().await; 130 }
-            };
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            finished(&s3, id, code);
-        });
-        Ok(json!({ "proc": id, "pid": pid }))
     }
+    s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
+        stdin: Some(Box::new(ChannelWriter(in_tx))), master: None, kill: None, pid, page: Some(page_tx), tokio_kill: Some(kill_tx),
+    });
+    for (fd, pipe) in [(1, stdout.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)), (2, stderr.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>))] {
+        let Some(mut pipe) = pipe else { continue };
+        let s2 = s.clone();
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 16384];
+            loop {
+                match pipe.read(&mut buf).await {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => s2.tell(json!({ "op": "output", "proc": id, "fd": fd, "data": base64::engine::general_purpose::STANDARD.encode(&buf[..n]) })),
+                }
+            }
+        });
+    }
+    let s3 = s.clone();
+    tokio::spawn(async move {
+        let code = tokio::select! {
+            st = child.wait() => st.ok().and_then(|st| st.code()).map_or(-1, i64::from),
+            _ = kill_rx.recv() => { let _ = child.kill().await; 130 }
+        };
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        finished(&s3, id, code);
+    });
+    Ok(json!({ "proc": id, "pid": pid }))
 }
 
 struct ChannelWriter(mpsc::UnboundedSender<Vec<u8>>);
