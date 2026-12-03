@@ -896,3 +896,23 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .dataset-tick { margin: 0; cursor: pointer; }
 .dataset-tickbar { display: flex; align-items: center; gap: 8px; padding: 3px 10px; font-size: 12px; background: color-mix(in srgb, var(--accent) 10%, transparent); border-bottom: 1px solid var(--line); }
 .dataset-tickbar[hidden] { display: none; }
+/* The runs table's tabs: Metadata and Processing. */
+.run-table-tabs { display: flex; gap: 2px; padding: 2px 8px 0; border-bottom: 1px solid var(--line); flex: none; }
+.run-table-tab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-bottom: 2px solid transparent; cursor: pointer; }
+.run-table-tab.on { color: var(--text); border-bottom-color: var(--accent); }
+.run-table-panel { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.run-table-panel[hidden] { display: none; }
+.run-table-panel > .dataset-table-box, .processing-box { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.processing-box .dataset-table-wrap { overflow: auto; }
+.processing-note { margin: 6px 10px; font-size: 12px; }
+.processing-strip { white-space: nowrap; }
+.proc-line { display: inline-flex; align-items: center; gap: 0; }
+.proc-node { position: relative; border: 0; background: none; padding: 0 3px; font-size: 12px; line-height: 16px; cursor: pointer; color: var(--muted); }
+.proc-node + .proc-node::before { content: ""; position: absolute; left: -3px; top: 50%; width: 6px; border-top: 1px solid var(--line); }
+.proc-node:disabled { cursor: default; }
+.proc-node.done { color: var(--ok); }
+.proc-node.failed { color: var(--bad); }
+.proc-node.cached, .proc-node.skipped { color: var(--muted); }
+.proc-node.running { color: var(--accent); animation: proc-pulse 1s ease-in-out infinite; }
+.proc-node:not(:disabled):hover { background: var(--raised); border-radius: 3px; }
+@keyframes proc-pulse { 50% { opacity: .35; } }

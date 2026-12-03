@@ -21,6 +21,7 @@ import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
 import { ReadmePanel } from "./readme.ts";
+import { processingTable } from "./processing.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
@@ -862,6 +863,7 @@ export class RunView implements View {
       this.renderTable();
       this.table?.refresh();
     }
+    this.renderProcessing(true);
     this.host.changed(s);
   }
 
@@ -1409,11 +1411,13 @@ export class RunView implements View {
         const changed = runs.join() !== (this.tableRuns ?? []).join();
         this.tableRuns = runs;
         if (changed) this.syncGrid();
+        if (changed) this.renderProcessing(true);
       },
       // The table's selection (the one truth): one run, its viewer above; several, theirs side by
       // side; none, every row's tiles. The view changes only when the selection does.
       onSelect: (runs) => {
         this.grid?.markSelected(runs);
+        this.renderProcessing(true);
         if (runs.join() === this.viewSig) return this.syncGrid();
         const mode = viewMode(runs);
         if (mode === "single") return this.openDetail(runs[0]);
@@ -1423,9 +1427,68 @@ export class RunView implements View {
       hover: (run) => this.grid?.highlight(run),
       ...(this.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => this.host.runOn?.(s.bidsDir, runs, anchor) } : {}),
     }, s.bidsDir, report);
-    this.tablePane.replaceChildren(this.table.tableOnly());
+    // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
+    // opens on Processing.
+    this.tableTab ??= (!s.saved && !s.finished) || s.running?.length ? "processing" : "metadata";
+    const tabs = el("div", "run-table-tabs");
+    tabs.role = "tablist";
+    const meta = el("div", "run-table-panel");
+    meta.append(this.table.tableOnly());
+    const proc = el("div", "run-table-panel");
+    this.processingBox = proc;
+    const show = (which: "metadata" | "processing") => {
+      this.tableTab = which;
+      for (const b of tabs.querySelectorAll<HTMLButtonElement>("button")) {
+        const on = b.dataset.tab === which;
+        b.classList.toggle("on", on);
+        b.setAttribute("aria-selected", String(on));
+      }
+      meta.hidden = which !== "metadata";
+      proc.hidden = which !== "processing";
+      if (which === "processing") this.renderProcessing();
+    };
+    for (const [id, label] of [["metadata", "Metadata"], ["processing", "Processing"]] as const) {
+      const b = el("button", "run-table-tab", label);
+      b.type = "button";
+      b.role = "tab";
+      b.dataset.tab = id;
+      b.addEventListener("click", () => show(id));
+      tabs.append(b);
+    }
+    this.tablePane.replaceChildren(tabs, meta, proc);
+    show(this.tableTab);
     // The grid's tiles select rows now: made again.
     this.gridSig = "";
+  }
+
+  /** The table panel's tab: the acquisitions (Metadata) or each run's steps (Processing). */
+  private tableTab: "metadata" | "processing" | undefined;
+  private processingBox: HTMLElement | undefined;
+  private processingTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The Processing tab, made again (at most every 200 ms) while it is shown. */
+  private renderProcessing(soon = false): void {
+    const box = this.processingBox;
+    if (!box || box.hidden) return;
+    if (soon) {
+      if (this.processingTimer === undefined) this.processingTimer = setTimeout(() => { this.processingTimer = undefined; this.renderProcessing(); }, 200);
+      return;
+    }
+    const st = this.activeState();
+    const scroll = box.querySelector(".dataset-table-wrap")?.scrollTop ?? 0;
+    box.replaceChildren(processingTable(st, {
+      runs: (this.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)),
+      chosen: this.tableChosen,
+      peak: (run) => st.peaks?.[run] ?? (st.steps.some((x) => x.run === run) ? peakBytes(readResources(this.host.vfs, st.outputDir, run)) : undefined),
+      choose: (run, mode) => (this.table ? this.table.choose(run, mode) : this.openDetail(run)),
+      open: (run, output) => {
+        if (this.table && (this.tableChosen.length !== 1 || this.tableChosen[0] !== run)) this.table.choose(run, "only");
+        else if (this.mode !== "detail") this.openDetail(run);
+        this.show(output);
+      },
+    }));
+    const wrap = box.querySelector(".dataset-table-wrap");
+    if (wrap) wrap.scrollTop = scroll;
   }
 
   /** The grid: an output chosen in the sidebar is what every tile shows; a mask, their outline. */
@@ -1445,6 +1508,7 @@ export class RunView implements View {
     if (source === this.activeSource) return;
     this.activeSource = source;
     if (this.tab !== "images") this.showTab(this.tab);
+    this.renderProcessing(true);
   }
 
   /** The state of the active pipeline alone (for Pipeline, Analysis and Methods). */
