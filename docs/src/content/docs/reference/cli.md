@@ -49,6 +49,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt update`](#qsmxt-update) | Check for updates and optionally install the latest version, or install a particular release |
 | [`qsmxt news`](#qsmxt-news) | Show the announcements from the QSMxT team, newest first |
 | [`qsmxt serve`](#qsmxt-serve) | Answer quick, read-only commands (validate, dicom-convert --dry-run, nifti-convert --dry-run, pipelines list/show) given one per line on standard input as JSON ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that asks often, without starting a process each time |
+| [`qsmxt web`](#qsmxt-web) | Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and files (under --root), in a browser on this computer or, through an SSH tunnel, another |
 
 <!-- generated:cli-commands end -->
 
@@ -3401,3 +3402,39 @@ qsmxt serve
 Each request's output is followed by a line starting with the ASCII record separator and
 `qsmxt-serve`, giving the request's `id` and its exit `code`, on standard output and on standard
 error. The browser QSMxT uses it for its checks of what is in your files.
+
+## `qsmxt web`
+
+<!-- generated:cli-web start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and files (under --root), in a browser on this computer or, through an SSH tunnel, another
+
+```sh
+qsmxt web [OPTIONS]
+```
+
+| Argument | Description |
+| --- | --- |
+| `--port <PORT>` | The port to listen on. Default: `8080`. |
+| `--bind <BIND>` | The address to listen on: this computer only by default (reach it from elsewhere through an SSH tunnel) Default: `127.0.0.1`. |
+| `--root <ROOT>` | The folder the page works in (its /data): its files, and where runs write. Default: `.`. |
+| `--ui <UI>` | The page's files from this folder instead of the ones built in (developing the page: web/dist) |
+| `--no-browser` | Do not open the address in a browser. |
+| `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen). The flags below change single parts. |
+| `--no-download` | No downloads (files or zips) |
+| `--no-upload` | No uploads. |
+| `--outputs-only` | Only derivatives are listed and read, never the raw inputs. |
+| `--quantitative-only` | Tables and plots only: no images are served. |
+| `--hide-identifiers` | Identifying sidecar fields (PatientName, dates, …), participants.tsv and sourcedata/ hidden. |
+| `--shell <LEVEL>` | The terminal's shell: none, qsmxt (the page's own: qsmxt and file commands, in the root; the default), or full (a real login shell: anyone with access gets one) |
+| `--password-file <FILE>` | A file with the password hash (`qsmxt web --hash-password`); or set QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line. |
+| `--access-log <FILE>` | Append a line per request to this file (default with a policy other than open: &lt;root&gt;/.qsmxt/access.log) |
+| `--hash-password` | Print a hash of the password typed on standard input, for --password-file, and exit. |
+| `--token <TOKEN>` | The access token (default: a random one, printed in the address) |
+
+<!-- generated:cli-web end -->
+
+`qsmxt web` prints an address with an access token (`http://127.0.0.1:8080/?token=…`) and opens
+it. The page is the browser QSMxT, but its terminal, TUI and runs are this computer's QSMxT,
+natively, on the files under `--root` (shown as `/data`). On a cluster node, reach it through an
+SSH tunnel (`ssh -L 8080:localhost:8080 <node>`) rather than `--bind`.
