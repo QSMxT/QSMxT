@@ -1204,6 +1204,7 @@ const liveRuns = new Map<RunView, string>();
 function runChanged(view: RunView): void {
   const panel = liveRuns.get(view);
   activity.update();
+  welcome.refresh();
   if (!panel || !view.state.finished) return;
   liveRuns.delete(view);
   const s = view.state;
@@ -1995,6 +1996,8 @@ const welcome = new Welcome({
   uploadFiles: () => uploadInput.click(),
   uploadFolder: () => folderInput.click(),
   linkFolder: linkingSupported() && !nativeLink ? () => void linkFolder() : undefined,
+  vfs,
+  processing: () => new Set([...liveRuns.keys()].filter((v) => !v.state.finished).map((v) => v.state.bidsDir)),
   intro: nativeHello ? `QSMxT runs on ${nativeHello.host}, natively. Your files are in ${nativeHello.root} there: what you upload is copied there, and runs write there.` : undefined,
   openTui,
   openShell,

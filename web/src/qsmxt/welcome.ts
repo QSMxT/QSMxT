@@ -6,8 +6,14 @@
  */
 import type { DataCard } from "./guide.ts";
 import type { Found, Pending } from "./recognise.ts";
+import { datasetOf, variantName } from "./datamodel.ts";
+import type { Vfs } from "./vfs.ts";
 
 export interface WelcomeHost {
+  /** The files (variant names for nested results). */
+  vfs?: Vfs;
+  /** The datasets running now (their cards say so). */
+  processing?(): Set<string>;
   /** What the intro says (the native back end says where QSMxT runs). */
   intro?: string;
   example(): void;
@@ -182,7 +188,14 @@ export class Welcome {
   refresh(): void {
     const pending = this.host.pending();
     const writing = new Set(pending.map((p) => p.path));
-    const found = this.host.found().filter((f) => !writing.has(f.path)).slice(0, Math.max(0, 6 - pending.length));
+    // A dataset's results go in its card (expandable), not cards of their own.
+    const all = this.host.found().filter((f) => !writing.has(f.path));
+    const datasets = new Set(all.filter((f) => f.kind === "bids").map((f) => f.path));
+    const nested = new Map<string, Found[]>();
+    for (const f of all) if (f.kind === "results" && datasets.has(datasetOf(f.path))) nested.set(datasetOf(f.path), [...(nested.get(datasetOf(f.path)) ?? []), f]);
+    this.nested = nested;
+    this.datasetCount = datasets.size;
+    const found = all.filter((f) => !(f.kind === "results" && datasets.has(datasetOf(f.path)))).slice(0, Math.max(0, 6 - pending.length));
     const wasPending = this.wasPending;
     this.wasPending = writing;
     if (!found.length && !pending.length) {
@@ -218,7 +231,9 @@ export class Welcome {
         more.addEventListener("click", () => c.details?.());
         detail.replaceChildren(more);
       }
+      if (this.host.processing?.().has(f.path)) detail.prepend(el("span", "welcome-processing", "Processing… "));
       card.append(head, detail);
+      const own = this.nested.get(f.path);
       const shown = c.actions.filter((a) => !a.menuOnly && !a.danger);
       if (shown.length) {
         const actions = el("div", "welcome-card-actions");
@@ -230,11 +245,55 @@ export class Welcome {
         }
         card.append(actions);
       }
+      if (own?.length) card.append(this.resultsBlock(f.path, own));
       return card;
     }));
   }
 
   private wasPending = new Set<string>();
+  private nested = new Map<string, Found[]>();
+  private datasetCount = 0;
+  /** Each dataset card's results open or closed, for the session. */
+  private readonly expanded = new Map<string, boolean>();
+
+  /** A dataset's results, inside its card: a summary, and when open a row per results set. */
+  private resultsBlock(dataset: string, results: Found[]): HTMLElement {
+    const box = el("div", "welcome-results");
+    const open = this.expanded.get(dataset) ?? (this.datasetCount <= 3);
+    const cards = results.map((r) => ({ found: r, card: this.host.card(r) }));
+    const variants = results.filter((r) => /qsmxt-variants\//.test(r.path)).length;
+    const plain = cards.find((c) => !/qsmxt-variants\//.test(c.found.path));
+    const summary = `Results: ${plain ? plain.card.detail.replace(/ written by qsmxt run$/, "") : "none plain"}${variants ? ` · ${variants} variant${variants === 1 ? "" : "s"}` : ""}`;
+    const toggle = el("button", "welcome-results-toggle", `${open ? "▾" : "▸"} ${summary}`);
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.addEventListener("click", () => {
+      this.expanded.set(dataset, !open);
+      this.refresh();
+    });
+    box.append(toggle);
+    if (!open) return box;
+    for (const { found: r, card } of cards) {
+      const row = el("div", "welcome-results-row");
+      const variant = this.host.vfs ? variantName(this.host.vfs, r.path) : undefined;
+      row.append(el("strong", "", variant ?? "QSMxT results"), el("span", "welcome-results-detail", card.detail));
+      const actions = el("span", "welcome-results-actions");
+      for (const a of card.actions) {
+        if (a.menuOnly) continue;
+        const b = el("button", a.danger ? "welcome-card-trash" : a.primary ? "primary" : "", a.danger ? "" : a.label);
+        b.type = "button";
+        if (a.danger) {
+          b.title = `Delete ${r.path.replace(/^\/data\/?/, "")}`;
+          b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS.trash}</svg>`;
+        }
+        b.addEventListener("click", () => a.run(b));
+        actions.append(b);
+      }
+      row.append(actions);
+      box.append(row);
+    }
+    return box;
+  }
 
   /** A download's or upload's card: its progress, or why it failed with a Retry. */
   private pendingCard(p: Pending): HTMLElement {
