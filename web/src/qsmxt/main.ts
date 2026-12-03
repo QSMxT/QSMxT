@@ -386,6 +386,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     rerun: (state, runs) => rerunRuns(state, runs),
     masks: customMaskHost(),
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
+    canWrite: !uploadsOff,
     report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
     slice: nativeSlicer,
     save: (bytes, name, type) => {

@@ -20,6 +20,7 @@ import { layeredView, layerStyle, type Layer } from "./volumes.ts";
 import { Probe } from "./probe.ts";
 import { gb } from "./split.ts";
 import { CompareView } from "./compare.ts";
+import { ReadmePanel } from "./readme.ts";
 import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { methodsPanel, pipelineOverview, pipelinePanel, seconds } from "./runtabs.ts";
@@ -145,6 +146,8 @@ export interface RunViewHost {
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
+  /** Whether files may be written (the server's policy): the README tab's Edit. */
+  canWrite?: boolean;
   /** Stops the run (its job), asked first. */
   stop?(): void;
   showLog?(): void;
@@ -253,7 +256,7 @@ function groupOutputs(outputs: Output[]): OutputGroup[] {
 /** The colours of the masks drawn over an image, in the order they are turned on. */
 const MASK_COLOURS = ["red", "green", "blue", "violet", "warm"];
 
-type Tab = "images" | "pipeline" | "analysis" | "methods";
+type Tab = "images" | "readme" | "pipeline" | "analysis" | "methods";
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -271,7 +274,7 @@ export class RunView implements View {
   private readonly head = el("div", "run-head");
   private readonly errors = el("div", "run-errors");
   private readonly tabs = el("div", "run-tabs");
-  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
+  private readonly panels: Record<Tab, HTMLElement> = { images: el("div", "run-images"), readme: el("div", "run-tab-panel"), pipeline: el("div", "run-tab-panel"), analysis: el("div", "run-tab-panel"), methods: el("div", "run-tab-panel") };
   private tab: Tab = "images";
   /** The Grid tab shows every run (`grid`) or one run's images and steps (`detail`). */
   private mode: "grid" | "detail" = "detail";
@@ -377,7 +380,7 @@ export class RunView implements View {
     this.buildImages();
     this.buildData();
     this.renderTable();
-    for (const [tab, label] of [["images", "Data"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
+    for (const [tab, label] of [["images", "Data"], ["readme", "README"], ["pipeline", "Pipeline"], ["analysis", "Analysis"], ["methods", "Methods"]] as const) {
       const b = el("button", "run-tab", label);
       b.type = "button";
       b.role = "tab";
@@ -387,7 +390,7 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.panels.images, this.panels.pipeline, this.panels.analysis, this.panels.methods);
+    this.element.append(this.head, this.errors, this.panels.images, this.panels.readme, this.panels.pipeline, this.panels.analysis, this.panels.methods);
     if (this.viewer.niivue) {
       this.probe = new Probe(this.viewer.niivue, {
         units: () => this.base?.units ?? undefined,
@@ -553,6 +556,11 @@ export class RunView implements View {
     for (const [name, panel] of Object.entries(this.panels)) panel.hidden = name !== tab;
     this.renderHead();
     if (tab === "pipeline") this.renderPipeline();
+    if (tab === "readme") {
+      this.readme?.dispose();
+      this.readme = new ReadmePanel({ vfs: this.host.vfs, canWrite: this.host.canWrite ?? true, report: this.host.report?.(this.state.bidsDir), note: (t) => this.host.note?.(t) }, this.state.bidsDir);
+      this.panels.readme.replaceChildren(this.readme.element);
+    }
     if (tab === "methods") this.fill("methods", methodsPanel(this.host.vfs, this.activeState(), (t) => this.host.note?.(t)));
     if (tab === "analysis") {
       // One run's statistics in its detail; every run's from the grid.
@@ -658,6 +666,7 @@ export class RunView implements View {
     // Pipeline, Analysis and Methods: only with results (a run going: its planned graph and
     // methods text from the start).
     const going = !s.saved && !s.finished;
+    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="readme"]')) b.hidden = !s.bidsDir || !s.sources;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) if (["pipeline", "analysis", "methods"].includes(b.dataset.tab ?? "")) b.hidden = !s.steps.length && !(going && b.dataset.tab !== "analysis");
     // Why each failed run failed (or the run as a whole, without per-run events).
     const errors = s.runs.map((r) => [r, s.done?.[r]?.error] as const).filter(([, e]) => e);
@@ -758,12 +767,14 @@ export class RunView implements View {
 
   private readonly onKey: (event: KeyboardEvent) => void;
   private tabTimer: ReturnType<typeof setTimeout> | undefined;
+  private readme: ReadmePanel | undefined;
 
   dispose(): void {
     document.removeEventListener("keydown", this.onKey);
     this.probe?.dispose();
     this.grid?.dispose();
     this.compare?.dispose();
+    this.readme?.dispose();
     this.viewer.dispose?.();
   }
 
