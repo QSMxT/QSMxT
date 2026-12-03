@@ -349,7 +349,7 @@ pub fn run_pipeline_until(
         shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
     };
     let mut observer = RunObserver {
-        key: qsm_run.key.to_string(), progress, bar: None, started: None,
+        key: qsm_run.key.to_string(), output_dir: crate::events::absolute(&output.output_dir), progress, bar: None, started: None,
         timeline: crate::pipeline::resources::RunTimeline::begin(),
     };
     let result = qsmxt_engine::run::run_until(&plan, config, &facts, &mut store, &mut observer, until);
@@ -481,6 +481,8 @@ pub(crate) fn record_dicom_export(
 /// a progress bar for its iterations, and the log.
 struct RunObserver<'a> {
     key: String,
+    /// The results folder it writes (its events' `output_dir`: a sweep's variants apart).
+    output_dir: String,
     progress: &'a dyn Fn(&str),
     bar: Option<Box<dyn FnMut(usize, usize)>>,
     started: Option<Instant>,
@@ -504,10 +506,13 @@ impl Observer for RunObserver<'_> {
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
                 crate::events::emit("step_started", serde_json::json!({
                     "run": self.key, "step": step, "algorithm": algorithm, "what": what, "label": step_label(step),
+                    "output_dir": self.output_dir,
                 }));
             }
             StageEvent::Cached => {
-                crate::events::emit("step_cached", serde_json::json!({ "run": self.key, "step": step, "label": step_label(step) }));
+                crate::events::emit("step_cached", serde_json::json!({
+                    "run": self.key, "step": step, "label": step_label(step), "output_dir": self.output_dir,
+                }));
             }
             StageEvent::Finished(label) => {
                 self.bar = None;
@@ -518,7 +523,7 @@ impl Observer for RunObserver<'_> {
                 }
                 crate::events::emit("step_finished", serde_json::json!({
                     "run": self.key, "step": step, "label": label,
-                    "seconds": seconds.map(|s| (s * 1000.0).round() / 1000.0),
+                    "seconds": seconds.map(|s| (s * 1000.0).round() / 1000.0), "output_dir": self.output_dir,
                 }));
             }
         }

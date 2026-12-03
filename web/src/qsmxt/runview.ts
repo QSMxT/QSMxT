@@ -87,6 +87,65 @@ export function runStatus(state: RunState, run: string): RunStatus {
   return "running";
 }
 
+/** A sweep's variants as the run_started event lists them. */
+interface SweepVariant {
+  slug: string;
+  name: string;
+  output_dir: string;
+}
+
+/**
+ * A run followed from its `run_started`: one results folder, or a sweep's variants as sections
+ * (each its own state, its events told apart by `output_dir`).
+ */
+function liveState(vfs: Vfs, start: RunEvent): RunState {
+  const runs = (start.runs as string[]) ?? [];
+  const memory = (start.memory_bytes as Record<string, number> | undefined) ?? undefined;
+  const bidsDir = String(start.bids_dir ?? "");
+  const variants = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants ?? [];
+  if (variants.length) {
+    const part = (v: SweepVariant): RunState => ({ bidsDir, outputDir: v.output_dir, runs: [...runs], steps: [], outputs: [], warnings: [], memory, variant: v.name });
+    return {
+      bidsDir, outputDir: variants[0].output_dir, runs, steps: [], outputs: [], warnings: [], memory,
+      sources: variants.map((v) => ({ deriv: v.output_dir, name: v.name, state: part(v) })),
+    };
+  }
+  const outputDir = String(start.output_dir ?? "");
+  // A variant's run: its pipeline's name (the section's).
+  return { bidsDir, outputDir, runs, steps: [], outputs: [], warnings: [], memory, variant: variantName(vfs, outputDir) };
+}
+
+/** A sweep variant's own state, from an event of its folder (the view's combined state apart). */
+function applyPart(vfs: Vfs, p: RunState, event: RunEvent): void {
+  const run = String(event.run ?? "");
+  switch (event.event) {
+    case "step_started":
+      p.steps.push({ run, step: String(event.step), label: String(event.label ?? event.what ?? event.step), what: event.what ? String(event.what) : undefined, started: event.time });
+      break;
+    case "step_cached": {
+      const found = cachedStep(vfs, p.outputDir, run, String(event.step));
+      p.steps.push({ run, step: String(event.step), label: String(event.label ?? event.step), started: event.time, cached: true, seconds: 0, was: found.seconds });
+      for (const o of found.outputs) if (!p.outputs.some((x) => x.path === o.path)) p.outputs.push(o);
+      break;
+    }
+    case "step_finished": {
+      const step = [...p.steps].reverse().find((x) => x.run === run && x.step === event.step && x.seconds === undefined);
+      if (step) {
+        step.seconds = Number(event.seconds ?? event.time - step.started);
+        step.label = String(event.label ?? step.label);
+      }
+      break;
+    }
+    case "output":
+      p.outputs.push(event as unknown as Output);
+      break;
+    case "run_done":
+      (p.done ??= {})[run] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
+      for (const step of p.steps) if (step.run === run && step.seconds === undefined) Object.assign(step, { failed: !event.ok, seconds: 0 });
+      break;
+  }
+}
+
 export interface RunState {
   bidsDir: string;
   outputDir: string;
@@ -349,13 +408,7 @@ export class RunView implements View {
 
   /** A run as it happens (its `run_started` event), or results read back from disk (results.ts). */
   constructor(private readonly host: RunViewHost, start: RunEvent | RunState) {
-    this.state = "event" in start ? {
-      bidsDir: String(start.bids_dir ?? ""), outputDir: String(start.output_dir ?? ""),
-      runs: (start.runs as string[]) ?? [], steps: [], outputs: [], warnings: [],
-      memory: (start.memory_bytes as Record<string, number> | undefined) ?? undefined,
-      // A variant's run: its pipeline's name (the section's).
-      variant: variantName(host.vfs, String(start.output_dir ?? "")),
-    } : start;
+    this.state = "event" in start ? liveState(host.vfs, start) : start;
     this.selected = this.state.runs[0];
     this.element.tabIndex = -1;
     this.selector = new RunSelector({
@@ -798,31 +851,35 @@ export class RunView implements View {
 
   handle(event: RunEvent): void {
     const s = this.state;
+    // A sweep: the event's variant (its folder), whose own state follows it too.
+    const part = s.sources?.length && !s.saved && typeof event.output_dir === "string" ? s.sources.find((x) => x.deriv === event.output_dir) : undefined;
+    if (part?.state) applyPart(this.host.vfs, part.state, event);
+    const source = part?.deriv;
     switch (event.event) {
       case "step_started":
         // Its name (the stage's, as the run record has it), and what it is doing, for a status line.
-        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.what ?? event.step), what: event.what ? String(event.what) : undefined, started: event.time });
+        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.what ?? event.step), what: event.what ? String(event.what) : undefined, started: event.time, source });
         break;
       case "step_cached": {
         // Its outputs, from the run's state on disk (the event lists none), shown as a step's that ran.
-        const found = cachedStep(this.host.vfs, s.outputDir, String(event.run), String(event.step));
-        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.step), started: event.time, cached: true, seconds: 0, was: found.seconds });
-        for (const o of found.outputs) if (!s.outputs.some((x) => x.path === o.path)) s.outputs.push(o);
+        const found = cachedStep(this.host.vfs, source ?? s.outputDir, String(event.run), String(event.step));
+        s.steps.push({ run: String(event.run), step: String(event.step), label: String(event.label ?? event.step), started: event.time, cached: true, seconds: 0, was: found.seconds, source });
+        for (const o of found.outputs) if (!s.outputs.some((x) => x.path === o.path)) s.outputs.push({ ...o, source });
         break;
       }
       case "step_finished": {
-        const step = [...s.steps].reverse().find((x) => x.run === event.run && x.step === event.step && x.seconds === undefined);
+        const step = [...s.steps].reverse().find((x) => x.run === event.run && x.step === event.step && x.seconds === undefined && x.source === source);
         if (step) {
           step.seconds = Number(event.seconds ?? event.time - step.started);
           step.label = String(event.label ?? step.label);
         }
         // Following the run: its step's newest image, now that the step (and its files) is done.
-        const done = this.following ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
+        const done = this.following ? s.outputs.filter((o) => o.run === event.run && o.step === event.step && o.source === source && NIFTI.test(o.path) && SHOWN.has(o.kind)).pop() : undefined;
         if (done) this.show(done, true);
         break;
       }
       case "output": {
-        const output = event as unknown as Output;
+        const output = { ...(event as unknown as Output), source };
         s.outputs.push(output);
         break;
       }
@@ -834,14 +891,29 @@ export class RunView implements View {
         (s.peaks ??= {})[String(event.run)] = Number(event.peak_bytes);
         this.renderHead();
         break;
-      case "run_done":
-        (s.done ??= {})[String(event.run)] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
-        for (const step of s.steps) if (step.run === event.run && step.seconds === undefined) Object.assign(step, { failed: !event.ok, seconds: 0 });
+      case "run_done": {
+        const run = String(event.run);
+        for (const step of s.steps) if (step.run === run && step.seconds === undefined && step.source === source) Object.assign(step, { failed: !event.ok, seconds: 0 });
+        if (source) {
+          // A sweep's run is done once every variant's is (failed if any failed).
+          const ends = s.sources!.map((x) => x.state?.done?.[run]);
+          if (ends.every((e) => e)) {
+            const bad = ends.find((e) => !e!.ok);
+            (s.done ??= {})[run] = { ok: !bad, error: bad?.error };
+          }
+        } else (s.done ??= {})[run] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
         break;
+      }
       case "run_finished":
         s.finished = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined, methods: event.methods ? String(event.methods) : undefined, seconds: event.time, stopped: event.stopped ? true : undefined };
         // A step still under way did not finish: its run failed or was stopped.
         for (const step of s.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
+        // A sweep's variants end with it.
+        for (const x of s.sources ?? []) {
+          if (!x.state || x.state.saved) continue;
+          x.state.finished = { ...s.finished };
+          for (const step of x.state.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
+        }
         this.finish();
         break;
     }
@@ -1132,7 +1204,8 @@ export class RunView implements View {
     this.activeSource ??= s.sources?.length ? s.outputDir : sources[0]?.deriv;
     for (const src of sources) {
       const steps = s.steps.filter((x) => this.srcOf(x) === src.deriv);
-      if (!steps.length && sources.length > 1) continue;
+      // Saved results: only sections with results; a sweep going: every variant's from the start.
+      if (!steps.length && sources.length > 1 && (s.saved || s.finished)) continue;
       const open = !this.collapsed.has(src.deriv) && (sources.length === 1 || src.deriv === this.activeSource || this.opened.has(src.deriv));
       items.push(this.sectionHead(src, steps, open, grid));
       if (!open) continue;

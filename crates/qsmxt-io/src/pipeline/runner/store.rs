@@ -512,6 +512,7 @@ impl StageStore for FileStore<'_> {
             crate::events::emit("output", serde_json::json!({
                 "run": self.run.key.to_string(), "step": self.step, "path": crate::events::absolute(&path),
                 "kind": meta.kind, "label": meta.label, "units": meta.units, "published": meta.published,
+                "output_dir": crate::events::absolute(&self.output.output_dir),
             }));
         }
         if let (Item::RegionStats, Data::Text(table)) = (item, data) {

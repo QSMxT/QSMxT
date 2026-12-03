@@ -16,6 +16,13 @@
 //! - `step_cached`: `run`, `step`, `label` (done in an earlier invocation with the same settings).
 //! - `step_finished`: `run`, `step`, `label`, `seconds`.
 //!
+//! `step_*`, `output` and `run_done` also carry `output_dir`, the results folder the run writes,
+//! so a sweep's variants (one process, several folders) can be told apart.
+//!
+//! A sweep (`qsmxt run --sweep…`) is one `run_started` … `run_finished` too: `output_dir` is the
+//! variants' container, `sweep` names it and lists its `variants` (`slug`, `name`, `output_dir`),
+//! and each variant's run ends with its own `run_done`.
+//!
 //! A step's `label` is its stage's name ([`qsmxt_engine::plan::Stage::label`]), the same in every
 //! event and in the run record.
 //! - `output`: `run`, `step`, `path` (absolute), `kind` (`chi`, `field`, `magnitude`, `phase`,

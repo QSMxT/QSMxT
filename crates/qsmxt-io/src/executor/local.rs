@@ -72,6 +72,7 @@ pub fn execute_local(
             crate::events::emit("run_done", serde_json::json!({
                 "run": run.key.to_string(), "ok": result.is_ok(),
                 "error": result.as_ref().err().map(|e| e.to_string()), "seconds": run_start.elapsed().as_secs_f64(),
+                "output_dir": crate::events::absolute(&output.output_dir),
             }));
             result
         });

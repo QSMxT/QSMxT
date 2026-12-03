@@ -382,7 +382,7 @@ fn run_plan_event(
 
 /// A run's estimated peak memory on `threads` threads where this is built (a browser's heap
 /// for the WebAssembly build), as the executors size their runs.
-fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::PipelineConfig, threads: usize) -> u64 {
+pub(crate) fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt_engine::PipelineConfig, threads: usize) -> u64 {
     use qsmxt_engine::memory::{run_peak_bytes, MemoryProfile, RunScan};
     let scan = RunScan { dims: run.dims, n_echoes: run.echoes.len(), n_coils: run.coils.as_ref().map_or(1, |c| c.len()), has_magnitude: run.has_magnitude };
     run_peak_bytes(&scan, config, &MemoryProfile::this_build(threads))

@@ -38,7 +38,7 @@ export const gb = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 
 /** Whether `args` (without `qsmxt`) are a `qsmxt run` that could be split. */
 export function splittable(args: string[]): boolean {
-  return args[0] === "run" && !args.some((a) => /^--(dry-run|no-dataset-steps|help|events)(=|$)/.test(a) || a === "-h");
+  return args[0] === "run" && !args.some((a) => /^--(dry-run|no-dataset-steps|help|events|sweep|sweep-file|variants)(=|$)/.test(a) || a === "-h");
 }
 
 /** The plan of `qsmxt <args>` (a run), from a dry run with events; undefined when there is none. */

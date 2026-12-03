@@ -310,9 +310,48 @@ pub(crate) fn run(
             applied: accepted.per_run.clone(),
         }
     }).collect();
-    let results = qsmxt_io::executor::sweep::execute_sweep(runs, &variants, exec_config);
+    // The sweep as one run to a front end (`run_started` … `run_finished`, as a plain run's), its
+    // variants listed with their folders; every per-run event carries its variant's `output_dir`.
+    let container = qsmxt_io::variants::container(base_dir);
+    let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
+    let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
+    subjects.sort();
+    subjects.dedup();
+    qsmxt_io::events::emit("run_started", serde_json::json!({
+        "bids_dir": qsmxt_io::events::absolute(worker.bids_dir),
+        "output_dir": qsmxt_io::events::absolute(&container),
+        "runs": keys,
+        "subjects": subjects,
+        // Each run's estimated peak memory: the most any variant's run is estimated to take.
+        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(
+            configs.iter().map(|(c, _)| super::run::run_memory(r, c, exec_config.n_procs)).max().unwrap_or(0)))).collect::<serde_json::Map<_, _>>(),
+        "variant": serde_json::Value::Null,
+        "sweep": {
+            "name": planned.name,
+            "variants": planned.variants.iter().map(|p| serde_json::json!({
+                "slug": p.variant.slug, "name": p.variant.name, "output_dir": qsmxt_io::events::absolute(&p.variant.dir(base_dir)),
+            })).collect::<Vec<_>>(),
+        },
+    }));
+    let started = std::time::Instant::now();
+    let result = run_variants(worker, base_dir, planned, runs, exec_config, &configs, &variants);
+    qsmxt_io::events::emit("run_finished", serde_json::json!({
+        "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string()), "runs": keys,
+        "output_dir": qsmxt_io::events::absolute(&container), "methods": serde_json::Value::Null,
+        "variant": serde_json::Value::Null, "sweep": planned.name, "seconds": started.elapsed().as_secs_f64(),
+    }));
+    result
+}
+
+/// [`run`]'s variants on its runs, then each variant's dataset steps and the comparison.
+fn run_variants(
+    worker: &super::run::Worker, base_dir: &std::path::Path, planned: &super::sweep::Planned, runs: &[QsmRun],
+    exec_config: &qsmxt_io::executor::local::ExecutionConfig,
+    configs: &[(PipelineConfig, super::recommend::Accepted)], variants: &[qsmxt_io::executor::sweep::VariantRun],
+) -> qsmxt_io::Result<()> {
+    let results = qsmxt_io::executor::sweep::execute_sweep(runs, variants, exec_config);
     let mut failed = Vec::new();
-    for ((p, (config, accepted)), results) in planned.variants.iter().zip(&configs).zip(results) {
+    for ((p, (config, accepted)), results) in planned.variants.iter().zip(configs).zip(results) {
         let vdir = p.variant.dir(base_dir);
         let run_failures: Vec<String> = runs.iter().zip(&results)
             .filter_map(|(run, r)| r.as_ref().err().map(|e| format!("{}: {e}", run.key))).collect();

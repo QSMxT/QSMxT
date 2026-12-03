@@ -814,11 +814,14 @@ export class DatasetView implements View {
     const all = [...COLUMNS, ...(this.host.extra?.columns ?? [])];
     const blank = (t: string) => !t.trim() || t.trim() === "—";
     const empty = new Set(all.filter((c) => this.rows.every((r) => blank(this.cellText(r, c)))));
-    const visible = all.filter((c) => this.shownColumns.get(c) ?? !empty.has(c));
+    // What the runs can make: shown when they differ (each run alike says nothing per row).
+    const abilitySig = (r: Row) => abilities(r.run).map((a) => `${a.label}${a.ok ? "+" : "-"}`).join();
+    const same = new Set(this.rows.length > 0 && this.rows.every((r) => abilitySig(r) === abilitySig(this.rows[0])) ? ["Can run"] : []);
+    const visible = all.filter((c) => this.shownColumns.get(c) ?? !(empty.has(c) || same.has(c)));
     const chooser = el("button", "run-head-button dataset-columns", "Columns ▾");
     chooser.type = "button";
-    chooser.title = "Which columns show (those empty for every run are hidden at first)";
-    chooser.addEventListener("click", () => popupMenu(chooser, all.map((c) => [`${visible.includes(c) ? "✓ " : "\u2003"}${c}${empty.has(c) ? " (empty)" : ""}`, () => {
+    chooser.title = "Which columns show (those empty, or the same, for every run are hidden at first)";
+    chooser.addEventListener("click", () => popupMenu(chooser, all.map((c) => [`${visible.includes(c) ? "✓ " : "\u2003"}${c}${empty.has(c) ? " (empty)" : same.has(c) ? " (same for every run)" : ""}`, () => {
       this.shownColumns.set(c, !visible.includes(c));
       this.render();
     }])));
