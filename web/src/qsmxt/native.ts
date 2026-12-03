@@ -304,14 +304,6 @@ export class NativeLink {
     return { slice: { width: j.width, height: j.height, values, aspect: j.aspect, place: () => [0, 0] }, index: j.index, crop: j.crop, mask: maskSlice };
   }
 
-  /** An image's mean within a mask (its voxels above zero), worked out on the server. */
-  async mean(path: string, mask: string): Promise<number | undefined> {
-    const r = await fetch(`api/mean?${new URLSearchParams({ path, mask })}`, { cache: "no-store" });
-    if (!r.ok) return undefined;
-    const j = (await r.json()) as { mean: number | null; n: number };
-    return j.n > 0 && j.mean !== null ? j.mean : undefined;
-  }
-
   /** Every write the page has queued, sent (before a process reads them). */
   async flush(): Promise<void> {
     const paths = [...this.writing.keys()];

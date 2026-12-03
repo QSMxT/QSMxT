@@ -144,7 +144,6 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
             .route("/api/ws", get(ws))
             .route("/api/file", get(read_file).put(write_file))
             .route("/api/slice", get(slices::slice))
-            .route("/api/mean", get(slices::mean))
             .route("/api/hello", get(hello_http))
             .route("/api/login", axum::routing::post(login));
         let api = match &ui {

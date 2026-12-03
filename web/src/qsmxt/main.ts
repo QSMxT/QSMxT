@@ -387,7 +387,6 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     viewInputs: (bids, run) => viewDataset(bids, run, ""),
     report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
     slice: nativeSlicer,
-    meanIn: nativeLink ? (path, mask) => nativeLink.mean(path, mask) : undefined,
     save: (bytes, name, type) => {
       if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
       const link = document.createElement("a");

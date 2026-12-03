@@ -864,3 +864,4 @@ button.run-head-name:hover { background: var(--raised); }
 .run-data-grid > .run-main { flex: 1; min-height: 0; }
 .run-detail-back { position: absolute; left: 12px; bottom: 10px; z-index: 5; }
 .qc-tiles.fit { grid-template-columns: repeat(auto-fill, calc(var(--qc-tile, 180px) * var(--qc-cols, 1))); justify-content: start; }
+.dataset-table tbody { user-select: none; }

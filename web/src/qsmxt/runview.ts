@@ -5,10 +5,9 @@
  * methods text QSMxT wrote.
  */
 import { DatasetView } from "./datasetview.ts";
-import { readStats } from "./analysis.ts";
 import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
-import { readNifti, type Plane } from "./nifti.ts";
+import type { Plane } from "./nifti.ts";
 import { AnalysisPanel } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
 import { cachedStep } from "./results.ts";
@@ -140,8 +139,6 @@ export interface RunViewHost {
   report?(bids: string): import("./recognise.ts").ValidateReport | undefined;
   /** A tile's slice cut elsewhere (qsmxt web): the grid reads no volumes. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
-  /** An image's mean within a mask, worked out elsewhere (qsmxt web); else read here. */
-  meanIn?(path: string, mask: string): Promise<number | undefined>;
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
@@ -436,7 +433,7 @@ export class RunView implements View {
     this.mode = "grid";
     this.leaveCompare();
     // One row chosen means its run shown: back to every row's tiles.
-    if (this.tableChosen.length === 1) {
+    if (this.tableChosen.length > 0) {
       this.tableChosen = [];
       this.table?.clearSelection();
     }
@@ -556,10 +553,8 @@ export class RunView implements View {
       ["Copy the path", () => void navigator.clipboard?.writeText(path).then(() => this.host.note?.("Path copied"), () => this.host.note?.("Could not copy"))],
       ...(this.host.reveal ? [["Show in Files", () => this.host.reveal?.(path)] as MenuEntry] : []),
     ]));
-    // Every run's (the Grid, the Table): which runs show; one run's: the run picker.
-    // One run's (its detail): the run picker; every run's (the Data view): the table picks.
-    const many = s.runs.length > 1 && this.mode === "grid" && this.tab === "images";
-    const parts: HTMLElement[] = [name, this.tabs, ...(many ? [] : [this.selector.element])];
+    // The table picks the run (no run picker; [ and ] still step through them).
+    const parts: HTMLElement[] = [name, this.tabs];
     if (s.variant && !s.sources) parts.splice(1, 0, el("span", "run-badge", s.variant));
     const statuses = s.runs.map((r) => runStatus(s, r));
     const failed = statuses.filter((x) => x === "failed").length;
@@ -941,7 +936,38 @@ export class RunView implements View {
     this.following = false;
     this.followBox.checked = false;
     if (event && (event.ctrlKey || event.metaKey || event.shiftKey) && NIFTI.test(output.path)) return this.toggleCompared(output);
+    // Several runs chosen in the table: that output of each, side by side.
+    if (this.tableChosen.length > 1 && NIFTI.test(output.path)) return this.showRuns(this.tableChosen, output);
     this.show(output);
+  }
+
+  /**
+   * Runs `runs` (several rows chosen in the table) side by side above it: each a viewer of the
+   * same output (`like`, else what the grid showed, else χ), crosshairs linked, one window.
+   */
+  private showRuns(runs: string[], like?: Output): void {
+    const fromGrid = !this.gridArea.hidden;
+    const col = fromGrid ? this.grid?.choice.columns[0] : undefined;
+    const echo = (o: Output) => echoOf(o.path) === undefined || echoOf(o.path) === (col?.echo ?? 1);
+    const fromCol = (run: string) => col?.label ? [...this.inputsOf(run), ...this.state.outputs].find((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && echo(x) && (x.input || !col.source || this.srcOf(x) === col.source)) : undefined;
+    const ref = like ?? fromCol(runs[0]) ?? this.base ?? chiMap(this.activeState(), runs[0]);
+    const outputs = runs.map((r) => (ref && r !== ref.run ? this.sameIn(r, ref) : ref?.run === r ? ref : undefined) ?? fromCol(r) ?? chiMap(this.activeState(), r)).filter((o): o is Output => !!o);
+    this.mode = "detail";
+    this.gridArea.hidden = true;
+    this.mainEl.hidden = false;
+    this.detailBack.hidden = false;
+    if (this.tab !== "images") this.showTab("images");
+    this.selected = runs[0];
+    if (outputs[0]) {
+      this.base = outputs[0];
+      this.selectedOutput = outputs[0];
+    }
+    this.compared = outputs;
+    if (outputs.length >= 2) this.showCompared();
+    else if (outputs[0]) this.show(outputs[0]);
+    this.captionText.textContent = `${outputs.length} of ${runs.length} runs side by side${outputs.length < runs.length ? " (the others have no such output)" : ""} · Esc: every run's tiles`;
+    this.renderHead();
+    this.renderSteps();
   }
 
   /** The steps, each with the outputs it made (per-echo ones as one row with echo chips). */
@@ -1125,32 +1151,6 @@ export class RunView implements View {
   private readonly inputs = new Map<string, Output[]>();
   private detailsToken: number | undefined;
 
-  /** The Table tab: every run's acquisition (datasetview.ts) and, from these results, its status,
-   * time, peak memory and mean χ over its structures. */
-  private meanQueue: Promise<void> = Promise.resolve();
-
-  /** An image's mean within a mask: on the server natively, else from the volumes read here. */
-  private async meanWithin(path: string, mask: string): Promise<number | undefined> {
-    let img, m;
-    try {
-      if (this.host.meanIn) return await this.host.meanIn(path, mask);
-      [img, m] = [readNifti(await this.host.vfs.load(path)), readNifti(await this.host.vfs.load(mask))];
-    } catch {
-      return undefined;
-    }
-    if (img.data.length !== m.data.length) return undefined;
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < img.data.length; i++) {
-      const v = img.data[i];
-      if (m.data[i] > 0 && Number.isFinite(v)) {
-        sum += v;
-        n++;
-      }
-    }
-    return n ? sum / n : undefined;
-  }
-
   /** The runs the grid shows: those selected in the table, else every row it shows, in its order. */
   private gridRuns(): string[] {
     if (this.tableChosen.length) return this.tableChosen;
@@ -1226,7 +1226,7 @@ export class RunView implements View {
 
   /**
    * The Data view's table: every run's acquisition (datasetview.ts) and, from these results, its
-   * status, time, peak memory and mean χ. Its filters, sort and selection choose the tiles.
+   * status, time and peak memory. Its filters, sort and selection choose the tiles.
    */
   private renderTable(): void {
     const report = this.host.report?.(this.state.bidsDir);
@@ -1241,29 +1241,8 @@ export class RunView implements View {
       return;
     }
     this.dataBox.classList.remove("no-table");
-    // Mean χ within the brain mask: the active pipeline's χ map and mask; the analysis table's
-    // whole-brain row when it has one, else worked out (on the server, or here once asked).
     const active = this.activeState();
-    const stats = readStats(this.host.vfs, active);
-    const MEAN = "Mean χ in brain mask (ppm)";
     const numbers = new Map<string, Record<string, number>>();
-    const means = new Map<string, number | null>();
-    const meanOf = (run: string): number | undefined => {
-      const whole = stats.find((r) => r.run === run && r.map === "Chimap" && /^(whole[ _-]?)?brain( mask)?$/i.test(r.name) && Number.isFinite(r.mean));
-      if (whole) return whole.mean;
-      if (means.has(run)) return means.get(run) ?? undefined;
-      const chi = chiMap(active, run);
-      const mask = active.outputs.filter((o) => o.run === run && o.kind === "mask" && NIFTI.test(o.path)).find((o) => o.step === "mask");
-      if (!chi || !mask) return undefined;
-      means.set(run, null);
-      this.meanQueue = this.meanQueue.then(async () => {
-        const v = await this.meanWithin(chi.path, mask.path);
-        means.set(run, v ?? NaN);
-        numbers.delete(run);
-        this.table?.refresh();
-      }).catch(() => undefined);
-      return undefined;
-    };
     const values = (run: string): Record<string, string> => {
       if (!s.runs.includes(run)) return { Status: "" };
       // The active pipeline's: its status, time and memory ("—": no results of it).
@@ -1271,12 +1250,9 @@ export class RunView implements View {
       const time = active.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
       const peak = has ? active.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, active.outputDir, run)) : undefined;
       const error = active.done?.[run]?.error;
-      const mean = meanOf(run);
-      const pending = means.has(run) && means.get(run) === null;
-      numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN, [MEAN]: mean ?? NaN });
+      numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN });
       return {
         Status: !has ? "—" : error?.startsWith("interrupted") ? "interrupted" : runStatus(active, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
-        [MEAN]: mean !== undefined && Number.isFinite(mean) ? mean.toFixed(4) : pending ? "…" : "",
       };
     };
     const refresh = () => {
@@ -1293,7 +1269,7 @@ export class RunView implements View {
     this.table = new DatasetView({
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
       extra: {
-        columns: ["Status", "Run time", "Peak memory", MEAN], values,
+        columns: ["Status", "Run time", "Peak memory"], values,
         sortKey: (run, c) => {
           if (!numbers.has(run)) values(run);
           return numbers.get(run)?.[c];
@@ -1310,6 +1286,7 @@ export class RunView implements View {
         this.tableChosen = runs;
         if (runs.length === 1) return this.openDetail(runs[0]);
         refresh();
+        if (runs.length > 1) return this.showRuns(runs);
         if (this.mode === "detail") this.showGrid();
       },
       hover: (run) => this.grid?.highlight(run),
