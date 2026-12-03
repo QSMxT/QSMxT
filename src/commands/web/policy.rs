@@ -107,6 +107,11 @@ impl Policy {
     }
 
     /// What the page is told (`hello`).
+    /// The `open` preset: nothing restricted.
+    pub fn is_open(&self) -> bool {
+        self.name == "open"
+    }
+
     pub fn describe(&self) -> Value {
         json!({
             "name": self.name, "download": self.download, "upload": self.upload, "outputs_only": self.outputs_only,

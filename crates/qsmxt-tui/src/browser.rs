@@ -798,6 +798,10 @@ fn send(event: &Value) {
 }
 
 #[cfg(test)]
+#[path = "browser_protocol_tests.rs"]
+mod protocol_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

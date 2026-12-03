@@ -49,6 +49,7 @@ mod policy;
 mod procs;
 mod slices;
 mod sys;
+mod v1;
 mod watch;
 mod ws;
 #[cfg(test)]
@@ -241,8 +242,25 @@ impl Server {
     fn tell(&self, v: Value) {
         let droppable = matches!(v.get("op").and_then(Value::as_str), Some("output" | "memory"));
         let text = v.to_string();
+        // A v1 page's form of it, made once if any page needs it.
+        let mut typed: Option<Option<String>> = None;
         for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values() {
-            o.push(text.clone(), droppable);
+            if o.v1.load(Ordering::Relaxed) {
+                let t = typed.get_or_insert_with(|| v1::notice(&v).and_then(|n| serde_json::to_string(&n).ok()));
+                if let Some(t) = t {
+                    o.push(t.clone(), droppable);
+                }
+            } else {
+                o.push(text.clone(), droppable);
+            }
+        }
+    }
+
+    /// Tells the v1 pages `notice` (one the legacy pages have no form of).
+    fn tell_v1(&self, notice: &qsmxt_protocol::notice::Notice) {
+        let Ok(text) = serde_json::to_string(notice) else { return };
+        for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|o| o.v1.load(Ordering::Relaxed)) {
+            o.push(text.clone(), false);
         }
     }
 }

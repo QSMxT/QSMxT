@@ -18,6 +18,8 @@ const OUTPUT_BACKLOG: usize = 32 << 20;
 pub(super) struct Outbox {
     queue: Mutex<(VecDeque<(String, bool)>, usize)>,
     ready: tokio::sync::Notify,
+    /// The page said `hello` with protocol 1 or later: it gets v1 notices ([`super::v1`]).
+    pub(super) v1: std::sync::atomic::AtomicBool,
 }
 
 impl Outbox {
@@ -118,6 +120,16 @@ async fn session(s: Shared, socket: WebSocket) {
         let Ok(req) = serde_json::from_str::<Value>(&text) else { continue };
         // What a terminal and the TUI are sent stays in order and goes at once; everything else
         // (listings, spawning, …) runs beside it, so a slow request never holds up a keystroke.
+        if v1::is_v1(&req) {
+            let quick = v1::quick(&req);
+            let (s2, outbox) = (s.clone(), outbox.clone());
+            let work = async move {
+                let reply = v1::answer(&s2, &outbox, &text).await;
+                outbox.push(reply, false);
+            };
+            if quick { work.await } else { drop(tokio::spawn(work)) }
+            continue;
+        }
         let quick = matches!(req.get("op").and_then(Value::as_str), Some("stdin" | "resize" | "page" | "kill"));
         let (s2, outbox) = (s.clone(), outbox.clone());
         let work = async move {

@@ -10,7 +10,14 @@
 //! commands served. The process ends when standard input does.
 //!
 //! Served: `validate`, `dicom-convert --dry-run`, `nifti-convert --dry-run`, `pipelines list` and
-//! `pipelines show`: they read files and write nothing.
+//! `pipelines show`: they read files and write nothing. These `args` requests are deprecated:
+//!
+//! **The page protocol v1** (`crates/qsmxt-protocol/PROTOCOL.md`). A line `{"id", "method",
+//! "params"}` is answered with one line, the reply (`{"id", "ok": true, "method", "result"}` or
+//! `{"id", "ok": false, "error"}`), on standard output, and no mark. The query methods are
+//! answered ([`crate::commands::api`]), against the root `QSMXT_DATA_ROOT` (default `/data`, the
+//! browser's), and `hello`; processes and files are the page's own in the browser
+//! (`unsupported`).
 
 use std::io::{BufRead, Write};
 
@@ -63,11 +70,48 @@ fn answer(args: &[String]) -> i32 {
     }
 }
 
+/// The root v1 requests' data paths are in.
+fn data_root() -> std::path::PathBuf {
+    std::env::var_os("QSMXT_DATA_ROOT").filter(|r| !r.is_empty()).map_or_else(|| "/data".into(), std::path::PathBuf::from)
+}
+
+/// One v1 request's reply line.
+fn answer_v1(line: &str, root: &std::path::Path) -> String {
+    use qsmxt_protocol::methods::{Hello, Reply, Request as R, RequestEnvelope, Response};
+    let response = match serde_json::from_str::<RequestEnvelope>(line) {
+        Err(e) => {
+            let id = serde_json::from_str::<serde_json::Value>(line).ok().and_then(|v| v.get("id").and_then(|i| i.as_u64())).unwrap_or(0);
+            Response::of(id, Err(qsmxt_protocol::ApiError::invalid_params(e.to_string())))
+        }
+        Ok(RequestEnvelope { id, request: R::Hello(_) }) => {
+            Response::of(id, Ok(Reply::Hello(Hello {
+                protocol: qsmxt_protocol::PROTOCOL, capabilities: qsmxt_protocol::capabilities(), server: qsmxt_protocol::ServerKind::Wasi,
+                version: env!("CARGO_PKG_VERSION").into(), host: qsmxt_io::status::host(), root_label: root.display().to_string(),
+                cpus: std::thread::available_parallelism().map_or(1, |n| n.get() as u32), memory_bytes: None, available_bytes: None,
+                free_bytes: None, policy: serde_json::json!({ "name": "open" }), browse: None,
+            })))
+        }
+        Ok(RequestEnvelope { id, request }) => {
+            let ctx = crate::commands::api::Ctx { root: qsmxt_io::results::Root(root.to_path_buf()), guard: None, also_alive: &|_| false };
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::commands::api::query(&ctx, request)));
+            Response::of(id, outcome.unwrap_or_else(|_| Err(qsmxt_protocol::ApiError::internal("QSMxT failed answering it (a bug): see its log"))))
+        }
+    };
+    serde_json::to_string(&response).unwrap_or_default()
+}
+
 pub fn execute() -> qsmxt_io::Result<()> {
     let stdin = std::io::stdin();
     for line in stdin.lock().lines() {
         let line = line?;
         if line.trim().is_empty() {
+            continue;
+        }
+        if line.contains("\"method\"") {
+            let reply = answer_v1(&line, &data_root());
+            let mut out = std::io::stdout().lock();
+            writeln!(out, "{reply}")?;
+            out.flush()?;
             continue;
         }
         let (id, code) = match serde_json::from_str::<Request>(&line) {
@@ -102,5 +146,22 @@ mod tests {
         assert!(!served(&parse(&["run", "/x"])));
         assert_eq!(answer(&["run".into(), "/x".into()]), 2);
         assert_eq!(answer(&["no-such-command".into()]), 2);
+    }
+
+    /// v1 requests are answered in a line each, against the data root, with errors by code.
+    #[test]
+    fn v1_requests_are_answered_against_the_data_root() {
+        let root = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(root.path().join("ds/derivatives/qsmxt")).unwrap();
+        let answer_v1 = |line: &str| answer_v1(line, root.path());
+        let reply: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 2, "method": "results.list", "params": {"dataset": "ds"}}"#)).unwrap();
+        assert_eq!((reply["ok"].as_bool(), reply["method"].as_str()), (Some(true), Some("results.list")));
+        assert_eq!(reply["result"]["reconstructions"][0]["folder"], "ds/derivatives/qsmxt");
+        let hello: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 1, "method": "hello", "params": {"protocol": 1}}"#)).unwrap();
+        assert_eq!(hello["result"]["server"], "wasi");
+        let refused: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 3, "method": "process.list"}"#)).unwrap();
+        assert_eq!(refused["error"]["code"], "unsupported");
+        let bad: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 4, "method": "results.list", "params": {"dataset": "/etc"}}"#)).unwrap();
+        assert_eq!((bad["id"].as_u64(), bad["error"]["code"].as_str()), (Some(4), Some("invalid_params")));
     }
 }

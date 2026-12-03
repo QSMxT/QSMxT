@@ -61,6 +61,11 @@ pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(St
             path
         }
     };
+    // Its id in its events and status files: the job's name.
+    if !args.iter().any(|a| a == "--run-id") {
+        args.push("--run-id".into());
+        args.push(name.clone());
+    }
     let out = std::fs::File::create(&log).map_err(|e| format!("{}: {e}", log.display()))?;
     let err = out.try_clone().map_err(|e| e.to_string())?;
     let mut cmd = std::process::Command::new(&s.exe);
@@ -240,6 +245,13 @@ pub(super) fn list(s: &Server) -> Value {
             "log": String::from_utf8_lossy(&s.page_text(tail)),
         })
     }).collect())
+}
+
+/// The run ids (`--run-id`) of the runs followed and still going: their invocations are alive
+/// ([`qsmxt_io::status::folder_status`]).
+pub(super) fn alive_run_ids() -> Vec<String> {
+    HISTORY.lock().unwrap_or_else(|e| e.into_inner()).iter().filter(|(_, job, _)| going(job))
+        .filter_map(|(_, job, _)| job.args.iter().position(|a| a == "--run-id").and_then(|i| job.args.get(i + 1)).cloned()).collect()
 }
 
 /// How many runs go on when the server stops (told in its log).
