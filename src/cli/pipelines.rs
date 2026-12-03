@@ -24,13 +24,15 @@ pub enum PipelinesCommand {
         #[arg(long)]
         bids: Option<PathBuf>,
         /// Plan on this run of the --bids dataset (e.g. sub-1_ses-1_run-1) rather than a typical
-        /// scan: its echoes, field strength and grid, and whether its phase is in radians
+        /// scan: its echoes, field strength and grid, and whether its phase is in radians. If
+        /// omitted: planned on a typical scan, steps that depend on the data drawn as conditional
         #[arg(long, value_name = "RUN", requires = "bids")]
         run: Option<String>,
         /// Print the methods text (Markdown)
         #[arg(long, conflicts_with_all = ["graph", "json"])]
         methods: bool,
-        /// Print the pipeline graph
+        /// Print the pipeline graph. If omitted: no graph (the settings, or what --methods or
+        /// --json print)
         #[arg(long, value_enum, value_name = "FORMAT", conflicts_with = "json")]
         graph: Option<GraphFormat>,
         /// Print everything as one JSON object, for front ends
