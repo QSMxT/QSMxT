@@ -97,10 +97,24 @@ pub fn read(dir: &Path) -> Option<Record> {
 /// Write `text` to `path` through a temporary file of this process, so a reader (or another
 /// worker writing the same) never sees half a file.
 fn write_atomic(path: &Path, text: &str) -> crate::Result<()> {
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
+    let tmp = path.with_extension(format!("tmp{}", process_tag()));
     fs_err::write(&tmp, text)?;
     fs_err::rename(&tmp, path)?;
     Ok(())
+}
+
+/// This process, for a temporary file's name: its id, or where there are no process ids (the
+/// WebAssembly build, whose `std::process::id` panics) the clock's nanoseconds.
+fn process_tag() -> String {
+    #[cfg(target_os = "wasi")]
+    {
+        let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+        format!("w{nanos}")
+    }
+    #[cfg(not(target_os = "wasi"))]
+    {
+        std::process::id().to_string()
+    }
 }
 
 fn write(dir: &Path, record: &Record) -> crate::Result<()> {
