@@ -143,7 +143,7 @@ impl App {
         }
         // An install another package manager owns is updated there: the window says how, and
         // offers nothing to install.
-        if let Some(message) = self.update.installer.as_ref().and_then(|i| i.0.managed_by()) {
+        if let Some(message) = self.managed_by() {
             modal.step = UpdateStep::Problem(message);
             self.update.modal = Some(modal);
             return;
@@ -209,7 +209,12 @@ impl App {
             UpdateStep::Browse => self.update_browse_key(key),
             UpdateStep::Details | UpdateStep::Problem(_) => {
                 if matches!(key.code, KeyCode::Esc | KeyCode::Enter | KeyCode::Char('!') | KeyCode::Char('q')) {
-                    self.set_update_step(UpdateStep::Browse);
+                    // An install another package manager owns has nothing to browse: the window closes.
+                    if self.managed_by().is_some() {
+                        self.update.modal = None;
+                    } else {
+                        self.set_update_step(UpdateStep::Browse);
+                    }
                 }
             }
             UpdateStep::Confirm { tag, verified, button } => match key.code {
@@ -239,6 +244,11 @@ impl App {
                 _ => {}
             },
         }
+    }
+
+    /// Why this install is updated by another package manager ([`Installer::managed_by`]).
+    fn managed_by(&self) -> Option<String> {
+        self.update.installer.as_ref().and_then(|i| i.0.managed_by())
     }
 
     fn set_update_step(&mut self, step: UpdateStep) {
