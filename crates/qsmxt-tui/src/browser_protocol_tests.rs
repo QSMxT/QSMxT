@@ -3,7 +3,9 @@
 
 use qsmxt_protocol::tui::*;
 
-use super::*;
+use crate::app::App;
+use crate::browser::{parse, pipelines, state, CAPABILITIES};
+use serde_json::json;
 
 /// A message with every key set to a usable value.
 fn every_key() -> PageMessage {

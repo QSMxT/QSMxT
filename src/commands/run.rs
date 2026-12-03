@@ -215,12 +215,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     // The events start with the log: a run refused before it starts still says so (a dry run's
     // too: a front end planning a run learns why it would be refused).
-    let run_id = qsmxt_io::events::make_run_id(run_id.as_deref());
-    qsmxt_io::events::start(events.as_deref(), run_id.clone())?;
-    // A run that computes keeps its results folders' status ([`qsmxt_io::status`]).
-    if !dry {
-        qsmxt_io::status::start(&run_id);
-    }
+    start_events(events.as_deref(), run_id.as_deref(), dry)?;
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -328,6 +323,17 @@ fn check_variant(
     }
     if !dry {
         info!("Variant '{}': results in {}", v.name, derivatives_dir.display());
+    }
+    Ok(())
+}
+
+/// Start the events (`--events`, the page) under the invocation's id, and, for a run that
+/// computes, its results folders' status files ([`qsmxt_io::status`]).
+fn start_events(file: Option<&std::path::Path>, run_id: Option<&str>, dry: bool) -> qsmxt_io::Result<()> {
+    let run_id = qsmxt_io::events::make_run_id(run_id);
+    qsmxt_io::events::start(file, run_id.clone())?;
+    if !dry {
+        qsmxt_io::status::start(&run_id);
     }
     Ok(())
 }

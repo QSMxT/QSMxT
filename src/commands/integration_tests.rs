@@ -19,6 +19,7 @@ mod validate_tests;
 mod run_tests;
 mod slurm_tests;
 mod recommendations_tests;
+mod events_tests;
 
 fn default_run_args(bids_dir: PathBuf, output_dir: PathBuf) -> RunArgs {
     RunArgs {

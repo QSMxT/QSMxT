@@ -11,8 +11,9 @@ use crate::{DataPath, SettingDiff};
 pub struct ApiError {
     /// What went wrong, as a sentence to show.
     pub message: String,
+    /// Boxed: an error is passed back through every caller, kept small.
     #[serde(flatten)]
-    pub kind: ErrorKind,
+    pub kind: Box<ErrorKind>,
 }
 
 /// A variant's slug and name.
@@ -57,7 +58,7 @@ pub enum ErrorKind {
 
 impl ApiError {
     pub fn new(kind: ErrorKind, message: impl Into<String>) -> ApiError {
-        ApiError { message: message.into(), kind }
+        ApiError { message: message.into(), kind: Box::new(kind) }
     }
 
     pub fn internal(message: impl Into<String>) -> ApiError {

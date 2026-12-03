@@ -61,6 +61,8 @@ pub enum PipelineRef {
 }
 
 /// A request, tagged by `method`, its params in `params`.
+// A message is read or written once, not kept: its size does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(tag = "method", content = "params")]
@@ -286,6 +288,7 @@ pub enum Reply {
 }
 
 /// A reply, as sent: the result, or the error.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(untagged)]

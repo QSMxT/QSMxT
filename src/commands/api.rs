@@ -276,10 +276,11 @@ fn check_variant(ctx: &Ctx<'_>, run: &qsmxt_protocol::spawn::RunArgs) -> Result<
     let base = dataset.base_dir();
     let free = qsmxt_io::variants::next_free(base, &variant.name).map_err(internal)?;
     let next_free = qsmxt_protocol::error::VariantName { slug: free.slug, name: free.name };
-    let (state, differences) = match (qsmxt_io::variants::read(&variant.dir(base)), qsmxt_io::variants::refusal(base, &variant, &prepared.config)) {
+    let refusal = qsmxt_io::variants::refusal(base, &variant, &prepared.config).map(|e| *e.kind);
+    let (state, differences) = match (qsmxt_io::variants::read(&variant.dir(base)), refusal) {
         (None, _) => (VariantCheckState::New, Vec::new()),
         (Some(_), None) => (VariantCheckState::Same, Vec::new()),
-        (Some(_), Some(ApiError { kind: ErrorKind::VariantSettingsDiffer { differences, .. }, .. })) => (VariantCheckState::Differs, differences),
+        (Some(_), Some(ErrorKind::VariantSettingsDiffer { differences, .. })) => (VariantCheckState::Differs, differences),
         (Some(_), Some(_)) => (VariantCheckState::Differs, Vec::new()),
     };
     Ok(VariantCheck { slug: variant.slug, name: variant.name, state, differences, next_free })
