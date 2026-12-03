@@ -298,6 +298,16 @@ fn every_published_image_has_resolvable_provenance() {
     // activities that made them.
     let resample = &act[format!("bids::prov/#output_space-{}", run.key.basename())];
     assert!(resample["Used"].as_array().unwrap().len() > 1, "{resample}");
+    // ...each one by the step that made it: the return to the acquired grid rewrote their files
+    // in place, but the steps that made them keep their records (it used to drop them).
+    let used: Vec<&str> = resample["Used"].as_array().unwrap().iter().filter_map(|u| u.as_str())
+        .filter(|u| u.contains("working-grid")).collect();
+    assert!(used.iter().any(|u| u.ends_with("_Chimap.nii")), "{used:?}");
+    for u in used {
+        let by = ent[u]["GeneratedBy"].as_str().unwrap_or_else(|| panic!("{u} was read by output_space but names no maker"));
+        assert!(act.get(by).is_some() && !by.contains("#output_space-"), "{u}: {by}");
+    }
+    assert!(act.get(format!("bids::prov/#invert-{}", run.key.basename())).is_some(), "the inversion's record is kept");
     for dir_entry in fs_err::read_dir(deriv.join("prov")).unwrap() {
         let text = fs_err::read_to_string(dir_entry.unwrap().path()).unwrap();
         assert!(!text.contains("unknown"), "provenance still says unknown");
