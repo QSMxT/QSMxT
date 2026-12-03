@@ -27,6 +27,8 @@ export interface JobsHost {
   vfs: Vfs;
   /** Starts `qsmxt args` in `cwd`; its events go to `event`. Throws when it cannot start. */
   start(args: string[], cwd: string, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): WasiProcess;
+  /** Follows process `proc`, already running on the server (qsmxt web: a run found again). */
+  adopt?(proc: number, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): WasiProcess;
   /** A follower of one process's run events (the run viewer and the activity indicator): `event`, and
    * whether any arrived. */
   follower(): { event(json: string): void; readonly emitted: boolean; ended?(stopped: boolean): void; attach?(log: string): void };
@@ -193,6 +195,24 @@ export class Jobs {
     return tab.start();
   }
 
+  /**
+   * A run going on on the server that this page did not start (qsmxt web, after a reload or a
+   * restart of the server): a job tab following it, its run view rebuilt from its events so far.
+   */
+  adopt(args: string[], proc: number, events: string[], log = ""): void {
+    const line = ["qsmxt", ...args].join(" ");
+    const id = `job:${++this.count}`;
+    const tab = new JobTab(this, id, jobTitle(args), line, args, undefined, { proc, events, log });
+    this.tabs.set(id, tab);
+    this.host.dock.open({
+      id, title: tab.title, tooltip: line, view: tab, preview: true, withTerminal: true,
+      replaceable: () => tab.replaceable, position: this.position(), activate: false,
+      confirmClose: () => tab.confirmClose(),
+    });
+    this.lastJob = id;
+    void tab.start();
+  }
+
   /** Opens a new shell tab (`position`: where; default beside the terminals), running `line` in it
    * if given. */
   newShell(position?: PanelSpec["position"], line?: string): void {
@@ -270,7 +290,8 @@ class JobTab extends TermView {
   private readonly rerunButton: HTMLButtonElement;
   private tail = "";
 
-  constructor(jobs: Jobs, id: string, title: string, private readonly line: string, private readonly args: string[], private readonly script?: JobScript) {
+  constructor(jobs: Jobs, id: string, title: string, private readonly line: string, private readonly args: string[], private readonly script?: JobScript,
+    private adopted?: { proc: number; events: string[]; log: string }) {
     super(jobs, id, () => "/data");
     this.title = title;
     const bar = document.createElement("div");
@@ -330,7 +351,9 @@ class JobTab extends TermView {
       this.term.write(`\x1b[2mWaiting for ${what} to finish (one QSMxT job runs at a time besides the main terminal)…${RESET}\r\n`);
     });
     this.cancelWait = slot.cancel;
-    const release = await slot.ready;
+    // A run already going on the server (found again): it does not wait for a slot.
+    const release = this.adopted ? () => {} : await slot.ready;
+    if (this.adopted) slot.cancel();
     this.cancelWait = undefined;
     if (this.state === "stopped") {
       release();
@@ -348,7 +371,15 @@ class JobTab extends TermView {
       if (this.script) this.term.write(`\r\n\x1b[2m$ qsmxt ${args.join(" ")}${RESET}\r\n`);
       let process: WasiProcess;
       try {
-        process = this.jobs.host.start(args, "/data", (_fd, data) => this.output(data), () => [this.term.cols, this.term.rows], (json) => follower.event(json));
+        const adopted = this.adopted;
+        this.adopted = undefined;
+        if (adopted && this.jobs.host.adopt) {
+          // Its run so far, then on as it goes.
+          this.term.write(`\x1b[2m(found running on the server)${RESET}\r\n`);
+          this.output(new TextEncoder().encode(adopted.log.replace(/\r?\n/g, "\r\n")));
+          for (const json of adopted.events) follower.event(json);
+          process = this.jobs.host.adopt(adopted.proc, (_fd, data) => this.output(data), () => [this.term.cols, this.term.rows], (json) => follower.event(json));
+        } else process = this.jobs.host.start(args, "/data", (_fd, data) => this.output(data), () => [this.term.cols, this.term.rows], (json) => follower.event(json));
       } catch (error) {
         release();
         const memory = error instanceof RangeError || /memory/i.test(String(error));

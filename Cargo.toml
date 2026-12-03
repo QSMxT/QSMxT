@@ -84,7 +84,7 @@ flate2 = "1"
 
 # `qsmxt web` (native builds only): its HTTP and WebSocket server, terminals and file watching.
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "sync", "time", "fs"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "sync", "time", "fs", "signal"] }
 axum = { version = "0.8", features = ["ws"] }
 tower-http = { version = "0.6", features = ["fs"] }
 portable-pty = "0.9"

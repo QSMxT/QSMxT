@@ -38,6 +38,7 @@ use crate::cli::WebArgs;
 
 mod browse;
 mod files;
+mod jobs;
 mod pages;
 
 use pages::{auth, embedded, login, open_browser, random_token};
@@ -140,6 +141,7 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
     runtime.block_on(async move {
         watch(server.clone());
         memory(server.clone());
+        jobs::rediscover(&server);
         let api = Router::new()
             .route("/api/ws", get(ws))
             .route("/api/file", get(read_file).put(write_file))
@@ -161,6 +163,19 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         if !args.no_browser {
             open_browser(&url);
         }
+        // Stopping it (Ctrl-C, SIGTERM): its runs go on (jobs.rs), and it says so.
+        tokio::spawn(async {
+            let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).ok();
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = async { match term.as_mut() { Some(t) => { t.recv().await; } None => std::future::pending::<()>().await } } => {}
+            }
+            let n = jobs::running();
+            if n > 0 {
+                log::warn!("qsmxt web is stopping: {n} run{} keep going (a qsmxt web started on this folder follows them again)", if n == 1 { "" } else { "s" });
+            }
+            std::process::exit(0);
+        });
         axum::serve(listener, app).await.map_err(|e| err(e.to_string()))
     })
 }
@@ -408,6 +423,7 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
         "set_root" => browse::set_root(s, str_of(req, "path")?),
         // The processes still running (a page that reconnected keeps their tabs).
         "procs" => Ok(json!({ "procs": s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect::<Vec<u64>>() })),
+        "jobs" => Ok(json!({ "jobs": jobs::list(s) })),
         "spawn" => {
             let args: Vec<&str> = req.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
             s.policy.record("page", "spawn", &args.join(" "), "");
@@ -560,6 +576,12 @@ async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
     let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
     if shell && s.policy.shell != policy::Shell::Full {
         return Err("a shell is not offered on this server (qsmxt web --shell full)".into());
+    }
+    // A run goes on without the server (jobs.rs): its files, not a page link, carry it.
+    if jobs::is_run(&args) {
+        drop(page_tx);
+        let _ = std::fs::remove_file(&sock_path);
+        return jobs::spawn(s, id, &args, &cwd, &env);
     }
     if pty {
         spawn_pty(s, req, id, &args, &cwd, &env, page_tx)

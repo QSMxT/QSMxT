@@ -97,7 +97,7 @@ export class NativeLink {
         this.onState?.(false);
         for (const [, p] of this.pending) p.reject(new Error("the connection to qsmxt web was lost"));
         this.pending.clear();
-        setTimeout(() => void this.connect().then(() => Promise.all([this.resync(), this.reattach()])), this.retry);
+        setTimeout(() => void this.connect().then(() => Promise.all([this.resync(), this.reattach()])).then(() => this.findJobs()), this.retry);
         this.retry = Math.min(10_000, this.retry * 2);
         resolve();
       };
@@ -124,11 +124,35 @@ export class NativeLink {
     const r = await this.request("procs").catch(() => undefined);
     if (!r) return;
     const alive = new Set((r.procs as number[]) ?? []);
+    // A run that went on while the server restarted: followed again under its new number.
+    const found = ((await this.request("jobs").catch(() => undefined))?.jobs as ServerJob[] | undefined) ?? [];
+    for (const [proc, listener] of [...this.procs]) {
+      const args = this.argsOf.get(proc);
+      const again = !alive.has(proc) && args && found.find((j) => !this.procs.has(j.proc) && args.every((a, i) => j.args[i] === a));
+      if (!again) continue;
+      this.procs.delete(proc);
+      this.procs.set(again.proc, listener);
+      this.argsOf.set(again.proc, args);
+      alive.add(again.proc);
+      this.moved.get(proc)?.(again.proc);
+    }
     for (const [proc, listener] of [...this.procs]) {
       if (!alive.has(proc)) listener({ op: "output", proc, fd: 2, data: btoa("\r\n[it ended while the connection was down]\r\n") });
       if (!alive.has(proc)) listener({ op: "exit", proc, code: -1 });
     }
   }
+
+  /** Runs going on on the server that this page does not follow yet (its `onJobs`). */
+  async findJobs(): Promise<void> {
+    const r = await this.request("jobs").catch(() => undefined);
+    const jobs = ((r?.jobs as ServerJob[] | undefined) ?? []).filter((j) => !this.procs.has(j.proc));
+    if (jobs.length) this.onJobs?.(jobs);
+  }
+
+  onJobs: ((jobs: ServerJob[]) => void) | undefined;
+  /** Each process's arguments (to know a run again after a restart), and who to tell its new number. */
+  readonly argsOf = new Map<number, string[]>();
+  readonly moved = new Map<number, (proc: number) => void>();
 
   /** Messages for process `proc` (output, events, memory, exit). */
   listen(proc: number, listener: Listener): void {
@@ -330,6 +354,19 @@ export interface NativeProcessOptions {
   event?(json: string): void;
   /** A real login shell (qsmxt web --shell full) rather than `qsmxt args`. */
   shell?: boolean;
+  /** A process already running on the server (a run found again): followed, not started. */
+  adopt?: number;
+}
+
+/** A run going on on the server that this page did not start (or started before a reload). */
+export interface ServerJob {
+  proc: number;
+  args: string[];
+  started: number;
+  /** Its events so far, as JSON lines. */
+  events: string[];
+  /** The end of its log so far. */
+  log: string;
 }
 
 /** A native `qsmxt` on the server, with `WasiProcess`'s surface. */
@@ -350,10 +387,17 @@ export class NativeProcess {
     this.exited = new Promise((resolve) => { this.resolveExit = resolve; });
     const [cols, rows] = options.size();
     this.lastSize = `${cols}x${rows}`;
+    if (options.adopt !== undefined) {
+      this.proc = options.adopt;
+      link.listen(this.proc, (m) => this.message(m));
+      return;
+    }
     void link.flush().then(() => link.request("spawn", { args: options.args, env: options.env, cwd: options.cwd, pty: options.pty, cols, rows, shell: options.shell ?? false }))
       .then((r) => {
         this.proc = Number(r.proc);
         link.listen(this.proc, (m) => this.message(m));
+        link.argsOf.set(this.proc, options.args);
+        link.moved.set(this.proc, (proc) => { this.proc = proc; });
         for (const f of this.early.splice(0)) f();
         if (options.pty) this.sizer = setInterval(() => this.resize(), 400);
       })

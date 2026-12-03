@@ -1340,6 +1340,7 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
 // Job tabs and extra shells (jobs.ts): the page's commands never take over the main terminal.
 const jobs = new Jobs({
   dock, vfs, start: startProcess, follower: runFollower, exited: afterExit,
+  adopt: nativeLink ? (proc, output, size, event) => new NativeProcess(nativeLink, { args: [], env: {}, cwd: "/data", pty: false, output, size, event, adopt: proc }) as unknown as WasiProcess : undefined,
   decorate: (term, cwd) => linkPaths(term, cwd), open: (path) => openFile(path), example: () => fetchExample(),
   startShell: nativeLink && policy?.shell === "full"
     ? (output, size) => new NativeProcess(nativeLink, { args: [], env: {}, cwd: "/data", pty: true, output, size, shell: true }) as unknown as WasiProcess
@@ -2275,10 +2276,23 @@ async function startNative(link: NativeLink): Promise<void> {
     if (up) setStatus(where, "native");
     else {
       setStatus(`Connection to ${h.host} lost · reconnecting…`, "failed");
-      toast(`The connection to qsmxt web on ${h.host} was lost: reconnecting. Runs there keep going.`, "error");
+      const runs = jobs.active.filter((j) => /^QSM run/.test(j.title)).length;
+      toast(runs
+        ? `The connection to qsmxt web on ${h.host} was lost: reconnecting. ${runs} run${runs === 1 ? "" : "s"} keep${runs === 1 ? "s" : ""} going after the server stops, and show here again when it is back.`
+        : `The connection to qsmxt web on ${h.host} was lost: reconnecting.`, "error");
+    }
+  };
+  // Runs going on there that this page did not start (a reload, or the server restarted).
+  const adopted = new Set<number>();
+  link.onJobs = (found) => {
+    for (const j of found) {
+      if (adopted.has(j.proc)) continue;
+      adopted.add(j.proc);
+      jobs.adopt(j.args, j.proc, j.events, j.log);
     }
   };
   await link.connect();
+  void link.findJobs();
   // Not WebAssembly: no module to compile (the page's "loaded" checks see one).
   module = {} as WebAssembly.Module;
   moduleSettled(module);
