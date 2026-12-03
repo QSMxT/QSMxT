@@ -116,11 +116,8 @@ pub(super) fn draw_rows_tab(f: &mut Frame, app: &mut App, area: ratatui::layout:
             }
             Drawn::Line(line) => line,
         };
-        let mut line = with_marker(line, &view, row, inner.width, focused);
-        if drop_line == Some(i) {
-            line = with_drop_line(line, inner.width);
-        }
-        lines.push(line);
+        let line = with_marker(line, &view, row, inner.width, focused);
+        lines.push(if drop_line == Some(i) { with_drop_line(line, inner.width) } else { line });
     }
     if on_strip && app.sidebar() {
         focused_help = Some("↑/↓ choose a section; → or Enter to go to its settings (← comes back here); ↑ from the first to the tabs".to_string());
