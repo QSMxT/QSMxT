@@ -15,7 +15,7 @@
 //! that had the process to itself (a Slurm job, the browser page's one process per run, a local
 //! run of one run at a time) gets the samples of its window in its own file. A run that shared the
 //! process gets none there, and `process_file` and `process_t0` say where they are: every sample of
-//! the process is also written to `workflow/resources-<pid>.json` (with no steps), on a clock that
+//! the process is also written to `workflow/resources-<pid>.json` (`<pid>`: [`crate::process_tag`]) (with no steps), on a clock that
 //! starts when the process's first run started, and the run started `process_t0` seconds into it.
 //!
 //! Sampling never touches the run: a background thread, every error ignored, nothing written until
@@ -162,7 +162,7 @@ impl RunTimeline {
             windows.iter().any(|&(id, a, b)| id != self.id && a < end && b.is_none_or(|b| b > self.start))
         };
         let samples = s.samples.lock().unwrap_or_else(|e| e.into_inner()).clone();
-        let process_file = format!("resources-{}.json", std::process::id());
+        let process_file = format!("resources-{}.json", crate::process_tag());
         let mut json = serde_json::json!({ "interval_s": INTERVAL_S, "samples": [], "steps": std::mem::take(&mut self.steps) });
         if shared {
             json["process_file"] = process_file.clone().into();
@@ -204,7 +204,7 @@ mod tests {
             Some(first) => assert!(first["t"].as_f64().unwrap() >= 0.0),
             None => assert!(json["process_file"].is_string()),
         }
-        let process = dir.path().join(format!("workflow/resources-{}.json", std::process::id()));
+        let process = dir.path().join(format!("workflow/resources-{}.json", crate::process_tag()));
         assert!(fs_err::read_to_string(process).unwrap().contains("\"samples\""));
     }
 

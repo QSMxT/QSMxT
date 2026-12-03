@@ -204,7 +204,7 @@ impl App {
                 return;
             }
         };
-        let path = self.pipeline_view.svg_dir.join(format!("qsmxt-pipeline-{}.svg", std::process::id()));
+        let path = self.pipeline_view.svg_dir.join(format!("qsmxt-pipeline-{}.svg", qsmxt_io::process_tag()));
         if let Err(e) = fs_err::write(&path, planned.graph.to_svg()) {
             self.error_message = Some(format!("Could not write {}: {e}", path.display()));
             return;
@@ -564,7 +564,7 @@ mod tests {
         let mut app = app(dir.path());
         app.form.settings.set("masking.two_pass", true);
         press(&mut app, KeyCode::Char('s'));
-        let path = dir.path().join(format!("qsmxt-pipeline-{}.svg", std::process::id()));
+        let path = dir.path().join(format!("qsmxt-pipeline-{}.svg", qsmxt_io::process_tag()));
         let svg = fs_err::read_to_string(&path).unwrap();
         assert_eq!(svg, app.planned().unwrap().graph.to_svg());
         let msg = app.status_message.clone().unwrap();

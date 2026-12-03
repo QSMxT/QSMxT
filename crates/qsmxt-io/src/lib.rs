@@ -26,3 +26,32 @@ pub mod testutils;
 pub mod version;
 
 pub use error::Result;
+
+/// This process, for the name of a file it writes: its id, or where there are no process ids (the
+/// WebAssembly build, whose `std::process::id` panics) a tag from the clock, the same for the
+/// whole process.
+pub fn process_tag() -> &'static str {
+    static TAG: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    TAG.get_or_init(|| {
+        #[cfg(target_os = "wasi")]
+        {
+            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_nanos());
+            format!("w{nanos}")
+        }
+        #[cfg(not(target_os = "wasi"))]
+        {
+            std::process::id().to_string()
+        }
+    })
+}
+
+#[cfg(test)]
+mod process_tag_tests {
+    /// The tag names this process's files: the same every time it is asked for.
+    #[test]
+    fn the_process_tag_is_the_same_for_the_whole_process() {
+        assert!(!super::process_tag().is_empty());
+        assert_eq!(super::process_tag(), super::process_tag());
+        assert_eq!(super::process_tag(), std::process::id().to_string());
+    }
+}
