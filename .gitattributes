@@ -1,2 +1,5 @@
 # The built page (qsmxt web embeds it): generated from web/, folded away in reviews.
 web/dist/** linguist-generated=true
+
+# The page protocol's TypeScript, generated from crates/qsmxt-protocol.
+web/src/protocol/generated/** linguist-generated=true

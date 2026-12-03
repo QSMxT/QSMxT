@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui", "crates/qsmxt-browser-host"]
+members = [".", "crates/qsmxt-protocol", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui", "crates/qsmxt-browser-host"]
 
 # The release workflow sets every `version = ` line here from the tag: the binary's and this one,
 # which qsmxt-io takes (its provenance and state files record it).
