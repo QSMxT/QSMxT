@@ -63,8 +63,16 @@ import { Card, CardGrid, LinkCard, Tabs, TabItem } from '@astrojs/starlight/comp
   </TabItem>
   <TabItem label="Windows">
     ```powershell
+    winget install QSMxT
+    ```
+
+    Or with PowerShell:
+
+    ```powershell
     irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.ps1 | iex
     ```
+
+    Some browser extensions and antivirus tools warn about this pattern, because scams use it too; the script is QSMxT's own [installer](https://github.com/QSMxT/QSMxT/blob/main/install.ps1).
   </TabItem>
 </Tabs>
 
