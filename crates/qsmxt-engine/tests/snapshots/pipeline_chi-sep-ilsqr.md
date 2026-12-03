@@ -17,7 +17,7 @@ t2star_r2star            will_run   71883b65a3d0ba9d
 r2_r2prime               will_run   cb5c308f771c4c69
 unwrap                   will_run   37f19506c9ba036b
 bgremove                 will_run   dd1cecf888d2fbe4
-invert                   will_run   a3fb6224cfa637f9
+invert                   will_run   820bed4fd3b86978
 reference                will_run   965ae69dfcceed4f
 chi_separation           will_run   b7bcacdda63045b9
 output_space             skipped    -

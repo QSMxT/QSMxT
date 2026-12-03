@@ -15,7 +15,7 @@ mask                     will_run   3b99652d9088e6da
 motion                   skipped    -
 unwrap                   will_run   a4313a686df285a
 bgremove                 will_run   6fd8ee4747dee677
-invert                   will_run   31a6cbf55d217e61
+invert                   will_run   3d13a48001689900
 reference                will_run   965ae69dfcceed4f
 output_space             skipped    -
 
