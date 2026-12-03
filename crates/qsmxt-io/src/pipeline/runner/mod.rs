@@ -350,6 +350,7 @@ pub fn run_pipeline_until(
     };
     let mut observer = RunObserver {
         key: qsm_run.key.to_string(), output_dir: crate::events::absolute(&output.output_dir), progress, bar: None, started: None,
+        state_path: output.state_path(&qsm_run.key),
         timeline: crate::pipeline::resources::RunTimeline::begin(),
     };
     let result = qsmxt_engine::run::run_until(&plan, config, &facts, &mut store, &mut observer, until);
@@ -441,10 +442,12 @@ pub fn write_planned_run_files(run: &QsmRun, config: &PipelineConfig, output: &D
 /// among them): each one's `step` (as the step events name it), `label`, and `only_when` for a
 /// step whose need the scan's header decides. Empty when the run cannot be planned. For the
 /// `run_started` event, so a front end shows the steps to come.
-pub fn planned_steps(run: &QsmRun, config: &PipelineConfig) -> Vec<serde_json::Value> {
+pub fn planned_steps(run: &QsmRun, config: &PipelineConfig) -> Vec<crate::events::PlannedStep> {
     let Ok((completed, facts, plan)) = planned(run, config, false) else { return Vec::new() };
     let graph = qsmxt_engine::pipeline_graph::pipeline_graph(&plan, &completed, &facts, None);
-    graph.nodes.iter().map(|n| serde_json::json!({ "step": n.id, "label": n.label, "only_when": n.only_when })).collect()
+    graph.nodes.iter().map(|n| crate::events::PlannedStep {
+        step: n.id.clone(), label: n.label.clone(), short: crate::events::step_short(&n.id, &n.label), only_when: n.only_when.clone(),
+    }).collect()
 }
 
 /// Every run's planned files ([`write_planned_run_files`]), before the first step runs.
@@ -493,6 +496,8 @@ struct RunObserver<'a> {
     key: String,
     /// The results folder it writes (its events' `output_dir`: a sweep's variants apart).
     output_dir: String,
+    /// The run's `.pipeline_state.json` (a cached step's outputs, for its event).
+    state_path: std::path::PathBuf,
     progress: &'a dyn Fn(&str),
     bar: Option<Box<dyn FnMut(usize, usize)>>,
     started: Option<Instant>,
@@ -500,40 +505,42 @@ struct RunObserver<'a> {
     timeline: crate::pipeline::resources::RunTimeline,
 }
 
-/// A step's name as the run record and the plan give it ([`qsmxt_engine::plan::Stage::label`]),
-/// for the events: one name for a step however a front end learns of it.
-fn step_label(step: &str) -> String {
-    qsmxt_engine::plan::Stage::from_name(step).map_or_else(|| step.to_string(), |s| s.label())
-}
-
 impl Observer for RunObserver<'_> {
     fn stage(&mut self, step: &str, algorithm: Option<&str>, event: StageEvent<'_>) {
+        use crate::events::{emit, step_label, step_short, RunEvent, StepCached, StepFinished, StepStarted};
+        let label = step_label(step);
+        let short = step_short(step, &label);
         match event {
             StageEvent::Started(what) => {
                 (self.progress)(what);
                 self.started = Some(Instant::now());
                 self.timeline.step_started();
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
-                crate::events::emit("step_started", serde_json::json!({
-                    "run": self.key, "step": step, "algorithm": algorithm, "what": what, "label": step_label(step),
-                    "output_dir": self.output_dir,
+                emit(RunEvent::StepStarted(StepStarted {
+                    run: self.key.clone(), step: step.into(), label, short, algorithm: algorithm.map(str::to_string),
+                    what: what.to_string(), output_dir: self.output_dir.clone(),
                 }));
             }
             StageEvent::Cached => {
-                crate::events::emit("step_cached", serde_json::json!({
-                    "run": self.key, "step": step, "label": step_label(step), "output_dir": self.output_dir,
+                let (outputs, seconds_when_computed) = crate::results::recorded_step(&self.state_path, step);
+                let outputs = outputs.into_iter().map(|mut o| {
+                    o.path = crate::events::absolute(std::path::Path::new(&o.path));
+                    o
+                }).collect();
+                emit(RunEvent::StepCached(StepCached {
+                    run: self.key.clone(), step: step.into(), label, short, output_dir: self.output_dir.clone(), outputs, seconds_when_computed,
                 }));
             }
-            StageEvent::Finished(label) => {
+            StageEvent::Finished(finished) => {
                 self.bar = None;
                 let seconds = self.started.map(|t| t.elapsed().as_secs_f64());
-                self.timeline.step_finished(label);
+                self.timeline.step_finished(finished);
                 if let Some(t) = self.started.take() {
-                    log_step_done(label, t);
+                    log_step_done(finished, t);
                 }
-                crate::events::emit("step_finished", serde_json::json!({
-                    "run": self.key, "step": step, "label": label,
-                    "seconds": seconds.map(|s| (s * 1000.0).round() / 1000.0), "output_dir": self.output_dir,
+                emit(RunEvent::StepFinished(StepFinished {
+                    run: self.key.clone(), step: step.into(), label: finished.to_string(), short,
+                    seconds: seconds.map(|s| (s * 1000.0).round() / 1000.0), output_dir: self.output_dir.clone(),
                 }));
             }
         }

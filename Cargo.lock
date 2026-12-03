@@ -2420,6 +2420,7 @@ dependencies = [
  "qsm-core",
  "qsmxt-engine",
  "qsmxt-io",
+ "qsmxt-protocol",
  "qsmxt-tui",
  "serde",
  "serde_json",
@@ -2472,6 +2473,7 @@ dependencies = [
  "qsm-core",
  "qsmxt-browser-host",
  "qsmxt-engine",
+ "qsmxt-protocol",
  "rayon",
  "regex",
  "serde",
@@ -2482,6 +2484,15 @@ dependencies = [
  "toml",
  "ureq",
  "zip",
+]
+
+[[package]]
+name = "qsmxt-protocol"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]
@@ -2497,6 +2508,7 @@ dependencies = [
  "qsm-core",
  "qsmxt-engine",
  "qsmxt-io",
+ "qsmxt-protocol",
  "ratatui",
  "regex",
  "serde",
@@ -3218,6 +3230,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "termcolor"
+version = "1.4.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06794f8f6c5c898b3275aebefa6b8a1cb24cd2c6c79397ab15774837a0bc5755"
+dependencies = [
+ "winapi-util",
+]
+
+[[package]]
 name = "terminal_size"
 version = "0.4.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3701,6 +3722,29 @@ checksum = "1ad61aed86bc3faea4300c7aee358b4c6d0c8d6ccc36524c96e4c92ccf26e77e"
 dependencies = [
  "num-integer",
  "strength_reduce",
+]
+
+[[package]]
+name = "ts-rs"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "756050066659291d47a554a9f558125db17428b073c5ffce1daf5dcb0f7231d8"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.18",
+ "ts-rs-macros",
+]
+
+[[package]]
+name = "ts-rs-macros"
+version = "12.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "38d90eea51bc7988ef9e674bf80a85ba6804739e535e9cab48e4bb34a8b652aa"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+ "termcolor",
 ]
 
 [[package]]

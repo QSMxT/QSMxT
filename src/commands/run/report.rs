@@ -21,31 +21,30 @@ pub(super) struct Plan<'a> {
 }
 
 /// `--force`, `--debug` and `--clean-intermediates`, as the plan reports them.
-pub(super) fn exec_flags(force: bool, debug: bool, clean_intermediates: bool) -> serde_json::Value {
-    serde_json::json!({ "force": force, "debug": debug, "clean_intermediates": clean_intermediates })
+pub(super) fn exec_flags(force: bool, debug: bool, clean_intermediates: bool) -> (bool, bool, bool) {
+    (force, debug, clean_intermediates)
 }
 
 /// The `run_plan` event of a dry run with `--events` ([`qsmxt_io::events`]).
 pub(super) fn run_plan_event(
-    p: &Plan<'_>, exec: &serde_json::Value, source_dicom: Option<&std::path::Path>, dicom_outputs: Option<&[String]>, accept: &AcceptArgs,
+    p: &Plan<'_>, exec: &(bool, bool, bool), source_dicom: Option<&std::path::Path>, dicom_outputs: Option<&[String]>, accept: &AcceptArgs,
 ) -> qsmxt_io::Result<()> {
-    let mut event = serde_json::json!({
-        "bids_dir": qsmxt_io::events::absolute(&p.dataset.bids_dir),
-        "output_dir": p.dataset.output_dir.as_deref().map(qsmxt_io::events::absolute),
-        "derivatives_dir": qsmxt_io::events::absolute(p.derivatives_dir),
-        "runs": p.runs.iter().map(|r| serde_json::json!({ "key": r.key.to_string(), "memory_bytes": run_memory(r, p.config, p.n_procs) })).collect::<Vec<_>>(),
-        "memory_limit_bytes": p.mem_limit_bytes,
-        "config_toml": p.config.to_toml().map_err(|e| qsmxt_io::error::QsmxtError::Config(e.to_string()))?,
-        "num_echoes": p.dataset.num_echoes,
-        "source_dicom": source_dicom.map(qsmxt_io::events::absolute),
-        "dicom_outputs": dicom_outputs,
-        "accepts": accept.accept_recommendations || accept.accept_reference_settings,
-        "variant": variant_event(p.variant),
-    });
-    if let (Some(e), Some(x)) = (event.as_object_mut(), exec.as_object()) {
-        e.extend(x.clone());
-    }
-    qsmxt_io::events::emit("run_plan", event);
+    use qsmxt_io::events::{absolute, PlannedRun, RunEvent, RunPlan};
+    let &(force, debug, clean_intermediates) = exec;
+    qsmxt_io::events::emit(RunEvent::RunPlan(RunPlan {
+        bids_dir: absolute(&p.dataset.bids_dir),
+        output_dir: p.dataset.output_dir.as_deref().map(absolute),
+        derivatives_dir: absolute(p.derivatives_dir),
+        runs: p.runs.iter().map(|r| PlannedRun { key: r.key.to_string(), memory_bytes: run_memory(r, p.config, p.n_procs) }).collect(),
+        memory_limit_bytes: p.mem_limit_bytes,
+        config_toml: p.config.to_toml().map_err(|e| qsmxt_io::error::QsmxtError::Config(e.to_string()))?,
+        num_echoes: p.dataset.num_echoes.map(|n| n as u32),
+        force, debug, clean_intermediates,
+        source_dicom: source_dicom.map(absolute),
+        dicom_outputs: dicom_outputs.map(<[String]>::to_vec),
+        accepts: accept.accept_recommendations || accept.accept_reference_settings,
+        variant: variant_ref(p.variant),
+    }));
     Ok(())
 }
 
@@ -57,23 +56,25 @@ pub(crate) fn run_memory(run: &qsmxt_io::bids::discovery::QsmRun, config: &qsmxt
     run_peak_bytes(&scan, config, &MemoryProfile::this_build(threads))
 }
 
-/// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are.
-pub(super) fn run_finished_event(result: &Result<(), String>, derivatives_dir: &std::path::Path, runs: &[String], variant: Option<&qsmxt_io::variants::Variant>) {
+/// The `run_finished` event ([`qsmxt_io::events`]): how it went, and where its results are;
+/// a refusal the page acts on (`error_code`) when `code` gives one.
+pub(super) fn run_finished_event(
+    result: &Result<(), String>, derivatives_dir: &std::path::Path, runs: &[String], variant: Option<&qsmxt_io::variants::Variant>,
+    code: Option<qsmxt_protocol::ApiError>,
+) {
+    use qsmxt_io::events::{absolute, RunEvent, RunFinished};
     let methods = derivatives_dir.join("methods.md");
-    qsmxt_io::events::emit("run_finished", serde_json::json!({
-        "ok": result.is_ok(),
-        "error": result.as_ref().err(),
-        "runs": runs,
-        "output_dir": qsmxt_io::events::absolute(derivatives_dir),
-        "methods": methods.is_file().then(|| qsmxt_io::events::absolute(&methods)),
-        "variant": variant_event(variant),
+    qsmxt_io::events::emit(RunEvent::RunFinished(RunFinished {
+        ok: result.is_ok(), seconds: None, runs: runs.to_vec(), output_dir: absolute(derivatives_dir),
+        methods: methods.is_file().then(|| absolute(&methods)), error: result.as_ref().err().cloned(), error_code: code,
+        variant: variant_ref(variant), sweep: None,
     }));
 }
 
-/// A run's named variant in its events: its slug (its folder's name) and its name; null for the
+/// A run's named variant in its events: its slug (its folder's name) and its name; none for the
 /// plain results.
-fn variant_event(variant: Option<&qsmxt_io::variants::Variant>) -> serde_json::Value {
-    variant.map_or(serde_json::Value::Null, |v| serde_json::json!({ "slug": v.slug, "name": v.name }))
+fn variant_ref(variant: Option<&qsmxt_io::variants::Variant>) -> Option<qsmxt_io::events::VariantRef> {
+    variant.map(|v| qsmxt_io::events::VariantRef { slug: v.slug.clone(), name: v.name.clone() })
 }
 
 /// The `run_started` event ([`qsmxt_io::events`]): the runs, their subjects, each run's memory
@@ -83,16 +84,17 @@ pub(super) fn run_started_event(
     bids_dir: &std::path::Path, derivatives_dir: &std::path::Path, runs: &[QsmRun], subjects: &[&str],
     config: &PipelineConfig, n_procs: usize, variant: Option<&qsmxt_io::variants::Variant>,
 ) {
-    qsmxt_io::events::emit("run_started", serde_json::json!({
-        "bids_dir": qsmxt_io::events::absolute(bids_dir),
-        "output_dir": qsmxt_io::events::absolute(derivatives_dir),
-        "runs": runs.iter().map(|r| r.key.to_string()).collect::<Vec<_>>(),
-        "subjects": subjects,
-        // Each run's estimated peak memory, by run.
-        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(run_memory(r, config, n_procs)))).collect::<serde_json::Map<_, _>>(),
-        "variant": variant_event(variant),
-        // Each run's steps to come, by run.
-        "plans": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(qsmxt_io::pipeline::runner::planned_steps(r, config)))).collect::<serde_json::Map<_, _>>(),
+    use qsmxt_io::events::{absolute, RunEvent, RunStarted};
+    qsmxt_io::events::set_folder(derivatives_dir);
+    qsmxt_io::events::emit(RunEvent::RunStarted(RunStarted {
+        bids_dir: absolute(bids_dir),
+        output_dir: absolute(derivatives_dir),
+        runs: runs.iter().map(|r| r.key.to_string()).collect(),
+        subjects: subjects.iter().map(|s| s.to_string()).collect(),
+        memory_bytes: runs.iter().map(|r| (r.key.to_string(), run_memory(r, config, n_procs))).collect(),
+        plans: runs.iter().map(|r| (r.key.to_string(), qsmxt_io::pipeline::runner::planned_steps(r, config))).collect(),
+        variant: variant_ref(variant),
+        sweep: None,
     }));
 }
 

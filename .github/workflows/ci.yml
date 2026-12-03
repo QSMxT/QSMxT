@@ -88,6 +88,11 @@ jobs:
         if: always()
         run: python3 .github/scripts/size_budget.py --enforce
 
+      # The page protocol's TypeScript (web/src/protocol/generated, committed) must be what its
+      # Rust types make: QSMXT_UPDATE_PROTOCOL=1 cargo test -p qsmxt-protocol --features ts.
+      - name: Page protocol TypeScript is current
+        run: cargo test -p qsmxt-protocol --features ts
+
       # Fails if a qsm-core *Params field isn't represented in its qsmxt-engine
       # *Config wrapper (drift guard). See crates/qsmxt-engine/tests/param_coverage.rs.
       - name: Param coverage (qsmxt-engine vs qsm-core)

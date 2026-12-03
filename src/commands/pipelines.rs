@@ -165,7 +165,7 @@ pub(crate) fn show_text(name: &str, diff: Option<&str>, bids: Option<&Path>) -> 
     Ok(out)
 }
 
-mod details;
+pub(crate) mod details;
 
 #[cfg(test)]
 mod tests;

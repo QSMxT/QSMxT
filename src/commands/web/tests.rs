@@ -265,3 +265,57 @@ fn a_slow_page_loses_output_never_exits() {
     }
     assert_eq!(got, vec![20 << 20, r#"{"op":"exit"}"#.len()]);
 }
+
+/// The page protocol v1 on the socket: `hello` makes a page a v1 page, a query is answered
+/// in-process with data paths, a path through a link out of the root is refused by code.
+#[tokio::test]
+async fn v1_requests_are_answered_in_process_and_paths_kept_inside() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let outbox = Outbox::default();
+    let reply: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 1, "method": "hello", "params": {"protocol": 1, "client": "test"}}"#).await).unwrap();
+    assert_eq!((reply["ok"].as_bool(), reply["result"]["protocol"].as_u64(), reply["result"]["server"].as_str()), (Some(true), Some(1), Some("native")));
+    assert!(outbox.v1.load(Ordering::Relaxed));
+    let list: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 2, "method": "results.list", "params": {"dataset": "sub"}}"#).await).unwrap();
+    assert_eq!((list["id"].as_u64(), list["result"]["dataset"].as_str()), (Some(2), Some("sub")));
+    let out: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 3, "method": "results.list", "params": {"dataset": "ln"}}"#).await).unwrap();
+    assert_eq!(out["error"]["code"], "outside_root");
+    let bad: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 4, "method": "files.stat", "params": {"path": "../x"}}"#).await).unwrap();
+    assert_eq!((bad["id"].as_u64(), bad["error"]["code"].as_str()), (Some(4), Some("invalid_params")));
+    let stat: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 5, "method": "files.stat", "params": {"path": "sub/in.json"}}"#).await).unwrap();
+    assert_eq!(stat["result"]["path"], "sub/in.json");
+}
+
+/// What the server tells every page reaches a v1 page as a typed notice (data paths), and a
+/// legacy page as it was; a status file's change only the v1 page.
+#[test]
+fn v1_pages_get_typed_notices_and_legacy_pages_the_old_ones() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let (old, new) = (Arc::new(Outbox::default()), Arc::new(Outbox::default()));
+    new.v1.store(true, Ordering::Relaxed);
+    s.outboxes.lock().unwrap().insert(1, old.clone());
+    s.outboxes.lock().unwrap().insert(2, new.clone());
+    s.tell(json!({ "op": "event", "proc": 7, "event": {
+        "event": "output", "run_id": "r1", "time": 1.0, "folder": "/data/sub/derivatives/qsmxt", "run": "sub-1_MEGRE",
+        "output_dir": "/data/sub/derivatives/qsmxt", "path": "/data/sub/derivatives/qsmxt/x_Chimap.nii", "step": "invert",
+        "kind": "chi", "label": "Susceptibility", "units": "ppm", "published": true, "echo": null,
+    }}));
+    let legacy: Value = serde_json::from_str(&old.try_pop().unwrap()).unwrap();
+    assert_eq!((legacy["op"].as_str(), legacy["event"]["path"].as_str()), (Some("event"), Some("/data/sub/derivatives/qsmxt/x_Chimap.nii")));
+    let typed: Value = serde_json::from_str(&new.try_pop().unwrap()).unwrap();
+    assert_eq!((typed["notice"].as_str(), typed["proc"].as_u64()), (Some("run_event"), Some(7)));
+    assert_eq!((typed["event"]["path"].as_str(), typed["event"]["run_id"].as_str()), (Some("sub/derivatives/qsmxt/x_Chimap.nii"), Some("r1")));
+    // A status file written in a results folder: its status, to the v1 page only.
+    let folder = f.root.join("sub/derivatives/qsmxt");
+    let file = qsmxt_io::status::file_path(&folder, "r1");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, serde_json::json!({
+        "protocol": 1, "run_id": "r1", "pid": 1, "host": "elsewhere", "started": 0.0, "heartbeat": 0.0, "state": "done",
+        "runs": {"sub-1_MEGRE": {"state": "done"}},
+    }).to_string()).unwrap();
+    v1::status_changed(&s, &[file]);
+    let status: Value = serde_json::from_str(&new.try_pop().unwrap()).unwrap();
+    assert_eq!((status["notice"].as_str(), status["folder"].as_str(), status["status"]["state"].as_str()), (Some("status"), Some("sub/derivatives/qsmxt"), Some("done")));
+    assert!(old.try_pop().is_none());
+}

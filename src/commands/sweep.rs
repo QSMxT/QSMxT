@@ -317,29 +317,34 @@ pub(crate) fn run(
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
     subjects.sort();
     subjects.dedup();
-    qsmxt_io::events::emit("run_started", serde_json::json!({
-        "bids_dir": qsmxt_io::events::absolute(worker.bids_dir),
-        "output_dir": qsmxt_io::events::absolute(&container),
-        "runs": keys,
-        "subjects": subjects,
-        // Each run's estimated peak memory: the most any variant's run is estimated to take.
-        "memory_bytes": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(
-            configs.iter().map(|(c, _)| super::run::run_memory(r, c, exec_config.n_procs)).max().unwrap_or(0)))).collect::<serde_json::Map<_, _>>(),
-        "variant": serde_json::Value::Null,
-        "sweep": {
-            "name": planned.name,
-            "variants": planned.variants.iter().zip(&configs).map(|(p, (config, _))| serde_json::json!({
-                "slug": p.variant.slug, "name": p.variant.name, "output_dir": qsmxt_io::events::absolute(&p.variant.dir(base_dir)),
-                "plans": runs.iter().map(|r| (r.key.to_string(), serde_json::Value::from(qsmxt_io::pipeline::runner::planned_steps(r, config)))).collect::<serde_json::Map<_, _>>(),
-            })).collect::<Vec<_>>(),
-        },
-    }));
+    {
+        use qsmxt_io::events::{absolute, RunEvent, RunStarted, SweepStarted, SweepVariant};
+        qsmxt_io::events::set_folder(&container);
+        qsmxt_io::events::emit(RunEvent::RunStarted(RunStarted {
+            bids_dir: absolute(worker.bids_dir),
+            output_dir: absolute(&container),
+            runs: keys.clone(),
+            subjects: subjects.iter().map(|s| s.to_string()).collect(),
+            // Each run's estimated peak memory: the most any variant's run is estimated to take.
+            memory_bytes: runs.iter().map(|r| (r.key.to_string(),
+                configs.iter().map(|(c, _)| super::run::run_memory(r, c, exec_config.n_procs)).max().unwrap_or(0))).collect(),
+            plans: Default::default(),
+            variant: None,
+            sweep: Some(SweepStarted {
+                name: planned.name.clone(),
+                variants: planned.variants.iter().zip(&configs).map(|(p, (config, _))| SweepVariant {
+                    slug: p.variant.slug.clone(), name: p.variant.name.clone(), output_dir: absolute(&p.variant.dir(base_dir)),
+                    plans: runs.iter().map(|r| (r.key.to_string(), qsmxt_io::pipeline::runner::planned_steps(r, config))).collect(),
+                }).collect(),
+            }),
+        }));
+    }
     let started = std::time::Instant::now();
     let result = run_variants(worker, base_dir, planned, runs, exec_config, &configs, &variants);
-    qsmxt_io::events::emit("run_finished", serde_json::json!({
-        "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string()), "runs": keys,
-        "output_dir": qsmxt_io::events::absolute(&container), "methods": serde_json::Value::Null,
-        "variant": serde_json::Value::Null, "sweep": planned.name, "seconds": started.elapsed().as_secs_f64(),
+    qsmxt_io::events::emit(qsmxt_io::events::RunEvent::RunFinished(qsmxt_io::events::RunFinished {
+        ok: result.is_ok(), error: result.as_ref().err().map(|e| e.to_string()), error_code: None, runs: keys,
+        output_dir: qsmxt_io::events::absolute(&container), methods: None, variant: None, sweep: Some(planned.name.clone()),
+        seconds: Some(started.elapsed().as_secs_f64()),
     }));
     result
 }

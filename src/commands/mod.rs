@@ -34,6 +34,7 @@ pub mod validate;
 pub mod compare;
 pub mod sweep;
 pub mod variants;
+pub mod api;
 #[cfg(unix)]
 pub mod web;
 /// `qsmxt web` on Windows: not yet (it needs Unix sockets for its page links, process groups for

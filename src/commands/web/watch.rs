@@ -38,11 +38,14 @@ pub(super) fn watch(s: Shared) {
             }
             paths.sort();
             paths.dedup();
+            let status_paths = paths.clone();
             let s2 = s.clone();
             let entries = tokio::task::spawn_blocking(move || changed(&s2, &paths)).await.unwrap_or_default();
             if !entries.is_empty() {
                 s.tell(json!({ "op": "changed", "entries": entries }));
             }
+            let s2 = s.clone();
+            let _ = tokio::task::spawn_blocking(move || v1::status_changed(&s2, &status_paths)).await;
         }
     });
 }

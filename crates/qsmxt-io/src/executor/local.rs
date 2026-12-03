@@ -69,10 +69,9 @@ pub fn execute_local(
                 Some(_) => after_run(run, config, output, exec_config, &result, run_start.elapsed(), &run.key.to_string()),
             }
             // Each run's end, for a front end following several ([`crate::events`]).
-            crate::events::emit("run_done", serde_json::json!({
-                "run": run.key.to_string(), "ok": result.is_ok(),
-                "error": result.as_ref().err().map(|e| e.to_string()), "seconds": run_start.elapsed().as_secs_f64(),
-                "output_dir": crate::events::absolute(&output.output_dir),
+            crate::events::emit(crate::events::RunEvent::RunDone(crate::events::RunDone {
+                run: run.key.to_string(), ok: result.is_ok(), error: result.as_ref().err().map(|e| e.to_string()),
+                seconds: run_start.elapsed().as_secs_f64(), output_dir: crate::events::absolute(&output.output_dir),
             }));
             result
         });

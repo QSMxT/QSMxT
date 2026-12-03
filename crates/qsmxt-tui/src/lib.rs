@@ -32,6 +32,8 @@ mod explore;
 #[cfg(test)]
 mod snapshot_tests;
 #[cfg(test)]
+mod browser_protocol_tests;
+#[cfg(test)]
 #[path = "../../../tests/support/snapshot.rs"]
 mod snapshot;
 

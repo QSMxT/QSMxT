@@ -6,6 +6,18 @@ use qsmxt_io::dicom;
 use qsmxt_io::dicom::{convert::ConvertMessage, unique_target_label};
 use qsmxt_io::error::QsmxtError;
 
+/// `dicom-convert --dry-run --json`'s classification of `dicom_dir`, in-process.
+pub(crate) fn plan_json(dicom_dir: &std::path::Path) -> serde_json::Value {
+    let scanned = dicom::scan_dicom_directory(dicom_dir, Arc::new(AtomicUsize::new(0))).map_err(QsmxtError::Dicom);
+    match scanned {
+        Ok(session) => match session.unique_series() {
+            unique if unique.is_empty() => serde_json::json!({ "series": [], "warnings": [format!("no DICOM series found in {}", dicom_dir.display())] }),
+            unique => classification_json(&session, &unique, &qsmxt_engine::dicom::plan_session(&session)),
+        },
+        Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
+    }
+}
+
 /// Non-interactive DICOM → BIDS conversion. Scans the directory, auto-classifies
 /// every series (best guess — same logic the TUI uses), prints the result, and
 /// converts. Use `--dry-run` to preview the classification without converting.

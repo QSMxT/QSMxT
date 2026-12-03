@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui", "crates/qsmxt-browser-host"]
+members = [".", "crates/qsmxt-protocol", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui", "crates/qsmxt-browser-host"]
 
 # The release workflow sets every `version = ` line here from the tag: the binary's and this one,
 # which qsmxt-io takes (its provenance and state files record it).
@@ -64,6 +64,7 @@ dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx", "qsmxt-io/dl"]
 qsm-core = { workspace = true, features = ["parallel"] }
 qsmxt-engine = { path = "crates/qsmxt-engine" }
 qsmxt-io = { path = "crates/qsmxt-io", features = ["clap"] }
+qsmxt-protocol = { path = "crates/qsmxt-protocol" }
 qsmxt-tui = { path = "crates/qsmxt-tui" }
 clap = { version = "4", features = ["derive"] }
 const_format = "0.2"
