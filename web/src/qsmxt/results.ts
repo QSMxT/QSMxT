@@ -52,7 +52,9 @@ export function resultsFromDisk(vfs: Vfs, deriv: string): RunState | undefined {
       // A step reused from an earlier run is "cached", its outputs listed as any step's.
       const cached = step.state === "cached" || (!done && step.state !== "computed");
       state.steps.push({ run, step: step.id, label: step.label, started: 0, seconds: cached ? 0 : seconds ?? 0, cached, was: cached ? seconds : undefined });
-      for (const path of done?.outputs ?? []) {
+      for (const recorded of done?.outputs ?? []) {
+        // A run started in a terminal records paths as it was given them (relative to /data).
+        const path = recorded.startsWith("/") ? recorded : `/data/${recorded}`;
         if (!vfs.exists(path)) continue;
         const what = describe(path, step.id);
         const output: Output = { run, step: step.id, path, ...what, published: !path.includes("/workflow/") };
@@ -75,7 +77,8 @@ export function cachedStep(vfs: Vfs, deriv: string, run: string, step: string): 
   if (!dir) return { outputs: [] };
   const ps = json<PipelineState>(vfs, `${dir}/.pipeline_state.json`);
   const outputs: Output[] = [];
-  for (const path of ps?.completed_steps?.[step]?.outputs ?? []) {
+  for (const recorded of ps?.completed_steps?.[step]?.outputs ?? []) {
+    const path = recorded.startsWith("/") ? recorded : `/data/${recorded}`;
     if (!vfs.exists(path)) continue;
     outputs.push({ run, step, path, ...describe(path, step), published: !path.includes("/workflow/") });
   }

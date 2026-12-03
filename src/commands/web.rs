@@ -53,6 +53,8 @@ struct Proc {
     /// Lines for its page link (the TUI's messages from the page).
     page: Option<mpsc::UnboundedSender<String>>,
     tokio_kill: Option<mpsc::UnboundedSender<()>>,
+    /// The TUI or a shell: it ends when no page has been connected for a while (runs go on).
+    interactive: bool,
 }
 
 struct Server {
@@ -70,6 +72,8 @@ struct Server {
     next: AtomicU64,
     /// Everything the server tells the pages (output, events, exits, file changes).
     tx: broadcast::Sender<String>,
+    /// Pages connected now.
+    sessions_open: AtomicU64,
 }
 
 type Shared = Arc<Server>;
@@ -100,6 +104,7 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         procs: Mutex::new(HashMap::new()),
         policy,
         sessions: Mutex::new(std::collections::HashSet::new()),
+        sessions_open: AtomicU64::new(0),
         next: AtomicU64::new(1),
         tx,
     });
@@ -391,6 +396,7 @@ async fn ws(State(s): State<Shared>, headers: HeaderMap, upgrade: WebSocketUpgra
 }
 
 async fn session(s: Shared, socket: WebSocket) {
+    s.sessions_open.fetch_add(1, Ordering::Relaxed);
     let (mut out, mut inp) = socket.split();
     let mut events = s.tx.subscribe();
     let (reply_tx, mut reply_rx) = mpsc::unbounded_channel::<String>();
@@ -423,6 +429,23 @@ async fn session(s: Shared, socket: WebSocket) {
         let _ = reply_tx.send(reply.to_string());
     }
     sender.abort();
+    // The last page gone: its TUI and shells end after a while unless a page comes back; runs
+    // and jobs go on.
+    if s.sessions_open.fetch_sub(1, Ordering::Relaxed) == 1 {
+        let s = s.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(60)).await;
+            if s.sessions_open.load(Ordering::Relaxed) > 0 {
+                return;
+            }
+            let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+            for p in procs.values_mut().filter(|p| p.interactive) {
+                if let Some(k) = p.kill.as_mut() {
+                    let _ = k.kill();
+                }
+            }
+        });
+    }
 }
 
 fn str_of<'a>(req: &'a Value, key: &str) -> Result<&'a str, String> {
@@ -611,6 +634,7 @@ fn spawn_pty(s: &Shared, req: &Value, id: u64, args: &[String], cwd: &Path, env:
     let killer = child.clone_killer();
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
         stdin: Some(writer), master: Some(pair.master), kill: Some(killer), pid, page: Some(page_tx), tokio_kill: None,
+        interactive: shell || args.first().is_some_and(|a| a == "tui"),
     });
     let s2 = s.clone();
     std::thread::spawn(move || {
@@ -659,6 +683,7 @@ fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String,
     }
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
         stdin: Some(Box::new(ChannelWriter(in_tx))), master: None, kill: None, pid, page: Some(page_tx), tokio_kill: Some(kill_tx),
+        interactive: false,
     });
     for (fd, pipe) in [(1, stdout.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)), (2, stderr.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>))] {
         let Some(mut pipe) = pipe else { continue };
@@ -725,6 +750,12 @@ fn watch(s: Shared) {
     use notify::{RecursiveMode, Watcher};
     let (tx, mut rx) = mpsc::unbounded_channel::<PathBuf>();
     let watcher = notify::recommended_watcher(move |res: notify::Result<notify::Event>| {
+        // Reads are not changes (the server's own reads of a file's first bytes would loop).
+        if let Ok(event) = res.as_ref() {
+            if matches!(event.kind, notify::EventKind::Access(_)) {
+                return;
+            }
+        }
         if let Ok(event) = res {
             for p in event.paths {
                 let _ = tx.send(p);
