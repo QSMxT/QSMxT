@@ -132,3 +132,19 @@ fn dataset_settings_are_dropped_on_save() {
     assert_eq!(s.config, pdf());
     assert_eq!(get("x").unwrap().config, pdf());
 }
+
+/// Every built-in pipeline is found by its id and by its display name, whose slug is not always
+/// the id ("STI Suite · STAR-QSM" is `sti-suite-star`): a sweep file or `--pipeline` may name
+/// either.
+#[test]
+fn every_built_in_pipeline_is_found_by_its_id_and_its_display_name() {
+    let _f = Fixture::new();
+    for p in qsmxt_engine::pipelines::pipelines() {
+        for name in [p.id.to_string(), p.name.to_string(), p.name.to_uppercase()] {
+            match find(&name, None) {
+                Ok(Found::BuiltIn(id)) => assert_eq!(id, p.id, "{name}"),
+                other => panic!("{name}: {other:?}"),
+            }
+        }
+    }
+}

@@ -91,6 +91,15 @@ pub fn pipeline(id: &str) -> Option<Pipeline> {
     pipelines().into_iter().find(|p| p.id == id)
 }
 
+/// The id of the pipeline `name` stands for: its id, or its display name ("STI Suite · STAR-QSM"),
+/// in any case. A display name's slug is not always the id (`sti-suite-star`), so a front end
+/// stores and passes ids, and this reads a name a person typed.
+pub fn id_of(name: &str) -> Option<&'static str> {
+    let name = name.trim();
+    pipelines().into_iter().find(|p| p.id.eq_ignore_ascii_case(name) || p.name.to_lowercase() == name.to_lowercase())
+        .map(|p| p.id)
+}
+
 /// The ids of every pipeline, for a CLI's choices.
 pub fn ids() -> Vec<&'static str> {
     pipelines().iter().map(|p| p.id).collect()
