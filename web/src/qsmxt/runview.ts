@@ -852,7 +852,7 @@ export class RunView implements View {
     const shown = new Set([this.base?.path, ...this.masks.map((m) => m.path)].filter(Boolean));
     const compared = new Set(this.compared.map((o) => o.path));
     const used = new Set<Output>();
-    const only = s.runs.length > 1 ? this.selected : undefined;
+    const only = s.runs.length > 1 && this.mode !== "grid" ? this.selected : undefined;
     // Outputs by step, once (not a scan of every output per step).
     const byStep = new Map<string, Output[]>();
     // Each run's inputs (its BIDS images) under its Load step, before what Load wrote.

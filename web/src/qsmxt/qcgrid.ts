@@ -59,7 +59,7 @@ interface Settings {
 
 /** The window an output is first shown with: χ in ppm, a mask 0–1, else from the first tile. */
 function defaultWindow(o: Output | undefined): [number, number] | undefined {
-  if (!o || o.kind === "chi") return [-0.1, 0.1];
+  if (!o || o.kind === "chi") return o?.input ? undefined : [-0.1, 0.1];
   if (o.kind === "mask") return [0, 1];
   return undefined;
 }
@@ -224,8 +224,8 @@ export class QcGrid implements View {
    */
   setOutput(label: string, echo?: number): void {
     if (this.settings.output !== label) {
-      const sample = this.state.outputs.find((o) => o.label === label);
-      const w = defaultWindow(sample);
+      const sample = this.state.outputs.find((o) => o.label === label) ?? this.state.runs.flatMap((r) => this.host.extraOutputs?.(r) ?? []).find((o) => o.label === label);
+      const w = sample ? defaultWindow(sample) : undefined;
       this.autoWindow = !w;
       if (w) [this.settings.min, this.settings.max] = w;
       this.updateWindowInputs();
