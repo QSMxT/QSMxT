@@ -1,5 +1,4 @@
 import { formatSize, type Entry, type WorkspaceFiles } from "./files.ts";
-import { EMPTY_NOTEBOOK } from "./notebook.ts";
 import { ask, askChoice, startsSomething, uniqueLabels } from "./ui.ts";
 import { revealIn } from "./scroll.ts";
 
@@ -22,8 +21,6 @@ export interface ExplorerActions {
 
 /** How a page that is not the containers page shows the explorer. */
 export interface ExplorerOptions {
-  /** Offer "New notebook" (default true). */
-  notebooks?: boolean;
   /** The empty workspace's hint, and its buttons (label and the selector of the button they press). */
   emptyText?: string;
   emptyActions?: [string, string][];
@@ -216,7 +213,7 @@ export class Explorer {
     detail.textContent = this.options.emptyText ?? "Files here are at /data in every container. Drop files anywhere in this panel, or:";
     const actions = document.createElement("div");
     actions.className = "empty-actions";
-    for (const [label, target] of this.options.emptyActions ?? [["Upload files", "#upload"], ["Add an example image", "#example"], ["New notebook", "#new-notebook"]]) {
+    for (const [label, target] of this.options.emptyActions ?? [["Upload files", "#upload"]]) {
       const action = document.createElement("button");
       action.type = "button";
       action.textContent = label;
@@ -504,7 +501,6 @@ export class Explorer {
   private showMenu(event: MouseEvent, entry: Entry | undefined): void {
     const items: [string, string, () => void][] = [
       ["New file", "", () => void this.create("file")],
-      ...(this.options.notebooks === false ? [] : [["New notebook", "", () => void this.create("notebook")] as [string, string, () => void]]),
       ["New folder", "", () => void this.create("folder")],
     ];
     if (entry) {
@@ -564,13 +560,13 @@ export class Explorer {
     setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
   }
 
-  /** Creates an untitled file, notebook or folder in the selected folder and starts naming it. */
-  async create(kind: "file" | "notebook" | "folder"): Promise<void> {
+  /** Creates an untitled file or folder in the selected folder and starts naming it. */
+  async create(kind: "file" | "folder"): Promise<void> {
     const dir = this.currentDir();
     try {
-      const path = await this.workspace.unique(dir, { file: "untitled.txt", notebook: "untitled.ipynb", folder: "new_folder" }[kind]);
+      const path = await this.workspace.unique(dir, { file: "untitled.txt", folder: "new_folder" }[kind]);
       if (kind === "folder") await this.workspace.mkdir(path);
-      else await this.workspace.write(path, new TextEncoder().encode(kind === "notebook" ? EMPTY_NOTEBOOK : ""));
+      else await this.workspace.write(path, new Uint8Array());
       if (dir) this.expand(dir);
       this.selected = path;
       await this.refresh();

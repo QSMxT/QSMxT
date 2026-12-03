@@ -11,6 +11,7 @@
  */
 import type { RunState } from "./runview.ts";
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
 export interface AnalysisHost {
   vfs: Vfs;
@@ -37,12 +38,6 @@ interface Row {
   p95: number;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 const NS = "http://www.w3.org/2000/svg";
 function svg<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>, text = ""): SVGElementTagNameMap[K] {

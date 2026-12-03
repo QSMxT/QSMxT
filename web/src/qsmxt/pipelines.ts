@@ -6,7 +6,7 @@
  * a dataset, or the subjects and runs chosen, with one of them (`--pipeline`), or a built-in, or
  * the TUI's settings, at once.
  */
-import { ask, askText } from "../app/ui.ts";
+import { askText } from "../app/ui.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import type { QuietResult, ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
@@ -14,12 +14,6 @@ import type { Vfs } from "./vfs.ts";
 /** Where the page keeps the library (stored with /data). */
 export const LIBRARY = "/data/.qsmxt/pipelines";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 const quoteArg = (s: string) => (/^[\w./@=+:,-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
@@ -112,32 +106,6 @@ export async function saveTuiAsPipeline(host: PipelinesHost): Promise<void> {
   await pipelines(host, ["import", path, "--name", name], `Saved “${name}” to your pipelines.`);
 }
 
-/** One pipeline's actions. */
-function actions(host: PipelinesHost, p: SavedPipeline): [string, () => void][] {
-  return [
-    ["Load in TUI", () => host.tui({ load_pipeline: p.slug, tab: "pipeline" })],
-    ["Rename…", () => void (async () => {
-      const name = await askText(`Rename “${p.name}” to:`, p.name);
-      if (name && name !== p.name) await pipelines(host, ["rename", p.slug, name], `Renamed to “${name}”.`);
-    })()],
-    ["Duplicate…", () => void (async () => {
-      const name = await askText(`Copy “${p.name}” as:`, `${p.name} copy`);
-      if (name) await pipelines(host, ["copy", p.slug, name], `Copied as “${name}”.`);
-    })()],
-    ["Export", () => void (async () => {
-      const path = `/tmp/qsmxt-import/export-${p.slug}.toml`;
-      host.vfs.mkdirp("/tmp/qsmxt-import");
-      const r = await host.quiet(["pipelines", "export", p.slug, path]);
-      if (r.code !== 0 || !host.vfs.exists(path)) return host.note((r.stderr || "Export failed").trim(), "error");
-      host.download(host.vfs.readFile(path).slice(), `${p.slug}.toml`);
-    })()],
-    ["Delete…", () => void (async () => {
-      if (await ask(`Delete “${p.name}” from your pipelines? Results made with it are kept.`, { confirm: "Delete", danger: true })) {
-        await pipelines(host, ["rm", p.slug], `Deleted “${p.name}”.`);
-      }
-    })()],
-  ];
-}
 
 /** A dataset's own pipelines (its code/qsmxt/pipelines/), as the library's are read. */
 export function readDatasetPipelines(vfs: Vfs, bids: string): SavedPipeline[] {

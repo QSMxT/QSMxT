@@ -27,12 +27,13 @@ import { PipelineView } from "./pipelineview.ts";
 import { clock, differsOf, reconsOf, whenRan, type Recon } from "./recon.ts";
 import { processingTable, runSteps, stepOutput } from "./processing.ts";
 import { viewMode } from "./selection.ts";
-import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
+import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
 import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
 import { paintTile, percentileWindow, QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
 import { customMasks, variantName, variantOf } from "./datamodel.ts";
+import { el } from "../app/dom.ts";
 
 export { seconds };
 
@@ -289,12 +290,6 @@ function explain(o: Output): [string, string | undefined] | undefined {
 
 const NIFTI = /\.nii(\.gz)?$/i;
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 /** The χ map among a run's outputs: the published one, else the last. */
 export function chiMap(state: RunState, run?: string): Output | undefined {
@@ -402,7 +397,6 @@ export class RunView implements View {
   /** The masks' look over the image: shown or not, and how strongly. */
   private readonly maskControl = new MaskControl("qsmxt-run-mask", { visible: true, opacity: 0.35 }, () => this.applyMask());
   private readonly look = new ViewerLook(() => this.applyLook());
-  private readonly selector: RunSelector;
   private readonly maskButton: CustomMaskButton | undefined;
   /** Which runs the Grid and Table show (in a run's detail: the run picker instead). */
   /** The Data view's table under the grid (its rows filter, sort and select the tiles). */
@@ -438,7 +432,6 @@ export class RunView implements View {
   /** The run (subject, session, acquisition) shown, when there are several. */
   private selected: string | undefined;
   /** The timeline's rows as last made, by step, with what they showed. */
-  private rows = new Map<string, { sig: string; item: HTMLElement }>();
   private pickerStatuses = "";
   /** Under the timeline: what the selected output is (nothing when it has nothing to say). */
   private readonly details = el("div", "run-details");
@@ -450,11 +443,6 @@ export class RunView implements View {
     this.state = "event" in start ? liveState(host.vfs, start) : start;
     this.selected = this.state.runs[0];
     this.element.tabIndex = -1;
-    this.selector = new RunSelector({
-      runs: () => this.state.runs, status: (r) => runStatus(this.state, r), selected: () => this.selected,
-      pick: (r) => this.select(r), compare: (r) => this.compareWithRun(r),
-      marked: (r) => customMasks(this.host.vfs, this.state.bidsDir).has(r),
-    });
     if (host.masks) {
       const masks = host.masks;
       this.maskButton = new CustomMaskButton({ ...masks, changed: () => { masks.changed?.(); this.renderHead(); } }, () => this.state.bidsDir);
@@ -469,7 +457,7 @@ export class RunView implements View {
       if ((event.target as HTMLElement).closest?.("input, select, textarea, .xterm, dialog")) return;
       event.preventDefault();
       if (back) return this.showGrid();
-      this.selector.step(event.key === "]" ? 1 : -1);
+      this.stepRun(event.key === "]" ? 1 : -1);
     };
     document.addEventListener("keydown", this.onKey);
     this.buildImages();
@@ -764,7 +752,6 @@ export class RunView implements View {
       parts.push(download);
     }
     this.head.replaceChildren(...parts);
-    this.selector.render();
     // Pipeline, Analysis and Methods: only with results (a run going: its planned graph and
     // methods text from the start).
     const going = !s.saved && !s.finished;
@@ -822,6 +809,16 @@ export class RunView implements View {
     this.renderHead();
     if (this.tab === "pipeline") this.showTab("pipeline");
     this.renderSteps();
+  }
+
+  /** [ and ]: the previous or next run of those the table shows (its row chosen). */
+  private stepRun(delta: number): void {
+    const runs = this.tableRuns ?? this.state.runs;
+    if (!runs.length) return;
+    const at = runs.indexOf(this.selected ?? "");
+    const next = runs[(at + delta + runs.length) % runs.length];
+    if (this.table) this.table.choose(next, "only");
+    else this.select(next);
   }
 
   /** Opens the section of results folder `deriv` (View results), on its χ map. */
@@ -1138,16 +1135,6 @@ export class RunView implements View {
     this.showCompared();
   }
 
-  /** The selector's ⇆: the shown output beside the same output of run `run`. */
-  private compareWithRun(run: string): void {
-    const here = this.base ?? chiMap(this.state, this.selected);
-    const there = this.sameIn(run, here) ?? chiMap(this.state, run);
-    if (!here || !there) return this.host.note?.(`${runLabel(run)} has no output like this one yet.`);
-    this.showTab("images");
-    this.compared = [here, there];
-    this.showCompared();
-  }
-
   private showCompared(): void {
     // The panes before go entirely (their viewers and DOM), never left black under new ones.
     this.dropPanes();
@@ -1326,7 +1313,6 @@ export class RunView implements View {
         items.push(waiting);
       }
     }
-    this.rows = new Map();
     this.timeline.replaceChildren(...items);
     this.renderDetails();
   }
@@ -1601,7 +1587,7 @@ export class RunView implements View {
     this.table?.dispose();
     this.table = new DatasetView({
       ui: this.tableUi,
-      vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
+      vfs: this.host.vfs, openFile: (path) => this.host.openFile(path),
       extra: {
         columns: ["Status", "Run time", "Peak memory"], values,
         sortKey: (run, c) => {

@@ -14,13 +14,8 @@ import { customMasks, datasetOf, keyParts, reconProgress, resultsSources, runRes
 import type { DataCard, Guide } from "./guide.ts";
 import type { Found, Recogniser, ValidateReport } from "./recognise.ts";
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export interface DatasetsHost {
   vfs: Vfs;

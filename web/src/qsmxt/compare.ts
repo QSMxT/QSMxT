@@ -12,13 +12,8 @@ import type { Output } from "./runview.ts";
 import type { Vfs } from "./vfs.ts";
 import { layerStyle } from "./volumes.ts";
 import { differenceNifti } from "./nifti.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 /** An output to offer, with where it is from (the run or results view's name). */
 export interface Candidate {

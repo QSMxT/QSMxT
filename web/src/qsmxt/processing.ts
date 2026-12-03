@@ -8,13 +8,8 @@
 import type { Output, PlannedStep, RunState, Step } from "./runview.ts";
 import { runStatus, seconds } from "./runview.ts";
 import { runLabel } from "./runhead.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export type NodeState = "pending" | "running" | "done" | "failed" | "skipped" | "cached";
 

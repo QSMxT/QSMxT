@@ -23,6 +23,7 @@ import { MaskServer, Superseded, type Histogram, type Preview, type Ready, type 
 import { MaskViewer, withVoxels, type CompareView } from "./viewer.ts";
 import { MaskControl } from "../maskcontrol.ts";
 import "./mask.css";
+import { el } from "../../app/dom.ts";
 
 export interface MaskPreviewHost {
   vfs: Vfs;
@@ -41,12 +42,6 @@ export interface MaskPreviewHost {
   masks?: import("../custommasks.ts").CustomMaskHost;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 function action(label: string, title: string, run: () => void, className = ""): HTMLButtonElement {
   const b = el("button", className, label);

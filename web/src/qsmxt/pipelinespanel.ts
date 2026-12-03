@@ -13,13 +13,8 @@ import { popupMenu, type MenuEntry } from "./runhead.ts";
 import type { Found } from "./recognise.ts";
 import type { TuiState } from "./tuilink.ts";
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 const quoteArg = (s: string) => (/^[\w./@=+:,-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 

@@ -19,16 +19,9 @@ import { revealIn } from "../app/scroll.ts";
 import { chiMap, nearestEcho, runStatus, type Output, type RunState } from "./runview.ts";
 
 const NIFTI = /\.nii(\.gz)?$/i;
-/** The kinds of output a tile can show. */
-const TILE_KINDS = new Set(["chi", "mask", "field", "magnitude", "relaxometry", "swi", "phase"]);
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export interface GridHost {
   vfs: Vfs;

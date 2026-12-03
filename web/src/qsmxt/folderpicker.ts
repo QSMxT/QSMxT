@@ -4,13 +4,8 @@
  * this folder. An in-page dialog, as the page's other questions.
  */
 import type { NativeLink } from "./native.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 /** Shows the picker; `stopAll` stops what runs (for "Stop and switch"). */
 export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note: (text: string, kind?: "info" | "error") => void): void {

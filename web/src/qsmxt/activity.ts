@@ -5,6 +5,7 @@
  * item ("sub-1 · Dipole inversion (2/3)") or "3 tasks". A click opens a list of every task, each
  * going where it is shown, and the last few that ended (✓/✗, Show), which go after a while.
  */
+import { el } from "../app/dom.ts";
 
 export interface Task {
   label: string;
@@ -27,12 +28,6 @@ interface Ended {
 const KEEP_MS = 10 * 60 * 1000;
 const KEEP = 5;
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export class ActivityIndicator {
   private ended: Ended[] = [];

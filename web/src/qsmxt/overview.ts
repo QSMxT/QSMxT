@@ -11,13 +11,8 @@ import type { ValidateReport } from "./recognise.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { seconds } from "./runtabs.ts";
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 function button(label: string, title: string, run: (b: HTMLButtonElement) => void, className = "run-head-button"): HTMLButtonElement {
   const b = el("button", className, label);

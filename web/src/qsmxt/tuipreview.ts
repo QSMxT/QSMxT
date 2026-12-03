@@ -6,6 +6,7 @@
 import type { View } from "../app/viewers.ts";
 import type { Vfs } from "./vfs.ts";
 import { layeredView, type LayeredView } from "./volumes.ts";
+import { el } from "../app/dom.ts";
 
 export interface TuiPreview {
   magnitude?: string | null;
@@ -13,12 +14,6 @@ export interface TuiPreview {
   label?: string;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export class TuiPreviewView implements View {
   readonly element = el("div", "tui-preview");

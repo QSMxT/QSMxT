@@ -7,14 +7,9 @@ import DOMPurify from "dompurify";
 import { marked } from "marked";
 import type { RunState } from "./runview.ts";
 import type { Vfs } from "./vfs.ts";
-import { peakBytes, readResources, resourceChart } from "./resources.ts";
+import { readResources, resourceChart } from "./resources.ts";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export function seconds(s: number): string {
   return s < 60 ? `${s.toFixed(1)} s` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s`;
@@ -99,79 +94,6 @@ export function methodsElement(text: string, where: string, note: (text: string)
 }
 
 const label = (run: string) => run.replace(/_/g, " · ");
-
-/** The steps each run computed, with their times (in order). */
-function stepTimes(state: RunState, run: string): { label: string; seconds: number }[] {
-  return state.steps.filter((x) => x.run === run && !x.cached && x.seconds !== undefined && !x.failed).map((x) => ({ label: x.label, seconds: x.seconds! }));
-}
-
-/**
- * The Pipeline tab over every run: each step's time across the runs (its range, median and each
- * run as a dot), each run's total, the slowest, and each run's peak memory; then the runs, each
- * opening its own detail (`openRun`).
- */
-export function pipelineOverview(vfs: Vfs, state: RunState, openRun: (run: string) => void): HTMLElement {
-  const panel = el("div", "run-pipeline");
-  const stats = el("div", "run-pipeline-stats");
-  const runs = state.runs;
-  const times = new Map(runs.map((r) => [r, stepTimes(state, r)]));
-  const labels: string[] = [];
-  for (const r of runs) for (const t of times.get(r)!) if (!labels.includes(t.label)) labels.push(t.label);
-  if (labels.length) {
-    stats.append(el("h3", "", `Steps across ${runs.length} runs`));
-    const max = Math.max(...[...times.values()].flat().map((t) => t.seconds), 1);
-    const table = el("div", "step-strips");
-    for (const l of labels) {
-      const per = runs.map((r) => [r, times.get(r)!.find((t) => t.label === l)?.seconds] as const).filter(([, v]) => v !== undefined) as [string, number][];
-      const values = per.map(([, v]) => v).sort((a, b) => a - b);
-      const median = values[Math.floor(values.length / 2)];
-      const row = el("div", "step-strip");
-      row.append(el("span", "step-strip-label", l));
-      const track = el("span", "step-strip-track");
-      const range = el("span", "step-strip-range");
-      range.style.left = `${(100 * values[0]) / max}%`;
-      range.style.width = `${Math.max(0.5, (100 * (values[values.length - 1] - values[0])) / max)}%`;
-      const mid = el("span", "step-strip-median");
-      mid.style.left = `${(100 * median) / max}%`;
-      track.append(range, mid);
-      for (const [r, v] of per) {
-        const dot = el("span", "step-strip-dot");
-        dot.style.left = `${(100 * v) / max}%`;
-        dot.title = `${label(r)}: ${seconds(v)}`;
-        track.append(dot);
-      }
-      row.append(track, el("span", "step-strip-time", `${seconds(median)}${values.length > 1 ? ` (${seconds(values[0])}–${seconds(values[values.length - 1])})` : ""}`));
-      table.append(row);
-    }
-    stats.append(table);
-  } else {
-    stats.append(el("p", "muted", state.finished ? "No step times recorded." : "Steps appear here as the runs go."));
-  }
-  // Each run: its total, its peak memory; the slowest first.
-  const totals = runs.map((r) => [r, times.get(r)!.reduce((n, t) => n + t.seconds, 0)] as const).sort((a, b) => b[1] - a[1]);
-  const longest = Math.max(...totals.map(([, t]) => t), 1);
-  const list = el("div", "run-pipeline-runs");
-  list.append(el("h3", "", "Runs, slowest first"));
-  for (const [r, total] of totals) {
-    const row = el("button", "run-pipeline-run");
-    row.type = "button";
-    row.title = `${label(r)}: its steps, warnings and memory over time`;
-    const bar = el("span", "bar");
-    bar.style.width = `${Math.max(1, (100 * total) / longest)}%`;
-    const track = el("span", "run-pipeline-run-track");
-    track.append(bar);
-    const peak = state.peaks?.[r] ?? peakBytes(readResources(vfs, state.outputDir, r));
-    row.append(el("span", "run-pipeline-run-name", label(r)), track, el("span", "run-pipeline-run-time", total ? seconds(total) : "–"),
-      el("span", "run-pipeline-run-mem", peak ? `${(peak / 1e9).toFixed(1)} GB` : ""));
-    row.addEventListener("click", () => openRun(r));
-    list.append(row);
-  }
-  const right = el("div", "run-pipeline-side");
-  right.append(stats, list);
-  const graph = graphBox(vfs, state, undefined);
-  panel.append(...(graph ? [graph] : []), right);
-  return panel;
-}
 
 /** The Pipeline tab for one run: its graph, its step bars, warnings and memory over time. */
 export function pipelinePanel(vfs: Vfs, state: RunState, run: string | undefined): HTMLElement {

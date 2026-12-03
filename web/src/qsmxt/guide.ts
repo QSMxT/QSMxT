@@ -75,10 +75,6 @@ function convert(dicomDir: string, target: string): string {
   return ["qsmxt", "dicom-convert", quote(dicomDir), quote(target)].join(" ");
 }
 
-/** The run a BIDS image belongs to, as QSMxT names runs: its name without the echo and part. */
-export function runKey(path: string): string {
-  return path.split("/").pop()!.replace(/\.nii(\.gz)?$/i, "").replace(/_(echo|part)-[^_]+/g, "");
-}
 
 export interface CardAction {
   label: string;
@@ -180,7 +176,6 @@ export class Guide {
         ["Overlay on…", "", () => h.overlay(abs)],
         ["Show metadata", "", () => h.metadata(abs)],
       ];
-      const bids = this.bidsOf(abs);
       return items;
     }
     const found = h.recogniser.found.get(abs);

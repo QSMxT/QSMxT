@@ -10,7 +10,7 @@ import { Terminal, type ILink } from "@xterm/xterm";
 import { Gunzip } from "fflate";
 import { Explorer } from "../app/explorer.ts";
 import { formatSize, type Entry } from "../app/files.ts";
-import { ask, askChoice, toast, toastChoice } from "../app/ui.ts";
+import { ask, askChoice, toast } from "../app/ui.ts";
 import { blobUrl, editable, editor, viewFor, type View } from "../app/viewers.ts";
 import type { Dcm2niixRequest, Dcm2niixResult } from "./dcm2niix-worker.ts";
 import { BidsWizard } from "./bidswizard.ts";
@@ -523,7 +523,6 @@ const explorer = new Explorer($("#tree"), workspace, {
   },
   error: (message) => toast(message),
 }, {
-  notebooks: false,
   emptyText: "Drop files or folders here (NIfTI, BIDS or DICOM), or:",
   emptyActions: [["Upload files", "#upload"], ["Upload a folder", "#upload-folder"], ["Get example data", "#example"]],
   // The real folder, with qsmxt web.

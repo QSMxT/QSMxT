@@ -8,6 +8,7 @@ import type { DataCard } from "./guide.ts";
 import type { Found, Pending } from "./recognise.ts";
 import { datasetOf, reconProgress, resultsSources, variantName } from "./datamodel.ts";
 import type { Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
 export interface WelcomeHost {
   /** The files (variant names for nested results). */
@@ -42,12 +43,6 @@ export function welcomeOnStart(): boolean {
   }
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 // Icons drawn like the file toolbar's (24 × 24, stroked with the text colour).
 const ICONS: Record<string, string> = {

@@ -1,32 +1,22 @@
 /**
- * View dataset: a BIDS dataset's inputs, the counterpart of the results view. Tabs:
- *
- * - Grid: a tile per run, grouped by subject, showing the input magnitude (or the last echo, the
- *   phase, or the echoes combined), with the results grid's plane and slice, cropped to the brain
- *   (the run's mask when there is one, else where the image is bright).
- * - Table: a row per run with its acquisition (echoes, TEs, field strength, B0 direction, matrix,
- *   voxel size, protocol, scanner), whether it has results, a custom mask and validation problems,
- *   sortable and filterable; values that differ from most runs stand out.
- *
- * A tile or row opens the run: its echoes as chips, its magnitude and phase in the viewer, and its
- * sidecar, with "← All runs" and "Results for this run".
+ * The Dataset view's runs table: a row per run with its acquisition (echoes, TEs, field strength,
+ * B0 direction, matrix, voxel size, protocol, scanner), whether it has results, a custom mask,
+ * what it can make and its validation problems, sortable and filterable (values that differ from
+ * most runs stand out), ticks to run a pipeline on, and the selection the view above follows.
+ * Also the helpers the view reads a run's files and facts with.
  */
 import { Gunzip } from "fflate";
 import type { View } from "../app/viewers.ts";
 import { customMasks, keyParts, runResults } from "./datamodel.ts";
-import { headerSlice, niftiHeader, readNifti, type NiftiHeader, type Plane, type Volume } from "./nifti.ts";
-import type { NativeSlice } from "./native.ts";
-import { paintTile, percentileWindow, saveSharedPlace, sharedPlace, tileSlice, tileSliceOf } from "./qcgrid.ts";
 import type { ValidateReport } from "./recognise.ts";
 import { popupMenu } from "./runhead.ts";
 import { abilities, abilitiesText, datasetProblems, runProblems } from "./capabilities.ts";
 import { Selection } from "./selection.ts";
 import { revealIn } from "../app/scroll.ts";
-import { layeredView, layerStyle } from "./volumes.ts";
 import type { FileNode, Vfs } from "./vfs.ts";
+import { el } from "../app/dom.ts";
 
 type Run = ValidateReport["runs"][number];
-type Content = "first" | "last" | "phase" | "combined";
 
 /** A runs table's state kept across tables (its host's): see DatasetView.ui. */
 export interface TableUi {
@@ -46,16 +36,8 @@ export interface DatasetViewHost {
   /** The table's state, kept by the host across tables (else its own). */
   ui?: TableUi;
   vfs: Vfs;
-  /** Opens run `run`'s results (`deriv`: its results folder). */
-  viewResults(deriv: string, run?: string): void;
   /** Opens a file (a sidecar) in the editor. */
   openFile(path: string): void;
-  /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
-  slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
-  /** The Results ▾ choices (the inputs only, each results set); none without results. */
-  sources?(): { label: string; deriv: string }[];
-  /** Shows results set `deriv` ("" the inputs) in this tab's place, on run `run`. */
-  switchTo?(deriv: string, run?: string): void;
   /** More columns (a results set's): their names, each run's values, and how they sort. */
   extra?: { columns: string[]; values(run: string): Record<string, string>; sortKey?(run: string, column: string): number | undefined };
   /** A row's double-click or Enter (default: the run's inputs here). */
@@ -72,17 +54,8 @@ export interface DatasetViewHost {
   runOn?(runs: string[], anchor: HTMLElement): void;
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 const NIFTI = /\.nii(\.gz)?$/i;
-const KEY = "qsmxt-dataset-grid-v3";
-/** Volumes kept read for the tiles (in this page; natively the server cuts the slices). */
-const KEEP = 4;
 
 /** A run's input files: its magnitude and phase images, by echo. */
 interface RunFiles {
@@ -239,11 +212,7 @@ const COLUMNS = ["Subject", "Session", "Acq", "Run", ...COMPARED, "Results", "Ma
 
 export class DatasetView implements View {
   readonly element = el("div", "run-view dataset-view");
-  private readonly head = el("div", "run-head");
-  private readonly tabs = el("div", "run-tabs");
   private readonly body = el("div", "dataset-body");
-  private tab: "grid" | "table" = "grid";
-  private selected: string | undefined;
   private rows: Row[] = [];
   /** What the table remembers (the rows chosen and ticked, filters, sort, columns): its host's,
    * so a table made again (its results changed) keeps them. */
@@ -260,42 +229,11 @@ export class DatasetView implements View {
   private set filter(v: string) {
     this.ui.filter = v;
   }
-  private readonly volumes = new Map<string, Volume | null>();
-  private observer: IntersectionObserver | undefined;
-  private queue: Promise<void> = Promise.resolve();
-  private content: Content = "last";
-  private window: [number, number] | undefined;
-  private place = sharedPlace();
-  private viewer: ReturnType<typeof layeredView> | undefined;
 
-  constructor(private readonly host: DatasetViewHost, readonly bids: string, private readonly report: ValidateReport, run?: string) {
+  constructor(private readonly host: DatasetViewHost, readonly bids: string, private readonly report: ValidateReport) {
     this.ui = host.ui ?? tableUi();
-    try {
-      const saved = JSON.parse(localStorage.getItem(KEY) ?? "null") as { content?: Content } | null;
-      if (saved?.content) this.content = saved.content;
-    } catch {}
-    for (const [id, label] of [["grid", "Grid"], ["table", "Table"]] as const) {
-      const b = el("button", "run-tab", label);
-      b.type = "button";
-      b.dataset.tab = id;
-      b.addEventListener("click", () => {
-        this.tab = id;
-        this.selected = undefined;
-        this.render();
-      });
-      this.tabs.append(b);
-    }
-    this.element.append(this.head, this.tabs, this.body);
-    this.element.tabIndex = -1;
-    this.element.addEventListener("keydown", (event) => {
-      if (this.selected && (event.key === "Escape" || event.key === "Backspace" || event.key === "g") && !(event.target instanceof HTMLInputElement)) {
-        event.preventDefault();
-        this.selected = undefined;
-        this.render();
-      }
-    });
+    this.element.append(this.body);
     this.rows = this.buildRows();
-    this.selected = run;
     this.render();
     void this.addHeaders();
   }
@@ -306,17 +244,9 @@ export class DatasetView implements View {
     return this.host.vfs.exists(d) ? d : undefined;
   }
 
-  /** The Table alone (the results view's Table tab). */
+  /** The table (the Dataset view's runs table). */
   tableOnly(): HTMLElement {
-    this.tab = "table";
-    this.render();
     return this.body;
-  }
-
-  /** Opens run `run`'s detail. */
-  selectRun(run: string): void {
-    this.selected = run;
-    this.render();
   }
 
   private buildRows(): Row[] {
@@ -360,287 +290,11 @@ export class DatasetView implements View {
       } catch {}
       row.cells["B0 direction"] = text;
     }
-    if (this.tab === "table" && !this.selected) this.render();
+    this.render();
   }
 
   private render(): void {
-    this.observer?.disconnect();
-    this.viewer?.dispose?.();
-    this.viewer = undefined;
-    for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) b.classList.toggle("on", !this.selected && b.dataset.tab === this.tab);
-    this.tabs.hidden = !!this.selected;
-    this.renderHead();
-    if (this.selected) this.body.replaceChildren(this.detail(this.selected));
-    else this.body.replaceChildren(this.tab === "grid" ? this.grid() : this.table());
-  }
-
-  private renderHead(): void {
-    const parts: HTMLElement[] = [];
-    if (this.selected) {
-      const back = el("button", "run-head-button run-back", "← All runs");
-      back.type = "button";
-      back.title = "Every run (Esc)";
-      back.addEventListener("click", () => {
-        this.selected = undefined;
-        this.render();
-      });
-      parts.push(back);
-    }
-    const name = this.bids.replace(/^\/data\/?/, "");
-    parts.push(el("strong", "run-title", this.selected ? `${name} · ${this.selected.replace(/_/g, " · ")}` : name));
-    // Results ▾: the inputs only (here), or a results set (the same tab shows it).
-    const sources = this.host.sources?.() ?? [];
-    if (sources.length && this.host.switchTo) {
-      const pick = el("select", "run-variant");
-      pick.setAttribute("aria-label", "Results");
-      pick.title = "The inputs only, or a set of QSMxT's results";
-      for (const s of sources) {
-        const o = el("option", "", s.label);
-        o.value = s.deriv;
-        pick.append(o);
-      }
-      pick.value = "";
-      pick.addEventListener("change", () => this.host.switchTo?.(pick.value, this.selected));
-      parts.push(pick);
-    }
-    const subjects = new Set(this.rows.map((r) => r.subject)).size;
-    if (!this.selected) parts.push(el("span", "run-verdict", `${subjects} subject${subjects === 1 ? "" : "s"} · ${this.rows.length} run${this.rows.length === 1 ? "" : "s"}${this.report.problems.length ? ` · ⚠ ${this.report.problems.length} problem${this.report.problems.length === 1 ? "" : "s"}` : ""}`));
-    parts.push(el("span", "run-head-gap"));
-    const deriv = this.deriv;
-    if (deriv && this.selected && this.rows.find((r) => r.run.key === this.selected)?.results) {
-      const results = el("button", "run-head-button", "Results for this run");
-      results.type = "button";
-      results.addEventListener("click", () => this.host.viewResults(deriv, this.selected));
-      parts.push(results);
-    }
-    this.head.replaceChildren(...parts);
-  }
-
-  // The grid.
-
-  private grid(): HTMLElement {
-    const box = el("div", "qc-grid");
-    const bar = el("div", "qc-bar");
-    bar.append(el("span", "qc-count", `${this.rows.length} runs`));
-    const content = el("select", "qc-output");
-    content.setAttribute("aria-label", "What the tiles show");
-    for (const [value, label] of [["first", "Magnitude, echo 1"], ["last", "Magnitude, last echo"], ["phase", "Phase, echo 1"], ["combined", "Magnitude, echoes combined"]] as const) {
-      const o = el("option", "", label);
-      o.value = value;
-      content.append(o);
-    }
-    content.value = this.content;
-    content.addEventListener("change", () => {
-      this.content = content.value as Content;
-      this.window = undefined;
-      try {
-        localStorage.setItem(KEY, JSON.stringify({ content: this.content }));
-      } catch {}
-      this.render();
-    });
-    const planes = el("span", "viewer-look-group");
-    for (const [plane, label] of [["axial", "Axial"], ["coronal", "Coronal"], ["sagittal", "Sagittal"]] as const) {
-      const b = el("button", `viewer-look-button${this.place.plane === plane ? " on" : ""}`, label);
-      b.type = "button";
-      b.addEventListener("click", () => {
-        this.place.plane = plane;
-        saveSharedPlace(this.place.plane, this.place.fraction);
-        this.render();
-      });
-      planes.append(b);
-    }
-    const sliceBox = el("label", "qc-field");
-    const range = el("input", "qc-range");
-    range.type = "range";
-    range.min = "0";
-    range.max = "100";
-    range.value = String(Math.round(this.place.fraction * 100));
-    range.setAttribute("aria-label", "Slice");
-    range.addEventListener("input", () => {
-      this.place.fraction = Number(range.value) / 100;
-      saveSharedPlace(this.place.plane, this.place.fraction);
-      this.redraw(tiles);
-    });
-    sliceBox.append(el("span", "", "Slice"), range);
-    bar.append(content, planes, sliceBox);
-    const tiles = el("div", "qc-tiles");
-    this.observer = new IntersectionObserver((entries) => {
-      for (const e of entries) if (e.isIntersecting) this.drawTile(e.target as HTMLElement);
-    }, { root: tiles, rootMargin: "200px" });
-    let subject: string | undefined;
-    for (const row of this.sorted(this.rows, { column: "Subject", up: true })) {
-      if (row.subject !== subject) {
-        subject = row.subject;
-        tiles.append(el("div", "qc-group", `sub-${subject}`));
-      }
-      const tile = el("button", "qc-tile");
-      tile.type = "button";
-      tile.dataset.run = row.run.key;
-      const rest = keyParts(row.run.key);
-      const label = [rest.session ? `ses-${rest.session}` : "", rest.rest].filter(Boolean).join(" · ");
-      tile.title = `${row.run.key.replace(/_/g, " · ")}\nClick: this run's images and sidecar`;
-      const frame = el("div", "qc-frame");
-      frame.append(el("canvas", "qc-canvas"));
-      const text = el("span", "qc-label", label);
-      if (row.mask) text.prepend(el("span", "qc-mark", "● "));
-      if (row.problems.length) text.prepend(el("span", "qc-fail", "⚠ "));
-      tile.append(frame, text);
-      tile.addEventListener("click", () => this.selectRun(row.run.key));
-      tiles.append(tile);
-      this.observer.observe(tile);
-    }
-    box.append(bar, tiles);
-    return box;
-  }
-
-  private redraw(tiles: HTMLElement): void {
-    for (const tile of tiles.querySelectorAll<HTMLElement>(".qc-tile")) {
-      const box = tile.getBoundingClientRect();
-      const area = tiles.getBoundingClientRect();
-      if (box.bottom > area.top - 200 && box.top < area.bottom + 200) this.drawTile(tile);
-    }
-  }
-
-  private async volume(path: string | undefined): Promise<Volume | undefined> {
-    if (!path) return undefined;
-    if (this.volumes.has(path)) {
-      const v = this.volumes.get(path)!;
-      this.volumes.delete(path);
-      this.volumes.set(path, v);
-      return v ?? undefined;
-    }
-    let v: Volume | null = null;
-    try {
-      v = readNifti(await this.host.vfs.load(path));
-    } catch {}
-    this.volumes.set(path, v);
-    while (this.volumes.size > KEEP) this.volumes.delete(this.volumes.keys().next().value!);
-    return v ?? undefined;
-  }
-
-  /** At most KEEP volumes kept (the least recently used go). */
-  private trim(): void {
-    while (this.volumes.size > KEEP) this.volumes.delete(this.volumes.keys().next().value!);
-  }
-
-  /** The image a tile shows, as the content picker says. */
-  private async image(key: string): Promise<Volume | undefined> {
-    const files = runFiles(this.host.vfs, this.bids, key);
-    if (this.content === "phase") return this.volume(files.phase[0]);
-    if (this.content === "last") return this.volume(files.magnitude[files.magnitude.length - 1]);
-    if (this.content === "first" || files.magnitude.length < 2) return this.volume(files.magnitude[0]);
-    // The echoes combined (root sum of squares), for display.
-    const id = `combined:${key}`;
-    if (this.volumes.has(id)) return this.volumes.get(id) ?? undefined;
-    const echoes = (await Promise.all(files.magnitude.map((p) => this.volume(p)))).filter((v): v is Volume => !!v);
-    if (!echoes.length) return undefined;
-    const out = new Float32Array(echoes[0].data.length);
-    for (const e of echoes) if (e.data.length === out.length) for (let i = 0; i < out.length; i++) out[i] += e.data[i] * e.data[i];
-    for (let i = 0; i < out.length; i++) out[i] = Math.sqrt(out[i]);
-    const v: Volume = { ...echoes[0], data: out };
-    this.volumes.set(id, v);
-    this.trim();
-    return v;
-  }
-
-  /** The run's mask's path: its custom mask, else its results' brain mask. */
-  private maskPath(key: string): string | undefined {
-    const custom = customMasks(this.host.vfs, this.bids).get(key);
-    if (custom || !this.deriv) return custom;
-    const tokens = key.split("_").slice(0, -1);
-    try {
-      for (const [p] of this.host.vfs.walk(this.deriv)) {
-        const name = p.split("/").pop()!;
-        if (/mask\.nii(\.gz)?$/.test(name) && !/workflow/.test(p) && tokens.every((t) => name.includes(t))) return p;
-      }
-    } catch {}
-    return undefined;
-  }
-
-  /** The run's brain mask: its custom mask, else its results' brain mask. */
-  private async mask(key: string, like: Volume): Promise<Volume | undefined> {
-    let path = customMasks(this.host.vfs, this.bids).get(key);
-    if (!path && this.deriv) {
-      const tokens = key.split("_").slice(0, -1);
-      try {
-        for (const [p] of this.host.vfs.walk(this.deriv)) {
-          const name = p.split("/").pop()!;
-          if (/mask\.nii(\.gz)?$/.test(name) && !/workflow/.test(p) && tokens.every((t) => name.includes(t))) {
-            path = p;
-            break;
-          }
-        }
-      } catch {}
-    }
-    const m = path ? await this.volume(path) : undefined;
-    if (m && m.dims.join() === like.dims.join()) return m;
-    // No mask: where the image is bright (above a fifth of its 99th percentile).
-    const id = `bright:${key}:${this.content}`;
-    if (this.volumes.has(id)) return this.volumes.get(id) ?? undefined;
-    const sample: number[] = [];
-    const step = Math.max(1, Math.floor(like.data.length / 20000));
-    for (let i = 0; i < like.data.length; i += step) sample.push(Math.abs(like.data[i]));
-    sample.sort((a, b) => a - b);
-    const cut = (sample[Math.floor(sample.length * 0.99)] ?? 0) * 0.2;
-    const data = new Float32Array(like.data.length);
-    for (let i = 0; i < data.length; i++) data[i] = Math.abs(like.data[i]) > cut ? 1 : 0;
-    const bright: Volume = { ...like, data };
-    this.volumes.set(id, bright);
-    this.trim();
-    return bright;
-  }
-
-  private drawTile(tile: HTMLElement): void {
-    this.queue = this.queue.then(async () => {
-      await new Promise((r) => requestAnimationFrame(r));
-      if (!tile.isConnected) return;
-      const key = tile.dataset.run!;
-      const canvas = tile.querySelector("canvas");
-      const files = runFiles(this.host.vfs, this.bids, key);
-      // Natively (not the echoes combined): the server cuts the slice; nothing is read here.
-      if (this.host.slice && this.content !== "combined" && canvas) {
-        const path = this.content === "phase" ? files.phase[0] : this.content === "last" ? files.magnitude[files.magnitude.length - 1] : files.magnitude[0];
-        if (!path) return void tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
-        tile.classList.add("loading");
-        try {
-          const t = await this.host.slice(path, this.place.plane, this.place.fraction, this.maskPath(key));
-          this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
-          const [min, max] = this.window ?? [0, 1];
-          paintTile(canvas, t, min, max);
-        } finally {
-          tile.classList.remove("loading");
-        }
-        return;
-      }
-      // A run with a mask file: the image's slice straight from its bytes (no whole volume).
-      const maskFile = this.maskPath(key);
-      if (this.content !== "combined" && maskFile && canvas) {
-        const path = this.content === "phase" ? files.phase[0] : this.content === "last" ? files.magnitude[files.magnitude.length - 1] : files.magnitude[0];
-        let h: NiftiHeader | undefined;
-        try {
-          h = path ? niftiHeader(await this.host.vfs.load(path)) : undefined;
-        } catch {}
-        if (!h) return void tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
-        const header = h;
-        const m = await this.volume(maskFile);
-        const t = tileSliceOf({ dims: header.dims, slice: (p, i) => headerSlice(header, p, i) }, m && m.dims.join() === header.dims.join() ? m : undefined, this.place.plane, this.place.fraction);
-        this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
-        const [min, max] = this.window ?? [0, 1];
-        paintTile(canvas, t, min, max);
-        return;
-      }
-      const image = await this.image(key);
-      if (!canvas || !image) {
-        tile.querySelector(".qc-frame")?.replaceChildren(el("span", "qc-missing", "no image"));
-        return;
-      }
-      const mask = this.content === "phase" ? await this.mask(key, (await this.volume(runFiles(this.host.vfs, this.bids, key).magnitude[0])) ?? image) : await this.mask(key, image);
-      const t = tileSlice(image, mask && mask.dims.join() === image.dims.join() ? mask : undefined, this.place.plane, this.place.fraction);
-      // One window for every tile: phase's is ±π, the magnitude's 0 to the first tile's 98th percentile.
-      this.window ??= this.content === "phase" ? [-Math.PI, Math.PI] : [0, percentileWindow(t.slice.values)?.[1] || 1];
-      const [min, max] = this.window ?? [0, 1];
-      paintTile(canvas, t, min, max);
-    }).catch(() => undefined);
+    this.body.replaceChildren(this.table());
   }
 
   // The table.
@@ -929,7 +583,7 @@ export class DatasetView implements View {
     const tbody = el("tbody");
     this.tbody = tbody;
     const most = this.majority();
-    const open = (key: string) => (this.host.openRow ? this.host.openRow(key) : this.selectRun(key));
+    const open = (key: string) => this.host.openRow?.(key);
     const fill = () => {
       const words = this.filter.toLowerCase().split(/\s+/).filter(Boolean);
       let odd = 0;
@@ -1046,100 +700,7 @@ export class DatasetView implements View {
     return box;
   }
 
-  // A run's detail.
-
-  private detail(key: string): HTMLElement {
-    const files = runFiles(this.host.vfs, this.bids, key);
-    const row = this.rows.find((r) => r.run.key === key);
-    const box = el("div", "dataset-detail");
-    const chips = el("div", "dataset-chips");
-    const echoes = Math.max(files.magnitude.length, files.phase.length);
-    let echo = 0;
-    let part: "magnitude" | "phase" = "magnitude";
-    const viewer = layeredView();
-    this.viewer = viewer;
-    const show = async () => {
-      for (const c of chips.querySelectorAll<HTMLButtonElement>("button[data-echo]")) c.classList.toggle("on", Number(c.dataset.echo) === echo);
-      for (const c of chips.querySelectorAll<HTMLButtonElement>("button[data-part]")) c.classList.toggle("on", c.dataset.part === part);
-      const path = (part === "phase" ? files.phase : files.magnitude)[echo] ?? files.magnitude[echo] ?? files.phase[echo];
-      if (!path) return;
-      const bytes = await this.host.vfs.load(path);
-      viewer.set([{ name: path.split("/").pop()!, bytes, ...layerStyle(part === "phase" ? "phase" : "magnitude", false) }]);
-      info.replaceChildren(...this.sidecarRows(path));
-    };
-    for (const p of ["magnitude", "phase"] as const) {
-      if (!(p === "phase" ? files.phase : files.magnitude).length) continue;
-      const b = el("button", "dataset-chip", p === "phase" ? "Phase" : "Magnitude");
-      b.type = "button";
-      b.dataset.part = p;
-      b.addEventListener("click", () => {
-        part = p;
-        void show();
-      });
-      chips.append(b);
-    }
-    chips.append(el("span", "dataset-chips-gap"));
-    for (let i = 0; i < echoes; i++) {
-      const te = row?.run.echo_times_s[i];
-      const b = el("button", "dataset-chip", `Echo ${i + 1}${te !== undefined ? ` · ${fmt(te * 1000)} ms` : ""}`);
-      b.type = "button";
-      b.dataset.echo = String(i);
-      b.addEventListener("click", () => {
-        echo = i;
-        void show();
-      });
-      chips.append(b);
-    }
-    const stage = el("div", "dataset-stage");
-    stage.append(viewer.element);
-    const side = el("div", "dataset-side");
-    const info = el("div", "dataset-info");
-    side.append(el("h3", "", "Sidecar"), info);
-    if (row) {
-      const facts = el("dl", "dataset-facts");
-      for (const c of COMPARED) {
-        if (!row.cells[c]) continue;
-        facts.append(el("dt", "", c), el("dd", "", row.cells[c]));
-      }
-      side.prepend(el("h3", "", "Acquisition"), facts);
-      if (row.problems.length) {
-        const list = el("ul", "dataset-problems");
-        list.append(...row.problems.map((p) => el("li", "", p)));
-        side.prepend(el("h3", "", "Validation"), list);
-      }
-    }
-    const main = el("div", "dataset-main");
-    main.append(chips, stage);
-    box.append(main, side);
-    requestAnimationFrame(() => {
-      viewer.shown?.();
-      void show();
-    });
-    return box;
-  }
-
-  private sidecarRows(path: string): HTMLElement[] {
-    const side = sidecar(this.host.vfs, path);
-    const json = path.replace(NIFTI, ".json");
-    if (!side) return [el("p", "muted", "No sidecar.")];
-    const list = el("dl", "dataset-facts");
-    for (const [k, v] of Object.entries(side)) {
-      if (v === null || typeof v === "object") continue;
-      list.append(el("dt", "", k), el("dd", "", String(v)));
-    }
-    const open = el("button", "run-hint-link", json.split("/").pop()!);
-    open.type = "button";
-    open.addEventListener("click", () => this.host.openFile(json));
-    return [open, list];
-  }
-
-  shown(): void {
-    this.viewer?.shown?.();
-  }
-
   dispose(): void {
-    this.observer?.disconnect();
-    this.viewer?.dispose?.();
-    this.volumes.clear();
+    clearTimeout(this.refreshTimer);
   }
 }

@@ -3,12 +3,7 @@
  * page's style. Each place that shows masks keeps its own setting for the session (localStorage,
  * where allowed), so it holds while outputs change under it.
  */
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
+import { el } from "../app/dom.ts";
 
 export interface MaskLook {
   visible: boolean;

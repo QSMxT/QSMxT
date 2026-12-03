@@ -252,8 +252,7 @@ body.qsmxt #terminal[data-cursor="default"] .xterm-screen, body.qsmxt #terminal[
 button.link { border: 0; background: none; padding: 0; color: var(--accent); cursor: pointer; text-align: left; }
 button.link.muted { color: var(--muted); font-size: 11px; }
 .run-memory { margin-left: 4px; color: #7c8390; font-size: 11.5px; }
-.run-warnings { margin-top: 6px; color: #f5c46b; font-size: 12px; }
-.run-warnings p { margin: 2px 0 0 14px; }
+
 .run-step.failed .run-dot { background: var(--bad); }
 .run-step.failed .run-step-label { color: var(--bad); }
 .run-step.stopped .run-dot { background: #f5c46b; }
@@ -452,7 +451,6 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .tui-preview-pane figcaption { padding: 4px 8px; font-size: 12px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tui-preview-pane .view-niivue { flex: 1; }
 
-
 /* The run view's header, tabs and panels (runview.ts, runhead.ts, runtabs.ts, viewerlook.ts). */
 .run-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
 .run-head-name { color: var(--muted); font-size: 12.5px; max-width: 30ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -467,31 +465,14 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-errors { padding: 4px 12px 6px; border-bottom: 1px solid var(--line); max-height: 25vh; overflow: auto; font-size: 12px; }
 .run-errors[hidden] { display: none; }
 .run-errors p { margin: 2px 0; }
-.run-selector { display: inline-flex; align-items: center; gap: 2px; }
-.run-selector-current { display: inline-flex; align-items: center; gap: 8px; min-width: 16ch; max-width: 42ch; height: 28px; padding: 0 10px; border: 1px solid #6b56a8; border-radius: 7px; background: #1d1830; color: var(--text); font: 13px var(--mono); cursor: pointer; }
-.run-selector-current:disabled { border-color: var(--line); background: var(--panel); cursor: default; }
-.run-selector-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
-.run-selector-count { color: var(--muted); font-size: 11px; }
-.run-selector-caret { color: var(--muted); font-size: 10px; }
-.run-selector-step { width: 26px; height: 28px; padding: 0; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--muted); font-size: 15px; cursor: pointer; }
-.run-selector-step:disabled { opacity: 0.4; cursor: default; }
-.run-selector-step:not(:disabled):hover { color: var(--text); border-color: #6b56a8; }
-.run-mark { flex: none; width: 1.2em; text-align: center; color: var(--muted); }
-.run-mark.done { color: var(--ok); }
-.run-mark.failed { color: var(--bad); }
-.run-mark.running { color: #f5c46b; }
+
 .run-selector-pop { position: fixed; z-index: 50; width: min(420px, calc(100vw - 16px)); max-height: min(60vh, 520px); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); }
-.run-selector-search { margin: 8px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12.5px; }
-.run-selector-search:focus-visible { outline: 2px solid #9d6bff; outline-offset: 0; }
+
 .run-selector-list { overflow: auto; padding: 0 4px 6px; }
 .run-selector-item { display: flex; align-items: center; border-radius: 6px; }
 .run-selector-item.current { background: #221d33; }
 .run-selector-item:hover { background: rgb(255 255 255 / 0.05); }
-.run-selector-pick { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 8px; border: 0; background: none; color: var(--text); font: 12.5px var(--mono); text-align: left; cursor: pointer; }
-.run-selector-compare { flex: none; width: 28px; height: 24px; margin-right: 4px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; opacity: 0; }
-.run-selector-item:hover .run-selector-compare, .run-selector-compare:focus-visible { opacity: 1; }
-.run-selector-compare:hover { background: var(--raised); color: var(--text); }
-.run-selector-none { margin: 4px 10px; color: var(--muted); font-size: 12px; }
+
 .run-tabs { display: flex; gap: 2px; padding: 0 10px; border-bottom: 1px solid var(--line); }
 .run-tab { padding: 7px 12px 6px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; }
 .run-tab:hover { color: var(--text); }
@@ -535,12 +516,10 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .datasets-twisty { width: 18px; height: 22px; padding: 0; border: 0; background: none; color: var(--muted); font-size: 10px; cursor: pointer; }
 .datasets-twisty:disabled { cursor: default; }
 .datasets-name { flex: 1; min-width: 0; padding: 2px 2px; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
-.datasets-kind { flex: none; padding: 0 6px; border-radius: 8px; background: var(--raised); color: var(--muted); font-size: 10.5px; line-height: 16px; }
+
 .datasets-more { flex: none; width: 24px; height: 22px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
 .datasets-more:hover { background: var(--raised); color: var(--text); }
-.datasets-status { margin: 0 6px 2px 24px; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
-.datasets-status.warn { color: #f5c46b; }
-.datasets-status.ok { color: #9fd9b4; }
+
 .datasets-tree { margin: 2px 0 0 14px; }
 .datasets-row { border-radius: 5px; }
 .datasets-row:hover { background: rgb(255 255 255 / 0.04); }
@@ -564,7 +543,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .qc-grid { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .qc-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--muted); }
 .qc-count { margin-right: auto; }
-.qc-field { display: inline-flex; align-items: center; gap: 6px; }
+
 .qc-range { width: 120px; accent-color: #9d6bff; }
 .qc-number { width: 7ch; height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: var(--text); font: 11.5px var(--mono); }
 .qc-tiles { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--qc-tile, 180px) * var(--qc-cols, 1)), 1fr)); align-content: start; gap: 8px; padding: 10px 12px; }
@@ -579,7 +558,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .qc-label { font: 11.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .qc-mark { color: #ff8f8f; }
 .qc-fail { color: var(--bad); }
-.run-custom-mask { color: #ff8f8f; font-size: 11px; }
+
 .custom-masks-pop { width: min(380px, calc(100vw - 16px)); }
 .custom-masks-note { margin: 8px 10px 4px; color: var(--muted); font-size: 12px; line-height: 1.4; }
 .custom-masks-run { flex: 1; min-width: 0; padding: 5px 8px; font: 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -587,9 +566,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-head-button.danger { border-color: rgb(255 107 107 / 0.5); color: #ffb3b3; }
 .run-head-button[hidden] { display: none; }
 .pipelines { padding: 4px 4px 6px; border-bottom: 1px solid var(--line); font-size: 12.5px; }
-.pipelines-head { display: flex; align-items: center; gap: 4px; }
-.pipelines-title { flex: 1; min-width: 0; padding: 2px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; text-align: left; cursor: pointer; }
-.pipelines-title:hover { color: var(--text); }
+
 .pipelines .datasets-row { margin-left: 18px; }
 
 /* The Pipelines tab (pipelinespanel.ts). */
@@ -613,28 +590,12 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-images { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .run-images[hidden], .run-grid[hidden] { display: none; }
 .run-grid { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.run-back { border-color: #6b56a8; color: #e5d8ff; }
+
 .qc-output { height: 22px; padding: 0 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--raised); color: var(--text); font: inherit; font-size: 12px; }
 
 /* The Pipeline tab: the graph left, the steps right (stacked when narrow). */
 .run-pipeline { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px 24px; align-items: start; }
-.run-pipeline-bar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
-.step-strips { display: flex; flex-direction: column; gap: 4px; }
-.step-strip { display: grid; grid-template-columns: minmax(90px, 34%) 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
-.step-strip-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.step-strip-track { position: relative; height: 14px; border-radius: 4px; background: var(--raised); }
-.step-strip-range { position: absolute; top: 5px; height: 4px; border-radius: 2px; background: #6b56a8; }
-.step-strip-median { position: absolute; top: 2px; width: 2px; height: 10px; margin-left: -1px; background: #e5d8ff; }
-.step-strip-dot { position: absolute; top: 4px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: #9d6bff; opacity: 0.8; cursor: default; }
-.step-strip-dot:hover { background: #fff; opacity: 1; }
-.step-strip-time { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 11.5px; white-space: nowrap; }
-.run-pipeline-runs { margin-top: 8px; display: flex; flex-direction: column; gap: 2px; }
-.run-pipeline-run { display: grid; grid-template-columns: minmax(100px, 34%) 1fr auto auto; align-items: center; gap: 8px; padding: 4px 6px; border: 0; border-radius: 5px; background: none; color: var(--text); font: 12px var(--mono); text-align: left; cursor: pointer; }
-.run-pipeline-run:hover { background: rgb(255 255 255 / 0.05); }
-.run-pipeline-run-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-pipeline-run-track { height: 6px; border-radius: 3px; background: var(--raised); }
-.run-pipeline-run-track .bar { display: block; height: 100%; border-radius: 3px; background: #9d6bff; }
-.run-pipeline-run-time, .run-pipeline-run-mem { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+
 .resource-chart { width: 100%; height: auto; display: block; }
 .resource-chart .band { fill: rgb(157 107 255 / 0.05); }
 .resource-chart .band.odd { fill: rgb(157 107 255 / 0.11); }
@@ -648,8 +609,7 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 /* View dataset (datasetview.ts). */
 .dataset-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .dataset-body > .qc-grid, .dataset-table-box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.qc-group { grid-column: 1 / -1; padding: 6px 2px 0; color: var(--muted); font: 600 12px var(--mono); border-bottom: 1px solid var(--line); }
-.qc-group:first-child { padding-top: 0; }
+
 .dataset-filter { width: min(320px, 100%); padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
 .dataset-table-wrap { flex: 1; min-height: 0; overflow: auto; }
 .dataset-table { border-collapse: collapse; width: max-content; min-width: 100%; font-size: 12.5px; }
@@ -662,23 +622,10 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .dataset-table td.odd { color: #f5c46b; font-weight: 600; }
 .dataset-table td.bad { color: var(--bad); }
 .dataset-table td.mark { color: #b98cff; }
-.dataset-detail { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 320px); }
-.dataset-main { min-height: 0; display: flex; flex-direction: column; }
-.dataset-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line); }
-.dataset-chips-gap { width: 8px; }
-.dataset-chip { padding: 3px 10px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font: inherit; font-size: 12px; cursor: pointer; }
-.dataset-chip.on { border-color: #9d6bff; background: #2a2142; color: #ece3ff; }
-.dataset-stage { flex: 1; min-height: 260px; position: relative; }
-.dataset-stage > * { position: absolute; inset: 0; }
-.dataset-side { min-height: 0; overflow: auto; padding: 10px 14px; border-left: 1px solid var(--line); background: var(--panel); font-size: 12.5px; }
-.dataset-side h3 { margin: 12px 0 6px; font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
-.dataset-side h3:first-child { margin-top: 0; }
-.dataset-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 10px; margin: 4px 0 0; }
-.dataset-facts dt { color: var(--muted); }
-.dataset-facts dd { margin: 0; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12px; }
+
 .dataset-problems { margin: 0; padding-left: 18px; color: #f5c46b; }
 @media (max-width: 720px) { .dataset-detail { grid-template-columns: 1fr; } .dataset-side { border-left: 0; border-top: 1px solid var(--line); } }
-.run-variant { max-width: 260px; padding: 3px 6px; border: 1px solid #6b56a8; border-radius: 6px; background: #2a2142; color: #ece3ff; font: inherit; font-size: 12.5px; }
+
 .run-step-was { opacity: 0.55; }
 .run-input-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; margin: 6px 0 0; font-size: 12px; }
 .run-input-facts dt { color: var(--muted); }
@@ -779,20 +726,12 @@ dialog.folder-picker { width: min(560px, calc(100vw - 32px)); max-width: none; }
 /* The dataset view's sidebar: the inputs, then a section per pipeline */
 .run-step.run-inputs .run-dot { background: #3d4a5c; }
 .run-step.run-inputs::before { display: none; }
-.run-section { display: flex; align-items: center; gap: 6px; margin: 8px 8px 2px; padding: 4px 4px 4px 6px; border-top: 1px solid var(--line); }
-.run-section-toggle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; cursor: pointer; }
-.run-section.active .run-section-toggle { color: #cdb4ff; }
-.run-section-toggle:hover { color: var(--text); }
-.run-section-time { flex: none; color: #7c8390; font-variant-numeric: tabular-nums; font-size: 11.5px; }
-.run-section-more { flex: none; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
-.run-section-more:hover, .run-section-more:focus-visible { background: var(--raised); color: var(--text); }
-.run-tab-pipeline { margin: 0 0 8px; color: #cdb4ff; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
 
 /* The grid's columns (Ctrl/Shift-click: several outputs per run), windows and colourbars */
 .qc-frames { display: grid; grid-template-columns: repeat(var(--qc-cols, 1), minmax(0, 1fr)); gap: 4px; }
 .qc-column { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .qc-column-label { color: var(--muted); font-size: 10.5px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.qc-bars { display: flex; flex-direction: column; }
+
 .qc-windows { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
 .qc-window { display: inline-flex; align-items: center; gap: 4px; }
 .qc-window-label { color: var(--text); font-size: 11.5px; }
@@ -811,8 +750,7 @@ button.run-head-name:hover { background: var(--raised); }
 .run-head .run-tab + .run-tab { border-left: 1px solid var(--line); }
 .run-head .run-tab.on { background: #2a2142; color: #e6dcff; }
 .run-head .run-tab[hidden] { display: none; }
-.run-head .run-selector-current { height: 26px; font-size: 12px; }
-.run-head .run-selector-step { height: 26px; }
+
 .qc-controls { display: inline-flex; align-items: center; gap: 8px; }
 .qc-controls .viewer-look-button { height: 26px; }
 .qc-planes .viewer-look-button { min-width: 26px; }

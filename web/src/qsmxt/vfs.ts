@@ -329,6 +329,6 @@ export class Vfs {
       yield [path, node];
       return;
     }
-    for (const [name, child] of node.children) yield* this.walk(`${path === "/" ? "" : path}/${name}`);
+    for (const name of node.children.keys()) yield* this.walk(`${path === "/" ? "" : path}/${name}`);
   }
 }

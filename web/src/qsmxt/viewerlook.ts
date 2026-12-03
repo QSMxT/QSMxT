@@ -4,13 +4,8 @@
  * viewer the run view shows (its own, and each Compare pane).
  */
 import { SLICE_TYPE, type Niivue } from "@niivue/niivue";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 type Layout = "multi" | "axial" | "coronal" | "sagittal";
 

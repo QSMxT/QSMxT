@@ -112,7 +112,7 @@ export class Dock {
   private readonly activeListeners = new Set<(id: string | undefined) => void>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(private readonly root: HTMLElement) {
+  constructor(root: HTMLElement) {
     root.classList.add("dock");
     this.api = createDockview(root, {
       theme: { ...themeDark, className: "dockview-theme-dark dockview-theme-qsmxt" },

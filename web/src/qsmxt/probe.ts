@@ -5,13 +5,8 @@
  * drawn over the image (green). Statistics are of the bottom layer (the image), in its own units.
  */
 import type { Niivue } from "@niivue/niivue";
+import { el } from "../app/dom.ts";
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", text = ""): HTMLElementTagNameMap[K] {
-  const element = document.createElement(tag);
-  if (className) element.className = className;
-  if (text) element.textContent = text;
-  return element;
-}
 
 export type RoiShape = "off" | "box" | "sphere" | "mask";
 
