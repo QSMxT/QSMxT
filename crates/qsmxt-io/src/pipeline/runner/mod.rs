@@ -375,7 +375,7 @@ fn write_run_files(
         fs_err::create_dir_all(dir)?;
     }
     let summary = qsmxt_engine::dataset::summarise_run(config, plan, facts, record, "qsmxt");
-    fs_err::write(&methods_path, summary.methods.to_markdown())?;
+    crate::dataset::write_methods(&methods_path, &summary.methods.to_markdown(), false)?;
     let file = RunRecordFile { record: record.clone(), scan: facts.clone() };
     let json = serde_json::to_string_pretty(&file).map_err(|e| QsmxtError::Config(e.to_string()))?;
     fs_err::write(output.run_record_path(key), json + "\n")?;
@@ -388,6 +388,31 @@ fn write_run_files(
         remove_graph(&after_path)?;
     }
     Ok(())
+}
+
+/// A run's methods text (provisional, [`crate::dataset::PROVISIONAL`]) and pipeline graph as
+/// planned, in its workflow directory, written before any of its steps runs: what a front end
+/// shows while it runs. [`write_run_files`] replaces them once it is done.
+pub fn write_planned_run_files(run: &QsmRun, config: &PipelineConfig, output: &DerivativeOutputs) -> crate::Result<()> {
+    let (completed, facts, plan) = planned(run, config, false)?;
+    let methods_path = output.run_methods_path(&run.key);
+    if let Some(dir) = methods_path.parent() {
+        fs_err::create_dir_all(dir)?;
+    }
+    crate::dataset::write_methods(&methods_path, &qsmxt_engine::methods::generate_methods(&completed), true)?;
+    let graph = qsmxt_engine::pipeline_graph::pipeline_graph(&plan, &completed, &facts, None);
+    crate::bids::derivatives::write_graph(&output.run_graph_path(&run.key, false), &graph)?;
+    Ok(())
+}
+
+/// Every run's planned files ([`write_planned_run_files`]), before the first step runs.
+/// Best-effort: a run that cannot be planned fails when it runs, with its own message.
+pub fn write_planned_runs(runs: &[QsmRun], config: &PipelineConfig, output: &DerivativeOutputs) {
+    for run in runs {
+        if let Err(e) = write_planned_run_files(run, config, output) {
+            log::debug!("{}: no planned methods or graph: {e}", run.key);
+        }
+    }
 }
 
 /// Say in `run`'s record, and the files made from it, whether the fan-in combined it into

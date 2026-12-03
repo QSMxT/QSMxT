@@ -20,9 +20,52 @@ pub fn write_dataset_files(
     crate::bids::dataset_description::write_bidsignore(derivatives_dir)?;
     crate::bids::dataset_description::write_readme(derivatives_dir)?;
     write_pipeline_config(derivatives_dir, config)?;
-    fs_err::write(derivatives_dir.join("methods.md"), qsmxt_engine::methods::generate_methods(config))?;
+    write_planned(derivatives_dir, config, runs)
+}
+
+/// The first line of a methods text written before its runs are done: the text as planned, or
+/// from the runs finished so far. A methods text without it is final. An HTML comment, so it does
+/// not show where the Markdown is rendered.
+pub const PROVISIONAL: &str = "<!-- qsmxt: provisional -->";
+
+/// Write a methods text to `path` (atomically), marked [`PROVISIONAL`] when it is.
+pub fn write_methods(path: &std::path::Path, text: &str, provisional: bool) -> std::io::Result<()> {
+    if provisional {
+        crate::write_atomic(path, format!("{PROVISIONAL}\n{text}"))
+    } else {
+        crate::write_atomic(path, text)
+    }
+}
+
+/// Whether the methods text at `path` is provisional ([`PROVISIONAL`]).
+pub fn is_provisional(path: &std::path::Path) -> bool {
+    fs_err::read_to_string(path).is_ok_and(|t| t.lines().next() == Some(PROVISIONAL))
+}
+
+/// The dataset's methods text (provisional) and pipeline graph as planned for `runs`, written
+/// before any step runs; the runs' records replace them as runs finish ([`update_methods_so_far`])
+/// and once all are done ([`write_dataset_summary`]).
+pub fn write_planned(derivatives_dir: &std::path::Path, config: &PipelineConfig, runs: &[discovery::QsmRun]) -> crate::Result<()> {
+    fs_err::create_dir_all(derivatives_dir)?;
+    write_methods(&derivatives_dir.join("methods.md"), &qsmxt_engine::methods::generate_methods(config), true)?;
     if let Some(graph) = dataset_graph(config, runs) {
         crate::bids::derivatives::write_graph(&DerivativeOutputs::new(derivatives_dir).dataset_graph_path(), &graph)?;
+    }
+    Ok(())
+}
+
+/// After a run finishes: the dataset's methods text from the runs finished so far (their current
+/// records), still provisional. Runs finishing at once take turns; nothing is written while no
+/// run has a record.
+pub fn update_methods_so_far(derivatives_dir: &std::path::Path, config: &PipelineConfig) -> crate::Result<()> {
+    static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+    let done: Vec<_> = current_run_records(derivatives_dir, config).into_iter()
+        .map(|(_, file)| (qsmxt_engine::plan::plan(config, &file.scan), file.scan, file.record))
+        .collect();
+    let inputs: Vec<_> = done.iter().map(|(p, f, r)| (p, f, r)).collect();
+    if let Some(summary) = qsmxt_engine::dataset::summarise(config, &inputs, "qsmxt") {
+        write_methods(&derivatives_dir.join("methods.md"), &summary.methods.to_markdown(), true)?;
     }
     Ok(())
 }
@@ -52,7 +95,7 @@ pub fn write_dataset_summary(derivatives_dir: &std::path::Path, config: &Pipelin
             .collect();
     let inputs: Vec<_> = done.iter().map(|(_, p, f, r)| (p, f, r)).collect();
     let Some(summary) = qsmxt_engine::dataset::summarise(config, &inputs, "qsmxt") else { return Ok(()) };
-    fs_err::write(derivatives_dir.join("methods.md"), summary.methods.to_markdown())?;
+    write_methods(&derivatives_dir.join("methods.md"), &summary.methods.to_markdown(), false)?;
     write_graph(&output.dataset_graph_path(), &summary.graph)?;
     let changes = output.changes_dir();
     if changes.exists() {

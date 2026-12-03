@@ -84,6 +84,10 @@ fn sweep_jobs(
         }
         qsmxt_io::variants::claim(base, &p.variant, &config, sweep.replace_variants)?;
         qsmxt_io::variants::tag_sweep(base, &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
+        // Its methods text (provisional) and graphs as planned, while the jobs wait and run.
+        let vdir = p.variant.dir(base);
+        qsmxt_io::dataset::write_planned(&vdir, &config, runs)?;
+        qsmxt_io::pipeline::runner::write_planned_runs(runs, &config, &qsmxt_io::bids::derivatives::DerivativeOutputs::new(&vdir));
         configs.push(config);
     }
     let variant_runs: Vec<qsmxt_io::executor::sweep::VariantRun> = planned.variants.iter().zip(&configs).map(|(p, config)| {

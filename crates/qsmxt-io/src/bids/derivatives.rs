@@ -469,8 +469,8 @@ impl DerivativeOutputs {
 
 /// `graph` as Mermaid at `path` (`*.mmd`) and as SVG beside it (`*.svg`).
 pub fn write_graph(path: &Path, graph: &qsmxt_engine::pipeline_graph::PipelineGraph) -> std::io::Result<()> {
-    fs_err::write(path, graph.to_mermaid())?;
-    fs_err::write(path.with_extension("svg"), graph.to_svg())
+    crate::write_atomic(path, graph.to_mermaid())?;
+    crate::write_atomic(&path.with_extension("svg"), graph.to_svg())
 }
 
 /// Remove the graph [`write_graph`] wrote at `path`, if it is there.

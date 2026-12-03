@@ -37,6 +37,9 @@ pub fn plan(runs: &[QsmRun], variants: &[VariantRun]) -> Vec<Segment> {
 /// once, up to `--n-procs` of them and as many as fit in the memory limit.
 pub fn execute_sweep(runs: &[QsmRun], variants: &[VariantRun], exec: &ExecutionConfig) -> Vec<Vec<crate::Result<()>>> {
     rayon::ThreadPoolBuilder::new().num_threads(exec.n_procs.max(1)).build_global().ok();
+    for v in variants {
+        runner::write_planned_runs(runs, v.config, &v.output);
+    }
     let segments = plan(runs, variants);
     let shared = segments.iter().filter(|s| !s.is_leaf()).map(|s| s.steps.len() * (s.variants.len() - 1)).sum::<usize>();
     info!("Sweep: {} variant(s) × {} run(s) in {} segment(s); {} step(s) computed once instead of once per variant",
