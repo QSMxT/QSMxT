@@ -285,6 +285,35 @@ impl QsmSidecar {
     }
 }
 
+/// The facts of a typical scan, for a plan made before any data is read (the TUI's Methods tab
+/// with no run chosen, `qsmxt pipelines show`): a 5-echo, 3 T whole-brain scan with magnitude.
+/// What only the data says (whether the phase is in radians, whether the grid is resampled) is
+/// left unknown, so the graph draws those steps as conditional.
+pub fn typical_scan() -> ScanFacts {
+    ScanFacts {
+        dims: (256, 256, 176),
+        voxel_size: None,
+        n_echoes: 5,
+        echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
+        has_magnitude: true,
+        n_coils: 1,
+        real_imaginary: false,
+        field_strength: 3.0,
+        nominal_field_strength: None,
+        imaging_frequency: None,
+        b0_dir: None,
+        mese_echo_times: None,
+        custom_mask: false,
+        custom_dseg: false,
+        custom_qsm: false,
+        custom_r2: false,
+        custom_r2prime: false,
+        manufacturer: None,
+        readout_polarity: None,
+        phase_in_radians: None,
+    }
+}
+
 /// Metadata about the run, extracted during the load step.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunMetadata {

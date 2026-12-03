@@ -56,6 +56,27 @@ Give them as flags when you run.
 The file is a `pipeline_config.toml` with a `[saved_pipeline]` table holding the name, the
 description and when it was saved. `--config` reads such a file too, and passes over that table.
 
+## See a pipeline's methods text and graph
+
+Any pipeline, built in or saved, shows the methods text and pipeline graph a run of it would
+write, without a dataset:
+
+```sh
+qsmxt pipelines show medi-toolbox --methods
+qsmxt pipelines show "RTS, PDF, 7T" --graph svg > rts.svg
+qsmxt pipelines show "RTS, PDF, 7T" --json
+```
+
+They are planned on a typical multi-echo scan, as the TUI's Methods tab shows them before a run
+is chosen: a step that depends on the data, such as phase scaling ("only when the phase is not
+in radians"), is drawn as conditional. To plan on one of your runs instead, name the dataset and
+the run: `--bids study/bids --run sub-1_ses-1`. Its headers and phase are read, so the graph
+shows the steps as that run takes them.
+
+`--graph` writes `svg`, `mermaid`, `json` or `text`. `--json` gives one object for other
+programs: the pipeline's `name`, `id`, `kind` (`builtin`, `toolbox`, `saved` or `dataset`),
+`description`, `settings_differing_from_defaults`, `methods`, `graph_svg` and `graph`.
+
 ## Share a pipeline
 
 - **With a dataset:** `qsmxt pipelines save-to-dataset "RTS, PDF, 7T" study/bids` copies it
