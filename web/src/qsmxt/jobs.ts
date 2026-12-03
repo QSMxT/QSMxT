@@ -16,7 +16,7 @@ import { fitWhole, terminalOptions, whenFontReady } from "./termstyle.ts";
 import { toast } from "../app/ui.ts";
 import type { View } from "../app/viewers.ts";
 import type { Dock, PanelSpec } from "./dock.ts";
-import type { WasiProcess } from "./process.ts";
+import type { QsmxtProcess } from "../backend/backend.ts";
 import { Shell, words, type Running, type ShellHost } from "./shell.ts";
 import type { Vfs } from "./vfs.ts";
 
@@ -27,20 +27,20 @@ export interface JobsHost {
   dock: Dock;
   vfs: Vfs;
   /** Starts `qsmxt args` in `cwd`; its events go to `event`. Throws when it cannot start. */
-  start(args: string[], cwd: string, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): WasiProcess;
+  start(args: string[], cwd: string, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): QsmxtProcess;
   /** Follows process `proc`, already running on the server (qsmxt web: a run found again). */
-  adopt?(proc: number, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): WasiProcess;
+  adopt?(proc: number, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): QsmxtProcess;
   /** A follower of one process's run events (the run viewer and the activity indicator): `event`, and
    * whether any arrived. */
   follower(): { event(json: string): void; readonly emitted: boolean; ended?(stopped: boolean): void; attach?(log: string): void };
   /** After a process ends (the explorer, the "files written" toast unless its events showed them). */
-  exited(process: WasiProcess, emitted: boolean): void;
+  exited(process: QsmxtProcess, emitted: boolean): void;
   /** Sets up a new terminal: options and clickable paths (relative to `cwd()`). */
   decorate(term: Terminal, cwd: () => string): void;
   open(path: string): void;
   example(): Promise<void>;
   /** A real login shell (qsmxt web --shell full): its process, in place of the page's shell. */
-  startShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): WasiProcess;
+  startShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): QsmxtProcess;
 }
 
 const RESET = "\x1b[0m";
@@ -289,7 +289,7 @@ type JobState = "queued" | "running" | "ok" | "failed" | "stopped";
 class JobTab extends TermView {
   readonly title: string;
   private state: JobState = "queued";
-  private process: WasiProcess | undefined;
+  private process: QsmxtProcess | undefined;
   private cancelWait: (() => void) | undefined;
   private readonly status = document.createElement("span");
   private readonly stopButton: HTMLButtonElement;
@@ -375,7 +375,7 @@ class JobTab extends TermView {
     let step = 0;
     while (args) {
       if (this.script) this.term.write(`\r\n\x1b[2m$ qsmxt ${args.join(" ")}${RESET}\r\n`);
-      let process: WasiProcess;
+      let process: QsmxtProcess;
       try {
         const adopted = this.adopted;
         this.adopted = undefined;
@@ -493,7 +493,7 @@ class ShellTab extends TermView {
   /** A process that starts once a slot is free. */
   private gated(args: string[], cwd: string): Running {
     const label = `${this.title}: qsmxt ${args[0] ?? ""}`.trim();
-    let process: WasiProcess | undefined;
+    let process: QsmxtProcess | undefined;
     let killed = false;
     const pending: Uint8Array[] = [];
     let release: (() => void) | undefined;
@@ -543,7 +543,7 @@ class ShellTab extends TermView {
 
 /** A real shell on the server (qsmxt web --shell full): the terminal is the process's. */
 class RealShellTab extends TermView {
-  private readonly process: WasiProcess;
+  private readonly process: QsmxtProcess;
 
   constructor(jobs: Jobs, id: string) {
     super(jobs, id, () => "/data");

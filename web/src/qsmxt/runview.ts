@@ -2242,8 +2242,9 @@ export class RunView implements View {
     }
     if (!s.saved && s.finished?.ok) this.captionText.textContent = `Finished: ${this.captionText.textContent}`;
     if (this.tab !== "images") this.showTab(this.tab);
-    // Results of several runs open on their tiles; one run (or a run that just ran) on its images.
-    if (s.saved && s.runs.length > 1) {
+    // Results of several runs open on their tiles (a dataset's: its runs, whichever reconstruction
+    // has the most results); one run (or a run that just ran) on its images.
+    if (s.saved && (this.state.sources ? this.state.runs : s.runs).length > 1) {
       this.showGrid();
       if (this.state.sources && this.grid && this.grid.choice.source === undefined) {
         const first = chiMap(s, s.runs[0]) ?? s.outputs.find((o) => o.kind === "chi");

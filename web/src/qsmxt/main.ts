@@ -17,8 +17,11 @@ import { BidsWizard } from "./bidswizard.ts";
 import { Dock, type PanelHandle, type PanelSpec } from "./dock.ts";
 import { Guide, PRESETS, quote, runQsm } from "./guide.ts";
 import { Jobs } from "./jobs.ts";
-import { WasiProcess, type HostCalls, type ProcessOptions } from "./process.ts";
-import { NativeLink, NativeProcess, probeNative } from "./native.ts";
+import type { HostCalls } from "./process.ts";
+import type { Backend, QsmxtProcess } from "../backend/backend.ts";
+import { nativeBackend } from "../backend/native.ts";
+import { wasiBackend } from "../backend/wasi.ts";
+import { NativeLink, probeNative } from "./native.ts";
 import { pickFolder } from "./folderpicker.ts";
 import { MaskPreview } from "./mask/preview.ts";
 import type { Spawn } from "./mask/server.ts";
@@ -56,12 +59,6 @@ const params = new URLSearchParams(location.search);
 // Served by `qsmxt web` (native.ts): QSMxT runs on the server, natively, on its files.
 const nativeHello = params.get("backend") === "wasm" ? undefined : await probeNative();
 const nativeLink = nativeHello ? new NativeLink(nativeHello) : undefined;
-/** The server's policy (qsmxt web --policy): what is off here. */
-const policy = nativeHello?.policy;
-const downloadsOff = policy?.download === false;
-const uploadsOff = policy?.upload === false;
-if (downloadsOff) document.body.classList.add("no-download");
-if (uploadsOff) document.body.classList.add("no-upload");
 const WASM_URL = params.get("wasm") ?? new URL("qsmxt/qsmxt.wasm", document.baseURI).href;
 const EXAMPLE_BASE = "https://huggingface.co/datasets/qsmxt/qsm-example-data/resolve/main";
 const EXAMPLE_DIR = "/data/qsm-example";
@@ -134,6 +131,13 @@ vfs.mkdirp("/data");
 vfs.mkdirp("/tmp");
 vfs.mkdirp("/home/qsmxt");
 vfs.mkdirp("/cache/models");
+
+/** Where QSMxT runs (backend/): natively on the server, else in this browser. */
+const backend: Backend = nativeLink && nativeHello ? nativeBackend(nativeLink, nativeHello) : wasiBackend(vfs, () => module, () => host);
+const downloadsOff = !backend.canDownload;
+const uploadsOff = !backend.canUpload;
+if (downloadsOff) document.body.classList.add("no-download");
+if (uploadsOff) document.body.classList.add("no-upload");
 
 /** The explorer's view of /data (paths relative to it). */
 const workspace = {
@@ -407,7 +411,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
     report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
     slice: nativeSlicer,
     save: (bytes, name, type) => {
-      if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
+      if (downloadsOff) return toast(backend.refusal("download"), "info");
       const link = document.createElement("a");
       link.href = blobUrl(bytes, type);
       link.download = name;
@@ -418,7 +422,7 @@ function resultsHost(): Omit<RunViewHost, "changed"> {
 }
 
 /** Natively, tiles' slices are cut on the server. */
-const nativeSlicer = nativeLink ? (path: string, plane: string, fraction: number, mask?: string, outline?: boolean) => nativeLink.slice(path, plane, fraction, mask, outline) : undefined;
+const nativeSlicer = backend.slice;
 
 /**
  * The page's state (store/app.ts): the runs going (by run id), each dataset's model (its results
@@ -565,7 +569,7 @@ const explorer = new Explorer($("#tree"), workspace, {
   emptyText: "Drop files or folders here (NIfTI, BIDS or DICOM), or:",
   emptyActions: [["Upload files", "#upload"], ["Upload a folder", "#upload-folder"], ["Get example data", "#example"]],
   // The real folder, with qsmxt web.
-  location: nativeHello?.root ?? "/data",
+  location: backend.root,
   badge: (entry) => guide.badge(entry),
   menu: (entry) => guide.menu(entry),
   menuMany: (entries) => guide.menuMany(entries),
@@ -587,7 +591,7 @@ vfs.onChange((path) => { if (path.startsWith(LIBRARY)) datasetsSoon(); });
 let datasetsSoon = () => {};
 
 async function addFiles(files: Iterable<[string, File]>): Promise<void> {
-  if (uploadsOff) return toast(`Uploads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
+  if (uploadsOff) return toast(backend.refusal("upload"), "info");
   const dir = explorer.currentDir();
   let count = 0;
   let bytes = 0;
@@ -606,7 +610,7 @@ async function addFiles(files: Iterable<[string, File]>): Promise<void> {
       const target = dir ? `${dir}/${relative}` : relative;
       const path = relative.includes("/") ? target : await workspace.unique(dir, relative);
       // Natively: straight from the file to the server's disk (streamed, not held here).
-      if (nativeLink) await nativeLink.putFile(workspace.abs(path), file);
+      if (backend.putFile) await backend.putFile(workspace.abs(path), file);
       else vfs.writeFile(workspace.abs(path), new Uint8Array(await file.arrayBuffer()));
       count++;
       bytes += file.size;
@@ -618,8 +622,8 @@ async function addFiles(files: Iterable<[string, File]>): Promise<void> {
   } finally {
     if (!failed) activity.done();
   }
-  if (!nativeLink) setStatus("Ready", "ready");
-  if (count) toast(`Added ${count} file${count === 1 ? "" : "s"} (${formatSize(bytes)}) to ${nativeHello?.root ?? "/data"}${dir ? `/${dir}` : ""}`, "info");
+  if (!backend.filesOnServer) setStatus("Ready", "ready");
+  if (count) toast(`Added ${count} file${count === 1 ? "" : "s"} (${formatSize(bytes)}) to ${backend.root}${dir ? `/${dir}` : ""}`, "info");
   if (dir) explorer.expand(dir);
   await explorer.refresh();
 }
@@ -680,7 +684,7 @@ explorerPanel.addEventListener("drop", (event) => {
 // Example data: one subject, 5-echo 3D GRE (the dataset qsmbly uses), as a BIDS dataset.
 async function fetchExample(): Promise<void> {
   // Natively: QSMxT fetches it there.
-  if (nativeLink) {
+  if (backend.filesOnServer) {
     const code = await command(`qsmxt example ${EXAMPLE_DIR}`);
     if (code !== 0) throw new Error("qsmxt example did not finish");
     return;
@@ -943,19 +947,6 @@ let moduleSettled: (m: WebAssembly.Module | undefined) => void = () => {};
 const moduleReady = new Promise<WebAssembly.Module | undefined>((resolve) => { moduleSettled = resolve; });
 const encoder = new TextEncoder();
 
-/**
- * A `qsmxt` process: in this page (WebAssembly), or with `qsmxt web` a native one on the server
- * (`pty`: in a terminal, else with pipes).
- */
-function newProcess(options: ProcessOptions & { pty?: boolean }): WasiProcess {
-  if (!nativeLink) return new WasiProcess(options);
-  const { RAYON_NUM_THREADS: _threads, PWD: _pwd, HOME: _home, TMPDIR: _tmp, USER: _user, QSM_MODEL_CACHE: _models, ...env } = options.env;
-  return new NativeProcess(nativeLink, {
-    args: options.args.slice(1), env, cwd: options.cwd, pty: options.pty ?? false,
-    output: options.output, size: options.size, event: options.host.event,
-  }) as unknown as WasiProcess;
-}
-
 function environment(): Record<string, string> {
   return {
     TERM: "xterm-256color",
@@ -1054,7 +1045,9 @@ const host: HostCalls = {
     openFile(path);
   },
   event(json) {
-    if (json.includes('"tui_')) followTui(json);
+    try {
+      if (isTuiEvent(JSON.parse(json))) followTui(json);
+    } catch {}
   },
 };
 
@@ -1073,14 +1066,12 @@ const quietServer = new QuietServer((line) => {
   if (!module) throw new Error("QSMxT is still loading");
   const pending = ["", ""];
   const lineDecoder = [new TextDecoder(), new TextDecoder()];
-  const process = newProcess({
-    module,
-    args: ["qsmxt", "serve"],
+  const process = backend.spawn({
+    args: ["serve"],
     env: { ...environment(), TERM: "dumb", COLORTERM: "", NO_COLOR: "1", RAYON_NUM_THREADS: "1", PWD: "/data" },
     maxPages: 16384,
     cwd: "/data",
-    vfs,
-    host: { ...host, openFile: () => {}, event: () => {}, httpGet: async () => ({ error: "not in a background check" }) },
+    background: "check",
     output: (fd, data) => {
       const i = fd === 1 ? 0 : 1;
       const lines = (pending[i] + lineDecoder[i].decode(data, { stream: true })).split("\n");
@@ -1134,8 +1125,8 @@ function quietShow(args: string[], urgent = false): Promise<QuietResult> {
     }
     return known;
   }
-  if (!nativeLink) return quiet(args);
-  const limit = 3;
+  if (backend.parallelChecks < 2) return quiet(args);
+  const limit = backend.parallelChecks;
   const job = new Promise<QuietResult>((resolve) => {
     const start = () => {
       showRunning++;
@@ -1163,15 +1154,13 @@ function quietProcess(args: string[], asked: number): Promise<QuietResult> {
     const started = performance.now();
     const out: Uint8Array[] = [];
     const err: Uint8Array[] = [];
-    const process = newProcess({
-      module,
-      args: ["qsmxt", ...args],
+    const process = backend.spawn({
+      args,
       // Short checks: one thread, and a small memory (1 GiB at most) rather than wasm32's 4 GiB.
       env: { ...environment(), TERM: "dumb", COLORTERM: "", NO_COLOR: "1", RAYON_NUM_THREADS: "1", PWD: "/data" },
       maxPages: 16384,
       cwd: "/data",
-      vfs,
-      host: { ...host, openFile: () => {}, event: () => {}, httpGet: async () => ({ error: "not in a background check" }) },
+      background: "check",
       output: (fd, data) => (fd === 1 ? out : err).push(data.slice()),
       size: () => [120, 40],
     });
@@ -1204,16 +1193,14 @@ const spawnQuiet: Spawn = (args, line) => {
   if (!module) throw new Error("QSMxT is still loading");
   const pending = ["", ""];
   const lineDecoder = [new TextDecoder(), new TextDecoder()];
-  const process = newProcess({
-    module,
-    args: ["qsmxt", ...args],
+  const process = backend.spawn({
+    args,
     env: { ...environment(), TERM: "dumb", COLORTERM: "", NO_COLOR: "1", PWD: "/data" },
     // The Mask preview runs beside the TUI and the jobs: 2 GB at most (masking needs far less
     // than a run), leaving the browser room for them.
     maxPages: MASK_PREVIEW_PAGES,
     cwd: "/data",
-    vfs,
-    host: { ...host, openFile: () => {}, event: () => {} },
+    background: "preview",
     output: (fd, data) => {
       const i = fd === 1 ? 0 : 1;
       const lines = (pending[i] + lineDecoder[i].decode(data, { stream: true })).split("\n");
@@ -1244,7 +1231,7 @@ function openMaskPreview(awaiting = false): MaskPreview {
     vfs, spawn: spawnQuiet,
     // Quietly: a preview's messages must not take the keyboard from the TUI.
     sendTui: (message) => shell.sendToTui(message),
-    readFresh: nativeLink ? (path) => nativeLink.read(path) : undefined,
+    readFresh: backend.readFresh,
     editInTui: (dir) => designMask(dir),
     datasets: () => guide.readyDatasets(),
     getExample: () => $<HTMLButtonElement>("#example").click(),
@@ -1422,9 +1409,9 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
 setRunningProbe((deriv) => app.writing(deriv));
 
 /** Each run process's own run (its follower's), for its memory samples and peak. */
-const processRuns = new WeakMap<WasiProcess, LiveRun>();
+const processRuns = new WeakMap<QsmxtProcess, LiveRun>();
 
-function afterExit(process: WasiProcess, emitted: boolean): void {
+function afterExit(process: QsmxtProcess, emitted: boolean): void {
   void explorer.refresh();
   // A linked folder gets the results now, not after the usual wait.
   void linked.flush();
@@ -1450,7 +1437,7 @@ function afterExit(process: WasiProcess, emitted: boolean): void {
 }
 
 /** A qsmxt process on the page's file system. */
-function startProcess(args: string[], cwd: string, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): WasiProcess {
+function startProcess(args: string[], cwd: string, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): QsmxtProcess {
   if (!module) throw new Error("QSMxT is still loading");
   // A run's memory over time, kept beside its outputs (resources.ts): its runs are those it
   // names (--include, as a split run's workers do), else those it starts.
@@ -1473,7 +1460,7 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
       if (mine) processRuns.set(process, mine);
     }
   };
-  const process = newProcess({ module: module!, args: ["qsmxt", ...args], env: { ...environment(), PWD: cwd }, cwd, vfs, host: { ...host, event: followed }, output, size, pty: true });
+  const process = backend.spawn({ args, env: { ...environment(), PWD: cwd }, cwd, event: followed, output, size, pty: true });
   if (args[0] === "run" && !(args.includes("--dry") || args.includes("--dry-run"))) {
     sampleProcess(vfs, () => process.memoryBytes, process.exited, () => (mine ? liveState(mine) : undefined), () => runs);
     // What the run reads stays in memory while it goes (vfs.ts hold).
@@ -1486,11 +1473,9 @@ function startProcess(args: string[], cwd: string, output: (fd: number, data: Ui
 // Job tabs and extra shells (jobs.ts): the page's commands never take over the main terminal.
 const jobs = new Jobs({
   dock, vfs, start: startProcess, follower: runFollower, exited: afterExit,
-  adopt: nativeLink ? (proc, output, size, event) => new NativeProcess(nativeLink, { args: [], env: {}, cwd: "/data", pty: false, output, size, event, adopt: proc }) as unknown as WasiProcess : undefined,
+  adopt: backend.adopt,
   decorate: (term, cwd) => linkPaths(term, cwd), open: (path) => openFile(path), example: () => fetchExample(),
-  startShell: nativeLink && policy?.shell === "full"
-    ? (output, size) => new NativeProcess(nativeLink, { args: [], env: {}, cwd: "/data", pty: true, output, size, shell: true }) as unknown as WasiProcess
-    : undefined,
+  startShell: backend.loginShell,
 });
 dock.newTerminal = (group) => jobs.newShell({ referenceGroup: group, direction: "within" });
 
@@ -1600,7 +1585,7 @@ async function runQsmJob(args: string[], line: string): Promise<number | undefin
   if (!plan && clash) return variantClash(args, clash[1], clash[3]);
   if (!plan) return jobs.run(line);
   // Natively, QSMxT runs the runs itself, several at once as memory allows: one process.
-  if (nativeLink) return jobs.run(line);
+  if (backend.runsAsJobs) return jobs.run(line);
   const heavy = plan.runs.filter((r) => r.memory_bytes > MEMORY_WARN_BYTES);
   if (heavy.length) {
     const what = heavy.length === 1 ? `${heavy[0].key.replace(/_/g, " · ")} is estimated to need ${gb(heavy[0].memory_bytes)}`
@@ -1676,7 +1661,7 @@ function writing(args: string[]): ReturnType<Recogniser["activity"]> | undefined
 
 /** Every file under `dir`, as a zip download. */
 function downloadZip(dir: string): void {
-  if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
+  if (downloadsOff) return toast(backend.refusal("download"), "info");
   const base = dir.split("/").pop() || "results";
   const items: ZipItem[] = [];
   let skipped = 0;
@@ -1696,7 +1681,7 @@ const downloadHost = { vfs, note: (text: string, kind: "info" | "error" = "info"
 
 /** One run's results (of several): the same download, of its outputs and records only. */
 function downloadRun(state: RunState, run: string): void {
-  if (downloadsOff) return toast(`Downloads are off on ${nativeHello?.host ?? "this server"} (its policy).`, "info");
+  if (downloadsOff) return toast(backend.refusal("download"), "info");
   // Its published outputs (the intermediate images stay out, as in "Download all").
   const outputs = state.outputs.filter((o) => o.run === run && o.published).map((o) => o.path);
   const workflow = outputs.map((p) => p.match(/^(.*\/workflow\/[^/]+(?:\/ses-[^/]+)?)\//)?.[1]).find(Boolean);
@@ -1939,7 +1924,7 @@ async function deleteData(path: string): Promise<void> {
   }
   const message = linkedName
     ? `Remove ${what} from QSMxT? The folder on this computer is not touched; link it again to work in it.`
-    : nativeHello ? `Delete ${what} from ${path.replace(/^\/data/, nativeHello.root)} on ${nativeHello.host}? This can't be undone.`
+    : backend.host ? `Delete ${what} from ${path.replace(/^\/data/, backend.root)} on ${backend.host}? This can't be undone.`
     : `Delete ${what}? This removes it from this browser's storage.${inLinked ? ` The files in ${inLinked} on this computer stay.` : ""}`;
   if (!await ask(message, { confirm: linkedName ? "Remove from QSMxT" : "Delete", danger: true })) return;
   if (linkedName) await linked.unlink(linkedName);
@@ -2119,8 +2104,8 @@ dock.api.onDidRemovePanel(() => queueMicrotask(() => { if (!dock.api.totalPanels
 /** The command line: the main terminal's prompt, or a new shell tab while it is busy. */
 function openShell(): void {
   // qsmxt web --shell full: a real shell; --shell none: none.
-  if (policy?.shell === "full") return jobs.newShell();
-  if (policy?.shell === "none") return toast(`There is no command line on ${nativeHello?.host ?? "this server"} (its policy): use the TUI and the page's actions.`, "info");
+  if (backend.shell === "full") return jobs.newShell();
+  if (backend.shell === "none") return toast(backend.refusal("shell"), "info");
   if (shell.busy) return jobs.newShell();
   dock.reopen("terminal");
 }
@@ -2187,10 +2172,10 @@ const welcome = new Welcome({
   example: () => $<HTMLButtonElement>("#example").click(),
   uploadFiles: () => uploadInput.click(),
   uploadFolder: () => folderInput.click(),
-  linkFolder: linkingSupported() && !nativeLink ? () => void linkFolder() : undefined,
+  linkFolder: linkingSupported() && !backend.filesOnServer ? () => void linkFolder() : undefined,
   vfs,
   processing: () => new Set(app.going().map((i) => i.run.bidsDir)),
-  intro: nativeHello ? `QSMxT runs on ${nativeHello.host}, natively. Your files are in ${nativeHello.root} there: what you upload is copied there, and runs write there.` : undefined,
+  intro: backend.kind === "native" ? `QSMxT runs on ${backend.host}, natively. Your files are in ${backend.root} there: what you upload is copied there, and runs write there.` : undefined,
   openTui,
   openShell,
   found: () => [...recogniser.found.values()].sort((a, b) => b.changed - a.changed),
@@ -2268,17 +2253,16 @@ store.onError = (why) => {
   if (!storeErrorShown) toast(`Storing files in this browser failed: ${why}. Download what you want to keep, or clear stored files.`);
   storeErrorShown = true;
 };
-const storeOpened = (nativeLink ? Promise.resolve(undefined) : store.open()).catch((error) => {
+const storeOpened = (backend.filesOnServer ? Promise.resolve(undefined) : store.open()).catch((error) => {
   console.warn("qsmxt: the stored files could not be read", error);
   return undefined;
 });
 const storeUse = $("#store-use");
 const storeClear = $<HTMLButtonElement>("#store-clear");
 async function showStoreUse(): Promise<void> {
-  if (nativeLink) {
+  if (backend.freeBytes) {
     // The root's free space on the server.
-    const h = await nativeLink.request("hello").catch(() => undefined);
-    const free = Number(h?.free_bytes ?? 0);
+    const free = await backend.freeBytes();
     storeUse.textContent = free ? `${formatSize(free)} free` : "";
     return;
   }
@@ -2334,7 +2318,7 @@ async function linkFolder(): Promise<void> {
   toast(`Working in ${name}: QSMxT sees it at /data/${name}, and writes results back to it.`, "info");
 }
 const linkButton = $<HTMLButtonElement>("#link-folder");
-linkButton.hidden = !linkingSupported() || !!nativeLink;
+linkButton.hidden = !linkingSupported() || backend.filesOnServer;
 linkButton.addEventListener("click", () => void linkFolder());
 void storeOpened.then(() => linked.load()).then(() => {
   const waiting = linked.list().filter((f) => !f.connected);
