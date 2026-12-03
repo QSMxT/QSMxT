@@ -13,7 +13,7 @@ rust-version = "1.91"
 # The one QSM.rs pin every crate uses: a QSM.rs release tag for a release, a QSM.rs main commit
 # (rev) between releases. qsmbly pins qsmxt-engine, so it resolves the same qsm-core.
 # tests/qsm_core_pin.rs checks it against Cargo.lock.
-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "e508455b98c727adaf740300d5be036e68a4000d" }
+qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "f685cc226f55cda33d14ff568a5c49e6aee448f5" }
 # Versions more than one crate uses; each crate adds the features it needs.
 chrono = "0.4"
 env_logger = "0.11"

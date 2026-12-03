@@ -229,7 +229,7 @@ impl Previewer {
             "input": preview.input,
             "dims": [meta.dims.0, meta.dims.1, meta.dims.2],
             "voxel_size_mm": [meta.voxel_size.0, meta.voxel_size.1, meta.voxel_size.2],
-            "stats": mask_stats(&preview.mask, meta.dims, meta.voxel_size),
+            "stats": mask_stats(&preview.mask, meta.dims, meta.voxel_size).map_err(qsmxt_io::error::QsmxtError::Config)?,
             "scanner_masked_removed": preview.scanner_masked_removed,
             "threshold": threshold,
             "image_changed": image_changed,

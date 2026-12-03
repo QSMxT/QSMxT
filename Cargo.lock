@@ -1977,7 +1977,7 @@ dependencies = [
 [[package]]
 name = "qsm-core"
 version = "0.0.0"
-source = "git+https://github.com/astewartau/QSM.rs.git?rev=e508455b98c727adaf740300d5be036e68a4000d#e508455b98c727adaf740300d5be036e68a4000d"
+source = "git+https://github.com/astewartau/QSM.rs.git?rev=f685cc226f55cda33d14ff568a5c49e6aee448f5#f685cc226f55cda33d14ff568a5c49e6aee448f5"
 dependencies = [
  "bytemuck",
  "delaunator",
