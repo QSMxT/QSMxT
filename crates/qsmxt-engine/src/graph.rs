@@ -106,14 +106,16 @@ pub fn downstream_steps(step_name: &str) -> Option<&'static [&'static str]> {
     echo_readers(step_name).or_else(|| later_readers(step_name))
 }
 
-/// [`downstream_steps`] of the steps that write the echoes: loading, phase scaling, the Tukey
-/// window and the resamplings.
+/// [`downstream_steps`] of the steps that write the echoes: loading, the conversion of real and
+/// imaginary parts, phase scaling, the coil combination, the Tukey window and the resamplings.
 fn echo_readers(step_name: &str) -> Option<&'static [&'static str]> {
     Some(match step_name {
         "load" => &[
             "resample",
             "motion",
+            "complex_to_mag_phase",
             "scale_phase",
+            "combine_coils",
             "tukey_window",
             "resample_axial",
             "inhomog",
@@ -148,7 +150,27 @@ fn echo_readers(step_name: &str) -> Option<&'static [&'static str]> {
         // The per-echo phase and magnitude every later stage reads (the combined magnitude, R2*,
         // the separation's echoes), as well as the field: through the Tukey window and the
         // resampling when they run, directly otherwise.
+        // Phase scaling of uncombined coils is read by the coil combination.
         "scale_phase" => &[
+            "combine_coils",
+            "tukey_window",
+            "resample_axial",
+            "inhomog",
+            "magnitude",
+            "t2star_r2star",
+            "chi_separation",
+            "mask",
+            "motion",
+            "swi",
+            "unwrap",
+            "bgremove",
+            "invert",
+            "tgv",
+            "qsmart",
+            "reference",
+        ],
+        // The echoes the conversion and the coil combination make, read as phase scaling's are.
+        "complex_to_mag_phase" | "combine_coils" => &[
             "tukey_window",
             "resample_axial",
             "inhomog",

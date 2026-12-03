@@ -1,22 +1,33 @@
-//! Every echo's phase in radians, on the working grid, in three steps in data order:
+//! Every echo's phase in radians, on the working grid, in up to five steps in data order, each
+//! planned only where the scan needs it:
 //!
-//! 1. **Phase scaling** (`scale_phase`): the echoes as given rescaled to radians, real and
-//!    imaginary parts converted to magnitude and phase, or uncombined receive coils combined
-//!    (MCPC-3D-S), on the acquired grid.
-//! 2. **The k-space Tukey window** (`tukey_window`, only when `pipeline.tukey_window` is on): on
-//!    the acquired grid, where k-space is the scanner's. It changes the magnitude too.
-//! 3. **Resampling to an axial grid** (`resample_axial`, planned when the configuration can
+//! 1. **Complex to magnitude/phase** (`complex_to_mag_phase`, for a scan given as real and
+//!    imaginary parts): every echo's magnitude and phase (radians) from them, on the acquired
+//!    grid. The phase it makes is in radians, so phase scaling never follows it.
+//! 2. **Phase scaling** (`scale_phase`, when the phase is not already in radians): the phase
+//!    rescaled to radians with one conversion for every echo (and every coil, for uncombined
+//!    coils), on the acquired grid. Whether it is in radians is decided by the load step from the
+//!    phase itself ([`RadiansCheck`]); a plan made before that has the step, which the run then
+//!    skips for a scan in radians, as it skips the resampling of a run it does not resample.
+//! 3. **Coil combination** (`combine_coils`, for uncombined receive coils): MCPC-3D-S on every
+//!    coil's phase in radians and magnitude, on the acquired grid. It needs the phase in radians,
+//!    so it comes after phase scaling.
+//! 4. **The k-space Tukey window** (`tukey_window`, only when `pipeline.tukey_window` is on): on
+//!    the acquired grid, where k-space is the scanner's, on the complex image the echo's phase in
+//!    radians and its magnitude make. It changes the magnitude too.
+//! 5. **Resampling to an axial grid** (`resample_axial`, planned when the configuration can
 //!    resample: [`crate::scan::can_resample`]): magnitude and phase together through the complex
 //!    domain. It does anything only when the run's grid is resampled; otherwise it is skipped,
 //!    as the return to the acquired grid is.
 //!
-//! The last of them that does anything writes the working-grid echoes every later step reads
+//! The last of them that runs writes the working-grid echoes every later step reads
 //! ([`crate::store::Item::Phase`], [`crate::store::Item::Magnitude`]); the ones before it write
-//! the echoes on the acquired grid for the next ([`Chain`]). A run with nothing after phase
-//! scaling keeps the magnitude it was given as it is, without reading it.
+//! the echoes on the acquired grid for the next ([`Chain`]). Where none of them makes an echo's
+//! phase or magnitude, the later steps read the one given ([`Chain::phase`],
+//! [`Chain::magnitude`]): no step lists the scan's own magnitude among its outputs.
 //!
-//! The operations and their order are those of the single step that did all three before: scale,
-//! window on the acquired grid, resample.
+//! The operations and their order are those of the single step that did the first three before,
+//! followed by the window and the resampling.
 
 use crate::config::PipelineConfig;
 use crate::error::EngineError;
@@ -28,48 +39,75 @@ mod step;
 /// Where each of the phase steps reads and writes an echo, from which of them run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Chain {
-    /// Phase scaling makes the magnitude: from real and imaginary parts, or combined from
-    /// uncombined coils. Otherwise the magnitude is the one given (if any).
-    pub makes_magnitude: bool,
-    /// The scan has magnitude (always, when phase scaling makes it).
+    /// The scan is given as real and imaginary parts: they are converted to magnitude and phase
+    /// first.
+    pub real_imaginary: bool,
+    /// Phase scaling runs: the phase (every coil's, for uncombined coils) is not in radians.
+    pub scaled: bool,
+    /// The scan's uncombined coils are combined. The combined echoes are published, as they are
+    /// on the working grid.
+    pub coils: bool,
+    /// The scan has magnitude (always, when the conversion or the coil combination makes it).
     pub has_magnitude: bool,
     /// The Tukey window runs.
     pub windowed: bool,
     /// The run is resampled to an axial grid (or, for a graph drawn without its grid, may be).
     pub resampled: bool,
-    /// The scan's coils are combined: the combined echoes are published, as they are on the
-    /// working grid.
-    pub coils: bool,
 }
 
 impl Chain {
-    /// Phase scaling is the last of the steps that does anything: it writes the working echoes.
-    pub fn scaling_is_last(&self) -> bool {
+    /// The first step that makes the echoes (the conversion, phase scaling or the coil
+    /// combination) is the last of the steps that runs: it writes the working echoes.
+    pub fn first_is_last(&self) -> bool {
         !self.windowed && !self.resampled
     }
 
-    /// Echo `e`'s phase as phase scaling writes it.
-    pub fn scaled_phase(&self, e: usize) -> Item {
-        if self.scaling_is_last() { Item::Phase(e) } else { Item::ScaledPhase(e) }
+    /// The conversion or the coil combination makes the echoes' magnitude.
+    pub fn makes_magnitude(&self) -> bool {
+        self.real_imaginary || self.coils
     }
 
-    /// Echo `e`'s magnitude as phase scaling writes it: the one it makes, or, when it is the
-    /// last step, the one given (kept as it is); none otherwise.
-    pub fn scaled_magnitude(&self, e: usize) -> Option<Item> {
-        match (self.scaling_is_last(), self.makes_magnitude) {
-            (true, _) => self.has_magnitude.then_some(Item::Magnitude(e)),
-            (false, true) => Some(Item::ScaledMagnitude(e)),
-            (false, false) => None,
+    /// A step makes every echo's phase before the Tukey window: the conversion, phase scaling of a
+    /// scan's echoes, or the coil combination.
+    fn makes_phase(&self) -> bool {
+        self.real_imaginary || self.coils || self.scaled
+    }
+
+    /// Echo `e`'s phase in radians as the first step to make it writes it (the working echo when
+    /// nothing comes after it), or as given when no step makes it.
+    pub fn first_phase(&self, e: usize) -> Item {
+        if !self.makes_phase() {
+            Item::AcquiredPhase(e)
+        } else if self.first_is_last() {
+            Item::Phase(e)
+        } else if self.real_imaginary {
+            Item::ConvertedPhase(e)
+        } else if self.coils {
+            Item::CoilCombinedPhase(e)
+        } else {
+            Item::ScaledPhase(e)
         }
     }
 
-    /// Echo `e`'s magnitude on the acquired grid once phase scaling has run: the one it made, or
-    /// the one given.
-    pub fn acquired_magnitude(&self, e: usize) -> Option<Item> {
-        match (self.makes_magnitude, self.scaled_magnitude(e)) {
-            (true, made) => made,
-            (false, _) => self.has_magnitude.then_some(Item::AcquiredMagnitude(e)),
+    /// Echo `e`'s magnitude as the conversion or the coil combination writes it, or as given; none
+    /// for a scan without magnitude.
+    pub fn first_magnitude(&self, e: usize) -> Option<Item> {
+        if !self.makes_magnitude() {
+            return self.has_magnitude.then_some(Item::AcquiredMagnitude(e));
         }
+        Some(if self.first_is_last() {
+            Item::Magnitude(e)
+        } else if self.real_imaginary {
+            Item::ConvertedMagnitude(e)
+        } else {
+            Item::CoilCombinedMagnitude(e)
+        })
+    }
+
+    /// Coil `c`'s echo `e` phase as the coil combination reads it: rescaled, or as given when it
+    /// is in radians.
+    pub fn coil_phase(&self, c: usize, e: usize) -> Item {
+        if self.scaled { Item::ScaledCoilPhase(c, e) } else { Item::CoilPhase(c, e) }
     }
 
     /// Echo `e`'s phase and magnitude as the Tukey window writes them.
@@ -83,42 +121,106 @@ impl Chain {
             let (p, m) = self.windowed(e);
             (p, Some(m))
         } else {
-            (self.scaled_phase(e), self.acquired_magnitude(e))
+            (self.first_phase(e), self.first_magnitude(e))
         }
     }
 
-    /// Phase scaling writes the magnitude it was given, unchanged: a copy, not a magnitude of its
-    /// own (the graph draws it from the load step).
-    pub fn copies_magnitude(&self) -> bool {
-        self.scaling_is_last() && !self.makes_magnitude && self.has_magnitude
+    /// Echo `e`'s phase in radians on the working grid, as every later step reads it: the last
+    /// phase step's, or the phase as given when no step changes it (a scan in radians, on its own
+    /// grid, without the Tukey window).
+    pub fn phase(&self, e: usize) -> Item {
+        if self.makes_phase() || self.windowed || self.resampled { Item::Phase(e) } else { Item::AcquiredPhase(e) }
+    }
+
+    /// Echo `e`'s magnitude on the working grid, as every later step reads it: the last phase
+    /// step's, or the magnitude as given when no step changes it; none for a scan without
+    /// magnitude.
+    pub fn magnitude(&self, e: usize) -> Option<Item> {
+        if !self.has_magnitude {
+            None
+        } else if self.makes_magnitude() || self.windowed || self.resampled {
+            Some(Item::Magnitude(e))
+        } else {
+            Some(Item::AcquiredMagnitude(e))
+        }
     }
 }
 
-/// The `scale_phase` step's parameters. `real_imaginary` is `Some(negate_phase)` for a run given
-/// as real and imaginary parts: the sign convention follows from the sidecar, so it is a
-/// parameter (and keys the cache).
-///
-/// A run with nothing after phase scaling keys it as the single step that also windowed and
-/// resampled did, for a run that did neither, so its cache stays valid; one with a step after it
-/// says it writes the echoes on the acquired grid for that step.
-pub fn params(meta: &RunMetadata, real_imaginary: Option<bool>, chain: &Chain) -> serde_json::Value {
-    let mut params = serde_json::json!({
-        "resampled_to_axial": false,
-        "dims": [meta.dims.0, meta.dims.1, meta.dims.2],
-    });
-    if !chain.scaling_is_last() {
+/// Whether phase scaling would leave the phase as it is: every value finite, and within
+/// `[-π, π]` give or take QSM.rs's [`qsm_core::pipeline::PHASE_RADIANS_TOL`] (or of no range at
+/// all), which is when `qsm_core::pipeline::scale_phases_to_pi` leaves every value exactly as it
+/// is. Fed one volume at a time; it knows the answer is no as soon as one value says so.
+#[derive(Debug, Clone, Copy)]
+pub struct RadiansCheck {
+    min: f64,
+    max: f64,
+    finite: bool,
+}
+
+impl Default for RadiansCheck {
+    fn default() -> Self {
+        RadiansCheck { min: f64::INFINITY, max: f64::NEG_INFINITY, finite: true }
+    }
+}
+
+impl RadiansCheck {
+    /// Take one more volume of the phase. `false` once the phase is known not to be in radians:
+    /// the rest need not be read.
+    pub fn add(&mut self, phase: &[f64]) -> bool {
+        for &v in phase {
+            if !v.is_finite() {
+                self.finite = false;
+                return false;
+            }
+            self.min = self.min.min(v);
+            self.max = self.max.max(v);
+        }
+        // A range only grows: once it has one and leaves [-π, π], the phase is rescaled.
+        !(self.has_range() && !self.within())
+    }
+
+    fn has_range(&self) -> bool {
+        self.max - self.min >= 1e-10
+    }
+
+    fn within(&self) -> bool {
+        let lim = std::f64::consts::PI + qsm_core::pipeline::PHASE_RADIANS_TOL;
+        self.min >= -lim && self.max <= lim
+    }
+
+    /// Whether the phase taken so far is in radians: phase scaling would change none of it.
+    pub fn in_radians(&self) -> bool {
+        self.finite && (!self.has_range() || self.within())
+    }
+}
+
+/// The `scale_phase` step's parameters for a scan's echoes. A run with nothing after phase
+/// scaling keys it as the single step that also windowed and resampled did, for a run that did
+/// neither; one with a step after it says it writes the echoes on the acquired grid for that step.
+pub fn params(meta: &RunMetadata, chain: &Chain) -> serde_json::Value {
+    if chain.first_is_last() {
+        serde_json::json!({ "resampled_to_axial": false, "dims": [meta.dims.0, meta.dims.1, meta.dims.2] })
+    } else {
         let d = acquired_grid(meta).dims;
-        params = serde_json::json!({ "dims": [d.0, d.1, d.2], "writes": "acquired_grid" });
+        serde_json::json!({ "dims": [d.0, d.1, d.2], "writes": "acquired_grid" })
     }
-    if let Some(negate_phase) = real_imaginary {
-        params["input"] = serde_json::json!("real_imaginary");
-        params["negate_phase"] = serde_json::json!(negate_phase);
-        params["magnitude"] = serde_json::json!(MAGNITUDE_KEPT);
-    } else if chain.copies_magnitude() {
-        // The magnitudes are kept as acquired, and their copies are now real `.nii` files, not
-        // gzipped data under a `.nii` name: runs from before that are copied again.
-        params["magnitude_copy"] = serde_json::json!(2);
-    }
+}
+
+/// The `scale_phase` step's parameters for uncombined coils: every coil's echoes rescaled, on the
+/// acquired grid, for the coil combination.
+pub fn coil_scale_params(meta: &RunMetadata, coil_numbers: &[u32]) -> serde_json::Value {
+    let d = acquired_grid(meta).dims;
+    serde_json::json!({ "dims": [d.0, d.1, d.2], "coil_numbers": coil_numbers, "writes": "coils" })
+}
+
+/// The `complex_to_mag_phase` step's parameters: keyed as [`params`] keys phase scaling's, with
+/// the input and its sign convention (which follows from the sidecar), and the precision the
+/// magnitudes are kept in.
+pub fn complex_params(meta: &RunMetadata, negate_phase: bool, chain: &Chain) -> serde_json::Value {
+    let mut params = params(meta, chain);
+    params["input"] = serde_json::json!("real_imaginary");
+    params["negate_phase"] = serde_json::json!(negate_phase);
+    params["magnitude"] = serde_json::json!(MAGNITUDE_KEPT);
     params
 }
 
@@ -268,8 +370,7 @@ pub fn slice_chopping_json(c: &qsm_core::complex::SliceChopping) -> serde_json::
     })
 }
 
-/// The coil combination's parameters (the `scale_phase` step's, for uncombined coils), keyed as
-/// [`params`] keys a scan's.
+/// The coil combination's parameters, keyed as [`params`] keys a scan's phase scaling.
 pub fn coil_params(config: &PipelineConfig, meta: &RunMetadata, coil_numbers: &[u32], chain: &Chain) -> serde_json::Value {
     let mut p = serde_json::json!({
         "coil_combination": "mcpc3ds",
@@ -283,7 +384,7 @@ pub fn coil_params(config: &PipelineConfig, meta: &RunMetadata, coil_numbers: &[
         "resampled_to_axial": false,
         "magnitude": MAGNITUDE_KEPT,
     });
-    if !chain.scaling_is_last() {
+    if !chain.first_is_last() {
         if let Some(o) = p.as_object_mut() {
             o.remove("resampled_to_axial");
         }
@@ -338,11 +439,14 @@ mod tests {
             dims, voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: 1, echo_times: vec![0.01],
             b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
             source_geometry: None, slice_geometry: None, orientation: None,
+            phase_in_radians: false,
         }
     }
 
     /// Phase scaling alone, on a scan given as magnitude and phase.
-    const ALONE: Chain = Chain { makes_magnitude: false, has_magnitude: true, windowed: false, resampled: false, coils: false };
+    const ALONE: Chain = Chain {
+        real_imaginary: false, scaled: true, coils: false, has_magnitude: true, windowed: false, resampled: false,
+    };
 
     #[test]
     fn scanner_units_are_rescaled_and_the_magnitude_passes_through() {
@@ -421,11 +525,10 @@ mod tests {
     fn the_tukey_window_reaches_qsm_core_and_the_steps_are_keyed_by_what_follows() {
         let m = meta((6, 5, 4));
         let mut c = PipelineConfig::default();
-        assert_eq!(params(&m, None, &ALONE), serde_json::json!({
-            "resampled_to_axial": false, "dims": [6, 5, 4], "magnitude_copy": 2}));
+        assert_eq!(params(&m, &ALONE), serde_json::json!({"resampled_to_axial": false, "dims": [6, 5, 4]}));
         assert_eq!(coil_params(&c, &m, &[1, 2], &ALONE)["resampled_to_axial"], false);
         let windowed = Chain { windowed: true, ..ALONE };
-        assert_eq!(params(&m, None, &windowed), serde_json::json!({"dims": [6, 5, 4], "writes": "acquired_grid"}));
+        assert_eq!(params(&m, &windowed), serde_json::json!({"dims": [6, 5, 4], "writes": "acquired_grid"}));
         assert!(coil_params(&c, &m, &[1, 2], &windowed).get("resampled_to_axial").is_none());
         let (mut mag, mut phase) = (vec![1.0; 120], (0..120).map(|i| (i % 7) as f64 * 0.3 - 1.0).collect::<Vec<f64>>());
         let (m0, p0) = (mag.clone(), phase.clone());
@@ -444,53 +547,95 @@ mod tests {
     }
 
     /// Where each step reads and writes an echo: the last step that runs writes the working
-    /// echoes, the ones before it the acquired grid's, and the given magnitude is read where it is.
+    /// echoes, the ones before it the acquired grid's, and the given magnitude is read where it
+    /// is, by every step after them too: no step writes it.
     #[test]
     fn the_last_step_writes_the_working_echoes() {
         use Item::*;
-        assert_eq!((ALONE.scaled_phase(2), ALONE.scaled_magnitude(2)), (Phase(2), Some(Magnitude(2))));
-        assert!(ALONE.copies_magnitude());
+        assert_eq!((ALONE.first_phase(2), ALONE.first_magnitude(2)), (Phase(2), Some(AcquiredMagnitude(2))));
+        assert_eq!((ALONE.phase(2), ALONE.magnitude(2)), (Phase(2), Some(AcquiredMagnitude(2))));
         let both = Chain { windowed: true, resampled: true, ..ALONE };
-        assert_eq!((both.scaled_phase(2), both.scaled_magnitude(2), both.acquired_magnitude(2)),
-                   (ScaledPhase(2), None, Some(AcquiredMagnitude(2))));
+        assert_eq!((both.first_phase(2), both.first_magnitude(2)), (ScaledPhase(2), Some(AcquiredMagnitude(2))));
         assert_eq!(both.windowed(2), (WindowedPhase(2), WindowedMagnitude(2)));
         assert_eq!(both.to_resample(2), (WindowedPhase(2), Some(WindowedMagnitude(2))));
+        assert_eq!((both.phase(2), both.magnitude(2)), (Phase(2), Some(Magnitude(2))));
         let resampled = Chain { resampled: true, ..ALONE };
         assert_eq!(resampled.to_resample(2), (ScaledPhase(2), Some(AcquiredMagnitude(2))));
         let no_mag = Chain { has_magnitude: false, ..resampled };
         assert_eq!(no_mag.to_resample(2), (ScaledPhase(2), None));
-        let converted = Chain { makes_magnitude: true, ..resampled };
-        assert_eq!(converted.to_resample(2), (ScaledPhase(2), Some(ScaledMagnitude(2))));
-        assert!(!converted.copies_magnitude());
+        assert_eq!(no_mag.magnitude(2), None);
+        let converted = Chain { real_imaginary: true, scaled: false, ..resampled };
+        assert_eq!(converted.to_resample(2), (ConvertedPhase(2), Some(ConvertedMagnitude(2))));
+        assert_eq!((Chain { resampled: false, ..converted }).first_magnitude(2), Some(Magnitude(2)));
         let windowed = Chain { windowed: true, ..ALONE };
-        assert_eq!((windowed.acquired_magnitude(1), windowed.windowed(1)), (Some(AcquiredMagnitude(1)), (Phase(1), Magnitude(1))));
+        assert_eq!((windowed.first_magnitude(1), windowed.windowed(1)), (Some(AcquiredMagnitude(1)), (Phase(1), Magnitude(1))));
+        // Phase in radians: nothing to do without a window or resampling, and the echoes as given
+        // are the working ones.
+        let radians = Chain { scaled: false, ..ALONE };
+        assert_eq!((radians.phase(3), radians.magnitude(3)), (AcquiredPhase(3), Some(AcquiredMagnitude(3))));
+        assert_eq!(Chain { windowed: true, ..radians }.first_phase(3), AcquiredPhase(3));
+        // Uncombined coils: every coil's phase rescaled for the combination, which makes the echoes.
+        let coils = Chain { coils: true, ..ALONE };
+        assert_eq!((coils.coil_phase(2, 3), coils.first_phase(3), coils.first_magnitude(3)),
+                   (ScaledCoilPhase(2, 3), Phase(3), Some(Magnitude(3))));
+        assert_eq!(Chain { scaled: false, ..coils }.coil_phase(2, 3), CoilPhase(2, 3));
+        assert_eq!(Chain { windowed: true, ..coils }.first_phase(3), CoilCombinedPhase(3));
+        assert_eq!(Chain { windowed: true, ..coils }.first_magnitude(3), Some(CoilCombinedMagnitude(3)));
     }
 
     #[test]
     fn the_cache_key_names_real_imaginary_input() {
         let m = meta((2, 2, 2));
-        assert!(params(&m, None, &ALONE).get("input").is_none());
-        let p = params(&m, Some(true), &ALONE);
+        assert!(params(&m, &ALONE).get("input").is_none());
+        let p = complex_params(&m, true, &ALONE);
         assert_eq!(p["input"], "real_imaginary");
         assert_eq!(p["negate_phase"], true);
     }
 
+    /// Phase is taken as radians exactly where phase scaling would leave it as it is.
+    #[test]
+    fn phase_is_in_radians_where_phase_scaling_changes_nothing() {
+        let pi = std::f64::consts::PI;
+        let cases: Vec<Vec<Vec<f64>>> = vec![
+            vec![vec![-3.1, 0.0, 3.1], vec![-1.0, 2.0, 3.0]],
+            vec![vec![-0.2, 0.1], vec![0.3, 0.25]],
+            vec![vec![0.5, 0.5]],
+            vec![vec![0.0, 2.0 * pi - 0.01], vec![1.0, 3.0]],
+            vec![vec![-4096.0, 0.0, 4095.0]],
+            vec![vec![-1.0, 0.0, 1.0], vec![-180.0, 180.0]],
+            vec![vec![0.1, f64::NAN, 0.2]],
+            vec![vec![7.0, 7.0]],
+        ];
+        for echoes in cases {
+            let mut check = RadiansCheck::default();
+            for e in &echoes {
+                if !check.add(e) {
+                    break;
+                }
+            }
+            let mut scaled = echoes.clone();
+            qsm_core::pipeline::scale_phases_to_pi(&mut scaled);
+            let unchanged = scaled.iter().flatten().zip(echoes.iter().flatten()).all(|(a, b)| a.to_bits() == b.to_bits());
+            assert_eq!(check.in_radians(), unchanged, "{echoes:?}");
+        }
+    }
+
     /// The steps that compute the magnitude echoes say they keep them in double precision, so
-    /// echoes an older release rounded to float32 are not reused; one that copies the given
+    /// echoes an older release rounded to float32 are not reused; phase scaling, which makes no
     /// magnitude, or a resampling without one, says nothing.
     #[test]
     fn the_steps_that_compute_magnitudes_are_keyed_by_their_precision() {
         let m = meta((2, 2, 2));
         let c = PipelineConfig::default();
         let windowed = Chain { windowed: true, resampled: true, ..ALONE };
-        for p in [params(&m, Some(false), &ALONE), coil_params(&c, &m, &[1, 2], &ALONE),
+        for p in [complex_params(&m, false, &ALONE), coil_params(&c, &m, &[1, 2], &ALONE),
                   tukey_params(&m, &c, &windowed), resample_params(&m, &windowed)] {
             assert_eq!(p["magnitude"], MAGNITUDE_KEPT, "{p}");
         }
-        assert!(params(&m, None, &ALONE).get("magnitude").is_none());
+        assert!(params(&m, &ALONE).get("magnitude").is_none());
         assert!(resample_params(&m, &Chain { has_magnitude: false, ..windowed }).get("magnitude").is_none());
         use Item::*;
-        for item in [ScaledMagnitude(1), WindowedMagnitude(1), Magnitude(1)] {
+        for item in [ConvertedMagnitude(1), CoilCombinedMagnitude(1), WindowedMagnitude(1), Magnitude(1), ScaledCoilPhase(1, 1)] {
             assert!(item.kept_in_double(), "{item:?}");
         }
         for item in [AcquiredMagnitude(1), Phase(1), ScaledPhase(1), CombinedEchoMagnitude(1), CombinedMagnitude, Chi] {

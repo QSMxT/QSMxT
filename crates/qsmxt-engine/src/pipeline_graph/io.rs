@@ -71,8 +71,8 @@ impl Ctx<'_> {
         let mut reads = Vec::new();
         let mut writes = Vec::new();
         match stage {
-            Stage::Load | Stage::ScalePhase | Stage::TukeyWindow | Stage::ResampleAxial =>
-                self.io_echoes(stage, written, &mut reads, &mut writes),
+            Stage::Load | Stage::ComplexToMagPhase | Stage::ScalePhase | Stage::CoilCombination | Stage::TukeyWindow
+            | Stage::ResampleAxial => self.io_echoes(stage, written, &mut reads, &mut writes),
             Stage::InhomogeneityCorrection | Stage::Magnitude | Stage::Mask(_) | Stage::Motion =>
                 self.io_magnitudes_and_masks(stage, &mut reads, &mut writes),
             Stage::FieldMap | Stage::BackgroundRemoval(_) => self.io_fields(stage, &mut reads, &mut writes),
@@ -119,32 +119,54 @@ impl Ctx<'_> {
                 }
                 writes.extend(self.mese());
             }
-            Stage::ScalePhase => {
+            Stage::ComplexToMagPhase => {
                 let chain = self.chain();
-                if f.n_coils > 1 {
-                    reads.extend(written.iter().copied().filter(|i| matches!(i, Item::CoilPhase(..) | Item::CoilMagnitude(..))));
-                } else if f.real_imaginary {
-                    reads.extend(self.echoes(Item::AcquiredReal));
-                    reads.extend(self.echoes(Item::AcquiredImaginary));
+                reads.extend(self.echoes(Item::AcquiredReal));
+                reads.extend(self.echoes(Item::AcquiredImaginary));
+                for e in 1..=self.n() {
+                    writes.push(chain.first_phase(e));
+                    writes.extend(chain.first_magnitude(e));
+                }
+            }
+            // Nothing when the phase is known to be in radians: the step is skipped.
+            Stage::ScalePhase if self.chain().scaled => {
+                let chain = self.chain();
+                if chain.coils {
+                    let coil_phases = |i: &&Item| matches!(i, Item::CoilPhase(..));
+                    reads.extend(written.iter().filter(coil_phases).copied());
+                    writes.extend(written.iter().filter(coil_phases).map(|i| match *i {
+                        Item::CoilPhase(c, e) => Item::ScaledCoilPhase(c, e),
+                        other => other,
+                    }));
                 } else {
-                    // A magnitude it keeps as it was given is a copy of the scan's, not read
-                    // ([`Ctx::copies`]).
                     reads.extend(self.echoes(Item::AcquiredPhase));
+                    for e in 1..=self.n() {
+                        writes.push(chain.first_phase(e));
+                    }
+                }
+            }
+            Stage::ScalePhase => {}
+            Stage::CoilCombination => {
+                let chain = self.chain();
+                for i in written {
+                    match *i {
+                        Item::CoilPhase(c, e) => reads.push(chain.coil_phase(c, e)),
+                        Item::CoilMagnitude(..) => reads.push(*i),
+                        _ => {}
+                    }
                 }
                 for e in 1..=self.n() {
-                    writes.push(chain.scaled_phase(e));
-                    writes.extend(chain.scaled_magnitude(e));
-                    writes.extend(self.combined_echo(e, chain.scaling_is_last()));
+                    writes.push(chain.first_phase(e));
+                    writes.extend(chain.first_magnitude(e));
+                    writes.extend(self.combined_echo(e, chain.first_is_last()));
                 }
-                if f.n_coils > 1 {
-                    writes.push(Item::CoilCombinationMask);
-                }
+                writes.push(Item::CoilCombinationMask);
             }
             Stage::TukeyWindow => {
                 let chain = self.chain();
                 for e in 1..=self.n() {
-                    reads.push(chain.scaled_phase(e));
-                    reads.extend(chain.acquired_magnitude(e));
+                    reads.push(chain.first_phase(e));
+                    reads.extend(chain.first_magnitude(e));
                 }
                 for e in 1..=self.n() {
                     let (p, m) = chain.windowed(e);
@@ -182,7 +204,8 @@ impl Ctx<'_> {
                 if t.vessel {
                     reads.extend(self.magnitudes());
                 } else {
-                    reads.extend(t.echoes.iter().map(|&e| Item::Magnitude(e)));
+                    let chain = self.chain();
+                    reads.extend(t.echoes.iter().filter_map(|&e| chain.magnitude(e)));
                 }
                 writes.extend(t.echoes.iter().map(|&e| Item::HomogeneousMagnitude(e)));
                 if t.vessel {
@@ -197,13 +220,13 @@ impl Ctx<'_> {
                 if self.supplied_mask() {
                     reads.push(Item::SuppliedMask);
                 } else {
-                    reads.extend(self.echoes(Item::Phase));
+                    reads.extend(self.phases());
                     reads.extend(self.mask_magnitudes(&c.masking.sections));
                 }
                 writes.push(Item::BrainMask);
             }
             Stage::Mask(Pass::Reliable) => {
-                reads.extend(self.echoes(Item::Phase));
+                reads.extend(self.phases());
                 let mut sections = c.masking.resolved_two_pass_sections();
                 let local = c.masking.two_pass_mode == crate::enums::TwoPassMode::Local;
                 if local {
@@ -221,7 +244,7 @@ impl Ctx<'_> {
                 writes.push(Item::ReliableMask);
             }
             Stage::Motion => {
-                reads.extend(self.echoes(Item::Phase));
+                reads.extend(self.phases());
                 reads.extend(self.magnitudes());
                 reads.push(Item::BrainMask);
                 writes.extend(self.echoes(Item::CorrectedPhase));

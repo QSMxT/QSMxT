@@ -46,6 +46,7 @@ fn meta_for(dims: (usize, usize, usize), affine: [f64; 16]) -> RunMetadata {
         field_strength: 3.0,
         has_magnitude: true,
         source_geometry: None, slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     }
 }
 
@@ -78,8 +79,11 @@ fn motion_correction_stage() {
     meta.echo_times = vec![0.004, 0.008];
     let mask_path = output.mask_path(&k);
     let vs = meta.voxel_size;
+    // Phase in radians from phase scaling; the magnitude as given, which no step rewrites.
     for (e, shift) in [(1, 0.0), (2, 2.0)] {
-        write_volume(&output.mag_path(&k, e), &blob(shift), dims, vs, &IDENTITY).unwrap();
+        let given = dir.path().join(format!("given_mag{e}.nii"));
+        write_volume(&given, &blob(shift), dims, vs, &IDENTITY).unwrap();
+        run.echoes[e - 1].magnitude_nifti = Some(given);
         write_volume(&output.phase_scaled_path(&k, e), &vec![0.3 * e as f64; nx * ny * nz], dims, vs, &IDENTITY).unwrap();
     }
     let brain: Vec<f64> = blob(0.0).iter().map(|&v| (v > 5.0) as u8 as f64).collect();
@@ -142,7 +146,8 @@ fn run_swi_stage(
     window: usize,
 ) -> (crate::Result<()>, DerivativeOutputs, crate::bids::entities::AcquisitionKey) {
     let k = key();
-    let run = run_for(k.clone());
+    let mut run = run_for(k.clone());
+    run.echoes.push(run.echoes[0].clone());
     let output = DerivativeOutputs::new(dir);
     // Two echoes: CLEAR-SWI reads every one.
     let mut meta = meta_for(dims, affine);
@@ -155,7 +160,10 @@ fn run_swi_stage(
     let phase: Vec<f64> = textured(dims).iter().map(|v| (v * 0.01).sin()).collect();
     for e in 1..=meta.n_echoes {
         write_volume(&output.phase_scaled_path(&k, e), &phase, dims, meta.voxel_size, &affine).unwrap();
-        write_volume(&output.mag_path(&k, e), &textured(dims), dims, meta.voxel_size, &affine).unwrap();
+        // The magnitude as given, which no step rewrites.
+        let given = dir.join(format!("given_mag{e}.nii"));
+        write_volume(&given, &textured(dims), dims, meta.voxel_size, &affine).unwrap();
+        run.echoes[e - 1].magnitude_nifti = Some(given);
     }
 
     let result = run_engine_step(&run, &config, &output, &meta, Stage::Swi);

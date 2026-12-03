@@ -15,12 +15,13 @@ Memory: 4.0 GB available (--mem-limit-gb), max 1 concurrent run(s)
 Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and .svg):
  1 Load
  2 Phase scaling
+     only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
  3 Inhomogeneity correction · N4
      each echo
      make_nii geometry
      echo mean, N4 as QSMART does (vessel detection)
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
  4 Combined magnitude · root sum of squares
      of the corrected echoes
      ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude
@@ -35,7 +36,7 @@ Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and 
      raw phase over the whole volume
      B0 by QSMART's echo fit
      ← 2 Phase scaling: Phase
-     ← 1 Load: Magnitude
+     ← 1 Load: Magnitude (as acquired)
      ← 5 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)

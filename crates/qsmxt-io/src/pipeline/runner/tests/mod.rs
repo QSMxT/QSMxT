@@ -92,6 +92,7 @@ fn the_header_carries_the_first_phase_images_orientation() {
         dims: header.dims, voxel_size: header.voxel_size, affine: header.affine, n_echoes: 1,
         echo_times: vec![0.004], b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0,
         has_magnitude: false, source_geometry: None, slice_geometry: None, orientation: Some(orientation),
+        phase_in_radians: false,
     };
     assert_eq!(qsmxt_engine::scan::itk_geometry(&meta).unwrap(), qsm_core::io::read_itk_geometry_file(&phase).unwrap());
 }
@@ -113,6 +114,7 @@ fn computed_magnitude_echoes_are_kept_in_double_precision() {
         dims: (4, 3, 2), voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: 1,
         echo_times: vec![0.004], b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0,
         has_magnitude: true, source_geometry: None, slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     };
     let mut store = super::FileStore {
         run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
@@ -586,7 +588,7 @@ fn geometry_oblique_over_threshold_resamples_and_b0_becomes_z() {
     cfg.pipeline.obliquity_threshold = 10.0; // obliquity here is ~32.5 degrees
     let meta = super::resolve_run_geometry(&run_for_geometry(None), &nifti_with(oblique_affine(), (16, 16, 8)), &cfg).unwrap();
     let (src_dims, _) = meta.source_geometry.expect("should resample");
-    assert_eq!(src_dims, (16, 16, 8), "source dims are recorded for scale_phase");
+    assert_eq!(src_dims, (16, 16, 8), "source dims are recorded for the phase steps");
     assert!(meta.dims.0 >= 16 && meta.dims.1 >= 16 && meta.dims.2 >= 8,
             "the cardinal box is at least as large, got {:?}", meta.dims);
     assert_eq!(meta.b0_direction, (0.0, 0.0, 1.0), "resampled grid puts B0 along z");

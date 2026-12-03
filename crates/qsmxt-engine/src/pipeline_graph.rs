@@ -239,15 +239,19 @@ struct Ctx<'a> {
 
 impl Ctx<'_> {
     /// Where the phase steps read and write each echo: a run that may be resampled is drawn as
-    /// one that is, the resampling step marked as conditional.
+    /// one that is, the resampling step marked as conditional, and phase that may not be in
+    /// radians as phase that is rescaled.
     fn chain(&self) -> crate::stages::phase::Chain {
         let f = self.facts;
+        let coils = f.n_coils > 1;
+        let real_imaginary = f.real_imaginary && !coils;
         crate::stages::phase::Chain {
-            makes_magnitude: f.n_coils > 1 || f.real_imaginary,
-            has_magnitude: f.has_magnitude || f.n_coils > 1 || f.real_imaginary,
+            real_imaginary,
+            scaled: self.plan.has(Stage::ScalePhase) && f.phase_in_radians != Some(true),
+            coils,
+            has_magnitude: f.has_magnitude || coils || real_imaginary,
             windowed: self.plan.has(Stage::TukeyWindow),
             resampled: self.plan.has(Stage::ResampleAxial) && self.resampled != Some(false),
-            coils: f.n_coils > 1,
         }
     }
 
@@ -255,17 +259,6 @@ impl Ctx<'_> {
     /// working echoes of a run of uncombined coils, the combined echoes it publishes.
     fn combined_echo(&self, e: usize, working: bool) -> Vec<Item> {
         if working && self.facts.n_coils > 1 { vec![Item::CombinedEchoPhase(e), Item::CombinedEchoMagnitude(e)] } else { vec![] }
-    }
-
-    /// The items `stage` writes as copies of the scan's (`(source, written)`): the graph draws
-    /// them from where they came, and not as the step's. Phase scaling with nothing after it keeps
-    /// the magnitude given as it is.
-    fn copies(&self, stage: Stage) -> Vec<(Item, Item)> {
-        match stage {
-            Stage::ScalePhase if self.chain().copies_magnitude() =>
-                (1..=self.n()).map(|e| (Item::AcquiredMagnitude(e), Item::Magnitude(e))).collect(),
-            _ => Vec::new(),
-        }
     }
 
     fn n(&self) -> usize {
@@ -276,9 +269,20 @@ impl Ctx<'_> {
         (1..=self.n()).map(item).collect()
     }
 
-    /// Every echo's magnitude on the working grid, when the scan has magnitude.
+    /// Every echo's phase on the working grid ([`crate::stages::phase::Chain::phase`]).
+    fn phases(&self) -> Vec<Item> {
+        let chain = self.chain();
+        (1..=self.n()).map(|e| chain.phase(e)).collect()
+    }
+
+    /// Every echo's magnitude on the working grid, when the scan has magnitude
+    /// ([`crate::stages::phase::Chain::magnitude`]).
     fn magnitudes(&self) -> Vec<Item> {
-        if self.facts.has_magnitude { self.echoes(Item::Magnitude) } else { Vec::new() }
+        if !self.facts.has_magnitude {
+            return Vec::new();
+        }
+        let chain = self.chain();
+        (1..=self.n()).filter_map(|e| chain.magnitude(e)).collect()
     }
 
     /// The magnitudes of `echoes` as the steps after the inhomogeneity correction read them:
@@ -287,8 +291,9 @@ impl Ctx<'_> {
         if !self.facts.has_magnitude {
             return Vec::new();
         }
-        let corrected = &self.plan.homogeneity.echoes;
-        echoes.iter().map(|&e| if corrected.contains(&e) { Item::HomogeneousMagnitude(e) } else { Item::Magnitude(e) }).collect()
+        let (corrected, chain) = (&self.plan.homogeneity.echoes, self.chain());
+        echoes.iter().filter_map(|&e| if corrected.contains(&e) { Some(Item::HomogeneousMagnitude(e)) } else { chain.magnitude(e) })
+            .collect()
     }
 
     /// The magnitudes a mask of `sections` reads: with the correction on, the echoes it reads
@@ -319,14 +324,14 @@ impl Ctx<'_> {
     }
 
     fn echo_phases(&self) -> Vec<Item> {
-        if self.plan.motion_corrected { self.echoes(Item::CorrectedPhase) } else { self.echoes(Item::Phase) }
+        if self.plan.motion_corrected { self.echoes(Item::CorrectedPhase) } else { self.phases() }
     }
 
     fn echo_magnitudes(&self) -> Vec<Item> {
         match (self.facts.has_magnitude, self.plan.motion_corrected) {
             (false, _) => Vec::new(),
             (true, true) => self.echoes(Item::CorrectedMagnitude),
-            (true, false) => self.echoes(Item::Magnitude),
+            (true, false) => self.magnitudes(),
         }
     }
 
@@ -399,7 +404,21 @@ pub(crate) fn left_out(plan: &Plan, config: &PipelineConfig, stage: Stage, resam
 /// and the return to the acquired grid of a run that is not resampled (the return also of one
 /// that keeps its working grid).
 pub fn pipeline_graph(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts, grid: Option<&RunMetadata>) -> PipelineGraph {
-    pipeline_graph_on(plan, config, facts, grid.map(|g| g.source_geometry.is_some()))
+    match grid {
+        Some(g) => pipeline_graph_on(plan, config, &with_phase_units(facts, g), Some(g.source_geometry.is_some())),
+        None => pipeline_graph_on(plan, config, facts, None),
+    }
+}
+
+/// `facts`, knowing whether the phase is in radians from the load step's `meta`
+/// ([`RunMetadata::phase_in_radians`]), for a scan whose phase is given (not made from real and
+/// imaginary parts).
+pub(crate) fn with_phase_units(facts: &ScanFacts, meta: &RunMetadata) -> ScanFacts {
+    let mut f = facts.clone();
+    if !(f.real_imaginary && f.n_coils <= 1) {
+        f.phase_in_radians = Some(meta.phase_in_radians);
+    }
+    f
 }
 
 /// The graph after a run of `plan` that did what `record` says ([`crate::run::run`]'s record):
@@ -425,7 +444,8 @@ pub fn pipeline_graph_after(plan: &Plan, config: &PipelineConfig, facts: &ScanFa
 }
 
 /// `facts` as a run's `decisions` left them, where it decided something the plan could not know:
-/// whether the mask, segmentation, R2 or R2′ map supplied with the scan was the one used. The
+/// whether the phase was in radians, and whether the mask, segmentation, R2 or R2′ map supplied
+/// with the scan was the one used. The
 /// first decision on each counts. What a step reads ([`crate::plan::Step::reads`]) under these
 /// facts is what it read in that run: the graph after the run draws it, and the run records it.
 pub(crate) fn as_decided<'d>(facts: &ScanFacts, decisions: impl Iterator<Item = &'d Decision>) -> ScanFacts {
@@ -441,6 +461,7 @@ pub(crate) fn as_decided<'d>(facts: &ScanFacts, decisions: impl Iterator<Item = 
             Topic::SegmentationSource => ran.custom_dseg = supplied,
             Topic::R2Source => ran.custom_r2 = supplied,
             Topic::R2primeSource => ran.custom_r2prime = supplied,
+            Topic::PhaseUnits => ran.phase_in_radians = Some(d.choice == Choice::Kept),
             _ => continue,
         }
         seen.push(d.topic);
@@ -513,24 +534,20 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
     let mut writer: Vec<(Item, String)> = Vec::new();
     for step in &plan.steps {
         let stage = step.stage;
-        if left_out(plan, config, stage, resampled) {
+        // Phase scaling of phase known to be in radians does nothing: the run skips it.
+        if left_out(plan, config, stage, resampled) || (stage == Stage::ScalePhase && facts.phase_in_radians == Some(true)) {
             continue;
         }
-        let only_when = (matches!(stage, Stage::ResampleAxial | Stage::OutputSpace) && resampled.is_none())
-            .then(|| "the run is resampled".to_string());
+        let only_when = if matches!(stage, Stage::ResampleAxial | Stage::OutputSpace) && resampled.is_none() {
+            Some("the run is resampled".to_string())
+        } else if stage == Stage::ScalePhase && facts.phase_in_radians.is_none() {
+            Some("the phase is not in radians".to_string())
+        } else {
+            None
+        };
         let written: Vec<Item> = writer.iter().map(|(i, _)| *i).collect();
-        let (reads, mut writes) = ctx.io(stage, &written);
+        let (reads, writes) = ctx.io(stage, &written);
         let id = stage.name();
-        // What the step only copies is drawn from where it came, not through the step.
-        for (from, to) in ctx.copies(stage) {
-            writes.retain(|i| *i != to);
-            if let Some(source) = writer.iter().find(|(i, _)| *i == from).map(|(_, s)| s.clone()) {
-                match writer.iter_mut().find(|(i, _)| *i == to) {
-                    Some(slot) => slot.1 = source,
-                    None => writer.push((to, source)),
-                }
-            }
-        }
         let mut incoming: Vec<Edge> = Vec::new();
         for item in &reads {
             let Some((_, from)) = writer.iter().find(|(i, _)| i == item) else { continue };

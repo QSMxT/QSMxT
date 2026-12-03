@@ -7,6 +7,24 @@ Most data needs nothing from you: QSMxT reads what the scanner wrote and prepare
 the pipeline starts. This page says what it does, for the cases the [Your data](/QSMxT/data/)
 pages mention.
 
+## The steps that prepare the echoes
+
+Up to three steps make each echo's phase (in radians) and magnitude before anything
+else reads them. Each is planned only when the data needs it:
+
+| Step | When | What it does |
+|---|---|---|
+| Complex to magnitude/phase (`complex_to_mag_phase`) | Real and imaginary input | Converts each echo to magnitude and phase in radians ([below](#real-and-imaginary-images)) |
+| Phase scaling (`scale_phase`) | Phase not already in radians | Rescales the phase to radians in `[-π, π]`, with one conversion for every echo (and every coil) so the phase differences between echoes are kept |
+| Coil combination (`combine_coils`) | Uncombined receive coils | Combines the coils with MCPC-3D-S ([below](#uncombined-receive-coils)) |
+
+They run in this order because each one needs what the one before makes: MCPC-3D-S
+works on phase in radians, and converted phase is in radians already. The k-space
+Tukey window (`--tukey-window`) and the resampling to an axial grid follow them. Phase is
+in radians when every value is finite and lies within `[-π, π]` (give or take 10%); the
+load step checks this on the phase itself, and when it is, the later steps read the phase
+and magnitude as given. The magnitude you give is never rewritten by these steps.
+
 ## Real and imaginary images
 
 Some scanners (GE in particular) export the complex image as real and imaginary
@@ -44,7 +62,7 @@ sub-*/[ses-*/]anat/*_rec-uncombined_coil-01_echo-1_part-mag_MEGRE.nii.gz
 ```
 
 All coils of one acquisition form a single run. Before anything else the pipeline
-combines them with MCPC-3D-S (see
+rescales every coil's phase to radians (unless it is already) and combines the coils with MCPC-3D-S (see
 [Coil combination](/QSMxT/reference/methods/#coil-combination)), which needs
 magnitude and phase for every coil and at least two echoes, and then continues on
 the combined echoes. The combined echoes are also written to the derivatives as

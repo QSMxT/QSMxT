@@ -3,7 +3,7 @@ use crate::enums::{QsmAlgorithm, QsmReference, QsmartVesselMagnitude, Separation
 use crate::observe::{Observer, StageEvent, VolumeData};
 use crate::plan::tests::facts;
 use crate::run::tests::Recorder;
-use crate::store::{MemoryStore, StageStore};
+use crate::store::MemoryStore;
 
 fn graph(config: &PipelineConfig, facts: &ScanFacts) -> PipelineGraph {
     pipeline_graph(&crate::plan::plan(config, facts), config, facts, None)
@@ -22,6 +22,7 @@ fn grid(resampled: bool) -> RunMetadata {
         dims: f.dims, voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: f.n_echoes, echo_times: f.echo_times,
         b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
         source_geometry: resampled.then_some(((16, 16, 8), affine)), slice_geometry: None, orientation: None,
+        phase_in_radians: false,
     }
 }
 
@@ -259,21 +260,31 @@ fn the_motion_correction_graph() {
 
 #[test]
 fn uncombined_coil_graphs() {
-    // Uncombined coils: the combination's algorithm on the phase-scaling box.
+    // Uncombined coils: every coil's phase rescaled, then the coils combined in a box of their own.
     let mut f = facts();
     f.n_coils = 4;
     let g = graph(&PipelineConfig::default(), &f);
-    assert_eq!(g.node("scale_phase").unwrap().algorithm.as_deref(), Some("mcpc3ds"));
+    assert_eq!(ids(&g)[..4], ["load", "scale_phase", "combine_coils", "inhomog"]);
+    assert_eq!(g.node("combine_coils").unwrap().algorithm.as_deref(), Some("mcpc3ds"));
+    assert!(g.node("scale_phase").unwrap().algorithm.is_none());
     assert_eq!(g.node("load").unwrap().writes.len(), 4 * 5 * 2);
-    assert!(g.has_edge("scale_phase", "inhomog"), "the combination makes the magnitude");
-    assert!(g.node("scale_phase").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
+    assert_eq!(g.node("scale_phase").unwrap().writes.len(), 4 * 5, "every coil's phase, and nothing else");
+    assert!(g.has_edge("scale_phase", "combine_coils") && g.has_edge("load", "combine_coils"), "phase rescaled, magnitude as given");
+    assert!(g.has_edge("combine_coils", "inhomog"), "the combination makes the magnitude");
+    assert!(!g.has_edge("scale_phase", "inhomog"));
+    assert!(g.node("combine_coils").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
+    assert_consistent(&g);
+    // Coil phase known to be in radians: combined as it is.
+    let radians = ScanFacts { phase_in_radians: Some(true), ..f.clone() };
+    let g = graph(&PipelineConfig::default(), &radians);
+    assert!(g.node("scale_phase").is_none() && g.has_edge("load", "combine_coils"));
     assert_consistent(&g);
     // Resampled, the combined echoes are published as they are on the working grid.
     let mut config = PipelineConfig::default();
     config.pipeline.axial_resampling = true;
     let g = graph(&config, &f);
     assert!(g.node("resample_axial").unwrap().writes.contains(&item_key(&Item::CombinedEchoPhase(1))));
-    assert!(g.node("scale_phase").unwrap().writes.contains(&item_key(&Item::ScaledMagnitude(1))));
+    assert!(g.node("combine_coils").unwrap().writes.contains(&item_key(&Item::CoilCombinedMagnitude(1))));
     assert!(g.has_edge("resample_axial", "output_space"));
     assert_consistent(&g);
 }
@@ -381,7 +392,7 @@ fn the_default_graph_in_mermaid() {
     let g = graph(&PipelineConfig::default(), &facts());
     let expected = r#"flowchart TD
     load["Load"]
-    scale_phase["Phase scaling"]
+    scale_phase["Phase scaling<br/><small>only when the phase is not in radians</small>"]
     inhomog["Inhomogeneity correction<br/><i>makehomogeneous</i><br/><small>each echo</small>"]
     magnitude["Combined magnitude<br/><i>root sum of squares</i><br/><small>of the corrected echoes</small>"]
     mask["Brain mask<br/><small>phase quality: Otsu threshold, dilation, hole-filling, erosion</small>"]
@@ -390,12 +401,12 @@ fn the_default_graph_in_mermaid() {
     invert["Dipole inversion<br/><i>iLSQR</i>"]
     reference["Referencing<br/><i>mean</i>"]
     load -->|"Phase (as acquired)"| scale_phase
-    load -->|"Magnitude"| inhomog
+    load -->|"Magnitude (as acquired)"| inhomog
     inhomog -->|"Inhomogeneity-corrected magnitude"| magnitude
     scale_phase -->|"Phase"| mask
     inhomog -->|"Inhomogeneity-corrected magnitude"| mask
     scale_phase -->|"Phase"| unwrap
-    load -->|"Magnitude"| unwrap
+    load -->|"Magnitude (as acquired)"| unwrap
     mask -->|"Brain mask"| unwrap
     unwrap -->|"Total field, Field mask"| bgremove
     bgremove -->|"Local field, Local field mask"| invert
@@ -413,6 +424,8 @@ fn the_default_graph_in_mermaid() {
     reference --> reference_out1
     reference_out2(["Susceptibility support (desc-qsm_mask)"])
     reference --> reference_out2
+    classDef conditional stroke-dasharray: 2 3
+    class scale_phase conditional
 "#;
     assert_eq!(g.to_mermaid(), expected);
 }
@@ -467,10 +480,10 @@ impl Observer for Algorithms {
 fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: MemoryStore) {
     let plan = crate::plan::plan(config, facts);
     let mut store = Recorder::new(store);
-    let header = store.header().unwrap();
-    let meta = crate::scan::resolve_geometry(header.dims, header.voxel_size, header.affine, facts, config);
     let mut observer = Algorithms::default();
     crate::run::run(&plan, config, facts, &mut store, &mut observer).unwrap();
+    // The grid the load step decided, and whether it found the phase in radians.
+    let meta = store.inner.grid().unwrap().clone();
     let g = pipeline_graph(&plan, config, facts, Some(&meta));
     assert_consistent(&g);
     for (step, algorithm) in observer.0.iter().filter(|(s, _)| s != "load") {
@@ -481,7 +494,7 @@ fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: Memory
         assert_eq!(&planned.algorithm, algorithm, "{step}");
     }
     // What the plan says each step reads and writes, for a run on this grid.
-    let details = step_details(&plan, &plan.config, facts, Some(meta.source_geometry.is_some()));
+    let details = step_details(&plan, &plan.config, &super::with_phase_units(facts, &meta), Some(meta.source_geometry.is_some()));
     for (step, inputs, outputs) in &store.completed {
         let at = plan.steps.iter().position(|s| &s.name == step).unwrap();
         let planned = &details[at];
@@ -491,10 +504,7 @@ fn check_against_a_run(config: &PipelineConfig, facts: &ScanFacts, store: Memory
         let inputs: Vec<String> = inputs.iter().map(item_key).collect();
         assert_eq!(inputs, node.reads, "{step}");
         for item in outputs {
-            // A magnitude phase scaling keeps as it was given is drawn from the load step.
-            let copied = step == "scale_phase" && matches!(item, Item::Magnitude(_))
-                && g.edges.iter().any(|e| e.from == "load" && e.items.contains(&item_key(item)));
-            assert!(copied || node.writes.contains(&item_key(item)), "{step} wrote {item:?}; the graph says {:?}", node.writes);
+            assert!(node.writes.contains(&item_key(item)), "{step} wrote {item:?}; the graph says {:?}", node.writes);
         }
     }
     let ran: Vec<&str> = store.completed.iter().map(|(s, ..)| s.as_str()).collect();
@@ -744,7 +754,8 @@ fn box_text_wraps_and_svg_escapes() {
 #[test]
 fn the_graph_as_text() {
     let text = graph(&PipelineConfig::default(), &facts()).to_text();
-    assert!(text.starts_with(" 1 Load\n 2 Phase scaling\n     ← 1 Load: Phase (as acquired)\n"), "{text}");
+    assert!(text.starts_with(concat!(" 1 Load\n 2 Phase scaling\n     only when the phase is not in radians\n",
+                                     "     ← 1 Load: Phase (as acquired)\n")), "{text}");
     assert!(text.contains(concat!(
         " 7 Background-field removal · V-SHARP\n",
         "     SMV kernel radii from 12 to 2 mm in 1 mm steps\n",
@@ -753,7 +764,7 @@ fn the_graph_as_text() {
     assert!(text.contains(concat!(
         " 3 Inhomogeneity correction · makehomogeneous\n",
         "     each echo\n",
-        "     ← 1 Load: Magnitude\n",
+        "     ← 1 Load: Magnitude (as acquired)\n",
         " 4 Combined magnitude · root sum of squares\n",
         "     of the corrected echoes\n",
         "     ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude\n",
@@ -845,7 +856,8 @@ fn a_box_the_runs_set_up_differently_lists_each_way() {
 fn the_key_lists_only_the_styles_drawn() {
     let mut config = PipelineConfig::default();
     config.pipeline.axial_resampling = true;
-    let f = facts();
+    // Phase known to be in radians, so no phase scaling drawn as conditional.
+    let f = ScanFacts { phase_in_radians: Some(true), ..facts() };
     let plain = pipeline_graph_on(&crate::plan::plan(&config, &f), &config, &f, Some(false));
     assert!(plain.layout().key.is_empty());
     assert!(!plain.to_svg().contains("class=\"g-key\""));
@@ -990,7 +1002,7 @@ fn a_windowed_resampled_graph_in_mermaid() {
         "    inhomog -->|\"Inhomogeneity-corrected magnitude\"| magnitude\n",
         "    resample_axial -->|\"Phase\"| mask\n",
         "    class tukey_window,resample_axial optional\n",
-        "    class resample_axial,output_space conditional\n",
+        "    class scale_phase,resample_axial,output_space conditional\n",
     ] {
         assert!(text.contains(line), "{line}\n{text}");
     }
