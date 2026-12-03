@@ -51,6 +51,11 @@ pub enum Command {
         #[command(subcommand)]
         command: VariantsCommand,
     },
+    /// Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`)
+    Sweep {
+        #[command(subcommand)]
+        command: SweepCommand,
+    },
     /// Validate BIDS dataset structure for QSM processing
     Validate(ValidateArgs),
     /// Convert a DICOM directory to BIDS using automatic series classification

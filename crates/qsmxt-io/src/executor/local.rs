@@ -8,6 +8,7 @@ use crate::pipeline::runner;
 use qsmxt_engine::memory;
 
 /// Configuration for local execution.
+#[derive(Clone)]
 pub struct ExecutionConfig {
     /// Maximum number of threads (from --n-procs or auto-detected)
     pub n_procs: usize,

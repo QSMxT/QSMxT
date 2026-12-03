@@ -33,6 +33,7 @@ pub fn run_args(o: RunOptions) -> RunArgs {
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
         exec, local, no_dataset_steps,
         variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
+        sweep: Default::default(),
     }
 }
 
@@ -48,5 +49,6 @@ pub fn slurm_args(o: SlurmOptions) -> SlurmArgs {
         dicom: DicomExportArgs { source_dicom, dicom_outputs },
         accept: AcceptArgs { accept_recommendations, accept_reference_settings }, pipeline: pipeline.into(),
         variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
+        sweep: Default::default(),
     }
 }

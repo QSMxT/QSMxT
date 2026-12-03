@@ -1,0 +1,10 @@
+Print a commented sweep file to start from
+
+Usage: qsmxt sweep init [OPTIONS]
+
+Options:
+  -o, --output <OUTPUT>
+          Write it to this file instead of printing it (an existing file is refused)
+
+  -h, --help
+          Print help

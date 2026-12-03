@@ -36,3 +36,14 @@ pub enum VariantsCommand {
         dry: bool,
     },
 }
+
+/// `qsmxt sweep`: sweep files (`qsmxt run --sweep-file`).
+#[derive(Subcommand, Debug)]
+pub enum SweepCommand {
+    /// Print a commented sweep file to start from
+    Init {
+        /// Write it to this file instead of printing it (an existing file is refused)
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+}

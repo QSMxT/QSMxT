@@ -3,7 +3,7 @@ use crate::cli::{DicomExportArgs, ExecArgs, SlurmArgs, SlurmJobOptions};
 pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses.
-    let SlurmArgs { dataset, variant, job, exec, dicom, accept, pipeline } = args;
+    let SlurmArgs { dataset, variant, sweep, job, exec, dicom, accept, pipeline } = args;
     // Absolute, so the paths the run records hold from any working directory.
     let dataset = dataset.absolute();
     let SlurmJobOptions { account, partition, time, mem, cpus_per_task, submit } = job;
@@ -13,9 +13,53 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // every check that can be made before a run starts. Without the overrides the generated jobs
     // silently fall back to the pipeline defaults; without the checks a bad setting is found
     // once per job, after submission. Applied here, so every job reads the same configuration.
-    let super::run::Prepared { config, runs, .. } =
+    let super::run::Prepared { config, runs, which, .. } =
         super::run::prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), true)?;
     super::recommend::log_found(&config, &runs);
+    let options = |variant| qsmxt_io::executor::slurm::SlurmOptions {
+        account: &account,
+        partition: partition.as_deref(),
+        time: &time,
+        mem_gb: mem,
+        cpus: cpus_per_task,
+        num_echoes: dataset.num_echoes,
+        force,
+        clean_intermediates,
+        debug,
+        source_dicom: source_dicom.as_deref(),
+        dicom_outputs: dicom_outputs.as_deref(),
+        command_line: std::env::args().collect::<Vec<_>>().join(" "),
+        variant,
+    };
+    // A sweep: one set of jobs per variant, a run's variants one after another (each finds the
+    // steps it shares with the ones before it), every variant claimed here.
+    if sweep.any() {
+        let planned = super::sweep::plan(&sweep, &dataset, &pipeline, &config, &runs)?;
+        let dir = super::sweep::write_files(dataset.base_dir(), &planned)?;
+        let mut all = Vec::new();
+        for p in &planned.variants {
+            let mut config = p.sweep.config.clone();
+            if which.any() {
+                super::recommend::accept(&mut config, &runs, which);
+            }
+            qsmxt_io::variants::claim(dataset.base_dir(), &p.variant, &config, sweep.replace_variants)?;
+            qsmxt_io::variants::tag_sweep(dataset.base_dir(), &p.variant, &planned.name, super::sweep::axis_values(&p.sweep))?;
+            all.push(qsmxt_io::executor::slurm::generate_all_slurm(
+                &runs, &dataset.bids_dir, dataset.base_dir(), &config, &options(Some(&p.variant)))?);
+        }
+        let submit_script = qsmxt_io::executor::slurm::write_sweep_submit(&dir, &all)?;
+        println!("Sweep '{}': {} variant(s), each with {} run job(s) and an aggregation job, in each variant's slurm/ folder",
+            planned.name, all.len(), runs.len());
+        if submit {
+            let ids = qsmxt_io::executor::slurm::submit_sweep(&all)?;
+            for (p, (runs, agg)) in planned.variants.iter().zip(ids) {
+                println!("  {}: run jobs {}, aggregation job {agg}", p.variant.slug, runs.join(" "));
+            }
+        } else {
+            println!("Submit them all with:\n  bash {}", submit_script.display());
+        }
+        return Ok(());
+    }
     // The variant is taken (and with --replace emptied) once, here: every job then finds it
     // holding this configuration.
     let replace = variant.replace;
@@ -25,26 +69,7 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     }
 
     let jobs = qsmxt_io::executor::slurm::generate_all_slurm(
-        &runs,
-        &dataset.bids_dir,
-        dataset.base_dir(),
-        &config,
-        &qsmxt_io::executor::slurm::SlurmOptions {
-            account: &account,
-            partition: partition.as_deref(),
-            time: &time,
-            mem_gb: mem,
-            cpus: cpus_per_task,
-            num_echoes: dataset.num_echoes,
-            force,
-            clean_intermediates,
-            debug,
-            source_dicom: source_dicom.as_deref(),
-            dicom_outputs: dicom_outputs.as_deref(),
-            command_line: std::env::args().collect::<Vec<_>>().join(" "),
-            variant: variant.as_ref(),
-        },
-    )?;
+        &runs, &dataset.bids_dir, dataset.base_dir(), &config, &options(variant.as_ref()))?;
 
     println!("Generated {} per-run SLURM script(s):", jobs.run_scripts.len());
     for s in &jobs.run_scripts {

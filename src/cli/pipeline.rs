@@ -131,6 +131,53 @@ pub struct VariantArgs {
     pub from_pipeline: Option<String>,
 }
 
+/// A sweep: several named variants of one base pipeline, run side by side
+/// ([`qsmxt_engine::sweep`]).
+#[derive(Args, Debug, Default, Clone)]
+pub struct SweepArgs {
+    /// Sweep a setting over these values, each value one variant: the setting by its qsmxt run
+    /// option or path, as --sweep qsm-algorithm=rts,tv. Several --sweep flags form a product. The
+    /// variants are kept in <dir>/derivatives/qsmxt-variants/ (if omitted: no sweep)
+    #[arg(long, value_name = "SETTING=VALUES", action = clap::ArgAction::Append,
+          conflicts_with_all = ["variant", "sweep_file", "variants"])]
+    pub sweep: Vec<String>,
+
+    /// The name of a --sweep sweep: its variants' name prefix and its folder in
+    /// qsmxt-variants/sweeps/ (if omitted: sweep)
+    #[arg(long, value_name = "NAME", requires = "sweep")]
+    pub sweep_name: Option<String>,
+
+    /// Run the sweep in this file: a base pipeline, axes, variants given outright and
+    /// combinations left out (`qsmxt sweep init` prints a template) (if omitted: no sweep)
+    #[arg(long, value_name = "FILE", conflicts_with_all = ["variant", "variants"])]
+    pub sweep_file: Option<PathBuf>,
+
+    /// Run each of these saved or built-in pipelines as a variant of its own name,
+    /// comma-separated (if omitted: no variants)
+    #[arg(long, value_name = "PIPELINES", value_delimiter = ',', conflicts_with = "variant")]
+    pub variants: Vec<String>,
+
+    /// The most variants a sweep may have (if omitted: the sweep file's max_variants, else 32)
+    #[arg(long, value_name = "N")]
+    pub max_variants: Option<usize>,
+
+    /// Drop the variants the data cannot run, listing them, rather than refuse the sweep
+    #[arg(long)]
+    pub skip_invalid: bool,
+
+    /// Replace variants of the same names made with other settings (their results are removed
+    /// first)
+    #[arg(long)]
+    pub replace_variants: bool,
+}
+
+impl SweepArgs {
+    /// Whether a sweep is asked for.
+    pub fn any(&self) -> bool {
+        !self.sweep.is_empty() || self.sweep_file.is_some() || !self.variants.is_empty()
+    }
+}
+
 #[derive(Parser, Debug)]
 pub struct RunArgs {
     #[command(flatten)]
@@ -138,6 +185,9 @@ pub struct RunArgs {
 
     #[command(flatten)]
     pub variant: VariantArgs,
+
+    #[command(flatten)]
+    pub sweep: SweepArgs,
 
     #[command(flatten)]
     pub pipeline: crate::cli_settings::SettingsArgs,
@@ -216,6 +266,9 @@ pub struct SlurmArgs {
 
     #[command(flatten)]
     pub variant: VariantArgs,
+
+    #[command(flatten)]
+    pub sweep: SweepArgs,
 
     /// The jobs' account and resources (`--account`, `--partition`, `--time`, `--mem`,
     /// `--cpus-per-task`, `--submit`)

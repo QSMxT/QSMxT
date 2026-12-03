@@ -179,7 +179,7 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, variant, dicom, dry, accept, exec, local, no_dataset_steps, pipeline } = args;
+    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, pipeline } = args;
     // Absolute, so the paths the run records hold from any working directory.
     let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
@@ -196,9 +196,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
             return Err(e);
         }
     };
-    let derivatives_dir = match &variant {
-        Some(v) => v.dir(dataset.base_dir()),
-        None => dataset.base_dir().join("derivatives").join("qsmxt"),
+    let derivatives_dir = match output_folder(&variant, &sweep, dataset.base_dir()) {
+        Ok(d) => d,
+        Err(e) => {
+            init_logging(LogSink::Discard, debug);
+            return Err(e);
+        }
     };
 
     // The logger goes up before the config is built, because building it is the step that
@@ -213,16 +216,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         init_logging(LogSink::Discard, debug);
         return Err(e);
     }
-    if dry {
-        init_logging(LogSink::Discard, debug);
-    } else if no_dataset_steps {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        init_logging(LogSink::Buffer(Vec::new()), debug);
-    } else {
-        fs_err::create_dir_all(&derivatives_dir)?;
-        let log_file = fs_err::File::create(derivatives_dir.join("qsmxt.log"))?;
-        init_logging(LogSink::File(log_file), debug);
-    }
+    start_log(dry, no_dataset_steps, &derivatives_dir, debug)?;
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -260,9 +254,20 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     let (n_procs, mem_limit_bytes, mem_limit_source) = execution_parameters(n_procs, mem_limit_gb, no_mem_limit);
 
+    // A sweep: every variant checked before the first runs, then run one after another, each
+    // finding the steps it shares with the variants before it in the shared step store.
+    let planned = if sweep.any() {
+        Some(super::sweep::plan(&sweep, &dataset, &pipeline, &config, &runs)?)
+    } else {
+        None
+    };
+
     if dry {
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
-        print_planned(&derivatives_dir, &config, &runs);
+        match &planned {
+            Some(p) => super::sweep::print_dry(dataset.base_dir(), p, &runs, n_procs),
+            None => print_planned(&derivatives_dir, &config, &runs),
+        }
         super::recommend::print_dry(&as_configured, &runs, which);
         return Ok(());
     }
@@ -279,11 +284,88 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         applied: accepted.per_run.clone(),
     };
 
+    if let Some(planned) = planned {
+        let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
+        return run_sweep(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
+    }
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,
         variant: variant.as_ref().map(|v| (dataset.base_dir(), v)),
     };
     run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted)
+}
+
+/// Start the log: stderr only for a dry run, held for a worker until it knows its runs, and
+/// `qsmxt.log` in `dir` otherwise.
+fn start_log(dry: bool, no_dataset_steps: bool, dir: &std::path::Path, debug: bool) -> qsmxt_io::Result<()> {
+    if dry {
+        init_logging(LogSink::Discard, debug);
+        return Ok(());
+    }
+    fs_err::create_dir_all(dir)?;
+    if no_dataset_steps {
+        init_logging(LogSink::Buffer(Vec::new()), debug);
+    } else {
+        init_logging(LogSink::File(fs_err::File::create(dir.join("qsmxt.log"))?), debug);
+    }
+    Ok(())
+}
+
+/// Where a run writes (and logs): `derivatives/qsmxt/`, a named variant's folder, or a sweep's own
+/// folder (each of its variants then writes its own).
+fn output_folder(
+    variant: &Option<qsmxt_io::variants::Variant>, sweep: &crate::cli::SweepArgs, base: &std::path::Path,
+) -> qsmxt_io::Result<std::path::PathBuf> {
+    if sweep.any() {
+        return Ok(qsmxt_io::variants::sweep_dir(base, &super::sweep::sweep_name(sweep)?));
+    }
+    Ok(match variant {
+        Some(v) => v.dir(base),
+        None => base.join("derivatives").join("qsmxt"),
+    })
+}
+
+/// Run every variant of a planned sweep, one after another: each claimed and tagged with the
+/// sweep, its recommendations accepted when asked (each variant's own), then run as a named
+/// variant is. A variant that fails is reported and the others still run.
+#[allow(clippy::too_many_arguments)]
+fn run_sweep(
+    worker: &Worker, base_dir: &std::path::Path, planned: &super::sweep::Planned, replace: bool,
+    runs: &[discovery::QsmRun], n_subjects: usize, exec_config: &executor::local::ExecutionConfig,
+    which: qsmxt_engine::recommendations::Accept,
+) -> qsmxt_io::Result<()> {
+    let dir = super::sweep::write_files(base_dir, planned)?;
+    info!("Sweep '{}': {} variant(s) × {} run(s); its files are in {}", planned.name, planned.variants.len(), runs.len(), dir.display());
+    let mut failed = Vec::new();
+    for (i, p) in planned.variants.iter().enumerate() {
+        let mut config = p.sweep.config.clone();
+        let accepted = if which.any() {
+            super::recommend::accept(&mut config, runs, which)
+        } else {
+            super::recommend::Accepted::default()
+        };
+        info!("Variant {}/{}: {}", i + 1, planned.variants.len(), p.variant.slug);
+        let result = qsmxt_io::variants::claim(base_dir, &p.variant, &config, replace)
+            .and_then(|_| qsmxt_io::variants::tag_sweep(base_dir, &p.variant, &planned.name, super::sweep::axis_values(&p.sweep)))
+            .and_then(|_| {
+                let w = Worker { variant: Some((base_dir, &p.variant)), ..*worker };
+                let mut exec = exec_config.clone();
+                exec.applied = accepted.per_run.clone();
+                run_pipelines(&w, &p.variant.dir(base_dir), &config, runs, n_subjects, exec, &accepted)
+            });
+        if let Err(e) = result {
+            error!("Variant {} failed: {e}", p.variant.slug);
+            failed.push(format!("{}: {e}", p.variant.slug));
+        }
+    }
+    if !failed.is_empty() {
+        return Err(qsmxt_io::error::QsmxtError::Algorithm {
+            stage: "sweep".to_string(),
+            message: format!("{} of {} variant(s) failed: {}", failed.len(), planned.variants.len(), failed.join("; ")),
+        });
+    }
+    info!("Sweep '{}' done: every variant's results are in {}", planned.name, qsmxt_io::variants::container(base_dir).display());
+    Ok(())
 }
 
 /// What [`run_pipelines`] needs of the command line: whether this is a worker, and how the

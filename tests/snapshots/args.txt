@@ -13,6 +13,13 @@
 --variant value=NAME num_args=0..=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --from-pipeline value=NAME num_args=1 action=Set hidden
+--sweep value=SETTING=VALUES num_args=1 action=Append
+--sweep-name value=NAME num_args=1 action=Set
+--sweep-file value=FILE num_args=1 action=Set
+--variants value=PIPELINES num_args=1 action=Append delimiter=','
+--max-variants value=N num_args=1 action=Set
+--skip-invalid value=SKIP_INVALID num_args=0 action=SetTrue default=false
+--replace-variants value=REPLACE_VARIANTS num_args=0 action=SetTrue default=false
 --pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -935,6 +942,13 @@
 --dry value=DRY num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt sweep
+--help -h num_args=0 action=Help
+
+## qsmxt sweep init
+--output -o value=OUTPUT num_args=1 action=Set
+--help -h num_args=0 action=Help
+
 ## qsmxt validate
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 --include value=INCLUDE num_args=1.. action=Append
@@ -958,6 +972,13 @@
 --variant value=NAME num_args=0..=1 action=Set
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --from-pipeline value=NAME num_args=1 action=Set hidden
+--sweep value=SETTING=VALUES num_args=1 action=Append
+--sweep-name value=NAME num_args=1 action=Set
+--sweep-file value=FILE num_args=1 action=Set
+--variants value=PIPELINES num_args=1 action=Append delimiter=','
+--max-variants value=N num_args=1 action=Set
+--skip-invalid value=SKIP_INVALID num_args=0 action=SetTrue default=false
+--replace-variants value=REPLACE_VARIANTS num_args=0 action=SetTrue default=false
 --account value=ACCOUNT num_args=1 action=Set required
 --partition value=PARTITION num_args=1 action=Set
 --time value=TIME num_args=1 action=Set default=02:00:00
