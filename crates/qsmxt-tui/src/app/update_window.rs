@@ -19,6 +19,11 @@ pub trait Installer: Send + Sync {
     fn asset_name(&self, tag: &str) -> String;
     /// Downloads, checks (when `verified`) and installs `tag`, reporting as it goes.
     fn install(&self, tag: &str, verified: bool, report: &mut dyn FnMut(InstallEvent)) -> Result<(), String>;
+    /// Why this install is another package manager's to update (winget's), as the window says
+    /// it in place of the release list; `None` when QSMxT updates itself.
+    fn managed_by(&self) -> Option<String> {
+        None
+    }
 }
 
 /// The installer, held by the app (`Debug` for [`UpdateCheck`]).
@@ -135,6 +140,13 @@ impl App {
             if let Some(i) = self.update.rows().iter().position(|r| matches!(r, UpdateRow::Release(r) if r.tag == latest)) {
                 modal.cursor = i;
             }
+        }
+        // An install another package manager owns is updated there: the window says how, and
+        // offers nothing to install.
+        if let Some(message) = self.update.installer.as_ref().and_then(|i| i.0.managed_by()) {
+            modal.step = UpdateStep::Problem(message);
+            self.update.modal = Some(modal);
+            return;
         }
         self.update.modal = Some(modal);
         if self.update.releases.is_none() && self.update.list.finished() {

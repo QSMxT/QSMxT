@@ -38,6 +38,10 @@ pub fn qsmxt_bin_dir() -> Option<PathBuf> {
 /// 3. sibling of the current executable
 /// 4. PATH (`which`/`where`)
 ///
+/// A winget install ([`crate::home::installed_with_winget`]) bundles dcm2niix beside `qsmxt.exe`
+/// and upgrades the two together, so there the sibling comes before `~/.qsmxt/bin`, where an
+/// older install may have left a copy.
+///
 /// Returns `None` if dcm2niix cannot be found anywhere.
 pub fn find_dcm2niix() -> Option<PathBuf> {
     let exe = dcm2niix_exe_name();
@@ -50,7 +54,16 @@ pub fn find_dcm2niix() -> Option<PathBuf> {
         }
     }
 
-    // 2. Bundled copy in ~/.qsmxt/bin.
+    // 2. Bundled copy in ~/.qsmxt/bin (after the sibling for a winget install).
+    let sibling = || -> Option<PathBuf> {
+        let candidate = std::env::current_exe().ok()?.parent()?.join(exe);
+        candidate.is_file().then_some(candidate)
+    };
+    if crate::home::installed_with_winget() {
+        if let Some(p) = sibling() {
+            return Some(p);
+        }
+    }
     if let Some(dir) = qsmxt_bin_dir() {
         let candidate = dir.join(exe);
         if candidate.is_file() {
@@ -59,13 +72,8 @@ pub fn find_dcm2niix() -> Option<PathBuf> {
     }
 
     // 3. Sibling of the current executable.
-    if let Ok(cur) = std::env::current_exe() {
-        if let Some(parent) = cur.parent() {
-            let candidate = parent.join(exe);
-            if candidate.is_file() {
-                return Some(candidate);
-            }
-        }
+    if let Some(p) = sibling() {
+        return Some(p);
     }
 
     // 4. PATH lookup.
