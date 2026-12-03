@@ -284,3 +284,38 @@ jobs:
             -f event_type=qsmxt-release \
             -f "client_payload[tag]=${GITHUB_REF_NAME}"
           echo "::notice::QSM-CI notified of ${GITHUB_REF_NAME}"
+
+  # Submit the new version to winget (microsoft/winget-pkgs), as an update PR to the
+  # QSMxT.QSMxT package: winget-releaser copies the previous manifest (portable zip, both
+  # commands on PATH, the VC++ runtime dependency) and changes only the version, URL and hash.
+  # Runs after `checksums`, since the manifest's hash must match the published archive.
+  # Pre-releases are not sent. Requires a WINGET_TOKEN secret: a classic PAT with public_repo
+  # scope on the account that owns the winget-pkgs fork (fine-grained tokens can't open PRs on
+  # another owner's repo). Without it the job skips with a notice; it never fails a release.
+  winget:
+    name: Submit to winget
+    needs: checksums
+    if: ${{ !cancelled() && needs.checksums.result == 'success' && !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    permissions: {}
+    steps:
+      - name: Check for WINGET_TOKEN
+        id: token
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::notice::WINGET_TOKEN not set: ${GITHUB_REF_NAME} not submitted to winget."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Open the winget-pkgs update PR
+        if: steps.token.outputs.present == 'true'
+        continue-on-error: true
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: QSMxT.QSMxT
+          installers-regex: '-x86_64-pc-windows-msvc\.zip$'
+          release-tag: ${{ github.event.release.tag_name }}
+          token: ${{ secrets.WINGET_TOKEN }}
