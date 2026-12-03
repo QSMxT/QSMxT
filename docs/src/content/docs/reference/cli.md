@@ -552,6 +552,7 @@ qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
 | `--json` | With --dry-run: print the classification as one JSON object (each series' type, echoes, echo times, field strength and BIDS name, and the scan's warnings), for scripts and front ends. |
 | `--keep-dicom-uids` | Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to the original study: don't share such a dataset outside your site. |
 | `--subject <PATIENT=LABEL>` | A patient's BIDS subject label, as PATIENT=LABEL (repeatable): PATIENT is the patient ID the classification shows (sub-PATIENT), LABEL letters and digits. If omitted for a patient, its patient ID is its label. |
+| `--subject-map <FILE>` | Subject labels from a file: one patient ID and its label per line, separated by a tab or a comma (a header line starting `patient` is skipped). If omitted, each patient's ID is its label (and --subject still applies, after the file) |
 
 <!-- generated:cli-dicom-convert end -->
 

@@ -22,5 +22,8 @@ Options:
       --subject <PATIENT=LABEL>
           A patient's BIDS subject label, as PATIENT=LABEL (repeatable): PATIENT is the patient ID the classification shows (sub-PATIENT), LABEL letters and digits. If omitted for a patient, its patient ID is its label
 
+      --subject-map <FILE>
+          Subject labels from a file: one patient ID and its label per line, separated by a tab or a comma (a header line starting `patient` is skipped). If omitted, each patient's ID is its label (and --subject still applies, after the file)
+
   -h, --help
           Print help
