@@ -4,6 +4,8 @@ pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses.
     let SlurmArgs { dataset, variant, job, exec, dicom, accept, pipeline } = args;
+    // Absolute, so the paths the run records hold from any working directory.
+    let dataset = dataset.absolute();
     let SlurmJobOptions { account, partition, time, mem, cpus_per_task, submit } = job;
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;

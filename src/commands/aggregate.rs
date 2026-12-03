@@ -17,6 +17,8 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
     // variable), which CI's clippy refuses: the aggregation sees the runs and configuration the
     // workers did.
     let AggregateArgs { dataset, variant, pipeline, exec, command_line } = args;
+    // Absolute, as `qsmxt run` makes them, so the paths it reads and records match the workers'.
+    let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let replace = variant.replace;
     let variant = super::variants::resolve(&variant, &pipeline, &dataset.bids_dir)?;

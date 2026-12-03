@@ -174,6 +174,8 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
     let RunArgs { dataset, variant, dicom, dry, accept, exec, local, no_dataset_steps, pipeline } = args;
+    // Absolute, so the paths the run records hold from any working directory.
+    let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
     let LocalRunOptions { n_procs, mem_limit_gb, no_mem_limit } = local;
     let DicomExportArgs { source_dicom, dicom_outputs } = dicom;
