@@ -73,7 +73,13 @@ for it. Recommendations are applied only with `--accept-recommendations` or
 | `derivatives/qsmxt-variants/sweeps/<name>/methods.md` | The base pipeline's methods text, then what was varied |
 | `derivatives/qsmxt-variants/sweeps/<name>/qsmxt.log` | The sweep's log |
 
-The variants run one after another, and each run's variants share the steps they have in common.
-`qsmxt slurm` takes the same flags. It writes each variant's jobs into that variant's `slurm/`
-folder, plus a `submit.sh` in the sweep's folder that starts each run's job for one variant only
-after the same run's job for the previous variant has finished.
+The variants of each run are merged into one step graph: the steps they share (the same step,
+computed from the same settings) are computed once, by the first of them, and each variant's own
+steps follow. The graph's parts run at once, across variants and across runs, as many as
+`--n-procs` allows and only as many as fit in the memory available, each held to the largest
+estimate of the steps it computes. The log names each line's run and variant (`sub-1 [inv.qsm-tv]:`).
+
+`qsmxt slurm` takes the same flags and writes the graph as jobs: one per part (the steps some
+variants share, or one variant's own), each after the one it follows, and each variant's
+aggregation job after its own. The jobs go in each variant's `slurm/` folder, and the sweep's
+folder has a `submit.sh` that submits them all.

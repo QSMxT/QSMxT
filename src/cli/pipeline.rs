@@ -220,6 +220,11 @@ pub struct RunArgs {
     /// `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair
     #[arg(long, conflicts_with = "dry")]
     pub no_dataset_steps: bool,
+
+    /// With --no-dataset-steps: stop each run after this step (a sweep's Slurm job of the steps
+    /// its variants share)
+    #[arg(long, value_name = "STEP", requires = "no_dataset_steps", hide = true)]
+    pub until: Option<String>,
 }
 
 #[derive(Parser, Debug)]

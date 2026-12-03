@@ -8,7 +8,7 @@ use qsmxt_engine::PipelineConfig;
 
 /// Shell-quote a string for safe interpolation into bash scripts.
 /// Uses single quotes and escapes any embedded single quotes.
-fn shell_quote(s: &str) -> String {
+pub(super) fn shell_quote(s: &str) -> String {
     format!("'{}'", s.replace('\'', "'\\''"))
 }
 
@@ -57,7 +57,7 @@ const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
 /// Memory to request for a job whose pipeline peaks at about `estimate_bytes`: the estimate
 /// plus a quarter and a GB for the process itself, in whole GB, at least 2.
-fn mem_gb_for(estimate_bytes: u64) -> usize {
+pub(super) fn mem_gb_for(estimate_bytes: u64) -> usize {
     (((estimate_bytes as f64 * 1.25) / GIB).ceil() as usize + 1).max(2)
 }
 
@@ -72,7 +72,7 @@ fn run_estimate(run: &QsmRun, config: &PipelineConfig, cpus: usize) -> u64 {
 
 /// The aggregation job's estimate: a multi-orientation group holds every member's field and
 /// mask at once, so its largest group's members together; otherwise one run's.
-fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> u64 {
+pub(super) fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> u64 {
     let largest_run = runs.iter().map(|r| run_estimate(r, config, cpus)).max().unwrap_or(0);
     let groups = if config.multi_orientation.enabled() {
         crate::bids::orientation::parse_pattern(&config.multi_orientation.group_by).ok().flatten()
@@ -85,7 +85,7 @@ fn aggregate_estimate(runs: &[QsmRun], config: &PipelineConfig, cpus: usize) -> 
         .max().unwrap_or(0).max(largest_run)
 }
 
-fn sbatch_header(job_name: &str, slurm_dir: &Path, opts: &SlurmOptions, mem_gb: usize) -> String {
+pub(super) fn sbatch_header(job_name: &str, slurm_dir: &Path, opts: &SlurmOptions, mem_gb: usize) -> String {
     let mut h = format!("#!/bin/bash\n#SBATCH --job-name={job_name}\n#SBATCH --account={}\n", opts.account);
     if let Some(p) = opts.partition {
         h.push_str(&format!("#SBATCH --partition={p}\n"));
@@ -220,68 +220,8 @@ pub fn generate_all_slurm(
     Ok(SlurmJobs { run_scripts, aggregate_script, submit_script })
 }
 
-/// Write `submit.sh` for a sweep into `dir`: each variant's jobs ([`generate_all_slurm`], one
-/// set per variant, the runs in the same order), each run's job waiting for the same run's job of
-/// the variant before it (`afterany`), so a run's variants run one after another and each finds
-/// the steps it shares with the ones before it in the shared step store, without two jobs
-/// computing the same step at once. Each variant's aggregation job waits for its own run jobs
-/// (`afterok`).
-pub fn write_sweep_submit(dir: &Path, jobs: &[SlurmJobs]) -> crate::Result<PathBuf> {
-    fs_err::create_dir_all(dir)?;
-    let q = |p: &Path| shell_quote(&p.display().to_string());
-    let mut submit = String::from(
-        "#!/bin/bash\n\
-         # Submit a sweep: each variant's run jobs, each after the same run's job of the variant\n\
-         # before it (afterany), then each variant's aggregation job after its own run jobs (afterok).\n\
-         set -euo pipefail\n\
-         prev=()\n",
-    );
-    for (k, j) in jobs.iter().enumerate() {
-        submit.push_str(&format!("# Variant {}\nids=()\n", k + 1));
-        for (i, s) in j.run_scripts.iter().enumerate() {
-            submit.push_str(&format!(
-                "dep=\"\"; if [ ${{#prev[@]}} -gt {i} ]; then dep=\"--dependency=afterany:${{prev[{i}]}}\"; fi\n\
-                 ids+=(\"$(sbatch --parsable $dep {} | cut -d';' -f1)\")\n", q(s)));
-        }
-        submit.push_str(&format!(
-            "deps=$(IFS=:; echo \"${{ids[*]}}\")\n\
-             sbatch --parsable --dependency=afterok:\"$deps\" {} >/dev/null\n\
-             prev=(\"${{ids[@]}}\")\n", q(&j.aggregate_script)));
-    }
-    submit.push_str(&format!("echo \"Submitted the jobs of {} variant(s)\"\n", jobs.len()));
-    let path = dir.join("submit.sh");
-    fs_err::write(&path, submit)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = fs_err::set_permissions(&path, std::fs::Permissions::from_mode(0o755));
-    }
-    Ok(path)
-}
-
-/// Submit a sweep's jobs as [`write_sweep_submit`]'s script does. Returns each variant's run job
-/// ids and aggregation job id.
-pub fn submit_sweep(jobs: &[SlurmJobs]) -> crate::Result<Vec<(Vec<String>, String)>> {
-    submit_sweep_with(std::ffi::OsStr::new("sbatch"), jobs)
-}
-
-fn submit_sweep_with(sbatch_bin: &std::ffi::OsStr, jobs: &[SlurmJobs]) -> crate::Result<Vec<(Vec<String>, String)>> {
-    let mut out: Vec<(Vec<String>, String)> = Vec::new();
-    for j in jobs {
-        let mut ids = Vec::new();
-        for (i, script) in j.run_scripts.iter().enumerate() {
-            let dep: Vec<String> = out.last().and_then(|(prev, _)| prev.get(i)).map(|id| vec![format!("--dependency=afterany:{id}")])
-                .unwrap_or_default();
-            ids.push(sbatch(sbatch_bin, &dep, script)?);
-        }
-        let agg = sbatch(sbatch_bin, &[format!("--dependency=afterok:{}", ids.join(":"))], &j.aggregate_script)?;
-        out.push((ids, agg));
-    }
-    Ok(out)
-}
-
 /// `sbatch --parsable [extra] script`, returning the job id.
-fn sbatch(sbatch_bin: &std::ffi::OsStr, extra: &[String], script: &Path) -> crate::Result<String> {
+pub(super) fn sbatch(sbatch_bin: &std::ffi::OsStr, extra: &[String], script: &Path) -> crate::Result<String> {
     info!("Submitting {}", script.display());
     let output = Command::new(sbatch_bin)
         .arg("--parsable")

@@ -446,6 +446,7 @@
 --mem-limit-gb value=MEM_LIMIT_GB num_args=1 action=Set
 --no-mem-limit value=NO_MEM_LIMIT num_args=0 action=SetTrue default=false
 --no-dataset-steps value=NO_DATASET_STEPS num_args=0 action=SetTrue default=false
+--until value=STEP num_args=1 action=Set hidden
 --help -h num_args=0 action=Help
 
 ## qsmxt init
