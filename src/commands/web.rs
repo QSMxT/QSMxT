@@ -261,6 +261,25 @@ impl Server {
         v
     }
 
+    /// JSON lines from the page with their paths as here (`/data/…` → the root); other text as it is.
+    fn lines_to_native(&self, data: Vec<u8>) -> Vec<u8> {
+        let Ok(text) = std::str::from_utf8(&data) else { return data };
+        let mut out = String::with_capacity(text.len());
+        for line in text.split_inclusive('\n') {
+            let body = line.trim_end_matches('\n');
+            match serde_json::from_str::<Value>(body) {
+                Ok(v) if v.is_object() => {
+                    out.push_str(&self.to_native(v).to_string());
+                    if line.ends_with('\n') {
+                        out.push('\n');
+                    }
+                }
+                _ => out.push_str(line),
+            }
+        }
+        out.into_bytes()
+    }
+
     fn to_native(&self, mut v: Value) -> Value {
         Self::map_strings(&mut v, &|s| self.native_arg(s));
         v
@@ -399,6 +418,8 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
             let data = base64::engine::general_purpose::STANDARD.decode(str_of(req, "data")?).map_err(|e| e.to_string())?;
             let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
             let p = procs.get_mut(&proc_of(req)?).ok_or("no such process")?;
+            // A process on pipes talks JSON lines (`qsmxt mask preview`): its paths, as here.
+            let data = if p.master.is_none() { s.lines_to_native(data) } else { data };
             if let Some(w) = p.stdin.as_mut() {
                 let _ = w.write_all(&data);
                 let _ = w.flush();
@@ -642,12 +663,29 @@ fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String,
         let Some(mut pipe) = pipe else { continue };
         let s2 = s.clone();
         tokio::spawn(async move {
+            // Whole lines, their paths as the page sees them (a line split between reads waits
+            // for its end, up to 64 KiB).
             let mut buf = vec![0u8; 16384];
+            let mut held: Vec<u8> = Vec::new();
+            let send = |bytes: Vec<u8>| {
+                let bytes = s2.page_text(bytes);
+                s2.tell(json!({ "op": "output", "proc": id, "fd": fd, "data": base64::engine::general_purpose::STANDARD.encode(&bytes) }));
+            };
             loop {
                 match pipe.read(&mut buf).await {
                     Ok(0) | Err(_) => break,
-                    Ok(n) => s2.tell(json!({ "op": "output", "proc": id, "fd": fd, "data": base64::engine::general_purpose::STANDARD.encode(&buf[..n]) })),
+                    Ok(n) => {
+                        held.extend_from_slice(&buf[..n]);
+                        let cut = if held.len() > 65536 { held.len() } else { held.iter().rposition(|b| *b == b'\n').map_or(0, |i| i + 1) };
+                        if cut > 0 {
+                            let rest = held.split_off(cut);
+                            send(std::mem::replace(&mut held, rest));
+                        }
+                    }
                 }
+            }
+            if !held.is_empty() {
+                send(held);
             }
         });
     }
