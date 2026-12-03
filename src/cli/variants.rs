@@ -17,6 +17,26 @@ pub enum VariantsCommand {
         /// The variant's name
         name: String,
     },
+    /// Rename a variant: its folder moves to the new name's, and its records, the index and the
+    /// sweeps that made it name it anew
+    Rename {
+        /// The BIDS directory, or the output directory given to `qsmxt run`
+        dir: PathBuf,
+        /// The variant's name or slug
+        old: String,
+        /// Its new name
+        new: String,
+        /// Say what would change, and change nothing
+        #[arg(long)]
+        dry: bool,
+        /// Rename a variant recorded as running when no run of it is going on (one stopped before
+        /// finishing). A run in progress on this file system is refused regardless
+        #[arg(long)]
+        force: bool,
+        /// Print what was renamed and updated as JSON
+        #[arg(long)]
+        json: bool,
+    },
     /// Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
     Gc {
         /// The BIDS directory, or the output directory given to `qsmxt run`

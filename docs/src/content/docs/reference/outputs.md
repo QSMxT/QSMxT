@@ -166,7 +166,11 @@ A variant keeps the settings it was made with: running the same name with other 
 refused, before anything is computed, with what differs; `--replace` removes its results first.
 `qsmxt variants keep <dir> <name>` moves existing `derivatives/qsmxt/` results into a variant,
 rewriting the paths its state files record. They stay in its own folder, not in the shared
-`steps/`: a later run of that variant computes its steps again, into `steps/`. The names `steps`, `sweeps`
+`steps/`: a later run of that variant computes its steps again, into `steps/`.
+`qsmxt variants rename <dir> <old> <new>` moves a variant's folder to the new name's slug and
+renames it in `variant.json`, `dataset_description.json`, its state files' paths, `variants.tsv`
+and the sweeps' records; comparisons are made again with `qsmxt compare`. A run holds
+`<name>/.running.lock` while it writes the variant, and a variant being run is not renamed. The names `steps`, `sweeps`
 and `compare` are reserved in the container. `--use-custom-masks '*'` (and the other
 bring-your-own options) never search QSMxT's own folders, these included.
 
