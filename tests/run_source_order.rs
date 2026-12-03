@@ -28,15 +28,15 @@ fn logging_is_initialised_before_the_config_is_validated() {
 }
 
 /// A dry run must not create directories in the dataset — it reports what a real run would do.
+/// `execute` starts its log with `start_log`, whose dry branch returns before anything is created.
 #[test]
 fn a_dry_run_does_not_create_the_derivatives_directory() {
     let src = include_str!("../src/commands/run.rs");
     let body = &src[src.find("pub fn execute(").expect("execute() not found")..];
-    let guard = body.find("if dry {").expect("dry-run logging branch not found");
-    let create = body.find("create_dir_all(&derivatives_dir)").expect("derivatives dir creation not found");
-    let else_arm = body[guard..].find("} else").expect("dry-run else arm not found") + guard;
-    assert!(
-        create > else_arm,
-        "creating derivatives/ must sit in the non-dry branch, so `--dry` writes nothing"
-    );
+    assert!(body.contains("start_log(dry, no_dataset_steps, &derivatives_dir, debug)"), "execute starts its log with start_log");
+    let start = &src[src.find("fn start_log(").expect("start_log() not found")..];
+    let guard = start.find("if dry {").expect("dry-run branch not found");
+    let returned = start[guard..].find("return Ok(());").expect("the dry branch returns") + guard;
+    let create = start.find("create_dir_all(dir)").expect("folder creation not found");
+    assert!(guard < returned && returned < create, "creating the output folder must come after the dry branch returns, so `--dry` writes nothing");
 }
