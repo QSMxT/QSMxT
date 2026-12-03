@@ -29,13 +29,17 @@ pub enum PipelinesCommand {
     Save(PipelinesSaveArgs),
     /// Rename a pipeline in your library
     Rename {
+        /// The library pipeline's name
         name: String,
+        /// Its new name
         new_name: String,
     },
     /// Copy a pipeline (built-in, the dataset's or your library's) into your library under a new
     /// name
     Copy {
+        /// The pipeline to copy: a built-in id, a saved pipeline's name, or a file
         name: String,
+        /// The copy's name
         new_name: String,
         /// Also look in this BIDS dataset's pipelines
         #[arg(long)]
@@ -43,11 +47,14 @@ pub enum PipelinesCommand {
     },
     /// Remove a pipeline from your library. Results made with it are not touched
     Rm {
+        /// The library pipeline's name
         name: String,
     },
     /// Write a pipeline to a file, with its name and description
     Export {
+        /// The pipeline: a built-in id, a saved pipeline's name, or a file
         name: String,
+        /// The file to write (TOML)
         file: PathBuf,
         /// Also look in this BIDS dataset's pipelines
         #[arg(long)]
@@ -56,6 +63,7 @@ pub enum PipelinesCommand {
     /// Add a pipeline file to your library. A settings file without a [saved_pipeline] name, such
     /// as a run's pipeline_config.toml, needs --name
     Import {
+        /// The pipeline file (TOML)
         file: PathBuf,
         /// The name to save it under (default: the file's own)
         #[arg(long)]
@@ -68,7 +76,9 @@ pub enum PipelinesCommand {
     /// travels with the dataset
     #[command(name = "save-to-dataset")]
     SaveToDataset {
+        /// The library pipeline's name
         name: String,
+        /// The BIDS dataset
         bids_dir: PathBuf,
         /// Replace the dataset's copy of the same name
         #[arg(long)]
@@ -82,8 +92,8 @@ pub struct PipelinesSaveArgs {
     pub name: String,
 
     /// A line saying what the pipeline is for
-    #[arg(long, default_value = "")]
-    pub description: String,
+    #[arg(long)]
+    pub description: Option<String>,
 
     /// Replace a library pipeline of the same name
     #[arg(long)]

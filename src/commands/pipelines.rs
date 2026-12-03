@@ -51,7 +51,7 @@ fn say_dropped(dropped: &[&str]) {
 fn save(args: PipelinesSaveArgs) -> qsmxt_io::Result<()> {
     let PipelinesSaveArgs { name, description, replace, config, pipeline } = args;
     let config = super::run::build_config(config.as_deref(), None, &pipeline)?;
-    let (s, dropped) = library::save(&name, &description, &config, replace)?;
+    let (s, dropped) = library::save(&name, description.as_deref().unwrap_or_default(), &config, replace)?;
     println!("Saved '{}' to {}", s.name(), s.path.display());
     say_dropped(&dropped);
     println!("Run it with: qsmxt run <bids_dir> --pipeline {}", s.slug);
