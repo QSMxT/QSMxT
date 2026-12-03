@@ -672,6 +672,15 @@ export class DatasetView implements View {
     this.host.onSelect?.(this.selection);
   }
 
+  /** The rows again (their extra columns changed). */
+  refresh(): void {
+    clearTimeout(this.refreshTimer);
+    this.refreshTimer = setTimeout(() => this.refill?.(), 150);
+  }
+
+  private refreshTimer: ReturnType<typeof setTimeout> | undefined;
+  private refill: (() => void) | undefined;
+
   /** No row selected. */
   clearSelection(): void {
     this.chosen.clear();
@@ -831,6 +840,7 @@ export class DatasetView implements View {
       this.filter = search.value;
       fill();
     });
+    this.refill = fill;
     fill();
     table.append(thead, tbody);
     wrap.append(table);

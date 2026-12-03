@@ -194,7 +194,6 @@ export class Guide {
       return [
         ["Create BIDS dataset…", "", () => h.createBids("dicom", [abs], target)],
         ["Convert to BIDS (as QSMxT classifies it)", "", () => void h.command(convert(abs, target))],
-        ["Convert and run QSM (fast · RTS)", "", () => void this.convertAndRun(abs, target)],
       ];
     }
     return [
@@ -293,12 +292,6 @@ export class Guide {
   /** The BIDS datasets ready for QSM. */
   readyDatasets(): string[] {
     return [...this.host.recogniser.found.values()].filter((f) => f.kind === "bids" && f.status === "done").map((f) => f.path);
-  }
-
-  private async convertAndRun(dicom: string, target: string): Promise<void> {
-    const code = await this.host.command(convert(dicom, target));
-    if (code !== 0) return;
-    await this.host.command(runQsm(target, PRESETS[0][1]));
   }
 
   private async init(dir: string): Promise<void> {

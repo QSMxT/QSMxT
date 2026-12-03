@@ -28,6 +28,18 @@ pub fn page_command() -> Option<Vec<u8>> {
     None
 }
 
+/// Waits up to `timeout` for a message from the page (natively; elsewhere it does not wait):
+/// true when one is queued. The TUI waits on its keys and on this in turn, so a page message is
+/// handled at once rather than after the keyboard's wait.
+pub fn page_wait(timeout: std::time::Duration) -> bool {
+    #[cfg(unix)]
+    if let Some(link) = native::link() {
+        return link.wait(timeout);
+    }
+    let _ = timeout;
+    false
+}
+
 /// Hand the page an event (a JSON object with `event`), whether or not a run is going.
 pub fn send_event(json: &str) {
     #[cfg(target_os = "wasi")]
@@ -49,11 +61,25 @@ mod native {
         /// Lines for the page, written by a thread of their own: the TUI never waits on the page.
         writer: Mutex<std::sync::mpsc::Sender<String>>,
         queue: Mutex<Receiver<Vec<u8>>>,
+        /// A message taken off the queue by [`Link::wait`], not yet handled.
+        held: Mutex<Option<Vec<u8>>>,
     }
 
     impl Link {
         pub(super) fn next(&self) -> Option<Vec<u8>> {
+            if let Some(m) = self.held.lock().ok()?.take() {
+                return Some(m);
+            }
             self.queue.lock().ok()?.try_recv().ok()
+        }
+
+        pub(super) fn wait(&self, timeout: std::time::Duration) -> bool {
+            let Ok(mut held) = self.held.lock() else { return false };
+            if held.is_some() {
+                return true;
+            }
+            *held = self.queue.lock().ok().and_then(|q| q.recv_timeout(timeout).ok());
+            held.is_some()
         }
 
         pub(super) fn send(&self, json: &str) {
@@ -89,7 +115,7 @@ mod native {
                     }
                 }
             }).ok()?;
-            Some(Link { writer: Mutex::new(out_tx), queue: Mutex::new(rx) })
+            Some(Link { writer: Mutex::new(out_tx), queue: Mutex::new(rx), held: Mutex::new(None) })
         }).as_ref()
     }
 }

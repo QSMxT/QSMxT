@@ -669,6 +669,11 @@ pub(crate) struct PageLink {
 }
 
 impl PageLink {
+    /// Whether this TUI is linked to a page (and has not stopped listening to it).
+    pub(crate) fn linked(&self) -> bool {
+        !self.off && qsmxt_io::page::linked()
+    }
+
     /// Apply the messages the page has queued since the last pass.
     pub(crate) fn poll(&mut self, app: &mut App) {
         while !self.off {

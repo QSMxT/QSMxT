@@ -8,7 +8,7 @@ import { DatasetView } from "./datasetview.ts";
 import { readStats } from "./analysis.ts";
 import { peakBytes, readResources } from "./resources.ts";
 import type { NativeSlice } from "./native.ts";
-import type { Plane } from "./nifti.ts";
+import { readNifti, type Plane } from "./nifti.ts";
 import { AnalysisPanel } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
 import { cachedStep } from "./results.ts";
@@ -139,6 +139,8 @@ export interface RunViewHost {
   report?(bids: string): import("./recognise.ts").ValidateReport | undefined;
   /** A tile's slice cut elsewhere (qsmxt web): the grid reads no volumes. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
+  /** An image's mean within a mask, worked out elsewhere (qsmxt web); else read here. */
+  meanIn?(path: string, mask: string): Promise<number | undefined>;
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
@@ -1109,6 +1111,30 @@ export class RunView implements View {
 
   /** The Table tab: every run's acquisition (datasetview.ts) and, from these results, its status,
    * time, peak memory and mean χ over its structures. */
+  private meanQueue: Promise<void> = Promise.resolve();
+
+  /** An image's mean within a mask: on the server natively, else from the volumes read here. */
+  private async meanWithin(path: string, mask: string): Promise<number | undefined> {
+    let img, m;
+    try {
+      if (this.host.meanIn) return await this.host.meanIn(path, mask);
+      [img, m] = [readNifti(await this.host.vfs.load(path)), readNifti(await this.host.vfs.load(mask))];
+    } catch {
+      return undefined;
+    }
+    if (img.data.length !== m.data.length) return undefined;
+    let sum = 0;
+    let n = 0;
+    for (let i = 0; i < img.data.length; i++) {
+      const v = img.data[i];
+      if (m.data[i] > 0 && Number.isFinite(v)) {
+        sum += v;
+        n++;
+      }
+    }
+    return n ? sum / n : undefined;
+  }
+
   /** The runs the grid shows: those selected in the table, else every row it shows, in its order. */
   private gridRuns(): string[] {
     if (this.tableChosen.length) return this.tableChosen;
@@ -1178,7 +1204,7 @@ export class RunView implements View {
   private renderTable(): void {
     const report = this.host.report?.(this.state.bidsDir);
     const s = this.state;
-    const sig = `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}`;
+    const sig = `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}`;
     if (sig === this.tableSig && this.table) return;
     this.tableSig = sig;
     if (!report || s.runs.length < 2) {
@@ -1188,19 +1214,39 @@ export class RunView implements View {
       return;
     }
     this.dataBox.classList.remove("no-table");
-    const stats = readStats(this.host.vfs, s);
+    // Mean χ within the brain mask: the active pipeline's χ map and mask; the analysis table's
+    // whole-brain row when it has one, else worked out (on the server, or here once asked).
+    const active = this.activeState();
+    const stats = readStats(this.host.vfs, active);
+    const MEAN = "Mean χ in brain mask (ppm)";
     const numbers = new Map<string, Record<string, number>>();
+    const means = new Map<string, number | null>();
+    const meanOf = (run: string): number | undefined => {
+      const whole = stats.find((r) => r.run === run && r.map === "Chimap" && /^(whole[ _-]?)?brain( mask)?$/i.test(r.name) && Number.isFinite(r.mean));
+      if (whole) return whole.mean;
+      if (means.has(run)) return means.get(run) ?? undefined;
+      const chi = chiMap(active, run);
+      const mask = active.outputs.filter((o) => o.run === run && o.kind === "mask" && NIFTI.test(o.path)).find((o) => o.step === "mask");
+      if (!chi || !mask) return undefined;
+      means.set(run, null);
+      this.meanQueue = this.meanQueue.then(async () => {
+        const v = await this.meanWithin(chi.path, mask.path);
+        means.set(run, v ?? NaN);
+        numbers.delete(run);
+        this.table?.refresh();
+      }).catch(() => undefined);
+      return undefined;
+    };
     const values = (run: string): Record<string, string> => {
       if (!s.runs.includes(run)) return { Status: "" };
       const time = s.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
-      const peak = s.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, s.outputDir, run));
-      const chi = stats.filter((r) => r.run === run && r.map === "Chimap" && Number.isFinite(r.mean) && r.n_valid > 0);
-      const n = chi.reduce((a, r) => a + r.n_valid, 0);
-      const mean = n ? chi.reduce((a, r) => a + r.mean * r.n_valid, 0) / n : NaN;
-      numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN, "Mean χ (ppm)": mean });
+      const peak = s.peaks?.[run] ?? peakBytes(readResources(this.host.vfs, active.outputDir, run));
+      const mean = meanOf(run);
+      const pending = means.has(run) && means.get(run) === null;
+      numbers.set(run, { "Run time": time, "Peak memory": peak ?? NaN, [MEAN]: mean ?? NaN });
       return {
         Status: runStatus(s, run), "Run time": time ? seconds(time) : "", "Peak memory": peak ? `${(peak / 1e9).toFixed(2)} GB` : "",
-        "Mean χ (ppm)": Number.isFinite(mean) ? mean.toFixed(4) : "",
+        [MEAN]: mean !== undefined && Number.isFinite(mean) ? mean.toFixed(4) : pending ? "…" : "",
       };
     };
     const refresh = () => {
@@ -1217,7 +1263,7 @@ export class RunView implements View {
     this.table = new DatasetView({
       vfs: this.host.vfs, viewResults: () => {}, openFile: (path) => this.host.openFile(path),
       extra: {
-        columns: ["Status", "Run time", "Peak memory", "Mean χ (ppm)"], values,
+        columns: ["Status", "Run time", "Peak memory", MEAN], values,
         sortKey: (run, c) => {
           if (!numbers.has(run)) values(run);
           return numbers.get(run)?.[c];

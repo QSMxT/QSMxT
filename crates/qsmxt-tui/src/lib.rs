@@ -174,6 +174,23 @@ enum Left {
     Run,
 }
 
+/// Waits up to 100 ms for a key or mouse event (true) or, linked to a page, a page message (false).
+fn wait_for_input(linked: bool) -> io::Result<bool> {
+    if !linked {
+        return crossterm::event::poll(std::time::Duration::from_millis(100));
+    }
+    let step = std::time::Duration::from_millis(5);
+    for _ in 0..10 {
+        if crossterm::event::poll(step)? {
+            return Ok(true);
+        }
+        if qsmxt_io::page::page_wait(step) {
+            return Ok(false);
+        }
+    }
+    Ok(false)
+}
+
 /// Draw the form and handle events until it is quit, main is to be built or a run started.
 fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App, page: &mut browser::PageLink) -> io::Result<Left> {
     loop {
@@ -192,8 +209,9 @@ fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut A
         })?;
         page.sync(app);
 
-        // Use poll with timeout so the UI refreshes during background scans
-        if crossterm::event::poll(std::time::Duration::from_millis(100))? {
+        // Use poll with timeout so the UI refreshes during background scans; linked to a page
+        // (qsmxt web), its messages are waited on too, in turns, so one is handled at once.
+        if wait_for_input(cfg!(unix) && page.linked())? {
             let event = crossterm::event::read()?;
             if let crossterm::event::Event::Mouse(ev) = event {
                 app.handle_mouse(ev);

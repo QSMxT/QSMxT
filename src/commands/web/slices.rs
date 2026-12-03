@@ -277,3 +277,39 @@ pub(super) async fn slice(State(s): State<Shared>, Query(q): Query<SliceQuery>) 
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
     }
 }
+
+#[derive(serde::Deserialize)]
+pub(super) struct MeanQuery {
+    path: String,
+    mask: String,
+}
+
+/// `GET /api/mean?path=…&mask=…`: an image's mean within a mask (its voxels above zero, finite
+/// values only), as JSON `{ "mean": …, "n": … }` (the results table's mean χ within the brain
+/// mask). Both volumes are read once and kept, as slices' are.
+pub(super) async fn mean(State(s): State<Shared>, Query(q): Query<MeanQuery>) -> Response {
+    let check = |page: &str| -> Result<std::path::PathBuf, (StatusCode, String)> {
+        let p = s.native(page).map_err(|e| (StatusCode::FORBIDDEN, e))?;
+        s.policy.readable(page, false).map_err(|e| (StatusCode::FORBIDDEN, e.to_string()))?;
+        Ok(p)
+    };
+    let (image, mask) = match (check(&q.path), check(&q.mask)) {
+        (Ok(i), Ok(m)) => (i, m),
+        (Err(e), _) | (_, Err(e)) => return e.into_response(),
+    };
+    s.policy.record("page", "mean", &q.path, "");
+    let result = tokio::task::spawn_blocking(move || -> Result<Value, String> {
+        let (vol, _) = volume(&image)?;
+        let (m, _) = volume(&mask)?;
+        if m.dims != vol.dims {
+            return Err("the mask's grid differs from the image's".into());
+        }
+        let (sum, n) = vol.data.iter().zip(&m.data).filter(|(v, w)| **w > 0.0 && v.is_finite()).fold((0f64, 0usize), |(s, n), (v, _)| (s + f64::from(*v), n + 1));
+        Ok(json!({ "mean": if n > 0 { sum / n as f64 } else { f64::NAN }, "n": n }))
+    }).await;
+    match result {
+        Ok(Ok(v)) => axum::Json(v).into_response(),
+        Ok(Err(e)) => (StatusCode::UNPROCESSABLE_ENTITY, e).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, e.to_string()).into_response(),
+    }
+}
