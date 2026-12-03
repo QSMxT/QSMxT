@@ -23,6 +23,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt pipelines`](#qsmxt-pipelines) | List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs |
 | [`qsmxt variants`](#qsmxt-variants) | List, keep and remove a dataset's named variants (`qsmxt run --variant <name>`) |
 | [`qsmxt sweep`](#qsmxt-sweep) | Sweeps: `qsmxt sweep init` prints a sweep file to start from (`qsmxt run --sweep-file`) |
+| [`qsmxt compare`](#qsmxt-compare) | Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
 | [`qsmxt slurm`](#qsmxt-slurm) | Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job |
@@ -773,6 +774,26 @@ qsmxt sweep init [OPTIONS]
 | `-o, --output <OUTPUT>` | Write it to this file instead of printing it (an existing file is refused) |
 
 <!-- generated:cli-sweep-subcommands end -->
+
+## `qsmxt compare`
+
+<!-- generated:cli-compare start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map
+
+```sh
+qsmxt compare [OPTIONS] <DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--variants <VARIANTS>` | Compare these variants, comma-separated, by name (if omitted: every variant, or the sweep's) |
+| `--sweep <NAME>` | Compare the variants this sweep made, into its folder (if omitted: into qsmxt-variants/compare/) |
+
+<!-- generated:cli-compare end -->
+
+How to read what it writes is in [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/).
 
 ## `qsmxt validate`
 
