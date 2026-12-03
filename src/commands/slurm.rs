@@ -100,8 +100,8 @@ fn sweep_jobs(
     println!("Sweep '{}': {} variant(s) × {} run(s) as {} job(s) ({shared} of steps the variants share) and {} aggregation job(s), \
               in each variant's slurm/ folder", planned.name, configs.len(), runs.len(), segments.len(), configs.len());
     if submit {
-        let (ids, aggs) = qsmxt_io::executor::slurm_sweep::submit_sweep(&segments, &jobs)?;
-        println!("Submitted {} job(s): {}; aggregation jobs {}", ids.len(), ids.join(" "), aggs.join(" "));
+        let (ids, aggs, compare) = qsmxt_io::executor::slurm_sweep::submit_sweep(&segments, &jobs)?;
+        println!("Submitted {} job(s): {}; aggregation jobs {}; comparison {compare}", ids.len(), ids.join(" "), aggs.join(" "));
     } else {
         println!("Submit them all with:\n  bash {}", jobs.submit_script.display());
     }

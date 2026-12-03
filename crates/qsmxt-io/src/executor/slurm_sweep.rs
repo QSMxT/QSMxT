@@ -19,6 +19,8 @@ pub struct SweepJobs {
     pub segment_scripts: Vec<PathBuf>,
     /// Each variant's aggregation job, in the variants' order.
     pub aggregate_scripts: Vec<PathBuf>,
+    /// `qsmxt compare --sweep` once every aggregation has finished, into the sweep's folder.
+    pub compare_script: PathBuf,
     /// Submits them all, with their dependencies.
     pub submit_script: PathBuf,
 }
@@ -109,29 +111,41 @@ pub fn generate_sweep_slurm(
     }
     for (k, script) in aggregate_scripts.iter().enumerate() {
         let deps: Vec<String> = segments.iter().enumerate().filter(|(_, s)| s.is_leaf() && s.variant == k).map(|(i, _)| format!("$s{i}")).collect();
-        submit.push_str(&format!("sbatch --parsable --dependency=afterok:{} {} >/dev/null\n", deps.join(":"), q(script)));
+        submit.push_str(&format!("a{k}=$(sbatch --parsable --dependency=afterok:{} {} | cut -d';' -f1)\n", deps.join(":"), q(script)));
     }
-    submit.push_str(&format!("echo \"Submitted {} segment job(s) and {} aggregation job(s)\"\n", segments.len(), variants.len()));
+    // The comparison runs once every aggregation has ended, whether or not each succeeded: it
+    // compares what there is.
     fs_err::create_dir_all(dir)?;
+    let name = dir.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let compare_script = dir.join("qsmxt_compare.sh");
+    fs_err::write(&compare_script, format!(
+        "{header}exec {bin} compare {out} --sweep {name}\n",
+        header = sbatch_header("qsmxt_compare", dir, opts, 2), bin = q(&qsmxt_bin), out = q(output_dir), name = shell_quote(&name),
+    ))?;
+    let aggs: Vec<String> = (0..aggregate_scripts.len()).map(|k| format!("$a{k}")).collect();
+    submit.push_str(&format!("sbatch --parsable --dependency=afterany:{} {} >/dev/null\n", aggs.join(":"), q(&compare_script)));
+    submit.push_str(&format!("echo \"Submitted {} segment job(s), {} aggregation job(s) and the comparison\"\n", segments.len(), variants.len()));
     let submit_script = dir.join("submit.sh");
     fs_err::write(&submit_script, submit)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        for p in segment_scripts.iter().chain(&aggregate_scripts).chain([&submit_script]) {
+        for p in segment_scripts.iter().chain(&aggregate_scripts).chain([&compare_script, &submit_script]) {
             let _ = fs_err::set_permissions(p, std::fs::Permissions::from_mode(0o755));
         }
     }
-    Ok(SweepJobs { segment_scripts, aggregate_scripts, submit_script })
+    Ok(SweepJobs { segment_scripts, aggregate_scripts, compare_script, submit_script })
 }
 
-/// Submit a sweep's jobs as its `submit.sh` does. Returns the segment job ids and each variant's
-/// aggregation job id.
-pub fn submit_sweep(segments: &[Segment], jobs: &SweepJobs) -> crate::Result<(Vec<String>, Vec<String>)> {
+/// The job ids [`submit_sweep`] got: the segments', each variant's aggregation and the comparison.
+pub type Submitted = (Vec<String>, Vec<String>, String);
+
+/// Submit a sweep's jobs as its `submit.sh` does.
+pub fn submit_sweep(segments: &[Segment], jobs: &SweepJobs) -> crate::Result<Submitted> {
     submit_sweep_with(std::ffi::OsStr::new("sbatch"), segments, jobs)
 }
 
-fn submit_sweep_with(bin: &std::ffi::OsStr, segments: &[Segment], jobs: &SweepJobs) -> crate::Result<(Vec<String>, Vec<String>)> {
+fn submit_sweep_with(bin: &std::ffi::OsStr, segments: &[Segment], jobs: &SweepJobs) -> crate::Result<Submitted> {
     let mut ids: Vec<String> = Vec::new();
     for (seg, script) in segments.iter().zip(&jobs.segment_scripts) {
         let dep: Vec<String> = seg.parent.map(|p| vec![format!("--dependency=afterok:{}", ids[p])]).unwrap_or_default();
@@ -142,7 +156,8 @@ fn submit_sweep_with(bin: &std::ffi::OsStr, segments: &[Segment], jobs: &SweepJo
         let deps: Vec<&str> = segments.iter().zip(&ids).filter(|(s, _)| s.is_leaf() && s.variant == k).map(|(_, id)| id.as_str()).collect();
         aggs.push(sbatch(bin, &[format!("--dependency=afterok:{}", deps.join(":"))], script)?);
     }
-    Ok((ids, aggs))
+    let compare = sbatch(bin, &[format!("--dependency=afterany:{}", aggs.join(":"))], &jobs.compare_script)?;
+    Ok((ids, aggs, compare))
 }
 
 #[cfg(test)]
@@ -174,5 +189,8 @@ mod tests {
         assert!(submit.contains("s2=$(sbatch --parsable --dependency=afterok:$s0 "), "{submit}");
         assert!(submit.contains("--dependency=afterok:$s1 ") && submit.contains("--dependency=afterok:$s2 "), "{submit}");
         assert_eq!(jobs.aggregate_scripts.len(), 2);
+        assert!(submit.contains("--dependency=afterany:$a0:$a1 "), "the comparison after every aggregation: {submit}");
+        let compare = fs_err::read_to_string(&jobs.compare_script).unwrap();
+        assert!(compare.contains(" compare ") && compare.contains("--sweep 'sweep'"), "{compare}");
     }
 }
