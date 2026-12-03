@@ -11,6 +11,8 @@ It is TOML:
 name = "inv"                     # the sweep's name: variants are inv.<...>, files in sweeps/inv/
 base = "My pipeline"             # optional: a saved pipeline, a built-in id, or a file
 mode = "product"                 # the only mode: every combination of the axes
+skip_invalid = false             # true: drop the variants the data can't run, listed
+max_variants = 32                # the most variants the sweep may have
 
 [axes]
 "bf-algorithm" = ["vsharp", "pdf"]
@@ -28,10 +30,10 @@ pipeline = "medi-toolbox"
 [[exclude]]                      # leave out every combination matching all of these
 "bf-algorithm" = "pdf"
 "qsm-algorithm" = "ilsqr"
-
-skip_invalid = false             # true: drop the variants the data can't run, listed
-max_variants = 32                # the most variants the sweep may have
 ```
+
+Keys of the sweep itself come before the first `[table]` line: in TOML, a key after a table's
+line belongs to that table.
 
 This example gives `2 × (1 + 1 + 3) − 1 + 1 = 10` variants, such as
 `inv.bf-pdf_qsm-tv_tv-lambda-0.002`.
