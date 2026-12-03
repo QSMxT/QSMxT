@@ -13,6 +13,8 @@ build = "../../build.rs"
 # Pinned once, in the root Cargo.toml's [workspace.dependencies].
 qsm-core = { workspace = true, features = ["parallel"] }
 qsmxt-engine = { path = "../qsmxt-engine" }
+# The page protocol's types: the events and status files this crate writes.
+qsmxt-protocol = { path = "../qsmxt-protocol" }
 serde.workspace = true
 serde_json.workspace = true
 rayon = "1"

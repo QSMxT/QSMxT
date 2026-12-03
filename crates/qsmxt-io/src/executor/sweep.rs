@@ -59,9 +59,9 @@ pub fn execute_sweep(runs: &[QsmRun], variants: &[VariantRun], exec: &ExecutionC
         if seg.is_leaf() {
             super::local::after_run(run, v.config, &v.output, exec, &result, t0.elapsed(), &name);
             // This run of this variant has ended (as a plain run's `run_done`, with its folder).
-            crate::events::emit("run_done", serde_json::json!({
-                "run": run.key.to_string(), "ok": result.is_ok(), "error": result.as_ref().err().map(|e| e.to_string()),
-                "seconds": t0.elapsed().as_secs_f64(), "output_dir": crate::events::absolute(&v.output.output_dir),
+            crate::events::emit(crate::events::RunEvent::RunDone(crate::events::RunDone {
+                run: run.key.to_string(), ok: result.is_ok(), error: result.as_ref().err().map(|e| e.to_string()),
+                seconds: t0.elapsed().as_secs_f64(), output_dir: crate::events::absolute(&v.output.output_dir),
             }));
         } else if let Err(e) = &result {
             log::error!("{name}: the shared steps failed - {e}");

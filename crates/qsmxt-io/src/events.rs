@@ -1,51 +1,33 @@
 //! `qsmxt run`'s events: what a run is doing, as JSON lines a front end or script can follow
 //! while it runs (`qsmxt run --events <file>`). The browser build also hands each one to the page
-//! as it happens (`qsmxt-browser-host`), so the page can follow a run however it was started
-//! (the command line or the TUI).
+//! as it happens (`qsmxt-browser-host`), and so does a process `qsmxt web` started (its page
+//! link), so the page can follow a run however it was started.
 //!
-//! One JSON object per line, each with `event` (its type) and `time` (seconds since the run
-//! started):
-//!
-//! - `run_plan` (a dry run with `--events` only): `bids_dir`, `output_dir`, `derivatives_dir`,
-//!   `runs` (`key`, `memory_bytes`), `memory_limit_bytes`, `config_toml`, and the flags a run of
-//!   one run each (`--include <key> --no-dataset-steps`) and `qsmxt aggregate` need: `num_echoes`,
-//!   `force`, `debug`, `clean_intermediates`, `source_dicom`, `dicom_outputs`, `accepts`.
-//! - `run_started`: `bids_dir`, `output_dir`, `runs` (keys), `subjects`, `memory_bytes` (each
-//!   run's estimated peak, by run), `plans` (each run's steps to come, by run: `step`, `label`,
-//!   `only_when` for a step the scan's header decides).
-//! - `step_started`: `run`, `step`, `label`, `algorithm`, `what` (the status line).
-//! - `step_cached`: `run`, `step`, `label` (done in an earlier invocation with the same settings).
-//! - `step_finished`: `run`, `step`, `label`, `seconds`.
-//!
-//! `step_*`, `output` and `run_done` also carry `output_dir`, the results folder the run writes,
-//! so a sweep's variants (one process, several folders) can be told apart.
-//!
-//! A sweep (`qsmxt run --sweep…`) is one `run_started` … `run_finished` too: `output_dir` is the
-//! variants' container, `sweep` names it and lists its `variants` (`slug`, `name`, `output_dir`, `plans`),
-//! and each variant's run ends with its own `run_done`.
-//!
-//! A step's `label` is its stage's name ([`qsmxt_engine::plan::Stage::label`]), the same in every
-//! event and in the run record.
-//! - `output`: `run`, `step`, `path` (absolute), `kind` (`chi`, `field`, `magnitude`, `phase`,
-//!   `relaxometry`, `mask`, `segmentation`, `swi`, `table`, `report`), `label`, `units`,
-//!   `published` (among the run's outputs rather than an intermediate).
-//! - `warning`, `error`: `message`, `target`.
-//! - `run_done`: `run`, `ok`, `seconds`, `error` (when it failed): one run of several has ended.
-//! - `run_finished`: `ok`, `seconds`, `runs` (keys, as in `run_started`), `output_dir`, `methods`
-//!   (the dataset's methods text, when written), `error` (when it failed).
+//! The events are [`qsmxt_protocol::RunEvent`]s, each in a [`RunEventEnvelope`] with the
+//! invocation's `run_id`, `time` (seconds since it started) and `folder` (its results folder);
+//! `crates/qsmxt-protocol/PROTOCOL.md` §4 lists every field. Paths are absolute in the file;
+//! sent to a page whose root this process was told (`QSMXT_DATA_ROOT`), they are relative to it.
 //!
 //! The events are emitted where every run goes through, not by each algorithm: the run's
 //! observer (steps), its file store (outputs), the logger (warnings, errors) and `qsmxt run`
-//! itself (start and finish).
+//! itself (start and finish). Every event also updates the run's status files
+//! ([`crate::status`]), whether or not anything receives the events.
 
 use std::io::Write;
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::Instant;
 
+pub use qsmxt_protocol::events::*;
+pub use qsmxt_protocol::{RunEvent, RunEventEnvelope};
+
 struct Sink {
     file: Option<fs_err::File>,
     started: Instant,
+    run_id: String,
+    folder: Option<String>,
+    /// The page's root (`QSMXT_DATA_ROOT`): paths sent to the page are made relative to it.
+    data_root: Option<String>,
 }
 
 static SINK: Mutex<Option<Sink>> = Mutex::new(None);
@@ -54,9 +36,22 @@ fn sink() -> std::sync::MutexGuard<'static, Option<Sink>> {
     SINK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Start the events for this process: written to `file` when given (created, or emptied), and,
-/// in the browser build, always sent to the page. Without a call, nothing is emitted natively.
-pub fn start(file: Option<&Path>) -> crate::Result<()> {
+/// This invocation's id: `given` (`--run-id`), else `QSMXT_RUN_ID`, else `<epoch seconds>-<pid>`.
+pub fn make_run_id(given: Option<&str>) -> String {
+    if let Some(id) = given.filter(|s| !s.trim().is_empty()) {
+        return id.trim().to_string();
+    }
+    if let Some(id) = std::env::var("QSMXT_RUN_ID").ok().filter(|s| !s.trim().is_empty()) {
+        return id.trim().to_string();
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    format!("{secs}-{}", std::process::id())
+}
+
+/// Start the events for this invocation, `run_id` ([`make_run_id`]): written to `file` when given
+/// (created, or emptied), sent to the page when this process has one, and kept in the status
+/// files ([`crate::status`]). Without a call, nothing is emitted.
+pub fn start(file: Option<&Path>, run_id: String) -> crate::Result<()> {
     let file = match file {
         Some(path) => {
             if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
@@ -66,8 +61,21 @@ pub fn start(file: Option<&Path>) -> crate::Result<()> {
         }
         None => None,
     };
-    *sink() = Some(Sink { file, started: Instant::now() });
+    let data_root = std::env::var("QSMXT_DATA_ROOT").ok().filter(|r| !r.is_empty());
+    *sink() = Some(Sink { file, started: Instant::now(), run_id, folder: None, data_root });
     Ok(())
+}
+
+/// This invocation's id, once [`start`]ed.
+pub fn run_id() -> Option<String> {
+    sink().as_ref().map(|s| s.run_id.clone())
+}
+
+/// The invocation's results folder (a sweep's: the variants' container), on every event from now.
+pub fn set_folder(folder: &Path) {
+    if let Some(s) = sink().as_mut() {
+        s.folder = Some(absolute(folder));
+    }
 }
 
 /// Whether anything receives events: a file, or the page.
@@ -78,32 +86,87 @@ pub fn enabled() -> bool {
     }
 }
 
-/// Emit an event of type `event` with `fields` (a JSON object).
-pub fn emit(event: &str, fields: serde_json::Value) {
+/// Emit `event`: to the status files, the events file and the page.
+pub fn emit(event: RunEvent) {
     let mut guard = sink();
     let Some(sink) = guard.as_mut() else { return };
+    // Seconds since the start, to the millisecond.
+    let time = (sink.started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0;
+    let envelope = RunEventEnvelope { run_id: sink.run_id.clone(), time, folder: sink.folder.clone(), event };
+    crate::status::observe(&envelope);
     let page = crate::page::linked();
     if sink.file.is_none() && !page {
         return;
     }
-    let mut object = serde_json::Map::new();
-    object.insert("event".into(), event.into());
-    if let serde_json::Value::Object(rest) = fields {
-        object.extend(rest);
-    }
-    // Seconds since the start, to the millisecond.
-    object.insert("time".into(), serde_json::json!((sink.started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0));
-    let line = serde_json::Value::Object(object).to_string();
     if let Some(file) = sink.file.as_mut() {
-        let _ = writeln!(file, "{line}");
-        let _ = file.flush();
+        if let Ok(line) = serde_json::to_string(&envelope) {
+            let _ = writeln!(file, "{line}");
+            let _ = file.flush();
+        }
     }
     if page {
-        crate::page::send_event(&line);
+        let mut for_page = envelope;
+        if let Some(root) = &sink.data_root {
+            for_page.map_paths(&|p| qsmxt_protocol::DataPath::under(root, p).map_or_else(|| p.to_string(), |d| d.to_string()));
+        }
+        if let Ok(line) = serde_json::to_string(&for_page) {
+            crate::page::send_event(&line);
+        }
     }
+}
+
+/// A warning or error from the log, as an event.
+pub fn log(level: log::Level, message: String, target: &str) {
+    let e = LogEvent { message, target: target.to_string() };
+    emit(if level == log::Level::Error { RunEvent::Error(e) } else { RunEvent::Warning(e) });
 }
 
 /// `path` made absolute against the working directory, for an event.
 pub fn absolute(path: &Path) -> String {
     std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf()).display().to_string()
+}
+
+/// A step's short names ([`qsmxt_engine::plan::Stage::short`]); a step QSMxT has no stage for
+/// gets its label's first word.
+pub fn step_short(step: &str, label: &str) -> StepShort {
+    match qsmxt_engine::plan::Stage::from_name(step) {
+        Some(s) => {
+            let (name, abbrev) = s.short();
+            StepShort { name, abbrev }
+        }
+        None => StepShort {
+            name: label.split_whitespace().next().unwrap_or(step).to_string(),
+            abbrev: label.chars().take(3).collect(),
+        },
+    }
+}
+
+/// A step's label as the run record and the plan give it ([`qsmxt_engine::plan::Stage::label`]).
+pub fn step_label(step: &str) -> String {
+    qsmxt_engine::plan::Stage::from_name(step).map_or_else(|| step.to_string(), |s| s.label())
+}
+
+/// An item written by a run, as an output event and the results describe it.
+pub fn output_info(path: &Path, step: Option<&str>, meta: &qsmxt_engine::items::ItemMeta) -> OutputInfo {
+    OutputInfo {
+        path: absolute(path), step: step.map(str::to_string), kind: kind_of(meta.kind), label: meta.label.clone(),
+        units: meta.units.map(str::to_string), published: meta.published, echo: meta.echo.map(|e| e as u32),
+    }
+}
+
+/// The protocol's name of an item's kind.
+pub fn kind_of(kind: qsmxt_engine::items::ItemKind) -> OutputKind {
+    use qsmxt_engine::items::ItemKind as K;
+    match kind {
+        K::Chi => OutputKind::Chi,
+        K::Field => OutputKind::Field,
+        K::Magnitude => OutputKind::Magnitude,
+        K::Phase => OutputKind::Phase,
+        K::Relaxometry => OutputKind::Relaxometry,
+        K::Mask => OutputKind::Mask,
+        K::Segmentation => OutputKind::Segmentation,
+        K::Swi => OutputKind::Swi,
+        K::Table => OutputKind::Table,
+        K::Report => OutputKind::Report,
+    }
 }

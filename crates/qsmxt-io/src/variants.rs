@@ -165,6 +165,29 @@ pub fn conflict(base: &Path, variant: &Variant, config: &PipelineConfig) -> Opti
     (record.config_hash != qsmxt_engine::cache::config_hash(config)).then(|| differences_listed(&dir, config))
 }
 
+/// Why `variant` under `base` cannot take results made with `config` (what [`check`] refuses),
+/// as a code a front end acts on: every setting that differs, and the name "Keep both" would
+/// use. `None` when it can.
+pub fn refusal(base: &Path, variant: &Variant, config: &PipelineConfig) -> Option<qsmxt_protocol::ApiError> {
+    let dir = variant.dir(base);
+    let record = read(&dir)?;
+    if record.config_hash == qsmxt_engine::cache::config_hash(config) {
+        return None;
+    }
+    let differences = crate::pipeline::config::load_config(&dir.join("pipeline_config.toml")).map(|old| {
+        qsmxt_engine::saved_pipeline::differences(&old, config).into_iter()
+            .map(|d| qsmxt_protocol::SettingDiff { path: d.path.into(), label: d.label.into(), from: d.from, to: d.to }).collect()
+    }).unwrap_or_default();
+    let free = next_free(base, &record.name).ok()?;
+    Some(qsmxt_protocol::ApiError::new(
+        qsmxt_protocol::ErrorKind::VariantSettingsDiffer {
+            slug: variant.slug.clone(), name: record.name.clone(), differences,
+            next_free: qsmxt_protocol::error::VariantName { slug: free.slug, name: free.name },
+        },
+        format!("Variant '{}' holds results made with other settings{}", variant.slug, what_differs(&dir, config)),
+    ))
+}
+
 /// The first of "`name` (2)", "`name` (3)", … that names no variant under `base` yet.
 pub fn next_free(base: &Path, name: &str) -> crate::Result<Variant> {
     for n in 2.. {
@@ -312,7 +335,7 @@ fn rewrite_prefix(value: &mut serde_json::Value, from: &Path, to: &Path) {
 }
 
 /// The `.pipeline_state.json` files under `dir`.
-fn state_files(dir: &Path) -> Vec<PathBuf> {
+pub fn state_files(dir: &Path) -> Vec<PathBuf> {
     let pattern = format!("{}/workflow/**/.pipeline_state.json", glob::Pattern::escape(&dir.display().to_string()));
     glob::glob(&pattern).map(|g| g.filter_map(|p| p.ok()).collect()).unwrap_or_default()
 }

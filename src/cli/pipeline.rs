@@ -230,6 +230,11 @@ pub struct RunArgs {
     #[arg(long, value_name = "FILE")]
     pub events: Option<PathBuf>,
 
+    /// The id this invocation's events and status files carry (default: `<epoch>-<pid>`); a
+    /// front end that starts the run names it
+    #[arg(long, value_name = "ID", hide = true)]
+    pub run_id: Option<String>,
+
     /// With --no-dataset-steps: stop each run after this step (a sweep's Slurm job of the steps
     /// its variants share)
     #[arg(long, value_name = "STEP", requires = "no_dataset_steps", hide = true)]

@@ -41,6 +41,21 @@ pub fn execute(args: NiftiConvertArgs) -> qsmxt_io::Result<()> {
     Ok(())
 }
 
+/// `nifti-convert --dry-run --json`'s plan, in-process: proposed from `inputs`, or `mapping`
+/// checked; `bids_dir` the dataset it would write.
+pub(crate) fn plan_json(inputs: &[std::path::PathBuf], bids_dir: &Path, mapping: Option<Mapping>) -> qsmxt_io::Result<serde_json::Value> {
+    let (mut mapping, ambiguous) = match mapping {
+        Some(m) => (m, Vec::new()),
+        None => {
+            let p = propose(inputs)?;
+            (p.mapping, p.ambiguous)
+        }
+    };
+    mapping.refresh();
+    let issues = check(&mapping);
+    Ok(dry_run_json(&mapping, bids_dir, &issues, &ambiguous))
+}
+
 /// `--echo-times`, `--field-strength` and `--b0-direction` over what the files or the mapping say.
 fn apply_flags(m: &mut Mapping, args: &NiftiConvertArgs) -> qsmxt_io::Result<()> {
     let user = || Source::new("user", Confidence::High);

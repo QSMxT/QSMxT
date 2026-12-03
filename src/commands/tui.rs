@@ -31,7 +31,7 @@ pub fn run_args(o: RunOptions) -> RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps, until: None, events: None,
+        exec, local, no_dataset_steps, until: None, events: None, run_id: None,
         variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
         sweep: sweep_args(sweep),
     }

@@ -114,6 +114,16 @@ pub fn execute(args: ValidateArgs) -> qsmxt_io::Result<()> {
     Ok(())
 }
 
+/// `qsmxt validate --json`'s report of `bids_dir`, in-process (`qsmxt web`, `qsmxt serve`).
+pub(crate) fn report_json(bids_dir: &Path) -> serde_json::Value {
+    let report = match discovery::discover_runs(bids_dir, &DiscoveryFilter::default()) {
+        Err(e) => DatasetReport::failed(bids_dir, e.to_string()),
+        Ok(runs) if runs.is_empty() => DatasetReport::failed(bids_dir, discovery::no_runs(bids_dir, &DiscoveryFilter::default()).to_string()),
+        Ok(runs) => DatasetReport::of(bids_dir, runs.iter().map(|run| RunReport::of(bids_dir, run)).collect()),
+    };
+    serde_json::to_value(report).unwrap_or_default()
+}
+
 fn print_json(report: &DatasetReport) {
     // Serialising plain data cannot fail.
     println!("{}", serde_json::to_string_pretty(report).unwrap_or_default());

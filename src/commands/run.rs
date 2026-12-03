@@ -92,10 +92,7 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
             }
             // Warnings and errors are also events (`qsmxt run --events`).
             if level <= log::Level::Warn {
-                let event = if level == log::Level::Error { "error" } else { "warning" };
-                qsmxt_io::events::emit(event, serde_json::json!({
-                    "message": record.args().to_string(), "target": record.target(),
-                }));
+                qsmxt_io::events::log(level, record.args().to_string(), record.target());
             }
             // Plain text to the log file
             log_line(&format!("[{level:5} {}] {}", record.target(), record.args()));
@@ -190,7 +187,7 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline, events } = args;
+    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline, events, run_id } = args;
     // Absolute, so the paths the run records hold from any working directory.
     let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
@@ -218,7 +215,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     // The events start with the log: a run refused before it starts still says so (a dry run's
     // too: a front end planning a run learns why it would be refused).
-    qsmxt_io::events::start(events.as_deref())?;
+    let run_id = qsmxt_io::events::make_run_id(run_id.as_deref());
+    qsmxt_io::events::start(events.as_deref(), run_id.clone())?;
+    // A run that computes keeps its results folders' status ([`qsmxt_io::status`]).
+    if !dry {
+        qsmxt_io::status::start(&run_id);
+    }
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -234,7 +236,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         match prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry) {
             Ok(p) => p,
             Err(e) => {
-                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], variant.as_ref());
+                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], variant.as_ref(), None);
                 return Err(e);
             }
         };
@@ -304,7 +306,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     };
     let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
     let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
-    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys, variant.as_ref());
+    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys, variant.as_ref(), None);
     result
 }
 
@@ -321,7 +323,7 @@ fn check_variant(
         qsmxt_io::variants::claim(base, v, config, replace).map(|_| ())
     };
     if let Err(e) = checked {
-        run_finished_event(&Err(e.to_string()), derivatives_dir, &[], variant);
+        run_finished_event(&Err(e.to_string()), derivatives_dir, &[], variant, qsmxt_io::variants::refusal(base, v, config));
         return Err(e);
     }
     if !dry {
