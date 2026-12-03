@@ -83,7 +83,9 @@ export class Shell {
   constructor(private readonly term: Terminal, private readonly vfs: Vfs, private readonly host: ShellHost) {
     term.onData((data) => this.input(data));
     term.onResize(({ cols, rows }) => {
-      if (this.running && this.isTui()) this.running.writeStdin(encoder.encode(`\x1b[8;${rows};${cols}t`));
+      // The browser build's TUI learns its size from a report on its stdin; a native one (qsmxt
+      // web) from its terminal, which is resized (native.ts): no report, which it would take as keys.
+      if (this.running && this.isTui() && !(this.running as { resizesItself?: boolean }).resizesItself) this.running.writeStdin(encoder.encode(`\x1b[8;${rows};${cols}t`));
     });
   }
 

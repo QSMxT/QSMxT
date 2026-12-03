@@ -29,6 +29,8 @@ export interface MaskPreviewHost {
   spawn: Spawn;
   /** Hands the running TUI a message; false when no TUI is running. */
   sendTui(message: TuiMessage): boolean;
+  /** A file just written, read from where it is (qsmxt web's server), not this page's copy. */
+  readFresh?(path: string): Promise<Uint8Array>;
   /** Opens (or focuses) the TUI on its Masking section. */
   editInTui(bidsDir: string | undefined): void;
   /** The BIDS datasets ready in /data, to offer while the TUI has none. */
@@ -522,9 +524,16 @@ export class MaskPreview implements View {
     }
     this.last = result;
     const vfs = this.host.vfs;
-    const mask = vfs.readFile(this.maskPath).slice();
-    if (result.image_changed && vfs.exists(this.imagePath)) {
-      await this.viewer.setImage(vfs.readFile(this.imagePath).slice(), mask);
+    // Natively the files come from the server: here once its change notice has (a moment).
+    const there = async (path: string) => {
+      for (let i = 0; i < 40 && !vfs.exists(path); i++) await new Promise((r) => setTimeout(r, 50));
+      return vfs.exists(path);
+    };
+    // (With qsmxt web, straight from the server: just written, they may not be here yet.)
+    const read = async (path: string) => (this.host.readFresh ? this.host.readFresh(path) : (await there(path), (await vfs.load(path)).slice()));
+    const mask = await read(this.maskPath);
+    if (result.image_changed && (this.host.readFresh || await there(this.imagePath))) {
+      await this.viewer.setImage(await read(this.imagePath), mask);
       this.imageShown = true;
     } else this.viewer.setMask(mask);
     // The mask edited by hand replaces the recipe's in the run when the TUI says to use it.

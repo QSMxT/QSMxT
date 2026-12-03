@@ -334,6 +334,8 @@ export interface NativeProcessOptions {
 
 /** A native `qsmxt` on the server, with `WasiProcess`'s surface. */
 export class NativeProcess {
+  /** Its terminal is resized on the server: no size reports on its stdin (shell.ts). */
+  readonly resizesItself = true;
   readonly exited: Promise<number>;
   readonly started = Date.now();
   private resolveExit!: (code: number) => void;

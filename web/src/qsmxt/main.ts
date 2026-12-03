@@ -1158,6 +1158,7 @@ function openMaskPreview(awaiting = false): MaskPreview {
     vfs, spawn: spawnQuiet,
     // Quietly: a preview's messages must not take the keyboard from the TUI.
     sendTui: (message) => shell.sendToTui(message),
+    readFresh: nativeLink ? (path) => nativeLink.read(path) : undefined,
     editInTui: (dir) => designMask(dir),
     datasets: () => guide.readyDatasets(),
     getExample: () => $<HTMLButtonElement>("#example").click(),

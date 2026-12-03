@@ -327,18 +327,29 @@ async fn session(s: Shared, socket: WebSocket) {
     while let Some(Ok(msg)) = inp.next().await {
         let Message::Text(text) = msg else { continue };
         let Ok(req) = serde_json::from_str::<Value>(&text) else { continue };
-        let id = req.get("id").cloned().unwrap_or(Value::Null);
-        let reply = match handle(&s, &req).await {
-            Ok(mut v) => {
-                if let Value::Object(o) = &mut v {
-                    o.insert("id".into(), id);
-                    o.insert("ok".into(), true.into());
+        // What a terminal and the TUI are sent stays in order and goes at once; everything else
+        // (listings, spawning, …) runs beside it, so a slow request never holds up a keystroke.
+        let quick = matches!(req.get("op").and_then(Value::as_str), Some("stdin" | "resize" | "page" | "kill"));
+        let (s2, tx2) = (s.clone(), reply_tx.clone());
+        let work = async move {
+            let id = req.get("id").cloned().unwrap_or(Value::Null);
+            let reply = match handle(&s2, &req).await {
+                Ok(mut v) => {
+                    if let Value::Object(o) = &mut v {
+                        o.insert("id".into(), id);
+                        o.insert("ok".into(), true.into());
+                    }
+                    v
                 }
-                v
-            }
-            Err(e) => json!({ "id": id, "error": e }),
+                Err(e) => json!({ "id": id, "error": e }),
+            };
+            let _ = tx2.send(reply.to_string());
         };
-        let _ = reply_tx.send(reply.to_string());
+        if quick {
+            work.await;
+        } else {
+            tokio::spawn(work);
+        }
     }
     sender.abort();
     // The last page gone: its TUI and shells end after a while unless a page comes back; runs
@@ -488,16 +499,27 @@ async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
             let mut lines = tokio::io::BufReader::new(r).lines();
             let writer = tokio::spawn(async move {
                 while let Some(line) = page_rx.recv().await {
-                    if w.write_all(format!("{line}\n").as_bytes()).await.is_err() {
+                    if let Err(e) = w.write_all(format!("{line}\n").as_bytes()).await {
+                        log::warn!("process {id}'s page link: {e}");
                         break;
                     }
                 }
             });
-            while let Ok(Some(line)) = lines.next_line().await {
-                if let Ok(event) = serde_json::from_str::<Value>(&line) {
-                    s.tell(json!({ "op": "event", "proc": id, "event": s.to_page(event) }));
+            loop {
+                match lines.next_line().await {
+                    Ok(Some(line)) => {
+                        if let Ok(event) = serde_json::from_str::<Value>(&line) {
+                            s.tell(json!({ "op": "event", "proc": id, "event": s.to_page(event) }));
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(e) => {
+                        log::warn!("process {id}'s page link: {e}");
+                        break;
+                    }
                 }
             }
+            log::debug!("process {id}'s page link closed");
             writer.abort();
         });
     }

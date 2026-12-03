@@ -68,6 +68,8 @@ mod native {
         LINK.get_or_init(|| {
             let path = std::env::var_os("QSMXT_PAGE").filter(|p| !p.is_empty())?;
             let stream = UnixStream::connect(path).ok()?;
+            // The link is this process's: processes it starts (scans, conversions) have none.
+            std::env::remove_var("QSMXT_PAGE");
             let reader = stream.try_clone().ok()?;
             let (tx, rx) = channel();
             std::thread::Builder::new().name("qsmxt-page".into()).spawn(move || {
