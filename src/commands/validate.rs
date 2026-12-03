@@ -5,6 +5,8 @@ use serde::Serialize;
 use qsmxt_io::bids::discovery::{self, DiscoveryFilter, QsmRun};
 use crate::cli::ValidateArgs;
 
+mod segmentation;
+
 /// Tool (derivatives subdirectory) names that provide a matching file for this run.
 fn deriv_tools_with(bids_dir: &Path, run: &QsmRun, suffix_glob: &str, skip_desc: bool) -> Vec<String> {
     let deriv = bids_dir.join("derivatives");
@@ -193,6 +195,8 @@ struct Capabilities {
     chisep_decompose: Capability,
     /// The R2'-based separations (chi-sep-ilsqr/medi, wavesep, hc-chisep).
     chisep_r2prime: Capability,
+    /// `--do-segmentation`: a supplied dseg, or SynthSeg on the magnitude ([`segmentation`]).
+    segmentation: Capability,
 }
 
 #[derive(Debug, Serialize)]
@@ -201,6 +205,7 @@ struct BringYourOwn {
     qsm: Vec<String>,
     r2: Vec<String>,
     r2prime: Vec<String>,
+    segmentation: Vec<String>,
 }
 
 #[derive(Debug, Serialize)]
@@ -283,6 +288,7 @@ impl RunReport {
             qsm: deriv_tools_with(bids_dir, run, "*_Chimap.nii*", true),
             r2: deriv_tools_with(bids_dir, run, "*_R2map.nii*", false),
             r2prime: deriv_tools_with(bids_dir, run, "*_R2primemap.nii*", false),
+            segmentation: deriv_tools_with(bids_dir, run, "*_dseg.nii*", false),
         };
 
         // Capability derivations: the same rules `qsmxt run` refuses requested outputs by.
@@ -313,6 +319,10 @@ impl RunReport {
             chisep_r2star_qsm: Capability::when(r2star_ok, &format!("R2* {}", arlo.as_deref().unwrap_or(""))),
             chisep_decompose: Capability::when(has_mag, "needs multi-echo magnitude"),
             chisep_r2prime,
+            segmentation: {
+                let seg = segmentation::segmentation(&facts, &config, &byo.segmentation, cfg!(feature = "dl"));
+                Capability { ok: seg.ok, how: seg.how, reason: seg.reason }
+            },
         };
 
         let mut problems = Vec::new();
@@ -392,6 +402,10 @@ fn print_run(run: &QsmRun, r: &RunReport) {
         println!("      R2 from the MESE:    no  — {why}");
     }
     println!("      SWI:                 {}", c.swi.text());
+    match (&c.segmentation.how, &c.segmentation.reason) {
+        (Some(how), _) => println!("      Segmentation:        yes ({how})"),
+        (None, why) => println!("      Segmentation:        no  — {}", why.as_deref().unwrap_or("")),
+    }
     println!("      Susceptibility source separation:");
     println!("        r2star-qsm (GRE):  {}", c.chisep_r2star_qsm.text());
     println!("        decompose  (GRE):  {}", c.chisep_decompose.text());
@@ -408,6 +422,7 @@ fn print_run(run: &QsmRun, r: &RunReport) {
     println!("      QSM:     {}", fmt_list(&b.qsm));
     println!("      R2 map:  {}", fmt_list(&b.r2));
     println!("      R2' map: {}", fmt_list(&b.r2prime));
+    println!("      segmentation: {}", fmt_list(&b.segmentation));
     println!();
 }
 

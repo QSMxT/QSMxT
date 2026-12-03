@@ -29,6 +29,7 @@ and which outputs your data can support. Run it before a long job:
       QSM reconstruction:  yes
       R2*/T2* mapping:     yes
       SWI:                 yes
+      Segmentation:        yes (SynthSeg v1 on the magnitude)
 ```
 
 ## Expected layout
