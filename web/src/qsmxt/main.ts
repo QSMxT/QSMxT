@@ -18,6 +18,7 @@ import { Guide, PRESETS, quote, runQsm } from "./guide.ts";
 import { Jobs } from "./jobs.ts";
 import { WasiProcess, type HostCalls, type ProcessOptions } from "./process.ts";
 import { NativeLink, NativeProcess, probeNative } from "./native.ts";
+import { pickFolder } from "./folderpicker.ts";
 import { MaskPreview } from "./mask/preview.ts";
 import type { Spawn } from "./mask/server.ts";
 import { DataStore, storageUse } from "./persist.ts";
@@ -2238,6 +2239,16 @@ async function start(): Promise<void> {
   else shell.execute("qsmxt tui");
 }
 
+/** Stops every QSMxT this page runs (the TUI, the terminal's command, jobs), for a folder switch. */
+async function stopEverything(): Promise<void> {
+  if (shell.busy) shell.stop();
+  for (const j of jobs.active) dock.close(j.id);
+  for (const id of dock.ids()) if (id.startsWith("shell:")) dock.close(id);
+  const until = performance.now() + 5000;
+  while (performance.now() < until && (shell.busy || jobs.active.length)) await new Promise((r) => setTimeout(r, 150));
+  await new Promise((r) => setTimeout(r, 600));
+}
+
 /** With `qsmxt web`: connected to it, its files as /data, then as ever. */
 async function startNative(link: NativeLink): Promise<void> {
   const h = link.hello;
@@ -2263,11 +2274,24 @@ async function startNative(link: NativeLink): Promise<void> {
   filesHeading.title = `The folder qsmxt web serves on ${h.host} (QSMxT sees it as /data)`;
   const filesPath = filesHeading.querySelector<HTMLElement>(".muted");
   const short = h.home && (h.root === h.home || h.root.startsWith(`${h.home}/`)) ? `~${h.root.slice(h.home.length)}` : h.root;
+  link.onRoot = () => {
+    toast(`Opening the new folder…`, "info");
+    setTimeout(() => location.reload(), 300);
+  };
+  if (filesPath && h.browse) {
+    // The path opens the folder picker (qsmxt web --browse).
+    filesPath.classList.add("files-root-pick");
+    filesPath.setAttribute("role", "button");
+    filesPath.tabIndex = 0;
+    const pick = () => pickFolder(link, stopEverything, (t, k) => toast(t, k ?? "info"));
+    filesPath.addEventListener("click", pick);
+    filesPath.addEventListener("keydown", (e) => { if (e.key === "Enter") pick(); });
+  }
   if (filesPath) {
     // Cut from the start (the end names the folder), the whole path on hover.
     filesPath.classList.add("files-root");
     filesPath.replaceChildren(Object.assign(document.createElement("bdi"), { textContent: short }));
-    filesPath.title = h.root;
+    filesPath.title = h.browse ? `${h.root}\nClick: open another folder` : h.root;
   }
   $("#store-note").textContent = `Files are in ${short} on ${h.host}.`;
   $<HTMLButtonElement>("#store-clear").hidden = true;

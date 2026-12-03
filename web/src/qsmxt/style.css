@@ -723,3 +723,17 @@ body.no-upload #upload, body.no-upload #upload-folder, body.no-upload [data-acti
 .welcome-results-actions .welcome-card-trash { opacity: 0.6; }
 .welcome-processing { color: #f5c46b; }
 @media (max-width: 640px) { .welcome-results { margin-left: 0; } }
+/* qsmxt web's folder picker. */
+.files-root-pick { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+.files-root-pick:hover { color: var(--text); }
+dialog.folder-picker { width: min(560px, calc(100vw - 32px)); max-width: none; }
+.folder-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; margin: 10px 0 6px; font: 12.5px var(--mono); }
+.folder-crumb { padding: 2px 6px; border: 0; border-radius: 5px; background: none; color: #cdb4ff; font: inherit; cursor: pointer; }
+.folder-crumb:hover { background: var(--raised); }
+.folder-sep { color: var(--muted); }
+.folder-list { max-height: 46vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: 4px; }
+.folder-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: none; color: var(--text); font: 13px var(--mono); text-align: left; cursor: pointer; }
+.folder-item:hover { background: var(--raised); }
+.folder-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.folder-recent { margin: 8px 0 0; font-size: 12.5px; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.folder-status { min-height: 1.4em; margin: 8px 0; color: #f5c46b; font-size: 12.5px; }

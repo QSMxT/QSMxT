@@ -155,9 +155,14 @@ pub struct WebArgs {
     /// SSH tunnel)
     #[arg(long, default_value = "127.0.0.1")]
     pub bind: String,
-    /// The folder the page works in (its /data): its files, and where runs write
-    #[arg(long, default_value = ".")]
-    pub root: PathBuf,
+    /// The folder the page works in (its /data): its files, and where runs write (default: the
+    /// last one used, else the current directory)
+    #[arg(long)]
+    pub root: Option<PathBuf>,
+    /// Where the page may move its root to: any folder under this one (default: your home
+    /// folder with the open policy; none with the others), or none
+    #[arg(long, value_name = "BASE")]
+    pub browse: Option<String>,
     /// The page's files from this folder instead of the ones built in (developing the page:
     /// web/dist)
     #[arg(long)]

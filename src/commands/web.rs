@@ -36,6 +36,7 @@ use tokio::sync::{broadcast, mpsc};
 
 use crate::cli::WebArgs;
 
+mod browse;
 mod files;
 mod policy;
 mod slices;
@@ -58,11 +59,29 @@ struct Proc {
     interactive: bool,
 }
 
-struct Server {
+/// The folder the page works in (its /data), switchable from the page (`--browse`).
+#[derive(Clone)]
+struct Roots {
     root: PathBuf,
     root_text: String,
     /// The page's /tmp: `<root>/.qsmxt/tmp` (plans, exports the page reads back).
     tmp_text: String,
+}
+
+impl Roots {
+    fn new(root: PathBuf) -> Roots {
+        let tmp = root.join(".qsmxt").join("tmp");
+        let _ = std::fs::create_dir_all(&tmp);
+        Roots { tmp_text: tmp.display().to_string(), root_text: root.display().to_string(), root }
+    }
+}
+
+struct Server {
+    roots: std::sync::RwLock<Roots>,
+    /// Where the page may move its root (`--browse`), if anywhere.
+    browse: Option<PathBuf>,
+    /// The file watcher (moved with the root).
+    watcher: Mutex<Option<notify::RecommendedWatcher>>,
     token: String,
     exe: PathBuf,
     sockets: tempfile::TempDir,
@@ -88,17 +107,18 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
     if policy.shell == policy::Shell::Full {
         log::warn!("--shell full: anyone who can open the page gets a shell on this computer as you");
     }
-    let root = std::fs::canonicalize(&args.root).map_err(|e| err(format!("--root {}: {e}", args.root.display())))?;
+    let given = args.root.clone().or_else(|| browse::last_root().filter(|_| args.root.is_none())).unwrap_or_else(|| PathBuf::from("."));
+    let root = std::fs::canonicalize(&given).map_err(|e| err(format!("--root {}: {e}", given.display())))?;
+    let browse_base = browse::base(&args, &policy, &root).map_err(err)?;
     let ui = args.ui.as_ref().map(|dir| std::fs::canonicalize(dir).map_err(|e| err(format!("--ui {}: {e}", dir.display())))).transpose()?;
     let token = args.token.clone().unwrap_or_else(random_token);
     let sockets = tempfile::Builder::new().prefix("qsmxt-web-").tempdir().map_err(|e| err(e.to_string()))?;
     let (tx, _) = broadcast::channel(8192);
-    let tmp = root.join(".qsmxt").join("tmp");
-    let _ = std::fs::create_dir_all(&tmp);
+    browse::remember(&root);
     let server = Arc::new(Server {
-        tmp_text: tmp.display().to_string(),
-        root_text: root.display().to_string(),
-        root,
+        roots: std::sync::RwLock::new(Roots::new(root)),
+        browse: browse_base,
+        watcher: Mutex::new(None),
         token: token.clone(),
         exe: std::env::current_exe().map_err(|e| err(e.to_string()))?,
         sockets,
@@ -134,7 +154,7 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
             .map_err(|e| err(format!("{}:{}: {e}", args.bind, args.port)))?;
         let host = if loopback { "127.0.0.1".to_string() } else { args.bind.clone() };
         let url = format!("http://{host}:{}/?token={token}", args.port);
-        println!("QSMxT web: {} as /data\n\n    {url}\n", server.root.display());
+        println!("QSMxT web: {} as /data\n\n    {url}\n", server.roots().root.display());
         if !args.no_browser {
             open_browser(&url);
         }
@@ -274,11 +294,17 @@ async fn login(State(s): State<Shared>, body: axum::body::Bytes) -> Response {
 }
 
 impl Server {
+    /// The root now (it can change: `--browse`).
+    fn roots(&self) -> Roots {
+        self.roots.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
     /// A page path (`/data/…`) as a path under `--root`, refused outside it.
     fn native(&self, page: &str) -> Result<PathBuf, String> {
+        let r = self.roots();
         let (base, rest) = match (page.strip_prefix("/data"), page.strip_prefix("/tmp")) {
-            (Some(rest), _) if rest.is_empty() || rest.starts_with('/') => (self.root.clone(), rest),
-            (_, Some(rest)) if rest.is_empty() || rest.starts_with('/') => (PathBuf::from(&self.tmp_text), rest),
+            (Some(rest), _) if rest.is_empty() || rest.starts_with('/') => (r.root.clone(), rest),
+            (_, Some(rest)) if rest.is_empty() || rest.starts_with('/') => (PathBuf::from(&r.tmp_text), rest),
             _ => return Err(format!("{page}: not under /data")),
         };
         let mut out = base;
@@ -291,7 +317,7 @@ impl Server {
         }
         // A symlink pointing out of the root: refused where it already exists.
         if let Ok(real) = std::fs::canonicalize(&out) {
-            if !real.starts_with(&self.root) {
+            if !real.starts_with(&r.root) {
                 return Err(format!("{page}: outside the folder qsmxt web serves"));
             }
         }
@@ -300,10 +326,11 @@ impl Server {
 
     /// A native path as the page's (`<root>/…` → `/data/…`).
     fn page_path(&self, native: &str) -> String {
-        if let Some(rest) = native.strip_prefix(&self.tmp_text).filter(|r| r.is_empty() || r.starts_with('/')) {
+        let r = self.roots();
+        if let Some(rest) = native.strip_prefix(&r.tmp_text).filter(|r| r.is_empty() || r.starts_with('/')) {
             return format!("/tmp{rest}");
         }
-        match native.strip_prefix(&self.root_text) {
+        match native.strip_prefix(&r.root_text) {
             Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("/data{rest}"),
             _ => native.to_string(),
         }
@@ -311,11 +338,12 @@ impl Server {
 
     /// `/data/…` → `<root>/…` in one argument (`--flag=/data/x` too).
     fn native_arg(&self, arg: &str) -> String {
+        let r = self.roots();
         let swap = |s: &str| -> String {
             if s == "/data" || s.starts_with("/data/") {
-                format!("{}{}", self.root_text, &s[5..])
+                format!("{}{}", r.root_text, &s[5..])
             } else if s == "/tmp" || s.starts_with("/tmp/") {
-                format!("{}{}", self.tmp_text, &s[4..])
+                format!("{}{}", r.tmp_text, &s[4..])
             } else {
                 s.to_string()
             }
@@ -338,9 +366,10 @@ impl Server {
 
     /// Text as the page sees it: paths under the root (and its /tmp) as /data/… (and /tmp/…).
     fn page_text(&self, bytes: Vec<u8>) -> Vec<u8> {
+        let r = self.roots();
         match String::from_utf8(bytes) {
-            Ok(text) if text.contains(&self.root_text) => {
-                text.replace(&self.tmp_text, "/tmp").replace(&self.root_text, "/data").into_bytes()
+            Ok(text) if text.contains(&r.root_text) => {
+                text.replace(&r.tmp_text, "/tmp").replace(&r.root_text, "/data").into_bytes()
             }
             Ok(text) => text.into_bytes(),
             Err(e) => e.into_bytes(),
@@ -375,10 +404,12 @@ fn hello(s: &Server) -> Value {
         .and_then(|m| m.lines().find(|l| l.starts_with("MemAvailable:")).and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok()))
         .map(|kb| kb * 1024);
     // The root's free space (df: std has no statvfs).
-    let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(&s.root).output().ok()
+    let r = s.roots();
+    let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(&r.root).output().ok()
         .and_then(|o| String::from_utf8_lossy(&o.stdout).lines().nth(1)?.trim().parse::<u64>().ok());
     json!({
-        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": s.root_text, "home": std::env::var("HOME").ok(), "free_bytes": free, "policy": s.policy.describe(),
+        "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": host, "root": r.root_text, "home": std::env::var("HOME").ok(),
+        "browse": s.browse.as_ref().map(|b| b.display().to_string()), "recent": browse::recent(), "free_bytes": free, "policy": s.policy.describe(),
         "cpus": std::thread::available_parallelism().map_or(1, |n| n.get()), "memory_bytes": memory, "available_bytes": available,
     })
 }
@@ -461,6 +492,8 @@ fn proc_of(req: &Value) -> Result<u64, String> {
 async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
     match str_of(req, "op")? {
         "hello" => Ok(hello(s)),
+        "list_dirs" => browse::list_dirs(s, str_of(req, "path")?),
+        "set_root" => browse::set_root(s, str_of(req, "path")?),
         // The processes still running (a page that reconnected keeps their tabs).
         "procs" => Ok(json!({ "procs": s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect::<Vec<u64>>() })),
         "spawn" => {
@@ -534,7 +567,7 @@ async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
         "remove" => {
             s.policy.record("page", "remove", str_of(req, "path")?, "");
             let path = s.native(str_of(req, "path")?)?;
-            if path == s.root {
+            if path == s.roots().root {
                 return Err("the root itself is not removed".into());
             }
             let r = if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) };
@@ -557,7 +590,7 @@ async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
     if args.first().is_some_and(|a| a == "web") {
         return Err("qsmxt web does not start itself".into());
     }
-    let cwd = req.get("cwd").and_then(Value::as_str).map(|c| s.native(c)).transpose()?.unwrap_or_else(|| s.root.clone());
+    let cwd = req.get("cwd").and_then(Value::as_str).map(|c| s.native(c)).transpose()?.unwrap_or_else(|| s.roots().root);
     let id = s.next.fetch_add(1, Ordering::Relaxed);
     // The page link: a socket for this process.
     let sock_path = s.sockets.path().join(format!("p{id}.sock"));
@@ -768,11 +801,12 @@ fn watch(s: Shared) {
         log::warn!("Changes to files under the root are not watched: the page sees them when it asks");
         return;
     };
-    if let Err(e) = watcher.watch(&s.root, RecursiveMode::Recursive) {
-        log::warn!("Watching {}: {e}", s.root.display());
+    let root = s.roots().root;
+    if let Err(e) = watcher.watch(&root, RecursiveMode::Recursive) {
+        log::warn!("Watching {}: {e}", root.display());
     }
+    *s.watcher.lock().unwrap_or_else(|e| e.into_inner()) = Some(watcher);
     tokio::spawn(async move {
-        let _keep = watcher;
         loop {
             let Some(first) = rx.recv().await else { break };
             let mut paths = vec![first];

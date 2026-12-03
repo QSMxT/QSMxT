@@ -91,7 +91,8 @@ impl Policy {
         if preset != "open" && p.password.is_none() {
             log::warn!("The {preset} policy without a password: anyone with the token gets in (set QSMXT_WEB_PASSWORD_HASH)");
         }
-        let log_path = args.access_log.clone().or_else(|| (preset != "open").then(|| args.root.join(".qsmxt").join("access.log")));
+        let root = args.root.clone().unwrap_or_else(|| std::path::PathBuf::from("."));
+        let log_path = args.access_log.clone().or_else(|| (preset != "open").then(|| root.join(".qsmxt").join("access.log")));
         if let Some(path) = log_path {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);

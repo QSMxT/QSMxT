@@ -24,6 +24,10 @@ export interface Hello {
   available_bytes: number | null;
   /** The server user's home folder (paths shown with ~). */
   home?: string | null;
+  /** Where the page may move its root (qsmxt web --browse), if anywhere. */
+  browse?: string | null;
+  /** Roots used lately, the last first. */
+  recent?: string[];
   /** What the server lets the page do (qsmxt web --policy …). */
   policy?: { name: string; download: boolean; upload: boolean; outputs_only: boolean; quantitative_only: boolean; hide_identifiers: boolean; shell: "none" | "qsmxt" | "full"; password: boolean };
 }
@@ -66,6 +70,8 @@ export class NativeLink {
   private readonly pending = new Map<number, { resolve: (v: Record<string, unknown>) => void; reject: (e: Error) => void }>();
   private readonly procs = new Map<number, Listener>();
   private readonly queued: string[] = [];
+  /** The server's root moved (from this page or another). */
+  onRoot: ((root: string) => void) | undefined;
   /** The connection changed: up, or lost (reconnecting). */
   onState: ((up: boolean) => void) | undefined;
   private vfs: Vfs | undefined;
@@ -143,6 +149,7 @@ export class NativeLink {
       return;
     }
     if (m.op === "changed") return this.changed(m.entries as Entry[]);
+    if (m.op === "root") return this.onRoot?.(String(m.root));
     if (typeof m.proc === "number") this.procs.get(m.proc)?.(m);
   }
 
