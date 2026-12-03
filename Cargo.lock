@@ -2508,6 +2508,7 @@ dependencies = [
  "qsm-core",
  "qsmxt-engine",
  "qsmxt-io",
+ "qsmxt-protocol",
  "ratatui",
  "regex",
  "serde",
