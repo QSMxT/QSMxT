@@ -20,6 +20,7 @@ step gives the same result here as in a pipeline.
 | --- | --- |
 | [`qsmxt run`](#qsmxt-run) | Run the full QSM pipeline on a BIDS dataset |
 | [`qsmxt init`](#qsmxt-init) | Generate a pipeline configuration file |
+| [`qsmxt pipelines`](#qsmxt-pipelines) | List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
 | [`qsmxt slurm`](#qsmxt-slurm) | Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job |
@@ -66,7 +67,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
 | `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
 | `--num-echoes <NUM_ECHOES>` | Limit number of echoes to process (if omitted: every echo) |
-| `--pipeline <PIPELINE>` | Start from a pipeline: qsmxt-defaults, or an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose). The stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) go back to QSMxT's defaults and then take the toolbox's settings; the other flags given then change any setting. Values: `qsmxt-defaults`, `medi-toolbox`, `sti-suite-ilsqr`, `sti-suite-star`, `qsmart`, `heidi`, `chi-sep-ilsqr`, `chi-sep-medi`, `chi-sepnet`, `decompose`, `uk-biobank`. |
+| `--pipeline <PIPELINE>` | Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting. |
 | `--orientation-group <PATTERN>` | Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own) |
 | `--axial-resampling` | Resample oblique acquisitions onto an axial grid when their obliquity exceeds --obliquity-threshold. Off by default (methods that only work on axial data resample regardless) |
 | `--no-axial-resampling` | Do not resample oblique acquisitions to axial (overrides a config's axial_resampling) |
@@ -512,6 +513,155 @@ qsmxt init [OPTIONS]
 | `-o, --output <OUTPUT>` | Output file path (prints to stdout if not specified) |
 
 <!-- generated:cli-init end -->
+
+## `qsmxt pipelines`
+
+<!-- generated:cli-pipelines start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
+
+| Subcommand | Description |
+| --- | --- |
+| [`list`](#qsmxt-pipelines-list) | List the built-in pipelines, the dataset's (with --bids) and your library's |
+| [`show`](#qsmxt-pipelines-show) | Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline |
+| [`save`](#qsmxt-pipelines-save) | Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out |
+| [`rename`](#qsmxt-pipelines-rename) | Rename a pipeline in your library |
+| [`copy`](#qsmxt-pipelines-copy) | Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name |
+| [`rm`](#qsmxt-pipelines-rm) | Remove a pipeline from your library. Results made with it are not touched |
+| [`export`](#qsmxt-pipelines-export) | Write a pipeline to a file, with its name and description |
+| [`import`](#qsmxt-pipelines-import) | Add a pipeline file to your library. A settings file without a [saved_pipeline] name, such as a run's pipeline_config.toml, needs --name |
+| [`save-to-dataset`](#qsmxt-pipelines-save-to-dataset) | Copy a pipeline from your library into a BIDS dataset's code/qsmxt/pipelines/, so it travels with the dataset |
+
+<!-- generated:cli-pipelines end -->
+
+How to use them is in [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/).
+
+<!-- generated:cli-pipelines-subcommands start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+### `qsmxt pipelines list`
+
+List the built-in pipelines, the dataset's (with --bids) and your library's
+
+```sh
+qsmxt pipelines list [OPTIONS]
+```
+
+| Argument | Description |
+| --- | --- |
+| `--bids <BIDS>` | Also list this BIDS dataset's pipelines (its code/qsmxt/pipelines/) |
+
+### `qsmxt pipelines show`
+
+Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+
+```sh
+qsmxt pipelines show [OPTIONS] <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The pipeline: a built-in id, a saved pipeline's name, or a file. Required. |
+| `--diff <PIPELINE>` | Compare with this pipeline instead of QSMxT's defaults. |
+| `--bids <BIDS>` | Also look in this BIDS dataset's pipelines. |
+
+### `qsmxt pipelines save`
+
+Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out
+
+```sh
+qsmxt pipelines save [OPTIONS] <NAME>
+```
+
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--exclude`, `--force`, `--include`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--source-dicom`. Those are listed there; below are its own.
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The pipeline's name, such as "RTS, PDF, 7T"; its file is named after it (rts-pdf-7t.toml) Required. |
+| `--description <DESCRIPTION>` | A line saying what the pipeline is for (if omitted: none) |
+| `--replace` | Replace a library pipeline of the same name. |
+
+### `qsmxt pipelines rename`
+
+Rename a pipeline in your library
+
+```sh
+qsmxt pipelines rename <NAME> <NEW_NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The library pipeline's name. Required. |
+| `<NEW_NAME>` | Its new name. Required. |
+
+### `qsmxt pipelines copy`
+
+Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name
+
+```sh
+qsmxt pipelines copy [OPTIONS] <NAME> <NEW_NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The pipeline to copy: a built-in id, a saved pipeline's name, or a file. Required. |
+| `<NEW_NAME>` | The copy's name. Required. |
+| `--bids <BIDS>` | Also look in this BIDS dataset's pipelines. |
+
+### `qsmxt pipelines rm`
+
+Remove a pipeline from your library. Results made with it are not touched
+
+```sh
+qsmxt pipelines rm <NAME>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The library pipeline's name. Required. |
+
+### `qsmxt pipelines export`
+
+Write a pipeline to a file, with its name and description
+
+```sh
+qsmxt pipelines export [OPTIONS] <NAME> <FILE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The pipeline: a built-in id, a saved pipeline's name, or a file. Required. |
+| `<FILE>` | The file to write (TOML) Required. |
+| `--bids <BIDS>` | Also look in this BIDS dataset's pipelines. |
+
+### `qsmxt pipelines import`
+
+Add a pipeline file to your library. A settings file without a [saved_pipeline] name, such as a run's pipeline_config.toml, needs --name
+
+```sh
+qsmxt pipelines import [OPTIONS] <FILE>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<FILE>` | The pipeline file (TOML) Required. |
+| `--name <NAME>` | The name to save it under (default: the file's own) |
+| `--replace` | Replace a library pipeline of the same name. |
+
+### `qsmxt pipelines save-to-dataset`
+
+Copy a pipeline from your library into a BIDS dataset's code/qsmxt/pipelines/, so it travels with the dataset
+
+```sh
+qsmxt pipelines save-to-dataset [OPTIONS] <NAME> <BIDS_DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<NAME>` | The library pipeline's name. Required. |
+| `<BIDS_DIR>` | The BIDS dataset. Required. |
+| `--replace` | Replace the dataset's copy of the same name. |
+
+<!-- generated:cli-pipelines-subcommands end -->
 
 ## `qsmxt validate`
 

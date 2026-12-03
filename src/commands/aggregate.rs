@@ -26,7 +26,7 @@ pub fn execute(args: AggregateArgs) -> qsmxt_io::Result<()> {
     discovery::require_bids_dir(&dataset.bids_dir)?;
     fs_err::create_dir_all(&derivatives_dir)?;
 
-    let config = run::build_config(dataset.config.as_deref(), &pipeline)?;
+    let config = run::build_config(dataset.config.as_deref(), Some(&dataset.bids_dir), &pipeline)?;
 
     let filter = dataset.discovery_filter();
     let runs = discovery::discover_runs(&dataset.bids_dir, &filter)?;

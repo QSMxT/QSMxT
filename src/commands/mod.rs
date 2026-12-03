@@ -10,6 +10,7 @@ pub mod init;
 pub mod invert;
 pub mod mask;
 pub mod news;
+pub mod pipelines;
 pub mod qsmart;
 pub mod recommend;
 pub mod quality_map;

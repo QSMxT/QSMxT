@@ -56,6 +56,8 @@ check.
 - **Save the settings:** every run writes them to `derivatives/qsmxt/pipeline_config.toml`.
   Run them again with `qsmxt run other/bids --config pipeline_config.toml`; flags given
   beside `--config` win.
+  To keep them under a name and run them with `--pipeline <name>`, see
+  [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/).
 - **Start from a published toolbox's pipeline** (MEDI, STI Suite, QSMART, …): see
   [Toolbox pipelines](/QSMxT/toolbox-pipelines/).
 

@@ -1,0 +1,10 @@
+List the built-in pipelines, the dataset's (with --bids) and your library's
+
+Usage: qsmxt pipelines list [OPTIONS]
+
+Options:
+      --bids <BIDS>
+          Also list this BIDS dataset's pipelines (its code/qsmxt/pipelines/)
+
+  -h, --help
+          Print help

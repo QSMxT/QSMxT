@@ -1,0 +1,17 @@
+Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline
+
+Usage: qsmxt pipelines show [OPTIONS] <NAME>
+
+Arguments:
+  <NAME>
+          The pipeline: a built-in id, a saved pipeline's name, or a file
+
+Options:
+      --diff <PIPELINE>
+          Compare with this pipeline instead of QSMxT's defaults
+
+      --bids <BIDS>
+          Also look in this BIDS dataset's pipelines
+
+  -h, --help
+          Print help

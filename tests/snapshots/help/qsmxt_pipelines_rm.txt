@@ -1,0 +1,11 @@
+Remove a pipeline from your library. Results made with it are not touched
+
+Usage: qsmxt pipelines rm <NAME>
+
+Arguments:
+  <NAME>
+          The library pipeline's name
+
+Options:
+  -h, --help
+          Print help

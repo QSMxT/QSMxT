@@ -91,14 +91,16 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
 /// The configuration a pipeline command runs with: the file, then the command-line overrides,
 /// then every check that can be made before a run starts. Shared by `qsmxt run`, `qsmxt slurm`
 /// and `qsmxt aggregate`, so the three cannot disagree about what a set of flags means.
+///
+/// A `--pipeline` naming a saved pipeline (by name, from the dataset's `code/qsmxt/pipelines/` or
+/// the user's library, or by file) gives the whole configuration in place of `--config`
+/// ([`qsmxt_io::library::run_base`]).
 pub(crate) fn build_config(
-    config_file: Option<&std::path::Path>, settings: &crate::cli_settings::SettingsArgs,
+    config_file: Option<&std::path::Path>, bids_dir: Option<&std::path::Path>,
+    settings: &crate::cli_settings::SettingsArgs,
 ) -> qsmxt_io::Result<PipelineConfig> {
-    let config = match config_file {
-        Some(path) => qsmxt_io::pipeline::config::load_config(path)?,
-        None => PipelineConfig::default(),
-    };
-    crate::cli_settings::build_config(config, settings)
+    let (config, settings, _) = qsmxt_io::library::run_base(config_file, bids_dir, settings)?;
+    crate::cli_settings::build_config(config, &settings)
 }
 
 /// The log of a `--no-dataset-steps` worker: `logs/<run>.log`, named after the run it processed
@@ -141,7 +143,7 @@ pub(crate) fn prepare(
     dicom_outputs: Option<&[String]>, check_groups: bool,
 ) -> qsmxt_io::Result<Prepared> {
     let AcceptArgs { accept_recommendations, accept_reference_settings } = *accept;
-    let mut config = build_config(dataset.config.as_deref(), pipeline)?;
+    let mut config = build_config(dataset.config.as_deref(), Some(&dataset.bids_dir), pipeline)?;
     let filter = dataset.discovery_filter();
     let runs = discovery::discover_runs(&dataset.bids_dir, &filter)?;
     if runs.is_empty() {
@@ -685,25 +687,25 @@ mod tests {
     /// from a config file alike, naming the setting, its value and its range.
     #[test]
     fn a_setting_out_of_range_is_refused_before_the_run() {
-        let e = super::build_config(None, &pipeline_args(&["--qsm-algorithm", "tkd", "--tkd-threshold", "0"]))
+        let e = super::build_config(None, None, &pipeline_args(&["--qsm-algorithm", "tkd", "--tkd-threshold", "0"]))
             .unwrap_err().to_string();
         assert!(e.contains("inversion.tkd.threshold (--tkd-threshold) is 0.0; it must be from 0 to 2/3 (not 0 or 2/3)"), "{e}");
 
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("c.toml");
         fs_err::write(&path, "[bg_removal.vsharp]\nmin_radius = 0.0\n").unwrap();
-        let e = super::build_config(Some(&path), &pipeline_args(&[])).unwrap_err().to_string();
+        let e = super::build_config(Some(&path), None, &pipeline_args(&[])).unwrap_err().to_string();
         assert!(e.contains("bg_removal.vsharp.min_radius"), "{e}");
 
         // χ-sepnet's patch on the toolbox route is refused before the weights download.
         let chi_sepnet = ["--do-chisep", "--chisep", "chi-sepnet"];
         let frame = |p: &[&'static str]| [&chi_sepnet[..], &["--chi-sepnet-frame-patch"], p].concat();
-        let e = super::build_config(None, &pipeline_args(&frame(&["100", "128", "64"]))).unwrap_err().to_string();
+        let e = super::build_config(None, None, &pipeline_args(&frame(&["100", "128", "64"]))).unwrap_err().to_string();
         assert!(e.contains("separation.chi_sepnet.frame_patch (--chi-sepnet-frame-patch): χ-sepnet frame patch D = 100"), "{e}");
-        assert!(super::build_config(None, &pipeline_args(&frame(&["128", "128", "64"]))).is_ok());
+        assert!(super::build_config(None, None, &pipeline_args(&frame(&["128", "128", "64"]))).is_ok());
 
         // In range, or set on a method that does not run: accepted.
-        assert!(super::build_config(None, &pipeline_args(&["--tkd-threshold", "0"])).is_ok());
-        assert!(super::build_config(None, &pipeline_args(&[])).is_ok());
+        assert!(super::build_config(None, None, &pipeline_args(&["--tkd-threshold", "0"])).is_ok());
+        assert!(super::build_config(None, None, &pipeline_args(&[])).is_ok());
     }
 }

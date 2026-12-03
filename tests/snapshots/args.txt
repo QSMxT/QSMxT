@@ -10,7 +10,7 @@
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
---pipeline value=PIPELINE num_args=1 action=Set values=qsmxt-defaults,medi-toolbox,sti-suite-ilsqr,sti-suite-star,qsmart,heidi,chi-sep-ilsqr,chi-sep-medi,chi-sepnet,decompose,uk-biobank
+--pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -442,6 +442,473 @@
 --output -o value=OUTPUT num_args=1 action=Set
 --help -h num_args=0 action=Help
 
+## qsmxt pipelines
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines list
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines show
+<name> value=NAME num_args=1 action=Set required
+--diff value=PIPELINE num_args=1 action=Set
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines save
+<name> value=NAME num_args=1 action=Set required
+--description value=DESCRIPTION num_args=1 action=Set
+--replace value=REPLACE num_args=0 action=SetTrue default=false
+--config value=CONFIG num_args=1 action=Set
+--pipeline value=PIPELINE num_args=1 action=Set
+--orientation-group value=PATTERN num_args=1 action=Set
+--axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
+--no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
+--obliquity-threshold value=OBLIQUITY_THRESHOLD num_args=1 action=Set
+--output-space value=OUTPUT_SPACE num_args=1 action=Set values=acquired,working
+--ignore-slice-gap value=IGNORE_SLICE_GAP num_args=0 action=SetTrue default=false
+--tukey-window value=TUKEY_WINDOW num_args=1 action=Set
+--crop-to-mask value=CROP_TO_MASK num_args=0 action=SetTrue default=false
+--crop-margin-mm value=CROP_MARGIN_MM num_args=1 action=Set
+--fft-padding value=FFT_PADDING num_args=0 action=SetTrue default=false
+--coil-combination-sigma value=COIL_COMBINATION_SIGMA num_args=3 action=Append
+--mask-preset value=MASK_PRESET num_args=1 action=Set values=robust-threshold,bet,hd-bet,bet-and-phase,rs2-net,mindgrab,(mouse-bet)
+--masking-input value=MASKING_INPUT num_args=1 action=Set values=magnitude-first,magnitude,magnitude-last,phase-quality
+--mask value=MASK_SECTIONS_CLI num_args=1 action=Append
+--mask-combine value=MASK_COMBINE num_args=1 action=Set values=or,and
+--mask-refine value=MASK_REFINEMENTS_CLI num_args=1 action=Append
+--use-custom-masks value=USE_CUSTOM_MASKS num_args=0..=1 action=Set
+--two-pass value=TWO_PASS num_args=0 action=SetTrue default=false
+--bet-fractional-intensity value=BET_FRACTIONAL_INTENSITY num_args=1 action=Set
+--bet-voxel-scale value=FACTOR num_args=1 action=Set
+--bet-smoothness value=BET_SMOOTHNESS num_args=1 action=Set
+--bet-gradient-threshold value=BET_GRADIENT_THRESHOLD num_args=1 action=Set allow_hyphen_values
+--bet-iterations value=BET_ITERATIONS num_args=1 action=Set
+--bet-subdivisions value=BET_SUBDIVISIONS num_args=1 action=Set
+--bet-orientation value=ORIENTATION num_args=1 action=Set
+--two-pass-mask value=TWO_PASS_SECTIONS_CLI num_args=1 action=Append
+--two-pass-mask-combine value=TWO_PASS_MASK_COMBINE num_args=1 action=Set values=or,and
+--two-pass-mode value=TWO_PASS_MODE num_args=1 action=Set values=local,original
+--no-inhomogeneity-correction value=NO_INHOMOGENEITY_CORRECTION num_args=0 action=SetTrue default=false
+--inhomogeneity-correction value=INHOMOGENEITY_CORRECTION num_args=0 action=SetTrue default=false
+--inhomogeneity-method value=INHOMOGENEITY_METHOD num_args=1 action=Set values=makehomogeneous,n4
+--homogeneity-sigma-mm value=HOMOGENEITY_SIGMA_MM num_args=1 action=Set
+--homogeneity-nbox value=HOMOGENEITY_NBOX num_args=1 action=Set
+--n4-shrink-factor value=N4_SHRINK_FACTOR num_args=1 action=Set
+--n4-max-iterations value=ITERATIONS num_args=1.. action=Append
+--n4-convergence-threshold value=N4_CONVERGENCE_THRESHOLD num_args=1 action=Set
+--n4-mesh value=X,Y,Z num_args=3 action=Append
+--n4-spline-order value=N4_SPLINE_ORDER num_args=1 action=Set
+--n4-bias-field-fwhm value=N4_BIAS_FIELD_FWHM num_args=1 action=Set
+--n4-wiener-noise value=N4_WIENER_NOISE num_args=1 action=Set
+--n4-histogram-bins value=N4_HISTOGRAM_BINS num_args=1 action=Set
+--n4-geometry value=GEOMETRY num_args=1 action=Set
+--motion-correction value=MOTION_CORRECTION num_args=0 action=SetTrue default=false
+--motion-reference value=first|last|N num_args=1 action=Set
+--no-motion-chain value=NO_MOTION_CHAIN num_args=0 action=SetTrue default=false
+--motion-chain-levels value=MOTION_CHAIN_LEVELS num_args=1 action=Set
+--motion-min-ncc value=MOTION_MIN_NCC num_args=1 action=Set
+--registration-levels value=REGISTRATION_LEVELS num_args=1 action=Set
+--registration-max-samples value=REGISTRATION_MAX_SAMPLES num_args=1 action=Set
+--registration-max-iterations value=REGISTRATION_MAX_ITERATIONS num_args=1 action=Set
+--registration-max-evaluations value=REGISTRATION_MAX_EVALUATIONS num_args=1 action=Set
+--registration-tolerance value=REGISTRATION_TOLERANCE num_args=1 action=Set
+--registration-rotation-step-deg value=REGISTRATION_ROTATION_STEP_DEG num_args=1 action=Set
+--registration-translation-step-mm value=REGISTRATION_TRANSLATION_STEP_MM num_args=1 action=Set
+--registration-min-overlap value=REGISTRATION_MIN_OVERLAP num_args=1 action=Set
+--unwrapping-algorithm value=UNWRAPPING_ALGORITHM num_args=1 action=Set values=romeo,laplacian,prelude,medi-region-growing
+--prelude-labelling value=PRELUDE_LABELLING num_args=1 action=Set values=auto,slices,volume
+--prelude-partitions value=N num_args=1 action=Set
+--laplacian-solver aliases=laplacian-kernel value=LAPLACIAN_SOLVER num_args=1 action=Set values=dct,fft|sti,mirror,mgpcg
+--laplacian-fft-pad value=VOXELS num_args=1..=3 action=Append
+--laplacian-unmasked value=LAPLACIAN_UNMASKED num_args=0 action=SetTrue default=false
+--no-laplacian-unmasked value=NO_LAPLACIAN_UNMASKED num_args=0 action=SetTrue default=false
+--laplacian-keep-outside value=LAPLACIAN_KEEP_OUTSIDE num_args=0 action=SetTrue default=false
+--no-laplacian-keep-outside value=NO_LAPLACIAN_KEEP_OUTSIDE num_args=0 action=SetTrue default=false
+--phase-offset-removal value=PHASE_OFFSET_REMOVAL num_args=1 action=Set values=true,false
+--phase-offset-sigma-mm value=PHASE_OFFSET_SIGMA_MM num_args=3 action=Append
+--bipolar-correction value=BIPOLAR_CORRECTION num_args=0 action=SetTrue default=false
+--romeo-individual value=ROMEO_INDIVIDUAL num_args=0 action=SetTrue default=false
+--no-romeo-individual value=NO_ROMEO_INDIVIDUAL num_args=0 action=SetTrue default=false
+--romeo-template value=ROMEO_TEMPLATE num_args=1 action=Set
+--romeo-correct-global value=ROMEO_CORRECT_GLOBAL num_args=0 action=SetTrue default=false
+--no-romeo-correct-global value=NO_ROMEO_CORRECT_GLOBAL num_args=0 action=SetTrue default=false
+--no-romeo-phase-coherence value=NO_ROMEO_PHASE_COHERENCE num_args=0 action=SetTrue default=false
+--no-romeo-phase-gradient-coherence value=NO_ROMEO_PHASE_GRADIENT_COHERENCE num_args=0 action=SetTrue default=false
+--no-romeo-phase-linearity value=NO_ROMEO_PHASE_LINEARITY num_args=0 action=SetTrue default=false
+--romeo-phase-linearity value=ROMEO_PHASE_LINEARITY num_args=0 action=SetTrue default=false
+--no-romeo-mag-coherence value=NO_ROMEO_MAG_COHERENCE num_args=0 action=SetTrue default=false
+--romeo-mag-weight value=ROMEO_MAG_WEIGHT num_args=0 action=SetTrue default=false
+--no-romeo-mag-weight value=NO_ROMEO_MAG_WEIGHT num_args=0 action=SetTrue default=false
+--romeo-mag-weight2 value=ROMEO_MAG_WEIGHT2 num_args=0 action=SetTrue default=false
+--romeo-bestpath value=ROMEO_BESTPATH num_args=0 action=SetTrue default=false
+--romeo-temporal-uncertain-unwrapping value=ROMEO_TEMPORAL_UNCERTAIN_UNWRAPPING num_args=1 action=Set
+--romeo-max-seeds value=ROMEO_MAX_SEEDS num_args=1 action=Set
+--romeo-merge-regions value=ROMEO_MERGE_REGIONS num_args=0 action=SetTrue default=false
+--romeo-correct-regions value=ROMEO_CORRECT_REGIONS num_args=0 action=SetTrue default=false
+--romeo-wrap-addition value=ROMEO_WRAP_ADDITION num_args=1 action=Set
+--qsm-per-echo value=BOOL num_args=1 action=Set values=true,false
+--b0-estimation value=B0_ESTIMATION num_args=1 action=Set values=weighted-avg,linear-fit,robust-fit,qsmart-echofit,complex-fit
+--qsmart-fit-threshold-mode value=QSMART_FIT_THRESHOLD_MODE num_args=1 action=Set values=percentile,absolute
+--qsmart-fit-percentile value=QSMART_FIT_PERCENTILE num_args=1 action=Set
+--qsmart-fit-threshold value=QSMART_FIT_THRESHOLD num_args=1 action=Set
+--b0-weight-type value=B0_WEIGHT_TYPE num_args=1 action=Set values=phase-snr,phase-var,average,tes,mag,assumed-decay
+--b0-weight-assumed-t2star value=MS num_args=1 action=Set
+--linear-fit-estimate-offset value=LINEAR_FIT_ESTIMATE_OFFSET num_args=1 action=Set values=true,false
+--robust-fit-loss value=ROBUST_FIT_LOSS num_args=1 action=Set values=tukey,huber
+--robust-fit-tuning value=ROBUST_FIT_TUNING num_args=1 action=Set
+--robust-fit-iterations value=ROBUST_FIT_ITERATIONS num_args=1 action=Set
+--robust-fit-downweight-level value=ROBUST_FIT_DOWNWEIGHT_LEVEL num_args=1 action=Set
+--robust-fit-flag-ratio value=ROBUST_FIT_FLAG_RATIO num_args=1 action=Set
+--complex-fit-reltol value=COMPLEX_FIT_RELTOL num_args=1 action=Set
+--complex-fit-max-iter value=COMPLEX_FIT_MAX_ITER num_args=1 action=Set
+--bf-algorithm value=BF_ALGORITHM num_args=1 action=Set values=vsharp,pdf,lbv,ismv,sharp,resharp,harperella,iharperella,bfrnet,iqfm
+--bf-erode-voxels value=N num_args=1 action=Set
+--bf-polish-mask value=BF_POLISH_MASK num_args=0 action=SetTrue default=false
+--no-bf-polish-mask value=NO_BF_POLISH_MASK num_args=0 action=SetTrue default=false
+--bf-ukb-mask-trim value=BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--no-bf-ukb-mask-trim value=NO_BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--vsharp-deconvolve value=BOOL num_args=1 action=Set values=true,false
+--vsharp-threshold value=VSHARP_THRESHOLD num_args=1 action=Set
+--vsharp-max-radius value=VSHARP_MAX_RADIUS num_args=1 action=Set
+--vsharp-min-radius value=VSHARP_MIN_RADIUS num_args=1 action=Set
+--vsharp-radius-step value=MM num_args=1 action=Set
+--vsharp-grid value=VSHARP_GRID num_args=1 action=Set values=native,finest,isotropic
+--vsharp-grid-spacing value=MM num_args=1 action=Set
+--pdf-tol value=PDF_TOL num_args=1 action=Set
+--pdf-n-cg value=PDF_N_CG num_args=1 action=Set
+--pdf-space value=SPACE num_args=1 action=Set
+--pdf-n-pad value=VOXELS num_args=1 action=Set
+--lbv-tol value=LBV_TOL num_args=1 action=Set
+--lbv-depth value=LEVEL num_args=1 action=Set
+--lbv-peel value=LAYERS num_args=1 action=Set
+--lbv-n1 value=LBV_N1 num_args=1 action=Set
+--lbv-n2 value=LBV_N2 num_args=1 action=Set
+--lbv-n3 value=LBV_N3 num_args=1 action=Set
+--lbv-precision value=PRECISION num_args=1 action=Set
+--ismv-variant value=VARIANT num_args=1 action=Set
+--ismv-tol value=ISMV_TOL num_args=1 action=Set
+--ismv-max-iter value=ISMV_MAX_ITER num_args=1 action=Set
+--ismv-radius value=MM num_args=1 action=Set
+--sharp-threshold value=SHARP_THRESHOLD num_args=1 action=Set
+--sharp-radius value=SHARP_RADIUS num_args=1 action=Set
+--resharp-radius value=RESHARP_RADIUS num_args=1 action=Set
+--resharp-tik-reg value=RESHARP_TIK_REG num_args=1 action=Set
+--resharp-tol value=RESHARP_TOL num_args=1 action=Set
+--resharp-max-iter value=RESHARP_MAX_ITER num_args=1 action=Set
+--harperella-radius value=HARPERELLA_RADIUS num_args=1 action=Set
+--harperella-max-iter value=HARPERELLA_MAX_ITER num_args=1 action=Set
+--harperella-tol value=HARPERELLA_TOL num_args=1 action=Set
+--harperella-pad value=X,Y,Z num_args=3 action=Append
+--harperella-rim value=RIM num_args=1 action=Set
+--iharperella-max-iter value=IHARPERELLA_MAX_ITER num_args=1 action=Set
+--iharperella-tol value=IHARPERELLA_TOL num_args=1 action=Set
+--iharperella-pad value=X,Y,Z num_args=3 action=Append
+--iharperella-rim value=RIM num_args=1 action=Set
+--no-qsm value=NO_QSM num_args=0 action=SetTrue default=false
+--qsm-algorithm value=QSM_ALGORITHM num_args=1 action=Set values=rts,tv,tkd,tsvd,tgv,tikhonov,nltv,medi,tfi,ilsqr,star,lsqr,heidi,qsmart,ndi,fansi,fansi-tgv,l1qsm,whqsm,hdqsm,amp-pe,xqsm,qsmnet,qsmnet-plus,qsmnetme,autoqsm,qsmgan,ir2qsm,lpcnn,modl-qsm,nextqsm,iqsm,iqsm-plus
+--rts-delta value=RTS_DELTA num_args=1 action=Set
+--rts-mu value=RTS_MU num_args=1 action=Set
+--rts-rho value=RTS_RHO num_args=1 action=Set
+--rts-tol value=RTS_TOL num_args=1 action=Set
+--rts-max-iter value=RTS_MAX_ITER num_args=1 action=Set
+--rts-lsmr-iter value=RTS_LSMR_ITER num_args=1 action=Set
+--rts-tau value=RTS_TAU num_args=1 action=Set
+--rts-gamma value=RTS_GAMMA num_args=1 action=Set
+--rts-pad value=X,Y,Z num_args=3 action=Append
+--tv-lambda value=TV_LAMBDA num_args=1 action=Set
+--tv-rho value=RHO num_args=1 action=Set
+--tv-tol value=TV_TOL num_args=1 action=Set
+--tv-max-iter value=TV_MAX_ITER num_args=1 action=Set
+--tv-pad value=X,Y,Z num_args=3 action=Append
+--tkd-threshold value=TKD_THRESHOLD num_args=1 action=Set
+--tkd-pad value=X,Y,Z num_args=3 action=Append
+--tsvd-threshold value=TSVD_THRESHOLD num_args=1 action=Set
+--tsvd-pad value=X,Y,Z num_args=3 action=Append
+--tgv-iterations value=TGV_ITERATIONS num_args=1 action=Set
+--tgv-erosions value=TGV_EROSIONS num_args=1 action=Set
+--tgv-alpha1 value=TGV_ALPHA1 num_args=1 action=Set
+--tgv-alpha0 value=TGV_ALPHA0 num_args=1 action=Set
+--tgv-step-size value=TGV_STEP_SIZE num_args=1 action=Set
+--tgv-te value=TE num_args=1 action=Set
+--tikhonov-lambda value=TIKHONOV_LAMBDA num_args=1 action=Set
+--tikhonov-pad value=X,Y,Z num_args=3 action=Append
+--nltv-lambda value=NLTV_LAMBDA num_args=1 action=Set
+--nltv-rho value=RHO num_args=1 action=Set
+--nltv-mu value=NLTV_MU num_args=1 action=Set
+--nltv-tol value=NLTV_TOL num_args=1 action=Set
+--nltv-max-iter value=NLTV_MAX_ITER num_args=1 action=Set
+--nltv-tol-newton value=NLTV_TOL_NEWTON num_args=1 action=Set
+--nltv-newton-iter value=NLTV_NEWTON_ITER num_args=1 action=Set
+--nltv-te value=TE num_args=1 action=Set
+--nltv-pad value=X,Y,Z num_args=3 action=Append
+--no-medi-smv value=NO_MEDI_SMV num_args=0 action=SetTrue default=false
+--medi-smv value=MEDI_SMV num_args=0 action=SetTrue default=false
+--medi-smv-radius value=MEDI_SMV_RADIUS num_args=1 action=Set
+--no-medi-smv-shrink-mask value=NO_MEDI_SMV_SHRINK_MASK num_args=0 action=SetTrue default=false
+--medi-smv-shrink-mask value=MEDI_SMV_SHRINK_MASK num_args=0 action=SetTrue default=false
+--medi-msmv value=MEDI_MSMV num_args=0 action=SetTrue default=false
+--medi-msmv-maxk value=MEDI_MSMV_MAXK num_args=1 action=Set
+--medi-msmv-vessel-radius value=MEDI_MSMV_VESSEL_RADIUS num_args=1 action=Set
+--no-medi-msmv-prefilter value=NO_MEDI_MSMV_PREFILTER num_args=0 action=SetTrue default=false
+--medi-lambda value=MEDI_LAMBDA num_args=1 action=Set
+--medi-percentage value=MEDI_PERCENTAGE num_args=1 action=Set
+--medi-max-iter value=MEDI_MAX_ITER num_args=1 action=Set
+--medi-cg-max-iter value=MEDI_CG_MAX_ITER num_args=1 action=Set
+--medi-cg-tol value=MEDI_CG_TOL num_args=1 action=Set
+--medi-tol value=MEDI_TOL num_args=1 action=Set
+--medi-merit value=MEDI_MERIT num_args=1 action=Set values=true,false
+--medi-csf value=MEDI_CSF num_args=1 action=Set values=true,false
+--medi-lambda-csf value=MEDI_LAMBDA_CSF num_args=1 action=Set
+--medi-csf-r2s-threshold value=MEDI_CSF_R2S_THRESHOLD num_args=1 action=Set
+--medi-csf-erode value=MEDI_CSF_ERODE num_args=1 action=Set values=true,false
+--medi-zeropad value=X,Y,Z num_args=3 action=Append
+--medi-data-weighting value=MEDI_DATA_WEIGHTING num_args=1 action=Set
+--medi-te value=TE num_args=1 action=Set
+--tfi-lambda value=TFI_LAMBDA num_args=1 action=Set
+--tfi-precond value=TFI_PRECOND num_args=1 action=Set
+--tfi-percentage value=TFI_PERCENTAGE num_args=1 action=Set
+--tfi-max-iter value=TFI_MAX_ITER num_args=1 action=Set
+--tfi-cg-max-iter value=TFI_CG_MAX_ITER num_args=1 action=Set
+--tfi-cg-tol value=TFI_CG_TOL num_args=1 action=Set
+--tfi-tol value=TFI_TOL num_args=1 action=Set
+--tfi-merit value=TFI_MERIT num_args=1 action=Set values=true,false
+--tfi-linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
+--tfi-te value=TE num_args=1 action=Set
+--ilsqr-tol value=ILSQR_TOL num_args=1 action=Set
+--ilsqr-max-iter value=ILSQR_MAX_ITER num_args=1 action=Set
+--ilsqr-pad-mm value=MM num_args=1 action=Set
+--ilsqr-precision value=PRECISION num_args=1 action=Set
+--star-pad value=X,Y,Z num_args=3 action=Append
+--star-te value=TE num_args=1 action=Set
+--lsqr-residual-weighting value=LSQR_RESIDUAL_WEIGHTING num_args=1 action=Set
+--no-lsqr-global-offset value=NO_LSQR_GLOBAL_OFFSET num_args=0 action=SetTrue default=false
+--lsqr-tol value=LSQR_TOL num_args=1 action=Set
+--lsqr-max-iter value=LSQR_MAX_ITER num_args=1 action=Set
+--heidi value=HEIDI num_args=0 action=SetTrue default=false
+--heidi-cone-threshold value=HEIDI_CONE_THRESHOLD num_args=1 action=Set
+--heidi-gradient-threshold value=HEIDI_GRADIENT_THRESHOLD num_args=1 action=Set
+--no-heidi-laplacian-correction value=NO_HEIDI_LAPLACIAN_CORRECTION num_args=0 action=SetTrue default=false
+--heidi-laplacian-threshold value=HEIDI_LAPLACIAN_THRESHOLD num_args=1 action=Set
+--heidi-gradient-mask-floor value=HEIDI_GRADIENT_MASK_FLOOR num_args=1 action=Set
+--heidi-continuation-steps value=HEIDI_CONTINUATION_STEPS num_args=1 action=Set
+--heidi-inner-iterations value=HEIDI_INNER_ITERATIONS num_args=1 action=Set
+--heidi-mu-min value=HEIDI_MU_MIN num_args=1 action=Set
+--heidi-tol value=HEIDI_TOL num_args=1 action=Set
+--heidi-te value=TE num_args=1 action=Set
+--no-heidi-denoise value=NO_HEIDI_DENOISE num_args=0 action=SetTrue default=false
+--heidi-denoise-iterations value=HEIDI_DENOISE_ITERATIONS num_args=1 action=Set
+--heidi-denoise-time-step value=HEIDI_DENOISE_TIME_STEP num_args=1 action=Set
+--heidi-denoise-conductance value=HEIDI_DENOISE_CONDUCTANCE num_args=1 action=Set
+--heidi-denoise-reference-itk value=HEIDI_DENOISE_REFERENCE_ITK num_args=0 action=SetTrue default=false
+--no-heidi-denoise-reference-itk value=NO_HEIDI_DENOISE_REFERENCE_ITK num_args=0 action=SetTrue default=false
+--qsmart-inversion value=QSMART_INVERSION num_args=1 action=Set values=rts,tv,tkd,tsvd,tgv,tikhonov,nltv,medi,tfi,ilsqr,star,lsqr,heidi,qsmart,ndi,fansi,fansi-tgv,l1qsm,whqsm,hdqsm,amp-pe,xqsm,qsmnet,qsmnet-plus,qsmnetme,autoqsm,qsmgan,ir2qsm,lpcnn,modl-qsm,nextqsm,iqsm,iqsm-plus
+--qsmart-ilsqr-max-iter value=QSMART_ILSQR_MAX_ITER num_args=1 action=Set
+--qsmart-ilsqr-pad-mm value=MM num_args=1 action=Set
+--qsmart-sdf-sigma1-stage1 value=QSMART_SDF_SIGMA1_STAGE1 num_args=1 action=Set
+--qsmart-sdf-sigma2-stage1 value=QSMART_SDF_SIGMA2_STAGE1 num_args=1 action=Set
+--qsmart-sdf-sigma1-stage2 value=QSMART_SDF_SIGMA1_STAGE2 num_args=1 action=Set
+--qsmart-sdf-sigma2-stage2 value=QSMART_SDF_SIGMA2_STAGE2 num_args=1 action=Set
+--qsmart-sdf-lower-lim value=QSMART_SDF_LOWER_LIM num_args=1 action=Set
+--qsmart-sdf-curv-constant value=QSMART_SDF_CURV_CONSTANT num_args=1 action=Set
+--qsmart-vessel-magnitude value=QSMART_VESSEL_MAGNITUDE num_args=1 action=Set values=mean-n4,combined
+--qsmart-offset-grid value=QSMART_OFFSET_GRID num_args=1 action=Set values=fft,qsmart-reference
+--qsmart-vessel-units value=QSMART_VESSEL_UNITS num_args=1 action=Set values=voxels,mm
+--qsmart-vasc-sphere-radius value=QSMART_VASC_SPHERE_RADIUS num_args=1 action=Set
+--qsmart-frangi-scale-min value=QSMART_FRANGI_SCALE_MIN num_args=1 action=Set
+--qsmart-frangi-scale-max value=QSMART_FRANGI_SCALE_MAX num_args=1 action=Set
+--qsmart-frangi-scale-ratio value=QSMART_FRANGI_SCALE_RATIO num_args=1 action=Set
+--qsmart-frangi-c-mode value=QSMART_FRANGI_C_MODE num_args=1 action=Set values=absolute,relative
+--qsmart-frangi-c value=QSMART_FRANGI_C num_args=1 action=Set
+--qsmart-frangi-c-factor value=QSMART_FRANGI_C_FACTOR num_args=1 action=Set
+--ndi-tau value=NDI_TAU num_args=1 action=Set
+--ndi-alpha value=NDI_ALPHA num_args=1 action=Set
+--ndi-max-iter value=NDI_MAX_ITER num_args=1 action=Set
+--ndi-auto-stop value=NDI_AUTO_STOP num_args=1 action=Set values=true,false
+--ndi-te value=TE num_args=1 action=Set
+--ndi-weight-norm value=NORM num_args=1 action=Set
+--fansi-alpha1 value=FANSI_ALPHA1 num_args=1 action=Set
+--fansi-mu1 value=MU1 num_args=1 action=Set
+--fansi-mu2 value=FANSI_MU2 num_args=1 action=Set
+--fansi-alpha0 value=ALPHA0 num_args=1 action=Set
+--fansi-mu0 value=MU0 num_args=1 action=Set
+--fansi-max-iter value=FANSI_MAX_ITER num_args=1 action=Set
+--fansi-tol-update value=FANSI_TOL_UPDATE num_args=1 action=Set
+--fansi-tol-delta value=FANSI_TOL_DELTA num_args=1 action=Set
+--fansi-te value=TE num_args=1 action=Set
+--l1qsm-alpha1 value=L1QSM_ALPHA1 num_args=1 action=Set
+--l1qsm-mu1 value=MU1 num_args=1 action=Set
+--l1qsm-mu2 value=L1QSM_MU2 num_args=1 action=Set
+--l1qsm-mu3 value=L1QSM_MU3 num_args=1 action=Set
+--l1qsm-lambda value=L1QSM_LAMBDA num_args=1 action=Set
+--l1qsm-max-iter value=L1QSM_MAX_ITER num_args=1 action=Set
+--l1qsm-tol-update value=L1QSM_TOL_UPDATE num_args=1 action=Set
+--l1qsm-tol-delta value=L1QSM_TOL_DELTA num_args=1 action=Set
+--l1qsm-te value=TE num_args=1 action=Set
+--whqsm-alpha1 value=WHQSM_ALPHA1 num_args=1 action=Set
+--whqsm-mu1 value=WHQSM_MU1 num_args=1 action=Set
+--whqsm-mu2 value=WHQSM_MU2 num_args=1 action=Set
+--whqsm-beta value=WHQSM_BETA num_args=1 action=Set
+--whqsm-muh value=WHQSM_MUH num_args=1 action=Set
+--whqsm-max-iter value=WHQSM_MAX_ITER num_args=1 action=Set
+--whqsm-tol-update value=WHQSM_TOL_UPDATE num_args=1 action=Set
+--whqsm-tol-delta value=WHQSM_TOL_DELTA num_args=1 action=Set
+--whqsm-weight value=WEIGHT num_args=1 action=Set
+--whqsm-te value=TE num_args=1 action=Set
+--hdqsm-alpha-l2 value=HDQSM_ALPHA_L2 num_args=1 action=Set
+--hdqsm-mu1-l2 value=MU1_L2 num_args=1 action=Set
+--hdqsm-mu2 value=HDQSM_MU2 num_args=1 action=Set
+--hdqsm-max-iter-l1 value=HDQSM_MAX_ITER_L1 num_args=1 action=Set
+--hdqsm-max-iter-l2 value=HDQSM_MAX_ITER_L2 num_args=1 action=Set
+--hdqsm-tol-update value=HDQSM_TOL_UPDATE num_args=1 action=Set
+--amp-pe-wave-order value=AMP_PE_WAVE_ORDER num_args=1 action=Set
+--amp-pe-nlevel value=AMP_PE_NLEVEL num_args=1 action=Set
+--amp-pe-wave-pec value=AMP_PE_WAVE_PEC num_args=1 action=Set
+--amp-pe-simulated-te value=AMP_PE_SIMULATED_TE num_args=1 action=Set
+--amp-pe-max-linearization-ite value=AMP_PE_MAX_LINEARIZATION_ITE num_args=1 action=Set
+--amp-pe-tikhonov-beta value=AMP_PE_TIKHONOV_BETA num_args=1 action=Set
+--amp-pe-damp-rate-sig value=AMP_PE_DAMP_RATE_SIG num_args=1 action=Set
+--amp-pe-damp-rate-par value=AMP_PE_DAMP_RATE_PAR num_args=1 action=Set
+--amp-pe-max-pe-spar-ite value=AMP_PE_MAX_PE_SPAR_ITE num_args=1 action=Set
+--amp-pe-max-pe-est-ite value=AMP_PE_MAX_PE_EST_ITE num_args=1 action=Set
+--amp-pe-cvg-thd value=AMP_PE_CVG_THD num_args=1 action=Set
+--tile-size value=TILE_SIZE num_args=1 action=Set
+--tile-halo value=TILE_HALO num_args=1 action=Set
+--multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
+--multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
+--orientation-reference value=PATTERN num_args=1 action=Set
+--cosmos-magnitude-weighting value=COSMOS_MAGNITUDE_WEIGHTING num_args=0 action=SetTrue default=false
+--cosmos-tol value=COSMOS_TOL num_args=1 action=Set
+--cosmos-max-iter value=COSMOS_MAX_ITER num_args=1 action=Set
+--no-orientation-registration value=NO_ORIENTATION_REGISTRATION num_args=0 action=SetTrue default=false
+--multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
+--qsm-reference value=SPEC num_args=1 action=Set
+--do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
+--chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
+--r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
+--decompose-n-inner value=DECOMPOSE_N_INNER num_args=1 action=Set
+--decompose-chi-bound value=BOUND num_args=1 action=Set
+--decompose-unwrap-phase value=BOOL num_args=1 action=Set values=true,false
+--decompose-fit value=DECOMPOSE_FIT num_args=1 action=Set values=reference-code,paper
+--decompose-max-iterations value=DECOMPOSE_MAX_ITERATIONS num_args=1 action=Set
+--decompose-max-function-evaluations value=DECOMPOSE_MAX_FUNCTION_EVALUATIONS num_args=1 action=Set
+--decompose-function-tolerance value=DECOMPOSE_FUNCTION_TOLERANCE num_args=1 action=Set
+--decompose-step-tolerance value=DECOMPOSE_STEP_TOLERANCE num_args=1 action=Set
+--decompose-optimality-tolerance value=DECOMPOSE_OPTIMALITY_TOLERANCE num_args=1 action=Set
+--decompose-finite-difference-step value=DECOMPOSE_FINITE_DIFFERENCE_STEP num_args=1 action=Set
+--decompose-typical-x value=DECOMPOSE_TYPICAL_X num_args=1 action=Set
+--chi-sep-ilsqr-dr-pos value=HZ_PER_PPM num_args=1 action=Set
+--chi-sep-ilsqr-dr-neg value=HZ_PER_PPM num_args=1 action=Set
+--chi-sep-ilsqr-pad value=X,Y,Z num_args=3 action=Append
+--chi-sep-ilsqr-cg-max-iter-lsqr value=CHI_SEP_ILSQR_CG_MAX_ITER_LSQR num_args=1 action=Set
+--chi-sep-ilsqr-cg-tol-lsqr value=CHI_SEP_ILSQR_CG_TOL_LSQR num_args=1 action=Set
+--chi-sep-ilsqr-cg-max-iter-sa value=CHI_SEP_ILSQR_CG_MAX_ITER_SA num_args=1 action=Set
+--chi-sep-ilsqr-cg-tol-sa value=CHI_SEP_ILSQR_CG_TOL_SA num_args=1 action=Set
+--chi-sep-ilsqr-d2-thr value=CHI_SEP_ILSQR_D2_THR num_args=1 action=Set
+--chi-sep-ilsqr-prc-w-i-min value=CHI_SEP_ILSQR_PRC_W_I_MIN num_args=1 action=Set
+--chi-sep-ilsqr-prc-w-i-max value=CHI_SEP_ILSQR_PRC_W_I_MAX num_args=1 action=Set
+--chi-sep-ilsqr-prc-w-g-min value=CHI_SEP_ILSQR_PRC_W_G_MIN num_args=1 action=Set
+--chi-sep-ilsqr-prc-w-g-max value=CHI_SEP_ILSQR_PRC_W_G_MAX num_args=1 action=Set
+--chi-sep-ilsqr-qsm-max-iter value=CHI_SEP_ILSQR_QSM_MAX_ITER num_args=1 action=Set
+--chi-sep-ilsqr-qsm-tol value=CHI_SEP_ILSQR_QSM_TOL num_args=1 action=Set
+--chi-sep-ilsqr-qsm-pad-mm value=MM num_args=1 action=Set
+--chi-sep-ilsqr-qsm-precision value=PRECISION num_args=1 action=Set
+--chi-sep-medi-lambda value=CHI_SEP_MEDI_LAMBDA num_args=1 action=Set
+--chi-sep-medi-lambda-csf value=CHI_SEP_MEDI_LAMBDA_CSF num_args=1 action=Set
+--chi-sep-medi-dr-pos value=HZ_PER_PPM num_args=1 action=Set
+--chi-sep-medi-dr-neg value=HZ_PER_PPM num_args=1 action=Set
+--chi-sep-medi-pad value=CHI_SEP_MEDI_PAD num_args=1 action=Set
+--chi-sep-medi-tol value=CHI_SEP_MEDI_TOL num_args=1 action=Set
+--chi-sep-medi-max-iter value=CHI_SEP_MEDI_MAX_ITER num_args=1 action=Set
+--chi-sep-medi-cg-tol value=CHI_SEP_MEDI_CG_TOL num_args=1 action=Set
+--chi-sep-medi-cg-max-iter value=CHI_SEP_MEDI_CG_MAX_ITER num_args=1 action=Set
+--chi-sep-medi-qsm-max-iter value=CHI_SEP_MEDI_QSM_MAX_ITER num_args=1 action=Set
+--chi-sep-medi-qsm-tol value=CHI_SEP_MEDI_QSM_TOL num_args=1 action=Set
+--chi-sep-medi-qsm-pad-mm value=MM num_args=1 action=Set
+--chi-sep-medi-qsm-precision value=PRECISION num_args=1 action=Set
+--chi-sep-medi-csf-r2star value=METHOD num_args=1 action=Set
+--wavesep-dr-pos value=WAVESEP_DR_POS num_args=1 action=Set
+--wavesep-dr-neg value=WAVESEP_DR_NEG num_args=1 action=Set
+--wavesep-alpha value=WAVESEP_ALPHA num_args=1 action=Set
+--wavesep-lambda value=WAVESEP_LAMBDA num_args=1 action=Set
+--wavesep-wavelet-order value=WAVESEP_WAVELET_ORDER num_args=1 action=Set
+--wavesep-max-iter value=WAVESEP_MAX_ITER num_args=1 action=Set
+--wavesep-tol value=WAVESEP_TOL num_args=1 action=Set
+--hc-chisep-dr-pos-3t value=HC_CHISEP_DR_POS_3T num_args=1 action=Set
+--hc-chisep-bin-hz value=HC_CHISEP_BIN_HZ num_args=1 action=Set
+--chi-sepnet-route value=CHI_SEPNET_ROUTE num_args=1 action=Set values=toolbox,native
+--chi-sepnet-patch value=D,H,W num_args=3 action=Append
+--chi-sepnet-frame-patch value=D,H,W num_args=3 action=Append
+--susep-net-patch value=D,H,W num_args=3 action=Append
+--use-custom-qsm value=TOOL num_args=1 action=Set
+--no-magnitude value=NO_MAGNITUDE num_args=0 action=SetTrue default=false
+--do-swi value=DO_SWI num_args=0 action=SetTrue default=false
+--swi-unwrapping value=SWI_UNWRAPPING num_args=1 action=Set values=laplacian,laplacian-slice,romeo
+--swi-scaling value=SWI_SCALING num_args=1 action=Set values=tanh,negative-tanh|negative_tanh,positive,negative,triangular
+--swi-strength value=SWI_STRENGTH num_args=1 action=Set
+--swi-hp-sigma value=SWI_HP_SIGMA num_args=3 action=Append
+--swi-mip-window value=SWI_MIP_WINDOW num_args=1 action=Set
+--swi-filtered-phase value=SWI_FILTERED_PHASE num_args=0 action=SetTrue default=false
+--do-smwi value=DO_SMWI num_args=0 action=SetTrue default=false
+--smwi-threshold value=SMWI_THRESHOLD num_args=1 action=Set
+--smwi-power value=SMWI_POWER num_args=1 action=Set
+--smwi-mip-window value=SMWI_MIP_WINDOW num_args=1 action=Set
+--do-t2starmap value=DO_T2STARMAP num_args=0 action=SetTrue default=false
+--do-r2starmap value=DO_R2STARMAP num_args=0 action=SetTrue default=false
+--do-r2map value=DO_R2MAP num_args=0 action=SetTrue default=false
+--use-custom-r2 value=TOOL num_args=1 action=Set
+--do-r2primemap value=DO_R2PRIMEMAP num_args=0 action=SetTrue default=false
+--use-custom-r2prime value=TOOL num_args=1 action=Set
+--r2prime-strategy value=R2PRIME_STRATEGY num_args=1 action=Set values=auto,mese,r2primenet
+--r2primenet-ignore-field-mismatch value=R2PRIMENET_IGNORE_FIELD_MISMATCH num_args=0 action=SetTrue default=false
+--r2primenet-patch value=D,H,W num_args=3 action=Append
+--do-segmentation value=DO_SEGMENTATION num_args=0 action=SetTrue default=false
+--use-custom-dseg value=TOOL num_args=0..=1 action=Set
+--synthseg-version value=VERSION num_args=1 action=Set
+--synthseg-crop value=SYNTHSEG_CROP num_args=1 action=Set
+--synthseg-patch value=VOXELS num_args=1 action=Set
+--no-synthseg-flip-averaging value=NO_SYNTHSEG_FLIP_AVERAGING num_args=0 action=SetTrue default=false
+--no-synthseg-topology-cleanup value=NO_SYNTHSEG_TOPOLOGY_CLEANUP num_args=0 action=SetTrue default=false
+--synthseg-sigma value=SYNTHSEG_SIGMA num_args=1 action=Set
+--do-analysis value=DO_ANALYSIS num_args=0 action=SetTrue default=false
+--export-dicom value=EXPORT_DICOM num_args=0 action=SetTrue default=false
+--dismiss-recommendation value=RULE=VALUE num_args=1 action=Append
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines rename
+<name> value=NAME num_args=1 action=Set required
+<new_name> value=NEW_NAME num_args=1 action=Set required
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines copy
+<name> value=NAME num_args=1 action=Set required
+<new_name> value=NEW_NAME num_args=1 action=Set required
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines rm
+<name> value=NAME num_args=1 action=Set required
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines export
+<name> value=NAME num_args=1 action=Set required
+<file> value=FILE num_args=1 action=Set required
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines import
+<file> value=FILE num_args=1 action=Set required
+--name value=NAME num_args=1 action=Set
+--replace value=REPLACE num_args=0 action=SetTrue default=false
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines save-to-dataset
+<name> value=NAME num_args=1 action=Set required
+<bids_dir> value=BIDS_DIR num_args=1 action=Set required
+--replace value=REPLACE num_args=0 action=SetTrue default=false
+--help -h num_args=0 action=Help
+
 ## qsmxt validate
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 --include value=INCLUDE num_args=1.. action=Append
@@ -475,7 +942,7 @@
 --dicom-outputs value=DICOM_OUTPUTS num_args=1 action=Append delimiter=',' values=magnitude,chimap,swi,minip,desc-swi_phase,desc-paramagnetic_smwi,desc-diamagnetic_smwi,desc-paramagneticsmwi_minip,desc-diamagneticsmwi_minip,t2starmap,r2starmap,r2map,r2primemap,desc-paramagnetic_chimap,desc-diamagnetic_chimap,desc-total_chimap,dseg ignore_case
 --accept-recommendations value=ACCEPT_RECOMMENDATIONS num_args=0 action=SetTrue default=false
 --accept-reference-settings value=ACCEPT_REFERENCE_SETTINGS num_args=0 action=SetTrue default=false
---pipeline value=PIPELINE num_args=1 action=Set values=qsmxt-defaults,medi-toolbox,sti-suite-ilsqr,sti-suite-star,qsmart,heidi,chi-sep-ilsqr,chi-sep-medi,chi-sepnet,decompose,uk-biobank
+--pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -898,7 +1365,7 @@
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
 --num-echoes value=NUM_ECHOES num_args=1 action=Set
---pipeline value=PIPELINE num_args=1 action=Set values=qsmxt-defaults,medi-toolbox,sti-suite-ilsqr,sti-suite-star,qsmart,heidi,chi-sep-ilsqr,chi-sep-medi,chi-sepnet,decompose,uk-biobank
+--pipeline value=PIPELINE num_args=1 action=Set
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
