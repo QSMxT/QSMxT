@@ -287,9 +287,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 
     if let Some(planned) = planned {
         let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
-        let result = super::sweep::run(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
-        super::compare::after_sweep(dataset.base_dir(), &planned.name, no_dataset_steps);
-        return result;
+        return super::sweep::run(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
     }
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,
