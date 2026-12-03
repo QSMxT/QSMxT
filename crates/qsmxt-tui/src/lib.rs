@@ -16,6 +16,7 @@ mod settings_rows;
 mod tabs;
 pub(crate) mod tips;
 mod prefs;
+mod session;
 mod ui;
 #[cfg(test)]
 mod form_snapshots;
@@ -109,6 +110,7 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Out
     app.tip_modal = prefs::basic_tip()
         .map(|tip| app::TipModal::new(tip, tips::enabled()))
         .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+    app.offer_last_session();
 
     // The terminal is given back however the loop ends, an error included, before anything
     // else is printed: the run's log is written to the ordinary screen, not in raw mode.
@@ -180,6 +182,9 @@ fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut A
             }
         }
 
+        // Kept a second after each change, and at once on the way out.
+        let leaving = app.should_quit || app.should_build_main || app.should_run;
+        app.keep_session(leaving);
         if app.should_quit {
             return Ok(Left::Quit);
         }
