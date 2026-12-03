@@ -424,7 +424,8 @@ function viewDataset(bids: string, run?: string, source?: string): void {
   const id = `dataset:${bids}`;
   const sig = resultsSources(vfs, bids).map((x) => x.deriv).join("|");
   const open = openDatasets.get(bids)?.deref();
-  if (open && dock.has(id) && openSources.get(bids) === sig) {
+  // A run going in it: kept as it is (its reconstructions are followed live).
+  if (open && dock.has(id) && (openSources.get(bids) === sig || open.isLive())) {
     dock.focus(id);
     if (source) open.showSource(source);
     if (run) open.selectRun(run);
@@ -1322,11 +1323,32 @@ function runFollower(): { event(json: string): void; readonly emitted: boolean; 
       if (event.event === "run_started") {
         // Its log: its job's tab, else the terminal.
         const logTab = log ?? "terminal";
-        const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created),
-          showLog: () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info")),
-          ...(logTab.startsWith("job:") ? { stop: () => jobs.stop(logTab) } : {}) }, event);
-        // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
+        const showLog = () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info"));
+        const stop = logTab.startsWith("job:") ? () => jobs.stop(logTab) : undefined;
         const bids = String(event.bids_dir ?? "");
+        // A dataset's run: followed inside its Dataset tab (opened if need be), which keeps its
+        // Overview; the run's own view follows it out of sight (activity, the end's toast).
+        let dataset = bids ? openDatasets.get(bids)?.deref() : undefined;
+        if (bids && (!dataset || !dock.has(`dataset:${bids}`) || !dataset.state.saved)) {
+          const found = recogniser.found.get(bids);
+          if (found?.kind === "bids" && found.report?.runs.length) {
+            viewDataset(bids);
+            dataset = openDatasets.get(bids)?.deref();
+          }
+        }
+        const host = dataset && dataset.state.saved ? dataset : undefined;
+        const created: RunView = view = runView = new RunView({ ...resultsHost(), changed: () => runChanged(created), showLog, ...(stop ? { stop } : {}),
+          ...(host ? { mirror: (e: RunEvent) => host.handleLive(e) } : {}) }, event);
+        if (host) {
+          lastRunPanel = `dataset:${bids}`;
+          liveRuns.set(created, lastRunPanel);
+          host.attachLive(event, { showLog, ...(stop ? { stop } : {}) });
+          dock.focus(lastRunPanel);
+          dock.logBelow(logTab, lastRunPanel);
+          activity.update();
+          return;
+        }
+        // The run in its dataset's tab (in place of what it showed), on the run, followed; its log below.
         lastRunPanel = bids ? `dataset:${bids}` : `run:${++runCount}`;
         runCount += bids ? 1 : 0;
         if (dock.has(lastRunPanel)) dock.close(lastRunPanel);

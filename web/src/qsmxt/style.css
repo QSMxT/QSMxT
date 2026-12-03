@@ -1030,3 +1030,10 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .datasets-recon .datasets-row-main { padding-left: 34px; } .datasets-recon .datasets-row-label { font-size: 12px; }
 .datasets-recon.running .datasets-row-detail { color: var(--accent); }
 .running-note { color: var(--accent); }
+.running-note::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 4px; border: 1.5px solid var(--accent); border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.compare-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.compare-body > .view-niivue { flex: 1; min-height: 0; }
+.compare-placeholder { flex: 1; min-height: 160px; display: flex; align-items: center; justify-content: center; background: #000; }
+.compare-placeholder canvas { max-width: 100%; max-height: 100%; }
+.compare-view.lazy .compare-grid { grid-auto-rows: 260px; }

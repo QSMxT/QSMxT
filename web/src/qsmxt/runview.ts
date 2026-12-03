@@ -14,7 +14,7 @@ import type { NativeSlice } from "./native.ts";
 import type { Plane } from "./nifti.ts";
 import { AnalysisPanel, hasStats } from "./analysis.ts";
 import { acquisitionFacts, runFiles } from "./datasetview.ts";
-import { cachedStep } from "./results.ts";
+import { cachedStep, resultsFromDisk } from "./results.ts";
 import { MaskControl } from "./maskcontrol.ts";
 import type { View } from "../app/viewers.ts";
 import type { Vfs } from "./vfs.ts";
@@ -30,7 +30,7 @@ import { viewMode } from "./selection.ts";
 import { popupMenu, runLabel, RunSelector, type MenuEntry } from "./runhead.ts";
 import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "./runtabs.ts";
 import { ViewerLook } from "./viewerlook.ts";
-import { QcGrid } from "./qcgrid.ts";
+import { paintTile, percentileWindow, QcGrid } from "./qcgrid.ts";
 import { CustomMaskButton, type CustomMaskHost } from "./custommasks.ts";
 import { customMasks, variantName } from "./datamodel.ts";
 
@@ -147,6 +147,7 @@ function applyPart(vfs: Vfs, p: RunState, event: RunEvent): void {
       break;
     case "run_done":
       (p.done ??= {})[run] = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined };
+      p.running = p.running?.filter((r) => r !== run);
       for (const step of p.steps) if (step.run === run && step.seconds === undefined) Object.assign(step, { failed: !event.ok, seconds: 0 });
       break;
   }
@@ -224,6 +225,8 @@ export interface RunViewHost {
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
   /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
   runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
+  /** Each event this (followed) run handles, passed on (to its Dataset tab, which follows it too). */
+  mirror?(event: RunEvent): void;
   /** `qsmxt <args>`, quietly (pipelines show, for the Overview and Pipeline tabs). */
   quiet?(args: string[], urgent?: boolean): Promise<{ code: number; stdout: string; stderr?: string }>;
   /** Runs a qsmxt command line in a job tab; its exit code. */
@@ -705,18 +708,19 @@ export class RunView implements View {
       again.addEventListener("click", () => this.host.rerun?.(s, failedRuns));
       parts.push(again);
     }
-    if (this.host.showLog && !s.saved) {
+    const live = this.liveControls ?? (!s.saved ? this.host : undefined);
+    if (live?.showLog) {
       const log = el("button", "run-head-button", "Show log");
       log.type = "button";
       log.title = "The run's output, in its log tab";
-      log.addEventListener("click", () => this.host.showLog?.());
+      log.addEventListener("click", () => live.showLog?.());
       parts.push(log);
     }
-    if (this.host.stop && !s.saved && !s.finished) {
+    if (live?.stop && (this.liveParts.size || !s.finished)) {
       const stop = el("button", "run-head-button danger", "Stop");
       stop.type = "button";
       stop.title = "Stop this run (asked first)";
-      stop.addEventListener("click", () => void ask("Stop this run? Its runs that have finished keep their results; the others stop where they are.", { confirm: "Stop", danger: true }).then((yes) => yes && this.host.stop?.()));
+      stop.addEventListener("click", () => void ask("Stop this run? Its runs that have finished keep their results; the others stop where they are.", { confirm: "Stop", danger: true }).then((yes) => yes && live.stop?.()));
       parts.push(stop);
     }
     if (this.maskButton && !s.sources) {
@@ -897,7 +901,7 @@ export class RunView implements View {
   handle(event: RunEvent): void {
     const s = this.state;
     // A sweep: the event's variant (its folder), whose own state follows it too.
-    const part = s.sources?.length && !s.saved && typeof event.output_dir === "string" ? s.sources.find((x) => x.deriv === event.output_dir) : undefined;
+    const part = s.sources?.length && (!s.saved || this.liveParts.has(String(event.output_dir))) && typeof event.output_dir === "string" ? s.sources.find((x) => x.deriv === event.output_dir) : undefined;
     if (part?.state) applyPart(this.host.vfs, part.state, event);
     const source = part?.deriv;
     switch (event.event) {
@@ -976,12 +980,13 @@ export class RunView implements View {
       this.tabTimer = setTimeout(() => { if (this.tab === "pipeline") this.showTab(this.tab); }, 1000);
     }
     // The Data view's table: each run's status as it goes.
-    if (!s.saved) {
+    if (!s.saved || this.liveParts.size) {
       this.renderTable();
       this.table?.refresh();
     }
     this.renderProcessing(true);
     this.host.changed(s);
+    this.host.mirror?.(event);
   }
 
   /**
@@ -1255,7 +1260,7 @@ export class RunView implements View {
       const part = s.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
       if (grid && s.runs.length > 1) {
         items.push(...this.gridItems(byStep, src.deriv, mark, compared));
-        if (!s.saved) {
+        if (!part.saved) {
           const taken = new Set(steps.map((x) => x.step));
           const order: PlannedStep[] = [];
           for (const r of s.runs) for (const p of runSteps(part, r)) if (!taken.has(p.step) && !order.some((o) => o.step === p.step)) order.push(p);
@@ -1268,7 +1273,7 @@ export class RunView implements View {
       // A run going: its plan's steps in order, those taken as they went, those to come dimmed,
       // those it went past without taking marked skipped.
       const planRun = only ?? s.runs[0];
-      const plan = !s.saved && planRun ? runSteps(part, planRun) : [];
+      const plan = !part.saved && planRun ? runSteps(part, planRun) : [];
       const toCome = plan.filter((p) => !mine.some((x) => x.step === p.step));
       if (plan.length) {
         const lastTaken = plan.map((p) => mine.some((x) => x.step === p.step)).lastIndexOf(true);
@@ -1515,7 +1520,7 @@ export class RunView implements View {
     const report = this.host.report?.(this.state.bidsDir);
     const s = this.state;
     // Saved results: made again when they change; a run going: once, its rows refreshed as it goes.
-    const sig = s.saved ? `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}` : `${s.runs.join()}|${!!report}`;
+    const sig = s.saved && !this.liveParts.size ? `${s.runs.join()}|${s.steps.length}|${s.outputs.length}|${!!report}|${this.activeSource}` : `${s.runs.join()}|${!!report}`;
     if (sig === this.tableSig && this.table) return;
     this.tableSig = sig;
     if (!report || s.runs.length < 2) {
@@ -1581,6 +1586,7 @@ export class RunView implements View {
     meta.append(this.table.tableOnly());
     const proc = el("div", "run-table-panel");
     this.processingBox = proc;
+    this.switchTableTab = (which) => show(which);
     const show = (which: "metadata" | "processing") => {
       this.tableTab = which;
       for (const b of tabs.querySelectorAll<HTMLButtonElement>("button")) {
@@ -1648,6 +1654,115 @@ export class RunView implements View {
     this.renderSteps();
   }
 
+
+
+  // A run of this dataset followed inside its Dataset tab (main.ts): its reconstruction(s) live.
+
+  /** The results folders a run going now writes (followed through handleLive). */
+  private readonly liveParts = new Set<string>();
+  /** That run's Show log and Stop. */
+  private liveControls: { showLog?(): void; stop?(): void } | undefined;
+  private switchTableTab: ((which: "metadata" | "processing") => void) | undefined;
+  private overviewTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** Whether a run of this dataset is being followed here. */
+  isLive(): boolean {
+    return this.liveParts.size > 0;
+  }
+
+  /**
+   * A run of this dataset started (`run_started`): its reconstruction (or a sweep's, each) followed
+   * here, live, beside the others; its runs' earlier results there make way for the new ones.
+   */
+  attachLive(start: RunEvent, controls: { showLog?(): void; stop?(): void }): void {
+    const s = this.state;
+    s.sources ??= [];
+    const runs = (start.runs as string[]) ?? [];
+    const sweep = (start.sweep as { variants?: SweepVariant[] } | undefined)?.variants;
+    const named = (start.variant as { name?: string } | null | undefined)?.name;
+    const outputDir = String(start.output_dir ?? "");
+    const variants = sweep?.length ? sweep : [{ slug: "", name: named ?? variantName(this.host.vfs, outputDir) ?? "QSMxT defaults", output_dir: outputDir, plans: start.plans as Record<string, PlannedStep[]> | undefined }];
+    const keep = (x: { run: string }) => !runs.includes(x.run);
+    for (const v of variants) {
+      const deriv = v.output_dir;
+      const src = s.sources.find((x) => x.deriv === deriv);
+      const prev = src?.state;
+      const part: RunState = {
+        bidsDir: s.bidsDir, outputDir: deriv, runs: [...new Set([...(prev?.runs ?? []), ...runs])],
+        steps: prev?.steps.filter(keep) ?? [], outputs: prev?.outputs.filter(keep) ?? [], warnings: [],
+        memory: (start.memory_bytes as Record<string, number> | undefined) ?? undefined, plans: v.plans ?? (start.plans as Record<string, PlannedStep[]> | undefined),
+        variant: v.name, done: prev?.done ? Object.fromEntries(Object.entries(prev.done).filter(([r]) => !runs.includes(r))) : undefined,
+      };
+      if (src) src.state = part;
+      else s.sources.push({ deriv, name: v.name, state: part });
+      s.steps = s.steps.filter((x) => !(this.srcOf(x) === deriv && runs.includes(x.run)));
+      s.outputs = s.outputs.filter((o) => !(this.srcOf(o) === deriv && runs.includes(o.run)));
+      this.liveParts.add(deriv);
+    }
+    for (const r of runs) if (!s.runs.includes(r)) s.runs.push(r);
+    this.liveControls = controls;
+    this.following = true;
+    this.followBox.checked = true;
+    this.setActive(variants[0].output_dir);
+    this.renderTable();
+    this.switchTableTab?.("processing");
+    this.renderHead();
+    this.renderSteps();
+    if (this.tab === "overview") this.renderOverview();
+  }
+
+  /** An event of the run followed here (through its own view's `mirror`). */
+  handleLive(event: RunEvent): void {
+    if (!this.liveParts.size) return;
+    const s = this.state;
+    if (event.event === "run_started") return;
+    if (event.event === "run_finished") {
+      const ended = [...this.liveParts];
+      for (const deriv of ended) {
+        const part = s.sources?.find((x) => x.deriv === deriv)?.state;
+        if (!part) continue;
+        part.finished = { ok: Boolean(event.ok), error: event.error ? String(event.error) : undefined, seconds: event.time, stopped: event.stopped ? true : undefined };
+        for (const step of part.steps) if (step.seconds === undefined) Object.assign(step, { failed: true, seconds: 0 });
+      }
+      for (const step of s.steps) if (step.seconds === undefined && ended.includes(this.srcOf(step))) Object.assign(step, { failed: true, seconds: 0 });
+      this.liveParts.clear();
+      this.liveControls = undefined;
+      this.renderHead();
+      this.renderSteps();
+      this.renderShowing();
+      // Read back from disk once its last files have arrived: its records, as any results'.
+      setTimeout(() => this.reloadSources(ended), 1500);
+      return;
+    }
+    // The run's own events without a folder (a plain run's warnings): its one reconstruction's.
+    const e = typeof event.output_dir !== "string" && this.liveParts.size === 1 ? { ...event, output_dir: [...this.liveParts][0] } : event;
+    this.handle(e);
+    if (this.tab === "overview" && (event.event === "run_done" || event.event === "step_finished") && this.overviewTimer === undefined) {
+      this.overviewTimer = setTimeout(() => {
+        this.overviewTimer = undefined;
+        if (this.tab === "overview") this.renderOverview();
+      }, 1500);
+    }
+  }
+
+  /** Reconstructions `derivs` read again from disk (after a run followed here ended). */
+  private reloadSources(derivs: string[]): void {
+    const s = this.state;
+    for (const deriv of derivs) {
+      const src = s.sources?.find((x) => x.deriv === deriv);
+      const fresh = resultsFromDisk(this.host.vfs, deriv);
+      if (!src || !fresh) continue;
+      src.state = { ...fresh, saved: true, variant: src.name };
+      s.steps = s.steps.filter((x) => this.srcOf(x) !== deriv).concat(fresh.steps.map((x) => ({ ...x, source: deriv })));
+      s.outputs = s.outputs.filter((o) => this.srcOf(o) !== deriv).concat(fresh.outputs.map((o) => ({ ...o, source: deriv })));
+      for (const r of fresh.runs) if (!s.runs.includes(r)) s.runs.push(r);
+    }
+    this.renderTable();
+    this.renderSteps();
+    this.renderHead();
+    if (this.tab === "overview") this.renderOverview();
+    if (this.mode === "grid" && this.tab === "images" && this.topView === "images") this.showGrid();
+  }
 
   // The Dataset view: its reconstructions, the Overview, the Showing list, comparing, Analysis.
 
@@ -1905,12 +2020,12 @@ export class RunView implements View {
     bar.replaceChildren(el("strong", "", `Comparing ${recons.length} reconstructions`), names, el("span", "run-head-gap"), diff, stop);
   }
 
-  /** Comparing, Images: rows = runs (the chosen, else the table's first four), columns = reconstructions. */
+  /** Comparing, Images: rows = runs (the chosen, else every run the table shows), columns = reconstructions. */
   private showCompareImages(): void {
     if (this.comparing.length < 2 || this.topView !== "images") return;
     const recons = this.recons().filter((r) => this.comparing.includes(r.deriv));
     const pool = this.tableChosen.length ? this.tableChosen : (this.tableRuns ?? this.state.runs);
-    const runs = pool.slice(0, 4);
+    const runs = pool;
     const like = this.base && !this.base.input ? this.base : undefined;
     const pick = (r: Recon, run: string) => (like ? r.state.outputs.filter((o) => o.run === run && o.step === like.step && o.label === like.label && NIFTI.test(o.path)).pop() : undefined) ?? chiMap(r.state, run);
     const cands: Candidate[] = [];
@@ -1930,17 +2045,32 @@ export class RunView implements View {
     this.analysisBox.hidden = true;
     this.mainEl.hidden = false;
     this.detailBack.hidden = false;
-    this.compare = new CompareView(this.host.vfs, cands, { columns: recons.length + (this.diffColumn ? 1 : 0) });
+    const plane = this.grid?.plane ?? "axial";
+    // Every run: a viewer for the rows on screen (at most about 12), a slice for the others.
+    this.compare = new CompareView(this.host.vfs, cands, {
+      columns: recons.length + (this.diffColumn ? 1 : 0), lazy: true, maxLive: 12,
+      ready: (nv) => this.look.apply(nv, plane),
+      ...(this.host.slice ? { placeholder: (o: Output) => this.sliceCanvas(o, plane) } : {}),
+    });
     this.compared = cands.map((c) => c.output).filter((o): o is Output => !!o);
     this.viewer.element.hidden = true;
     this.stageNote.hidden = true;
     this.stage.append(this.compare.element);
     this.compare.shown();
-    const plane = this.grid?.plane ?? "axial";
-    this.compare.eachViewer((nv) => this.look.apply(nv, plane));
-    this.captionText.textContent = `${runs.length} run${runs.length === 1 ? "" : "s"} × ${recons.length} reconstructions${like ? ` · ${like.label}` : " · χ"}${pool.length > runs.length ? ` · the first ${runs.length} of ${pool.length} runs (choose runs in the table)` : ""}`;
+    this.captionText.textContent = `${runs.length} run${runs.length === 1 ? "" : "s"} × ${recons.length} reconstructions${like ? ` · ${like.label}` : " · χ"}${runs.length > 3 ? " · scroll for more runs" : ""}`;
     this.renderHead();
     this.renderSteps();
+  }
+
+  /** A slice of `o` as a small canvas (cut on the server), for an off-screen comparison pane. */
+  private async sliceCanvas(o: Output, plane: Plane): Promise<HTMLCanvasElement | undefined> {
+    const t = await this.host.slice?.(o.path, plane, 0);
+    if (!t) return undefined;
+    const canvas = el("canvas");
+    canvas.width = canvas.height = 240;
+    const [min, max] = o.kind === "chi" ? [-0.1, 0.1] : percentileWindow(t.slice.values) ?? [0, 1];
+    paintTile(canvas, t, min, max);
+    return canvas;
   }
 
   /** The top area's Images | Analysis switch (Analysis: with per-structure statistics). */

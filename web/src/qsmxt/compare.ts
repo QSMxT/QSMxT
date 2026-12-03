@@ -34,6 +34,13 @@ export interface Candidate {
 /** Layout: a fixed number of columns (runs × reconstructions), and the panes' captions. */
 export interface CompareOptions {
   columns?: number;
+  /** Viewers only for the panes near the view (rows scrolled to), at most `maxLive` at once. */
+  lazy?: boolean;
+  maxLive?: number;
+  /** An off-screen pane's stand-in: a slice of its image. */
+  placeholder?(output: Output): Promise<HTMLCanvasElement | undefined>;
+  /** A pane's viewer has its image (the run view's viewer settings go on it). */
+  ready?(nv: import("@niivue/niivue").Niivue): void;
 }
 
 
@@ -44,127 +51,204 @@ function title(c: Candidate): string {
   return `${c.minus ? "Difference" : c.output.label}${echo ? ` (echo ${echo})` : ""} · ${c.output.run.replace(/_/g, " · ")}`;
 }
 
+/** One pane: what it shows, its figure, and (while it is on screen) its viewer. */
+interface Pane {
+  c: Candidate;
+  fig: HTMLElement;
+  body: HTMLElement;
+  view?: NiivueView;
+  probe?: Probe;
+  diff: boolean;
+  /** Being looked at (inside the grid's view, with a margin). */
+  near: boolean;
+}
+
 export class CompareView implements View {
   readonly element = el("div", "compare-view");
-  private readonly panes: { view: NiivueView; probe: Probe; diff: boolean }[] = [];
+  private readonly panes: Pane[] = [];
   private readonly control = new RoiControl("qsmxt-compare-roi");
+  private readonly grid = el("div", "compare-grid");
+  private readonly observer: IntersectionObserver | undefined;
+  private readonly sameKind: boolean;
+  private readonly maxLive: number;
+  private linkTimer: ReturnType<typeof setTimeout> | undefined;
 
-  constructor(vfs: Vfs, picked: Candidate[], options: CompareOptions = {}) {
+  /**
+   * `options.lazy`: a pane's viewer exists only while it is near the view (at most `maxLive` at
+   * once, about 12 WebGL contexts); the others show `placeholder` (a slice), or their name.
+   */
+  constructor(private readonly vfs: Vfs, picked: Candidate[], private readonly options: CompareOptions = {}) {
     const bar = el("div", "compare-bar");
     // One window/level for all when they are the same kind of image (in the same units); a
     // difference pane keeps its own (symmetric about 0).
     const plain = picked.filter((c) => c.output && !c.minus);
-    const sameKind = plain.every((c) => c.output!.kind === plain[0]?.output!.kind && c.output!.units === plain[0]?.output!.units);
+    this.sameKind = plain.every((c) => c.output!.kind === plain[0]?.output!.kind && c.output!.units === plain[0]?.output!.units);
+    this.maxLive = options.maxLive ?? 12;
     bar.append(
-      el("span", "compare-note", sameKind ? "Crosshairs and window/level are linked." : "Crosshairs are linked (different kinds of image: each keeps its window/level)."),
+      el("span", "compare-note", this.sameKind ? "Crosshairs and window/level are linked." : "Crosshairs are linked (different kinds of image: each keeps its window/level)."),
       this.control.element,
     );
-    const grid = el("div", "compare-grid");
-    grid.style.setProperty("--compare-columns", String(options.columns ?? (picked.length <= 3 ? picked.length : Math.ceil(picked.length / 2))));
+    this.grid.style.setProperty("--compare-columns", String(options.columns ?? (picked.length <= 3 ? picked.length : Math.ceil(picked.length / 2))));
     for (const c of picked) {
-      const pane = el("figure", "compare-pane");
+      const fig = el("figure", "compare-pane");
       const caption = el("figcaption", "compare-caption");
       const source = el("span", "compare-source", c.source);
       if (c.colour) source.style.borderLeft = `3px solid ${c.colour}`;
       caption.append(el("strong", "", title(c)), source);
       if (c.output) caption.title = shownPaths(c.output.path);
-      if (!c.output) {
-        pane.append(caption, el("div", "compare-missing", "Not computed for this run here."));
-        grid.append(pane);
-        continue;
-      }
-      const output = c.output;
-      const view = new NiivueView("view-niivue compare-niivue", { isColorbar: false });
-      const probe = new Probe(view.nv, {
-        units: () => output.units ?? undefined,
-        quantity: () => (output.kind === "chi" ? (c.minus ? "Δχ" : "χ") : undefined),
-        maskLayer: () => undefined,
-      }, this.control);
-      pane.append(caption, view.element, probe.element);
-      grid.append(pane);
-      this.panes.push({ view, probe, diff: !!c.minus });
-      // Its image, read once more if the first read fails; else said so, with Retry (never blank).
-      const note = el("div", "compare-missing");
-      note.hidden = true;
-      pane.append(note);
-      const load = async (tries: number): Promise<void> => {
-        try {
-          let bytes = await vfs.load(output.path);
-          let style = layerStyle(output.kind, false);
-          if (c.minus) {
-            const diff = differenceNifti(bytes, await vfs.load(c.minus.path));
-            if (!diff) throw new Error("different grids");
-            bytes = diff;
-            style = { colormap: "blue2red", cal_min: -0.05, cal_max: 0.05 };
-          }
-          note.hidden = true;
-          view.element.hidden = false;
-          await view.load([{ name: output.path.split("/").pop()!, bytes, ...style }]);
-          // A difference: blue (B larger) through black (the same) to red (A larger).
-          if (c.minus) {
-            await view.whenReady((nv) => {
-              nv.addColormap("qsmxt-diff", { R: [70, 0, 255], G: [130, 0, 70], B: [255, 0, 40], A: [255, 255, 255], I: [0, 128, 255] });
-              const v = nv.volumes[0];
-              if (v) nv.setColormap(v.id, "qsmxt-diff");
-            });
-          }
-        } catch {
-          if (tries > 0) {
-            await new Promise((r) => setTimeout(r, 700));
-            return load(tries - 1);
-          }
-          view.element.hidden = true;
-          const retry = el("button", "run-head-button", "Retry");
-          retry.type = "button";
-          retry.addEventListener("click", () => void load(0));
-          note.replaceChildren(el("span", "", c.minus ? "No difference: the two are not on the same grid, or one is missing." : "Not available for this run."), retry);
-          note.hidden = false;
-        }
-      };
-      void load(1);
+      const body = el("div", "compare-body");
+      fig.append(caption, body);
+      this.grid.append(fig);
+      const pane: Pane = { c, fig, body, diff: !!c.minus, near: !options.lazy };
+      this.panes.push(pane);
+      if (!c.output) body.append(el("div", "compare-missing", "Not computed for this run here."));
+      else if (options.lazy) this.placeholder(pane);
     }
-    this.element.append(bar, grid);
-    // Linked once every pane has its image: the same window/level to start with, then each
-    // pane passes on crosshair moves (and contrast changes) to the others.
-    void Promise.all(this.panes.map((p) => p.view.whenReady(() => {}))).then(() => {
-      const nvs = this.panes.filter((p) => !p.diff).map((p) => p.view.nv);
-      const all = this.panes.map((p) => p.view.nv);
-      const first = nvs[0]?.volumes[0];
-      if (sameKind && first) {
-        for (const nv of nvs.slice(1)) {
-          const v = nv.volumes[0];
-          if (!v) continue;
-          v.cal_min = first.cal_min;
-          v.cal_max = first.cal_max;
-          nv.updateGLVolume();
+    this.element.append(bar, this.grid);
+    if (options.lazy) this.element.classList.add("lazy");
+    if (options.lazy && typeof IntersectionObserver !== "undefined") {
+      this.observer = new IntersectionObserver((entries) => {
+        for (const e of entries) {
+          const pane = this.panes.find((p) => p.fig === e.target);
+          if (pane) pane.near = e.isIntersecting;
         }
+        this.settle();
+      }, { root: this.grid, rootMargin: "150px" });
+      for (const p of this.panes) this.observer.observe(p.fig);
+    } else for (const p of this.panes) this.mount(p);
+  }
+
+  /** Viewers for the panes near the view (the nearest first, at most `maxLive`); the rest let go. */
+  private settle(): void {
+    const near = this.panes.filter((p) => p.near && p.c.output);
+    const keep = new Set(near.slice(0, this.maxLive));
+    for (const p of this.panes) if (p.view && !keep.has(p)) this.unmount(p);
+    for (const p of keep) if (!p.view) this.mount(p);
+  }
+
+  /** A pane off screen: a slice of its image (cheap), else its name. */
+  private placeholder(p: Pane): void {
+    const box = el("div", "compare-placeholder");
+    p.body.replaceChildren(box);
+    if (!p.c.output || p.c.minus || !this.options.placeholder) return;
+    void this.options.placeholder(p.c.output).then((canvas) => {
+      if (canvas && !p.view && box.isConnected) box.replaceChildren(canvas);
+    }, () => undefined);
+  }
+
+  private mount(p: Pane): void {
+    const c = p.c;
+    if (!c.output || p.view) return;
+    const output = c.output;
+    const view = new NiivueView("view-niivue compare-niivue", { isColorbar: false });
+    const probe = new Probe(view.nv, {
+      units: () => output.units ?? undefined,
+      quantity: () => (output.kind === "chi" ? (c.minus ? "Δχ" : "χ") : undefined),
+      maskLayer: () => undefined,
+    }, this.control);
+    p.view = view;
+    p.probe = probe;
+    // Its image, read once more if the first read fails; else said so, with Retry (never blank).
+    const note = el("div", "compare-missing");
+    note.hidden = true;
+    p.body.replaceChildren(view.element, probe.element, note);
+    const load = async (tries: number): Promise<void> => {
+      try {
+        let bytes = await this.vfs.load(output.path);
+        let style = layerStyle(output.kind, false);
+        if (c.minus) {
+          const diff = differenceNifti(bytes, await this.vfs.load(c.minus.path));
+          if (!diff) throw new Error("different grids");
+          bytes = diff;
+          style = { colormap: "gray", cal_min: -0.05, cal_max: 0.05 };
+        }
+        if (p.view !== view) return;
+        note.hidden = true;
+        view.element.hidden = false;
+        await view.load([{ name: output.path.split("/").pop()!, bytes, ...style }]);
+        // A difference: blue (B larger) through black (the same) to red (A larger).
+        if (c.minus) {
+          await view.whenReady((nv) => {
+            nv.addColormap("qsmxt-diff", { R: [70, 0, 255], G: [130, 0, 70], B: [255, 0, 40], A: [255, 255, 255], I: [0, 128, 255] });
+            const v = nv.volumes[0];
+            if (v) nv.setColormap(v.id, "qsmxt-diff");
+          });
+        }
+        this.options.ready?.(view.nv);
+        this.relinkSoon();
+      } catch {
+        if (p.view !== view) return;
+        if (tries > 0) {
+          await new Promise((r) => setTimeout(r, 700));
+          return load(tries - 1);
+        }
+        view.element.hidden = true;
+        const retry = el("button", "run-head-button", "Retry");
+        retry.type = "button";
+        retry.addEventListener("click", () => void load(0));
+        note.replaceChildren(el("span", "", c.minus ? "No difference: the two are not on the same grid, or one is missing." : "Not available for this run."), retry);
+        note.hidden = false;
       }
-      // Crosshairs linked across every pane; window/level too, unless a difference pane is among
-      // them (it keeps its own, symmetric about 0; the others start on the same window).
-      const diffs = all.length !== nvs.length;
-      for (const nv of all) {
-        nv.broadcastTo(all.filter((other) => other !== nv), { "2d": true, "3d": true, ...(sameKind && !diffs ? { cal_min: true, cal_max: true } : {}) });
+    };
+    void load(1);
+  }
+
+  private unmount(p: Pane): void {
+    p.probe?.dispose();
+    p.view?.dispose();
+    p.view = undefined;
+    p.probe = undefined;
+    this.placeholder(p);
+    this.relinkSoon();
+  }
+
+  /** The viewers there are now linked: the same window/level to start with, crosshairs (and
+   * contrast) passed on to each other. */
+  private relinkSoon(): void {
+    clearTimeout(this.linkTimer);
+    this.linkTimer = setTimeout(() => this.relink(), 150);
+  }
+
+  private relink(): void {
+    const live = this.panes.filter((p) => p.view && p.view.nv.volumes.length);
+    const plain = live.filter((p) => !p.diff).map((p) => p.view!.nv);
+    const all = live.map((p) => p.view!.nv);
+    const first = plain[0]?.volumes[0];
+    if (this.sameKind && first) {
+      for (const nv of plain.slice(1)) {
+        const v = nv.volumes[0];
+        if (!v || (v.cal_min === first.cal_min && v.cal_max === first.cal_max)) continue;
+        v.cal_min = first.cal_min;
+        v.cal_max = first.cal_max;
+        nv.updateGLVolume();
       }
-    });
+    }
+    // Crosshairs across every pane; window/level too, unless a difference pane is among them.
+    const diffs = all.length !== plain.length;
+    for (const nv of all) {
+      nv.broadcastTo(all.filter((other) => other !== nv), { "2d": true, "3d": true, ...(this.sameKind && !diffs ? { cal_min: true, cal_max: true } : {}) });
+    }
   }
 
   shown(): void {
-    for (const p of this.panes) p.view.shown();
+    for (const p of this.panes) p.view?.shown();
   }
 
   /** Runs `work` on each pane's viewer once it is attached (the run view's viewer settings). */
   eachViewer(work: (nv: import("@niivue/niivue").Niivue) => void): void {
-    for (const p of this.panes) void p.view.whenReady(work);
+    for (const p of this.panes) if (p.view) void p.view.whenReady(work);
   }
 
   get niivue(): View["niivue"] {
-    return this.panes[0]?.view.nv;
+    return this.panes.find((p) => p.view)?.view?.nv;
   }
 
   dispose(): void {
+    this.observer?.disconnect();
+    clearTimeout(this.linkTimer);
     for (const p of this.panes) {
-      p.probe.dispose();
-      p.view.dispose();
+      p.probe?.dispose();
+      p.view?.dispose();
     }
     this.panes.length = 0;
     this.element.remove();
