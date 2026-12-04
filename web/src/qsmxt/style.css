@@ -656,7 +656,6 @@ body.no-upload #upload, body.no-upload #upload-folder, body.no-upload [data-acti
 .analysis-chart { max-width: 860px; }
 /* Pickers in a toolbar row are as wide as their text, not the row. */
 .qc-bar select, .qc-bar .qc-output { width: auto; max-width: 260px; flex: 0 1 auto; }
-.qc-tile.loading .qc-frame { opacity: 0.55; }
 /* A dataset's results inside its Welcome card. */
 .welcome-results { margin: 10px 0 0 38px; border-top: 1px solid var(--line); padding-top: 6px; }
 .welcome-results-toggle { padding: 2px 0; border: 0; background: none; color: var(--muted); font: inherit; font-size: 12.5px; cursor: pointer; text-align: left; }
@@ -981,3 +980,14 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .dataset-selbar { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .dataset-selbar[hidden] { display: none; }
 .dataset-table tbody { user-select: none; }
+/* Loading a new image (any NiiVue view, a grid tile): after 150 ms, the image before blurred and
+   dimmed under a spinner and what is loading; gone the moment it has drawn (no delay going back). */
+.nv-loading canvas { filter: blur(3px); opacity: .45; transition: filter 0s 150ms, opacity 0s 150ms; }
+.nv-loading::before, .nv-loading::after { position: absolute; left: 50%; top: 50%; z-index: 2; pointer-events: none; opacity: 0; animation: nv-show 0s 150ms forwards; }
+.nv-loading::before { content: ""; width: 26px; height: 26px; margin: -24px 0 0 -13px; border: 3px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; animation: nv-show 0s 150ms forwards, nv-spin .8s linear infinite; }
+.nv-loading::after { content: attr(data-loading); transform: translate(-50%, 14px); font-size: 12px; color: var(--text); background: color-mix(in srgb, var(--bg) 70%, transparent); padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+.qc-tile.loading .qc-frame { position: relative; }
+.qc-tile.loading canvas { filter: blur(2px); opacity: .5; transition: filter 0s 150ms, opacity 0s 150ms; }
+.qc-tile.loading .qc-frame::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; opacity: 0; animation: nv-show 0s 150ms forwards, nv-spin .8s linear infinite; }
+@keyframes nv-show { to { opacity: 1; } }
+@keyframes nv-spin { to { transform: rotate(360deg); } }

@@ -824,7 +824,12 @@ export class QcGrid implements View {
     const output = this.shownOutput(run, col);
     if (!output) return false;
     const { plane, fraction, outline } = this.settings;
-    const t = await this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
+    // A slice of a file still being written (a run just ended) may fail once: tried again.
+    const cut = () => this.host.slice!(output.path, plane, fraction, this.brainMask(run)?.path, outline);
+    const t = await cut().catch(async () => {
+      await new Promise((r) => setTimeout(r, 1500));
+      return current() ? cut() : Promise.reject(new Error("superseded"));
+    });
     if (!current()) return false;
     const key = this.keyOf(run, col);
     this.windowOf(key);

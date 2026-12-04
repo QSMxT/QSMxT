@@ -16,8 +16,11 @@ export function layerStyle(kind: string | undefined, overlay: boolean): Partial<
 }
 
 export interface LayeredView extends View {
-  /** Shows these layers, the first at the bottom. */
-  set(layers: Layer[]): void;
+  /** Shows these layers, the first at the bottom (`label`: what, while it loads). */
+  set(layers: Layer[], label?: string): void;
+  /** Loading `label` (its files read first): blurred under a spinner until `set` has drawn, or `idle`. */
+  busy(label?: string): void;
+  idle(): void;
   /** Runs `work` once the view is attached (after the loads before it). */
   ready(work: (nv: import("@niivue/niivue").Niivue) => void): void;
   /** Its NiiVue view, for holders (the probe): its NiiVue may change (the context pool). */
@@ -37,10 +40,12 @@ export function layeredView(initial: Layer[] = []): LayeredView {
       if (pending) void view.load(pending);
       pending = undefined;
     },
-    set: (layers) => {
+    set: (layers, label) => {
       if (pending) pending = layers;
-      else void view.load(layers);
+      else void view.load(layers, label);
     },
+    busy: (label) => void view.busy(label),
+    idle: () => view.idle(),
     ready: (work) => void view.whenReady(work),
     dispose: () => {
       pending = undefined;

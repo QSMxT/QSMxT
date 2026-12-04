@@ -171,15 +171,36 @@ export class NiivueView implements NiivueSource {
     return this.queue;
   }
 
-  /** Shows `content` (a load, and what styles it): now, and again on a new NiiVue after parking. */
-  show(content: (nv: Niivue) => Promise<void> | void): Promise<void> {
+  /**
+   * Shows `content` (a load, and what styles it): now, and again on a new NiiVue after parking.
+   * Loading (`label`: what), the image before stays, blurred, under a spinner, until it has drawn.
+   */
+  show(content: (nv: Niivue) => Promise<void> | void, label?: string): Promise<void> {
     this.content = content;
-    return this.whenReady(content);
+    const token = this.busy(label);
+    return this.whenReady(content).finally(() => this.idle(token));
   }
 
   /** Shows `layers`, the first at the bottom (an empty list clears the view). */
-  load(layers: VolumeLayer[]): Promise<void> {
-    return this.show((nv) => loadLayers(nv, layers));
+  load(layers: VolumeLayer[], label?: string): Promise<void> {
+    return this.show((nv) => loadLayers(nv, layers), label);
+  }
+
+  private loads = 0;
+
+  /**
+   * Loading `label` (its files being read, then drawn): the image before blurred and dimmed under
+   * a spinner (CSS, after 150 ms, so a quick load does not flash). Its token, for `idle`.
+   */
+  busy(label?: string): number {
+    this.element.dataset.loading = label ? `Loading ${label}…` : "Loading…";
+    this.element.classList.add("nv-loading");
+    return ++this.loads;
+  }
+
+  /** Loaded (or failed: the caller says so): the spinner goes, unless a later load is under way. */
+  idle(token = this.loads): void {
+    if (token === this.loads) this.element.classList.remove("nv-loading");
   }
 
   /** Gives the WebGL context back (the pool's choice); a later show attaches a new NiiVue. */

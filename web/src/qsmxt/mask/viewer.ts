@@ -84,6 +84,7 @@ export class MaskViewer {
     const current = readMask(mask);
     this.current = current;
     if (this.pinned && this.pinned.length !== current.data.length) this.pinned = undefined;
+    const token = this.view.busy("the mask preview");
     this.loading = this.view.whenReady(async () => {
       const urls = [blobUrl(image), blobUrl(current.file)];
       try {
@@ -97,7 +98,7 @@ export class MaskViewer {
       this.overlay = this.nv.volumes[1];
       this.overlay.setColormapLabel(LUT);
       this.paint();
-    });
+    }).finally(() => this.view.idle(token));
     return this.loading;
   }
 

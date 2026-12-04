@@ -149,6 +149,8 @@ export class CompareView implements View {
     note.hidden = true;
     p.body.replaceChildren(view.element, probe.element, note);
     const load = async (tries: number): Promise<void> => {
+      // Its files read, then drawn: blurred under a spinner (after 150 ms) until then.
+      const token = view.busy(c.minus ? "the difference" : output.label);
       try {
         let bytes = await this.vfs.load(output.path);
         let style = layerStyle(output.kind, false);
@@ -171,7 +173,7 @@ export class CompareView implements View {
             const v = nv.volumes[0];
             if (v) nv.setColormap(v.id, "qsmxt-diff");
           }
-        });
+        }, c.minus ? "the difference" : output.label);
         this.options.ready?.(view.nv);
         // A new NiiVue (parked, then back): its settings and links again.
         view.onAttach((nv) => {
@@ -180,6 +182,7 @@ export class CompareView implements View {
         });
         this.relinkSoon();
       } catch {
+        view.idle(token);
         if (p.view !== view) return;
         if (tries > 0) {
           await new Promise((r) => setTimeout(r, 700));

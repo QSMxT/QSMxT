@@ -27,6 +27,9 @@ export function redraw(v: RunView): void {
     return undefined;
   };
   const masksOn = [...v.masks];
+  // Loading: the image before blurred under a spinner (after 150 ms) until the new one has drawn.
+  const what = v.base ? `${v.base.label}${echoOf(v.base.path) !== undefined ? ` (echo ${echoOf(v.base.path)})` : ""}` : undefined;
+  if (v.base) v.viewer.busy(what);
   void (async () => {
     const layers: Layer[] = [];
     const base = v.base && await read(v.base, false);
@@ -36,6 +39,7 @@ export function redraw(v: RunView): void {
     v.stageNote.hidden = !!base || !v.base;
     v.viewer.element.hidden = !base && !!v.base;
     if (v.base && !base) {
+      v.viewer.idle();
       const b = v.base;
       const n = b.input ? v.inputsOf(b.run).filter((x) => x.label === b.label).length : 0;
       const retry = el("button", "run-head-button", "Retry");
@@ -58,8 +62,9 @@ export function redraw(v: RunView): void {
     if (token !== v.redraws) return;
     v.maskLayers = maskLayers;
     v.maskControl.element.hidden = !maskLayers.length;
+    if (!layers.length) v.viewer.idle();
     if (layers.length) {
-      v.viewer.set(layers);
+      v.viewer.set(layers, what);
       v.viewer.ready((nv) => v.look.apply(nv));
     }
   })();
