@@ -472,8 +472,8 @@ fn qsmart_mask_flags_set_the_mask() {
                      if fractional_intensity == 0.3));
 }
 
-/// A QSMART run's saved config reloads as the same run, and so
-/// does the command it generates.
+/// A QSMART run's saved config reloads as the same run, and so does the command it generates:
+/// every setting the run uses (a BET override with no BET step in the mask is not one).
 #[test]
 fn qsmart_mask_choice_survives_the_saved_config_and_the_command() {
     let no_flags = |mut c: PipelineConfig| {
@@ -487,11 +487,11 @@ fn qsmart_mask_choice_survives_the_saved_config_and_the_command() {
         let mut argv = vec!["qsmxt", "run", "<bids>", "--qsm-algorithm", "qsmart"];
         argv.extend_from_slice(extra);
         let c = config_from_cli(&argv);
-        let reloaded = no_flags(PipelineConfig::from_toml(&c.to_toml().unwrap()).unwrap());
-        assert_eq!(reloaded, c, "{extra:?}");
+        let reloaded = no_flags(PipelineConfig::from_toml(&c.to_settings_file("test").unwrap()).unwrap());
+        assert_eq!(reloaded, c.used_only(), "{extra:?}");
         let cmd = qsmxt_engine::generate_command(&c);
         let args: Vec<&str> = cmd.split_whitespace().collect();
-        assert_eq!(config_from_cli(&args), c, "{extra:?}: {cmd}");
+        assert_eq!(config_from_cli(&args).used_only(), c.used_only(), "{extra:?}: {cmd}");
     }
 }
 
