@@ -85,7 +85,7 @@ fn a_run_that_decides_nothing_records_its_steps_computed_then_reused() {
     let planned: Vec<String> = plan.steps.iter().map(|s| s.name.clone()).collect();
     assert_eq!(ids, planned, "one record per step of the plan, in its order");
     assert_eq!(states(&first), [
-        ("load", StepState::Computed), ("scale_phase", StepState::Skipped), ("magnitude", StepState::Computed),
+        ("load", StepState::Computed), ("scale_phase", StepState::Skipped),
         ("mask", StepState::Computed), ("motion", StepState::Skipped), ("unwrap", StepState::Computed),
         ("bgremove", StepState::Computed), ("invert", StepState::Computed), ("reference", StepState::Computed),
         ("output_space", StepState::Skipped),

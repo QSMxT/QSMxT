@@ -95,7 +95,8 @@ different grid gives a wrong registration rather than an error.
   reconstruction that was never resampled.
 - `--output-space working` leaves them on the resampled grid. Their names then
   carry `space-axial` (`sub-01_space-axial_Chimap.nii`) and each sidecar a
-  `SpatialReference` (the run's `part-mag_space-axial_T2starw`), so they cannot
+  `SpatialReference` (the run's `part-mag_space-axial_T2starw` with `--magnitude`,
+  else its `space-axial_mask`), so they cannot
   be mistaken for acquired-grid outputs. A run that was never resampled keeps
   its plain names under either setting.
 

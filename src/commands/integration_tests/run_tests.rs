@@ -108,6 +108,7 @@ fn test_run_single_echo_tkd() {
     args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
     args.pipeline.add(&["--bf-algorithm", "vsharp"]);
     args.pipeline.add(&["--masking-input", "magnitude-first"]);
+    args.pipeline.add(&["--magnitude"]);
     args.dry = false;
     args.local.no_mem_limit = true;
     super::run::execute(args).unwrap();
@@ -166,6 +167,7 @@ fn test_run_caching() {
         args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
         args.pipeline.add(&["--bf-algorithm", "vsharp"]);
         args.pipeline.add(&["--masking-input", "magnitude-first"]);
+        args.pipeline.add(&["--magnitude"]);
         args.dry = false;
         args.local.no_mem_limit = true;
         args

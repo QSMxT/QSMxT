@@ -189,11 +189,14 @@ fn pipeline_configs(add: &mut Add<'_>) {
         c.pipeline.output_space = OutputSpace::Working;
         c.pipeline.obliquity_threshold = 10.0;
     });
+    // The grouping's required output on, as a front end leaves it.
     add("cosmos".into(), &|c| {
+        c.pipeline.do_magnitude = true;
         c.multi_orientation.group_by = "acq".into();
         c.multi_orientation.magnitude_weighting = true;
     });
     add("sti".into(), &|c| {
+        c.pipeline.do_magnitude = true;
         c.multi_orientation.group_by = "acq".into();
         c.multi_orientation.algorithm = MultiOrientAlgorithm::Sti;
         c.multi_orientation.register = false;

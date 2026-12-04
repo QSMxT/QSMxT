@@ -935,12 +935,11 @@ mod tests {
         let held: Vec<u64> = disk.steps.iter().zip(&memory.steps).map(|(d, m)| m.memory_bytes - d.memory_bytes).collect();
         // Before the first step: the 5 echoes' phase and magnitude, in double precision.
         assert_eq!(held[0], 10 * 8 * n);
-        // Each step adds its outputs: the combined magnitude after `magnitude`, then the mask.
+        // Each step adds its outputs: the corrected echoes, then the mask.
         let after = |name: &str| held[disk.steps.iter().position(|s| s.name == name).unwrap() + 1];
         assert_eq!(after("scale_phase") - after("load"), 5 * 8 * n, "every echo's phase on the working grid");
         assert_eq!(after("inhomog") - after("scale_phase"), 5 * 8 * n, "every echo corrected, in double precision");
-        assert_eq!(after("magnitude") - after("inhomog"), 8 * n);
-        assert_eq!(after("mask") - after("magnitude"), n, "a mask is a byte a voxel");
+        assert_eq!(after("mask") - after("inhomog"), n, "a mask is a byte a voxel");
         assert!(held.windows(2).all(|w| w[0] <= w[1]));
     }
 
@@ -954,7 +953,7 @@ mod tests {
         let xqsm_weights = model_bytes("xqsm");
         assert!(xqsm_weights > 20_000_000);
         // With the estimate's 1.3x margin (and its rounding).
-        assert!((step_bytes(&a, "magnitude") - step_bytes(&b, "magnitude")).abs_diff(xqsm_weights * 13 / 10) <= 1);
+        assert!((step_bytes(&a, "mask") - step_bytes(&b, "mask")).abs_diff(xqsm_weights * 13 / 10) <= 1);
         assert_eq!(a.memory_budget_bytes, Some(WASM32_HEAP_BYTES));
     }
 
