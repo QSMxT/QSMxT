@@ -105,7 +105,7 @@ fn a_typed_run_has_no_paths_in_its_flags() {
 #[test]
 fn a_folder_is_running_while_any_run_goes() {
     use status::*;
-    let run = |key: &str, state| RunStatus { key: key.into(), kind: RunKind::Run, group: None, entry: RunEntry { state, step: None, label: None, seconds: None, error: None } };
+    let run = |key: &str, state| RunStatus { key: key.into(), kind: RunKind::Run, group: None, entry: RunEntry { state, step: None, label: None, seconds: None, error: None, ended: None } };
     let f = DataPath::new("ds/derivatives/qsmxt").unwrap();
     assert_eq!(FolderStatus::of(f.clone(), vec![], vec![], None).state, FolderState::Empty);
     assert_eq!(FolderStatus::of(f.clone(), vec![run("a", RunState::Done), run("b", RunState::Queued)], vec![], None).state, FolderState::Running);

@@ -1,4 +1,5 @@
 /** The Data tab's sidebar: the steps with their outputs (per run, or the grid's every run), the selected output's details, and each run's input images. */
+import { failuresAt, failuresOf, openFailures } from "./failures.ts";
 import { shownPaths } from "../../../app/paths.ts";
 import { acquisitionFacts, runFiles } from "../../datasetview.ts";
 import { runSteps } from "../../../model/pick.ts";
@@ -202,6 +203,23 @@ export function stepItem(v: RunView, step: Step | undefined, outputs: Output[], 
   }
   head.append(mark, label, time);
   if (step && v.state.runs.length > 1) head.title = step.run;
+  // A failed step: why, in a pop-over (the grid's: every shown run that failed there).
+  if (step?.failed) {
+    const list = () => (v.mode === "grid" ? failuresAt(v, step.step) : failuresOf(v, step.run, step.step));
+    if (list().length) {
+      const why = el("button", "run-step-why");
+      why.type = "button";
+      why.title = "Why it failed";
+      why.setAttribute("aria-haspopup", "dialog");
+      why.append(label, time);
+      time.textContent = "failed · why?";
+      why.addEventListener("click", (e) => {
+        e.stopPropagation();
+        openFailures(v, why, list());
+      });
+      head.replaceChildren(mark, why);
+    }
+  }
   item.append(head);
   if (outputs.length) {
     const list = el("ul", "run-step-outputs");

@@ -131,7 +131,7 @@ fn prune(folder: &Path) {
 }
 
 fn entry(state: RunState) -> RunEntry {
-    RunEntry { state, step: None, label: None, seconds: None, error: None }
+    RunEntry { state, step: None, label: None, seconds: None, error: None, ended: None }
 }
 
 /// Keep `event` in this invocation's status files (nothing before [`start`]).
@@ -167,6 +167,7 @@ pub fn observe(envelope: &RunEventEnvelope) {
             r.state = if e.ok { RunState::Done } else { RunState::Failed };
             r.seconds = Some(e.seconds);
             r.error = e.error.clone();
+            r.ended = Some(now());
             if e.ok {
                 r.step = None;
                 r.label = None;
@@ -179,6 +180,7 @@ pub fn observe(envelope: &RunEventEnvelope) {
                 for r in f.runs.values_mut().filter(|r| !r.state.finished()) {
                     r.state = RunState::Failed;
                     r.error = Some(e.error.clone().unwrap_or_else(|| "it did not run: its invocation ended first".into()));
+                    r.ended = Some(at);
                 }
                 let failed = f.runs.values().any(|r| r.state != RunState::Done);
                 f.state = if e.ok && !failed { InvocationState::Done } else { InvocationState::Failed };
@@ -274,6 +276,11 @@ pub fn folder_status(folder: &Path, name: DataPath, also_alive: &dyn Fn(&str) ->
             if !live && !e.state.finished() {
                 e.state = RunState::Interrupted;
                 e.error.get_or_insert_with(|| "interrupted: its run stopped before it finished".into());
+            }
+            // Files from before `ended`: a finished run ended when its invocation did (or last
+            // said it was alive).
+            if e.state.finished() && e.ended.is_none() {
+                e.ended = Some(f.finished.unwrap_or(f.heartbeat));
             }
             runs.insert(key.clone(), e);
         }

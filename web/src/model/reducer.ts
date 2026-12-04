@@ -8,7 +8,7 @@
  * is in the events (protocol v1: `step_cached` lists its outputs; names come with `run_started`).
  */
 import type { RunEvent, RunStarted } from "./events.ts";
-import type { Finished, RunState } from "./types.ts";
+import type { Finished, RunEnd, RunState } from "./types.ts";
 
 export interface LiveRun {
   /** Its id: the event's `run_id` (v1), else the follower's. */
@@ -107,7 +107,9 @@ export function reduceRun(run: LiveRun, e: RunEvent): boolean {
       break;
     case "run_done": {
       if (!p) return false;
-      (p.done ??= {})[e.run] = { ok: e.ok, error: e.error };
+      // A failed run: the step it was on (the last one under way).
+      const under = e.ok ? undefined : p.steps.filter((x) => x.run === e.run && x.seconds === undefined).pop();
+      (p.done ??= {})[e.run] = { ok: e.ok, error: e.error, ...(under ? { step: under.step, label: under.label } : {}) };
       p.running = p.running?.filter((r) => r !== e.run);
       for (const step of p.steps) if (step.run === e.run && step.seconds === undefined) Object.assign(step, { failed: !e.ok, seconds: 0 });
       break;
@@ -167,13 +169,13 @@ export function liveState(run: LiveRun): RunState {
     const p = run.parts[0];
     state = { ...p, warnings: run.warnings, finished: run.finished && { ...run.finished }, peaks: run.peaks && { ...run.peaks }, memory: run.memory };
   } else {
-    const done: Record<string, { ok: boolean; error?: string }> = {};
+    const done: Record<string, RunEnd> = {};
     // A sweep's run is done once every variant's is (failed if any failed).
     for (const r of run.runs) {
       const ends = run.parts.map((p) => p.done?.[r]);
       if (ends.every((e) => e)) {
         const bad = ends.find((e) => !e!.ok);
-        done[r] = { ok: !bad, error: bad?.error };
+        done[r] = bad ? { ...bad } : { ok: true };
       }
     }
     state = {

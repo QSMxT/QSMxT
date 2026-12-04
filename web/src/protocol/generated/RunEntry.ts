@@ -12,4 +12,9 @@ step: string | null, label: string | null,
 /**
  * How long it took (finished).
  */
-seconds: number | null, error: string | null, };
+seconds: number | null, error: string | null, 
+/**
+ * When it finished (Unix seconds). Status files from before this field: a reader gives
+ * a finished run its invocation's end (or last heartbeat).
+ */
+ended: number | null, };

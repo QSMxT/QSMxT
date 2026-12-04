@@ -228,7 +228,8 @@ QSMxT owns "is this running?". Each `qsmxt run` invocation writes
 
 `RunStatusFile` = `{protocol, run_id, pid, host, process_start?, started, heartbeat, finished?,
 state: "running" | "done" | "failed", runs: {<key>: RunState}}`, `RunState` = `{state: "queued"
-| "running" | "done" | "failed", step?, label?, seconds?, error?}`.
+| "running" | "done" | "failed", step?, label?, seconds?, error?, ended?}` (`ended`: when it
+finished, Unix seconds).
 
 `status.get`, `results.list` and the `status` notice resolve these files into a `FolderStatus`
 (`qsmxt_io::status::folder_status`, one rule):
@@ -237,12 +238,14 @@ state: "running" | "done" | "failed", runs: {<key>: RunState}}`, `RunState` = `{
   Alive = same host and its pid is that process (pid and start time); on another host (a Slurm
   node), a heartbeat under 60 s old.
 - an invocation says `running` but is not alive → its unfinished runs are `interrupted`.
+- a finished run without `ended` (a file from before it) ended when its invocation did (its
+  `finished`, else its last heartbeat).
 - per run key, the newest invocation that mentions it wins; runs only in `.pipeline_state.json`
   (results made before status files) are `done` when complete, else `interrupted`.
 - natively, the server's job registry also counts as alive.
 
 `FolderStatus` = `{folder, state: "running" | "done" | "failed" | "interrupted" | "empty", runs:
-{key, kind: "run" | "group", group?, state, step?, label?, seconds?, error?}[], counts: {done,
+{key, kind: "run" | "group", group?, state, step?, label?, seconds?, error?, ended?}[], counts: {done,
 failed, running, queued, interrupted, groups}, run_ids: string[] (invocations alive), heartbeat?}`.
 
 **Multi-orientation groups.** A COSMOS or STI map over several runs (`--orientation-group`) has a

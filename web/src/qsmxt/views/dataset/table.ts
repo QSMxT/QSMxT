@@ -1,4 +1,5 @@
 /** The Data tab's lower half: the runs table (Metadata) and each run's steps (Processing), with the splitter between it and the images. */
+import { failuresOf, openFailures } from "./failures.ts";
 import { DatasetView } from "../../datasetview.ts";
 import { runResultsOf } from "../../recon.ts";
 import { seconds } from "../../runtabs.ts";
@@ -309,6 +310,7 @@ export function renderProcessing(v: RunView, soon = false): void {
     label: (run) => v.keyLabel(run),
     chosen: v.tableChosen,
     peak: (run) => st.peaks?.[run],
+    failure: (run, step, anchor) => openFailures(v, anchor, failuresOf(v, run, step)),
     choose: (run, mode) => (v.isGroup(run) ? v.openDetail(run) : v.table ? v.table.choose(run, mode) : v.openDetail(run)),
     open: (run, _output, step) => {
       // The reconstruction stays the active one (a live one's too): its output, of that run, or

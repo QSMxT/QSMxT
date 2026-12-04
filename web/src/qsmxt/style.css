@@ -462,9 +462,6 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .run-verdict.ok { color: var(--ok); }
 .run-verdict.failed { color: var(--bad); }
 .run-verdict.partial { color: #f5c46b; }
-.run-errors { padding: 4px 12px 6px; border-bottom: 1px solid var(--line); max-height: 25vh; overflow: auto; font-size: 12px; }
-.run-errors[hidden] { display: none; }
-.run-errors p { margin: 2px 0; }
 
 .run-selector-pop { position: fixed; z-index: 50; width: min(420px, calc(100vw - 16px)); max-height: min(60vh, 520px); display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); box-shadow: 0 12px 32px rgb(0 0 0 / 0.45); }
 

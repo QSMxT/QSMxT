@@ -45,6 +45,8 @@ export interface ProcessingHost {
   choose(run: string, mode: "only" | "toggle" | "range"): void;
   /** A pill's click: that step's output of that run in the viewer (undefined: not made yet). */
   open(run: string, output: Output | undefined, step: PlannedStep): void;
+  /** A failed step's pill: why it failed (a pop-over at `anchor`). */
+  failure?(run: string, step: string, anchor: HTMLElement): void;
   /** Whether a run is one of the run going now's (else, while one goes, "not in this run"). */
   inRun?(run: string): boolean;
 }
@@ -197,11 +199,14 @@ export class ProcessingTable {
       const output = at === "done" || at === "cached" || at === "running" ? outputOf(run, s.step) : undefined;
       // A step under way (or to come) of a run going: its output once it is made.
       const awaitable = !output && !outside && (at === "running" || at === "pending") && !state.saved && !state.finished;
-      pill.title = `${s.label}${when}${output ? `\nClick: ${output.label} in the viewer` : awaitable ? "\nClick: shown when it is made" : ""}`;
-      pill.disabled = !output && !awaitable;
+      const why = at === "failed" && !!this.host?.failure;
+      pill.title = `${s.label}${when}${output ? `\nClick: ${output.label} in the viewer` : awaitable ? "\nClick: shown when it is made" : why ? "\nClick: why it failed" : ""}`;
+      pill.disabled = !output && !awaitable && !why;
+      if (why) pill.setAttribute("aria-haspopup", "dialog");
       pill.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (output || awaitable) this.host?.open(run, output, s);
+        if (why) this.host?.failure?.(run, s.step, pill);
+        else if (output || awaitable) this.host?.open(run, output, s);
       });
       line.append(pill);
     }

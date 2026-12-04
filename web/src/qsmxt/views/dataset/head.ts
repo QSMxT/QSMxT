@@ -7,6 +7,7 @@ import { seconds } from "../../runtabs.ts";
 import { runStatus } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
+import { summary } from "./failures.ts";
 
 /** The header: the dataset, the run selector, how it went, Download. */
 export function renderHead(v: RunView): void {
@@ -29,7 +30,10 @@ export function renderHead(v: RunView): void {
   if (s.finished?.stopped && !s.saved) verdict = `${s.finished.error === "Stopped by you" ? "Stopped by you" : "Stopped"}${s.runs.length > 1 && done ? ` · ${done} of ${s.runs.length} done` : ""}`;
   else if (s.finished && !s.saved) verdict = s.runs.length > 1 ? `${done} of ${s.runs.length} done${failed ? ` · ${failed} failed` : ""} · ${seconds(s.finished.seconds)}` : s.finished.ok ? `Done in ${seconds(s.finished.seconds)}` : "Failed";
   else if (!s.finished) verdict = s.runs.length > 1 ? `${done} of ${s.runs.length} done` : "Running…";
-  if (verdict && !s.saved) parts.push(el("span", `run-verdict ${failed ? (done ? "partial" : "failed") : s.finished ? "ok" : ""}`, verdict));
+  // Why runs failed: one line, its details in a pop-over (failures.ts), never a banner.
+  const fails = summary(v);
+  if (verdict && !s.saved && !(fails && verdict === "Failed")) parts.push(el("span", `run-verdict ${failed ? (done ? "partial" : "failed") : s.finished ? "ok" : ""}`, verdict));
+  if (fails) parts.push(fails);
   // The run shown's memory: estimated, and what it took (quietly).
   const run = v.selected ?? s.runs[0];
   const est = run ? s.memory?.[run] : undefined;
@@ -101,16 +105,4 @@ export function renderHead(v: RunView): void {
   // Overview: a dataset's (its reconstructions); Pipeline: with results, a run going, or a dataset.
   for (const b of v.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="overview"]')) b.hidden = !s.bidsDir || !s.sources || !s.saved;
   for (const b of v.tabs.querySelectorAll<HTMLButtonElement>('.run-tab[data-tab="pipeline"]')) b.hidden = !s.steps.length && !going && !s.sources;
-  // Why each failed run failed (or the run as a whole, without per-run events).
-  // The active reconstruction's (a dataset's view; none on the Overview, which lists them all).
-  const es = s.sources && s.saved ? v.activeState() : s;
-  const errors = v.tab === "overview" ? [] : es.runs.map((r) => [r, es.done?.[r]?.error] as const).filter(([, e]) => e);
-  const lines = errors.map(([r, e]) => el("p", "run-error", `${runLabel(r)}: ${e}`));
-  if (!errors.length && s.finished && !s.finished.ok && s.finished.error) lines.push(el("p", "run-error", s.finished.error));
-  v.errors.hidden = !lines.length;
-  if (lines.length > 3) {
-    const box = el("details", "run-error-box");
-    box.append(el("summary", "", `${lines.length} runs failed`), ...lines);
-    v.errors.replaceChildren(box);
-  } else v.errors.replaceChildren(...lines);
 }

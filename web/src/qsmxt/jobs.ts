@@ -69,6 +69,10 @@ export interface RunLog {
   readonly element: HTMLElement;
   /** Fits the terminal to where it is now. */
   shown(): void;
+  /** The buffer row of the last line holding `needle` (wrapped lines joined), if any. */
+  find?(needle: string): number | undefined;
+  /** Scrolls to buffer row `row` and marks that line. */
+  scrollTo?(row: number): void;
 }
 
 /** The folder a conversion writes (its output, the dataset it makes). */
@@ -524,6 +528,27 @@ class JobTab extends TermView implements RunLog {
     }
     while (lines.length && !lines[lines.length - 1]) lines.pop();
     return `${lines.join("\n")}\n`;
+  }
+
+  find(needle: string): number | undefined {
+    const buffer = this.term.buffer.active;
+    let found: number | undefined;
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (!line || line.isWrapped) continue;
+      let text = line.translateToString(true);
+      for (let j = i + 1; j < buffer.length && buffer.getLine(j)?.isWrapped; j++) text += buffer.getLine(j)!.translateToString(true);
+      if (text.includes(needle)) found = i;
+    }
+    return found;
+  }
+
+  scrollTo(row: number): void {
+    const buffer = this.term.buffer.active;
+    let end = row;
+    while (end + 1 < buffer.length && buffer.getLine(end + 1)?.isWrapped) end++;
+    this.term.scrollToLine(Math.max(0, row - 3));
+    this.term.selectLines(row, end);
   }
 
   get commandLine(): string {

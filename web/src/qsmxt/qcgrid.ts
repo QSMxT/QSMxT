@@ -55,6 +55,8 @@ export interface GridHost {
   extraOutputs?(run: string): Output[];
   /** Run `run`'s output furthest along its pipeline in results folder `source` (a reconstruction chosen). */
   furthest?(run: string, source: string | undefined): Output | undefined;
+  /** A failed run's ✗: why it failed (a pop-over at `anchor`). */
+  failure?(run: string, anchor: HTMLElement): void;
 }
 
 /** Volumes kept read (χ maps and masks): the most recently drawn. */
@@ -657,7 +659,28 @@ export class QcGrid implements View {
         if (shows) label.append(el("span", "qc-shows", ` · ${short(shows)}`));
       }
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
-      if (failed) label.prepend(el("span", "qc-fail", "✗ "));
+      if (failed) {
+        const mark = el("span", `qc-fail${this.host.failure ? " why" : ""}`, "✗ ");
+        if (this.host.failure) {
+          mark.title = "Why it failed";
+          mark.addEventListener("click", (e) => {
+            e.stopPropagation();
+            this.host.failure?.(run, mark);
+          });
+          mark.addEventListener("dblclick", (e) => e.stopPropagation());
+          // The frame's "failed" too.
+          for (const m of frames.querySelectorAll<HTMLElement>(".qc-missing")) {
+            m.classList.add("why");
+            m.textContent = "failed · why?";
+            m.addEventListener("click", (e) => {
+              e.stopPropagation();
+              this.host.failure?.(run, m);
+            });
+            m.addEventListener("dblclick", (e) => e.stopPropagation());
+          }
+        }
+        label.prepend(mark);
+      }
       tile.append(frames, label);
       if (group) tile.addEventListener("click", () => this.host.open(run));
       else if (this.host.select) {

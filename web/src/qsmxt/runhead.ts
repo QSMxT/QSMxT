@@ -10,7 +10,7 @@ import { el } from "../app/dom.ts";
 export const runLabel = (run: string) => run.replace(/_/g, " · ");
 
 /** Closes `pop` on a click outside it or Escape; `closed` runs after. */
-function dismissible(pop: HTMLElement, anchor: HTMLElement, closed: () => void): () => void {
+export function dismissible(pop: HTMLElement, anchor: HTMLElement, closed: () => void): () => void {
   const outside = (event: Event) => {
     if (!pop.contains(event.target as Node) && !anchor.contains(event.target as Node)) close();
   };
@@ -34,7 +34,7 @@ function dismissible(pop: HTMLElement, anchor: HTMLElement, closed: () => void):
 }
 
 /** Places `pop` under `anchor`, inside the window. */
-function place(pop: HTMLElement, anchor: HTMLElement, alignRight = false): void {
+export function place(pop: HTMLElement, anchor: HTMLElement, alignRight = false): void {
   document.body.append(pop);
   const box = anchor.getBoundingClientRect();
   const width = pop.offsetWidth;

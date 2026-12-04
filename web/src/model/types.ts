@@ -55,6 +55,15 @@ export interface Finished {
   stopped?: boolean;
 }
 
+/** How a run ended: a failed one's error, the step it stopped at, and when (Unix seconds). */
+export interface RunEnd {
+  ok: boolean;
+  error?: string;
+  step?: string;
+  label?: string;
+  at?: number;
+}
+
 export interface RunState {
   bidsDir: string;
   outputDir: string;
@@ -65,8 +74,8 @@ export interface RunState {
   finished?: Finished;
   /** Read back from a derivatives folder (results.ts) rather than followed as a run. */
   saved?: boolean;
-  /** Each run's end (`run_done`), by run. */
-  done?: Record<string, { ok: boolean; error?: string }>;
+  /** Each run's end (`run_done`, or its status read back), by run. */
+  done?: Record<string, RunEnd>;
   /** Each run's steps to come (`run_started`), by run: a run going shows them all from its start. */
   plans?: Record<string, PlannedStep[]>;
   /** Each run's estimated peak memory (`run_started`), and what it took, by run. */

@@ -26,12 +26,15 @@ export function folderState(detail: ResultsDetail, bids: string): RunState | und
   };
   for (const run of detail.runs) {
     const key = run.key;
+    // Where a failed run stopped, and when: its status (the step it ended on, its end).
+    const said = r.status.runs.find((x) => x.key === key);
+    const where = { ...(said?.step ? { step: said.step, label: said.label ?? said.step } : {}), ...(said?.ended ? { at: said.ended } : {}) };
     // A multi-orientation group: kept apart from the runs (its steps and outputs as theirs).
     if (run.kind === "group" && run.group) (state.groups ??= {})[key] = { method: run.group.method, members: [...run.group.members] };
     else state.runs.push(key);
     if (run.state === "running" || run.state === "queued") (state.running ??= []).push(key);
-    else if (run.state === "failed") (state.done ??= {})[key] = { ok: false, error: run.error ?? "it did not finish: see its log in the workflow folder" };
-    else if (run.state === "interrupted") (state.done ??= {})[key] = { ok: false, error: `interrupted${run.error ? `: ${run.error}` : ": its run stopped before it finished"}` };
+    else if (run.state === "failed") (state.done ??= {})[key] = { ok: false, error: run.error ?? "it did not finish: see its log in the workflow folder", ...where };
+    else if (run.state === "interrupted") (state.done ??= {})[key] = { ok: false, error: `interrupted${run.error ? `: ${run.error}` : ": its run stopped before it finished"}`, ...where };
     if (run.peak_bytes) (state.peaks ??= {})[key] = run.peak_bytes;
     if (run.resources) (state.resources ??= {})[key] = run.resources;
     for (const s of run.steps) {

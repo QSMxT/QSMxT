@@ -44,6 +44,10 @@ pub struct RunEntry {
     pub seconds: Option<f64>,
     #[serde(default)]
     pub error: Option<String>,
+    /// When it finished (Unix seconds). Status files from before this field: a reader gives
+    /// a finished run its invocation's end (or last heartbeat).
+    #[serde(default)]
+    pub ended: Option<f64>,
 }
 
 /// An invocation's state: running until it ends, then done (every run done) or failed.

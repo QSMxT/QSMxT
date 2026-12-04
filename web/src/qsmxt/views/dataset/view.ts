@@ -72,7 +72,6 @@ export class RunView implements View {
   readonly ui: DatasetUiState;
   readonly viewer = layeredView();
   readonly head = el("div", "run-head");
-  readonly errors = el("div", "run-errors");
   readonly tabs = el("div", "run-tabs");
   readonly panels: Record<Tab, HTMLElement> = { overview: el("div", "run-tab-panel"), images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), file: el("div", "run-extra-panel"), tui: el("div", "run-extra-panel run-tui-panel") };
   /** The header's views shown only while open (a file, the TUI): extras.ts. */
@@ -190,8 +189,7 @@ export class RunView implements View {
       this.tabs.append(b);
     }
     this.tabs.role = "tablist";
-    this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.panels.overview, this.panels.images, this.panels.pipeline, this.panels.file, this.panels.tui);
+    this.element.append(this.head, this.panels.overview, this.panels.images, this.panels.pipeline, this.panels.file, this.panels.tui);
     this.host.attachExtras?.(this);
     extrasPart.renderExtraTabs(this);
     if (this.viewer.niivue) {

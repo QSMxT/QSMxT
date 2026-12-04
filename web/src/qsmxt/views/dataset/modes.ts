@@ -1,4 +1,5 @@
 /** What the Data tab's top panel shows (every run's tiles, one run's viewer, several side by side), from the table's selection. */
+import { failuresOf, openFailures } from "./failures.ts";
 import { viewMode } from "../../selection.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { chiMap, runStatus, type Output } from "../../../model/types.ts";
@@ -67,6 +68,7 @@ export function showGrid(v: RunView): void {
       runs: () => v.gridRuns(),
       hover: (run) => v.table?.highlight(run),
       context: (run, anchor, at) => v.runContext(run, anchor, at),
+      failure: (run, anchor) => openFailures(v, anchor, failuresOf(v, run)),
       // "Waiting to start" only for a run of a run going; otherwise a tile without its image says so.
       status: (run) => {
         const st = runStatus(v.activeState(), run);
