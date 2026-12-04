@@ -1,7 +1,9 @@
 //! Reading settings files written by earlier QSMxT versions.
 //!
 //! Each file QSMxT writes says which layout it was written with ([`CONFIG_SCHEMA_VERSION`],
-//! `schema_version`). A file without one is read as follows.
+//! `schema_version`), and holds only the settings its pipeline uses
+//! ([`crate::PipelineConfig::to_settings_file`]): the rest read as today's defaults, as in any
+//! partial file. A file without `schema_version` is read as follows.
 //!
 //! - **A full settings file an earlier QSMxT wrote** (`qsmxt init`, a run's
 //!   `pipeline_config.toml`; recognised by its TGV tolerance, a setting every such file has and

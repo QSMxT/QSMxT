@@ -26,10 +26,10 @@ pub fn generate_command(config: &PipelineConfig) -> String {
 /// `--pipeline <id>`, and its other flags are where it departs from that pipeline.
 pub fn command_args(config: &PipelineConfig) -> Vec<String> {
     let facts = crate::schema::ViewFacts::default();
-    let pruned = crate::schema::prune_hidden(&config.normalised().0, &facts);
+    let pruned = config.normalised().0.used_only();
     let pipeline = crate::pipelines::followed(config, &facts).and_then(|id| {
         let base = crate::pipelines::target(&PipelineConfig::default(), id, &facts).ok()?;
-        Some((id, crate::schema::prune_hidden(&base.normalised().0, &facts)))
+        Some((id, base.normalised().0.used_only()))
     });
     match pipeline {
         Some((id, base)) => command_for(&pruned, &base, Some(id)),

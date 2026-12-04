@@ -413,6 +413,7 @@ mod tests {
         let meta = crate::stages::magnitude::tests::meta_4x4x4();
         let mut c = PipelineConfig::default();
         c.separation.algorithm = SeparationAlgorithm::Decompose;
+        c.pipeline.do_chi_separation = true;
         assert!(params(&c, &meta, false).get("unwrap").is_none());
         c.separation.decompose.unwrap_phase = true;
         assert_eq!(params(&c, &meta, false)["unwrap"], "echoes");

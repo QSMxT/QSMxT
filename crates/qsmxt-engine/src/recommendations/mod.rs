@@ -563,7 +563,8 @@ fn follows_defaults(config: &PipelineConfig) -> bool {
         && crate::pipelines::target(config, crate::pipelines::QSMXT_DEFAULTS, &crate::schema::ViewFacts::default())
             .is_ok_and(|mut t| {
                 t.multi_orientation = config.multi_orientation.clone();
-                serde_json::to_value(&t).ok() == serde_json::to_value(config).ok()
+                // Settings the pipeline does not use are not compared: they change nothing.
+                serde_json::to_value(t.used_only()).ok() == serde_json::to_value(config.used_only()).ok()
             })
 }
 

@@ -76,10 +76,12 @@ pub fn parse(text: &str) -> crate::Result<(Option<Header>, PipelineConfig, crate
     Ok((header, config, notes))
 }
 
-/// The file for `config` saved under `header`: the whole config as `pipeline_config.toml` holds it,
-/// with the `[saved_pipeline]` table after its top-level values (TOML puts those before any table).
+/// The file for `config` saved under `header`: the settings its pipeline uses, each pinned, as
+/// `pipeline_config.toml` holds them ([`PipelineConfig::to_settings_file`]), with the
+/// `[saved_pipeline]` table after its top-level values (TOML puts those before any table).
 pub fn render(header: &Header, config: &PipelineConfig) -> crate::Result<String> {
-    let body = config.to_toml()?;
+    let version = if header.qsmxt_version.is_empty() { "(unknown version)" } else { &header.qsmxt_version };
+    let body = config.to_settings_file(version)?;
     let head = toml::to_string(header).map_err(|e| crate::error::ConfigError::Serialize(e.to_string()))?;
     let split = body.find("\n[").map_or(body.len(), |i| i + 1);
     let (values, tables) = body.split_at(split);
@@ -171,7 +173,9 @@ mod tests {
         config.reference_pipeline = Some("medi-toolbox".into());
         let header = Header { name: "RTS, PDF, 7T".into(), description: "for 7T".into(), ..Default::default() };
         let text = render(&header, &config).unwrap();
-        assert!(text.starts_with("description = "), "top-level values stay first:\n{text}");
+        assert!(text.starts_with("# QSMxT settings"), "the header comment first:\n{text}");
+        assert!(text.find("\ndescription = ") < text.find("[saved_pipeline]"), "top-level values stay first:\n{text}");
+        assert!(!text.contains("[inversion.medi]"), "only what the pipeline uses:\n{text}");
         let (h, c, notes) = parse(&text).unwrap();
         assert_eq!(h, Some(header));
         assert_eq!(c, config);

@@ -106,3 +106,66 @@ fn every_pipeline() {
         snapshot::check(DIR, &format!("pipeline_{id}.md"), &render(&config));
     }
 }
+
+/// The settings file a run writes holds only the settings its pipeline uses, and a job reading it
+/// back (`qsmxt run --config`, as Slurm's jobs do) gets the config the run took: the same steps,
+/// the same cache keys, the same config hash and methods text. For the defaults, every pipeline,
+/// the maximal config and the released config files (which hold other methods' settings changed:
+/// unused, so left out of the file, the keys and the hash).
+#[test]
+fn a_settings_file_reads_back_as_the_run_that_wrote_it() {
+    let mut configs: Vec<(String, PipelineConfig)> = vec![
+        ("defaults".into(), PipelineConfig::default()),
+        ("maximal".into(), fixture("config_maximal.toml")),
+        ("v1 defaults".into(), fixture("config_v1_defaults.toml")),
+        ("v9.22.0".into(), fixture("config_v9_22_0.toml")),
+    ];
+    for id in pipelines::ids() {
+        let c = pipelines::target(&PipelineConfig::default(), id, &Default::default()).unwrap();
+        configs.push((id.to_string(), c));
+    }
+    // TGV (whose tolerance once marked a full file from before schema_version 2), RTS with
+    // Laplacian unwrapping, and SWI alone (no QSM section used).
+    let mut tgv = PipelineConfig::default();
+    tgv.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Tgv;
+    let mut fast = PipelineConfig::default();
+    fast.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Rts;
+    fast.field_mapping.unwrapping_algorithm = qsmxt_engine::UnwrappingAlgorithm::Laplacian;
+    let mut swi = PipelineConfig::default();
+    (swi.pipeline.do_qsm, swi.pipeline.do_swi) = (false, true);
+    configs.extend([("tgv".into(), tgv), ("rts-laplacian".into(), fast), ("swi".into(), swi)]);
+    for (name, given) in configs {
+        // The run takes it with the required outputs on; its file holds what that uses.
+        let ran = given.normalised().0.used_only();
+        let text = ran.to_settings_file("test").unwrap();
+        assert!(text.starts_with("# QSMxT settings, written by QSMxT test."), "{name}");
+        let (read, m) = PipelineConfig::from_toml_noting(&text).unwrap();
+        assert!(m.warnings.is_empty() && m.notes.is_empty(), "{name}: {m:?}");
+        assert_eq!(read, ran, "{name}: the file reads back as the config the run took");
+        assert_eq!(read.normalised().0.used_only(), read, "{name}: a run of the file takes it as it is");
+        assert_eq!(render(&read), render(&given.normalised().0), "{name}: same steps, keys, hash and methods as the run");
+    }
+}
+
+/// A setting the pipeline does not use is left out of its file, and its value never reached the
+/// run: the file of a config with other methods' settings changed is the file of the defaults.
+#[test]
+fn a_settings_file_leaves_out_what_the_pipeline_does_not_use() {
+    let mut c = PipelineConfig::default();
+    c.bg_removal.pdf.tol *= 2.0;
+    c.inversion.medi.max_iter += 1;
+    use qsmxt_engine::config::TikhonovReg;
+    c.inversion.tikhonov.reg = if c.inversion.tikhonov.reg == TikhonovReg::Identity { TikhonovReg::Laplacian } else { TikhonovReg::Identity };
+    c.bet.voxel_scale *= 2.0;
+    let d = PipelineConfig::default();
+    assert_eq!(c.to_settings_file("x").unwrap(), d.to_settings_file("x").unwrap());
+    assert_eq!(c.used_only(), d);
+    assert_eq!(render(&c), render(&d), "the same command, steps, keys and methods as the defaults'");
+    let text = d.to_settings_file("x").unwrap();
+    for absent in ["[inversion.medi]", "[inversion.rts]", "[bg_removal.pdf]", "[bet]", "[n4]", "[separation]", "[registration]"] {
+        assert!(!text.contains(absent), "{absent} in\n{text}");
+    }
+    for present in ["[inversion.ilsqr]", "[bg_removal.vsharp]", "[field_mapping]", "[masking]"] {
+        assert!(text.contains(present), "{present} not in\n{text}");
+    }
+}

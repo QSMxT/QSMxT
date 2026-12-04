@@ -30,6 +30,7 @@ mod masking;
 mod field_mapping;
 mod outputs;
 mod multi_orientation;
+mod settings_file;
 
 pub use inversion::*;
 pub use separation::*;
@@ -39,6 +40,7 @@ pub use masking::*;
 pub use field_mapping::*;
 pub use outputs::*;
 pub use multi_orientation::*;
+pub use settings_file::settings_file_header;
 
 // ─── Top-level config and section structs ───
 

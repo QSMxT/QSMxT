@@ -38,8 +38,8 @@ A saved pipeline is a name and a settings file. QSMxT keeps your saved pipelines
 
    The name or the file name both work (`--pipeline rts-pdf-7t`), and so does a file
    (`--pipeline ./my.toml`). Flags given after it change its settings, as they do after
-   `--config`. A saved pipeline holds the whole configuration, so it takes the place of
-   `--config`: give one or the other. Results go to `derivatives/qsmxt/`, as for any run.
+   `--config`. A saved pipeline holds every setting its pipeline uses (as a run's
+   `pipeline_config.toml` does), so it takes the place of `--config`: give one or the other. Results go to `derivatives/qsmxt/`, as for any run.
 
 ## Design a pipeline in the TUI
 

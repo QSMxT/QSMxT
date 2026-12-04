@@ -71,10 +71,11 @@ pub fn update_methods_so_far(derivatives_dir: &std::path::Path, config: &Pipelin
 }
 
 /// Writes the resolved configuration to `pipeline_config.toml` in `derivatives_dir` and returns
-/// its path. A configuration that cannot be serialised is an error, not an empty file that would
-/// silently run every job on the defaults.
+/// its path: the settings the pipeline uses ([`PipelineConfig::to_settings_file`]), which read
+/// back as the config the run took. A configuration that cannot be serialised is an error, not an
+/// empty file that would silently run every job on the defaults.
 pub fn write_pipeline_config(derivatives_dir: &std::path::Path, config: &PipelineConfig) -> crate::Result<std::path::PathBuf> {
-    let toml = config.to_toml().map_err(|e| crate::error::QsmxtError::Config(format!("pipeline_config.toml: {e}")))?;
+    let toml = config.to_settings_file(crate::version::describe_version()).map_err(|e| crate::error::QsmxtError::Config(format!("pipeline_config.toml: {e}")))?;
     let path = derivatives_dir.join("pipeline_config.toml");
     fs_err::write(&path, toml)?;
     Ok(path)
