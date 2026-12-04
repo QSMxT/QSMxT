@@ -671,7 +671,7 @@ export class QcGrid implements View {
           // The frame's "failed" too.
           for (const m of frames.querySelectorAll<HTMLElement>(".qc-missing")) {
             m.classList.add("why");
-            m.textContent = "failed · why?";
+            m.title = "Why it failed";
             m.addEventListener("click", (e) => {
               e.stopPropagation();
               this.host.failure?.(run, m);

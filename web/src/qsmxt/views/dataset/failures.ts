@@ -40,7 +40,6 @@ function stepOf(st: RunState, run: string): { step?: string; label?: string } {
 
 /** The failures the Data view shows now (its active reconstruction's), runs and groups. */
 export function failures(v: RunView): Failure[] {
-  if (v.tab === "overview") return [];
   const st = shownState(v);
   const keys = [...st.runs, ...Object.keys(st.groups ?? {})];
   const out: Failure[] = [];
@@ -79,6 +78,8 @@ function where(list: Failure[]): string {
 
 /** The header's summary ("1 run failed at Brain mask · Show"), or nothing without failures. */
 export function summary(v: RunView): HTMLElement | undefined {
+  // Not on the Overview (it lists every reconstruction's own state).
+  if (v.tab === "overview") return undefined;
   const list = failures(v);
   if (!list.length) return undefined;
   const runs = list.filter((f) => f.run);
