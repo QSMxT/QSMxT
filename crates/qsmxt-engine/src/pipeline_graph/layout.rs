@@ -87,6 +87,8 @@ pub enum LineClass {
     When,
     Run,
     Note,
+    /// What the step cannot give on this scan ([`Node::missing`]).
+    Missing,
 }
 
 impl LineClass {
@@ -95,7 +97,7 @@ impl LineClass {
         match self {
             LineClass::Title => 17.0,
             LineClass::Algorithm => 15.0,
-            LineClass::Setting | LineClass::When | LineClass::Run => 14.0,
+            LineClass::Setting | LineClass::When | LineClass::Run | LineClass::Missing => 14.0,
             LineClass::Note => 13.0,
         }
     }
@@ -105,7 +107,7 @@ impl LineClass {
         match self {
             LineClass::Title => 7.7,
             LineClass::Algorithm => 6.4,
-            LineClass::Setting | LineClass::When => 5.9,
+            LineClass::Setting | LineClass::When | LineClass::Missing => 5.9,
             LineClass::Run => 6.2,
             LineClass::Note => 5.6,
         }
@@ -124,6 +126,7 @@ impl LineClass {
             LineClass::When => "when",
             LineClass::Run => "run",
             LineClass::Note => "note",
+            LineClass::Missing => "missing",
         }
     }
 }
@@ -150,6 +153,8 @@ pub struct LaidNode {
     pub optional: bool,
     /// It may do nothing ([`Node::only_when`]).
     pub conditional: bool,
+    /// It cannot give on this scan what a later step requires or the run publishes ([`Node::missing`]).
+    pub missing: bool,
 }
 
 /// A rectangle.
@@ -190,6 +195,8 @@ pub struct LaidEdge {
     pub label_box: Rect,
     /// How many arrows it stands for (1 for an ordinary one).
     pub collapsed: usize,
+    /// Nothing that flows along it can be had on this scan ([`super::Edge::missing`]).
+    pub missing: bool,
 }
 
 /// A two-pass run's pass, drawn as a box around its steps.
@@ -217,6 +224,8 @@ pub enum KeyStyle {
     Model,
     /// A thick arrow: several arrows drawn as one.
     Collapsed,
+    /// A red box or arrow: a required input this scan cannot give.
+    Missing,
 }
 
 /// One entry of the key, placed: its sample at (`x`, `y`), its text after it.
@@ -327,6 +336,9 @@ pub fn node_lines(n: &Node) -> Vec<TextLine> {
     for key in &n.publishes {
         push_wrapped(&mut lines, &super::output_text(key), LineClass::Setting, LineClass::Setting.room());
     }
+    for m in &n.missing {
+        push_wrapped(&mut lines, &m.text(true), LineClass::Missing, LineClass::Missing.room());
+    }
     if let Some(run) = &n.run {
         lines.push(TextLine {
             text: run_state_text(run.state).to_string(),
@@ -363,6 +375,8 @@ struct Drawn {
     to: String,
     items: Vec<String>,
     collapsed: usize,
+    /// Those of `items` this scan cannot give.
+    missing: Vec<String>,
 }
 
 /// The arrows as drawn: two from one box to another are one, and every arrow into
@@ -371,7 +385,7 @@ fn drawn_edges(graph: &PipelineGraph) -> Vec<Drawn> {
     let order = |id: &str| graph.nodes.iter().position(|n| n.id == id).unwrap_or(0);
     let mut out: Vec<Drawn> = Vec::new();
     let add =
-        |out: &mut Vec<Drawn>, from: &str, to: &str, items: &[String], collapsed: usize| match out
+        |out: &mut Vec<Drawn>, from: &str, to: &str, items: &[String], missing: &[String], collapsed: usize| match out
             .iter_mut()
             .find(|d| d.from == from && d.to == to)
         {
@@ -381,6 +395,11 @@ fn drawn_edges(graph: &PipelineGraph) -> Vec<Drawn> {
                         d.items.push(i.clone());
                     }
                 }
+                for i in missing {
+                    if !d.missing.contains(i) {
+                        d.missing.push(i.clone());
+                    }
+                }
                 d.collapsed = d.collapsed.max(collapsed);
             }
             None => out.push(Drawn {
@@ -388,15 +407,16 @@ fn drawn_edges(graph: &PipelineGraph) -> Vec<Drawn> {
                 to: to.into(),
                 items: items.to_vec(),
                 collapsed,
+                missing: missing.to_vec(),
             }),
         };
     let into: Vec<&Edge> = graph.edges.iter().filter(|e| e.to == RETURN_STEP).collect();
     for e in graph.edges.iter().filter(|e| e.to != RETURN_STEP) {
-        add(&mut out, &e.from, &e.to, &e.items, 1);
+        add(&mut out, &e.from, &e.to, &e.items, &e.missing, 1);
     }
     if into.len() <= 1 {
         for e in into {
-            add(&mut out, &e.from, &e.to, &e.items, 1);
+            add(&mut out, &e.from, &e.to, &e.items, &e.missing, 1);
         }
         return out;
     }
@@ -417,6 +437,7 @@ fn drawn_edges(graph: &PipelineGraph) -> Vec<Drawn> {
         to: RETURN_STEP.into(),
         items,
         collapsed: into.len(),
+        missing: Vec::new(),
     });
     out
 }
@@ -478,6 +499,8 @@ struct Arrow {
     /// What flows along it, one item each.
     names: Vec<String>,
     title: String,
+    /// Nothing that flows along it can be had on this scan.
+    missing: bool,
 }
 
 /// A label's lines, width and height, its items' names wrapped at `wrap` characters.

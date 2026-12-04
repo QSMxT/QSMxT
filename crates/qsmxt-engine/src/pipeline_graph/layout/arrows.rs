@@ -23,7 +23,12 @@ pub(super) fn arrows(graph: &PipelineGraph, drawn: Vec<Drawn>, index: &HashMap<&
             } else {
                 (s.1, Side::Left)
             };
-            let names = item_labels(graph, &e.items);
+            // What this scan cannot give is named as missing.
+            let names: Vec<String> = e.items.iter().flat_map(|k| {
+                let label = item_labels(graph, std::slice::from_ref(k));
+                if e.missing.contains(k) { label.into_iter().map(|l| format!("{l} (missing)")).collect() } else { label }
+            }).fold(Vec::new(), |mut out, l| { if !out.contains(&l) { out.push(l); } out });
+            let missing = !e.items.is_empty() && e.items.iter().all(|k| e.missing.contains(k));
             let title = if e.collapsed > 1 {
                 format!("{} outputs: {}", names.len(), names.join(", "))
             } else {
@@ -43,6 +48,7 @@ pub(super) fn arrows(graph: &PipelineGraph, drawn: Vec<Drawn>, index: &HashMap<&
                 inn: 0.5,
                 names,
                 title,
+                missing,
             }
         })
         .collect()

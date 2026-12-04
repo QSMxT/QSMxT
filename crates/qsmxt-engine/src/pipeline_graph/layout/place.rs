@@ -94,6 +94,7 @@ pub(super) fn place(nodes: &[Node], grid: &Grid, arrows: &[Arrow], entering: &[V
                 points: routes[k].clone(),
                 label_box: boxes[k],
                 collapsed: a.collapsed,
+                missing: a.missing,
             })
             .collect();
         return Layout {
@@ -279,6 +280,7 @@ fn laid_nodes(nodes: &[Node], grid: &Grid, col_x: &[f64], ys: &Ys) -> Vec<LaidNo
             lines: lines[i].clone(),
             optional: n.enabled_by.is_some(),
             conditional: n.only_when.is_some(),
+            missing: !n.missing.is_empty(),
         })
         .collect()
 }
@@ -530,6 +532,9 @@ fn key(nodes: &[Node], arrows: &[Arrow], graph_bottom: f64, width: f64) -> (Vec<
     }
     if arrows.iter().any(|a| a.collapsed > 1) {
         styles.push((KeyStyle::Collapsed, "several arrows drawn as one"));
+    }
+    if nodes.iter().any(|n| !n.missing.is_empty()) || arrows.iter().any(|a| a.missing) {
+        styles.push((KeyStyle::Missing, "required, but this scan cannot give it"));
     }
     let mut key = Vec::new();
     let mut height = graph_bottom + MARGIN;

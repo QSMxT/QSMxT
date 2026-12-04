@@ -349,6 +349,7 @@ fn style(part: Part) -> Style {
         Part::From => Style::default().fg(Color::Green),
         Part::Items => Style::default().fg(Color::DarkGray),
         Part::Run => Style::default().fg(Color::Blue),
+        Part::Missing => Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
     }
 }
 

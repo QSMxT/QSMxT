@@ -30,6 +30,11 @@ svg { font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; fon
 .g-node .model rect { fill: rgba(37, 99, 235, 0.10); stroke: #2563eb; }
 .g-node .model text { fill: #2563eb; font-size: 9.5px; font-weight: 600; }
 #g-arrow path { fill: #8a94a3; }
+.g-node.missing rect.box { fill: #fdf0ef; stroke: #c62828; stroke-width: 1.6; }
+.g-node text.missing { fill: #c62828; font-size: 10.5px; font-weight: 600; }
+.g-edge.missing path { stroke: #c62828; stroke-width: 1.6; stroke-dasharray: 5 3; }
+.g-label.missing text { fill: #c62828; font-weight: 600; }
+#g-arrow-missing path { fill: #c62828; }
 .g-key text { fill: #4b5565; font-size: 11px; }
 ";
 
@@ -58,6 +63,8 @@ impl PipelineGraph {
         out.push_str(&format!("<style>\n{STYLE}</style>\n"));
         out.push_str(
             "<defs><marker id=\"g-arrow\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" \
+             orient=\"auto-start-reverse\"><path d=\"M0,0.5 L8,4 L0,7.5 z\"/></marker>\
+             <marker id=\"g-arrow-missing\" viewBox=\"0 0 8 8\" refX=\"7\" refY=\"4\" markerWidth=\"7\" markerHeight=\"7\" \
              orient=\"auto-start-reverse\"><path d=\"M0,0.5 L8,4 L0,7.5 z\"/></marker></defs>\n",
         );
         out.push_str("<rect class=\"bg\" width=\"100%\" height=\"100%\"/>\n");
@@ -68,13 +75,13 @@ impl PipelineGraph {
             ));
         }
         for e in &l.edges {
-            let cls = if e.collapsed > 1 {
-                "g-edge collapsed"
-            } else {
-                "g-edge"
+            let (cls, marker) = match (e.missing, e.collapsed > 1) {
+                (true, _) => ("g-edge missing", "g-arrow-missing"),
+                (false, true) => ("g-edge collapsed", "g-arrow"),
+                (false, false) => ("g-edge", "g-arrow"),
             };
             out.push_str(&format!(
-                "<g class=\"{cls}\" data-from=\"{}\" data-to=\"{}\"><title>{}</title><path d=\"{}\" marker-end=\"url(#g-arrow)\"/></g>\n",
+                "<g class=\"{cls}\" data-from=\"{}\" data-to=\"{}\"><title>{}</title><path d=\"{}\" marker-end=\"url(#{marker})\"/></g>\n",
                 esc(&e.from), esc(&e.to), esc(&e.title), rounded_path(&e.points, 5.0)
             ));
         }
@@ -96,6 +103,9 @@ impl PipelineGraph {
             }
             if n.conditional {
                 cls.push_str(" conditional");
+            }
+            if n.missing {
+                cls.push_str(" missing");
             }
             if let Some(run) = &node.run {
                 cls.push_str(match run.state {
@@ -135,8 +145,8 @@ impl PipelineGraph {
         for e in &l.edges {
             let b = e.label_box;
             out.push_str(&format!(
-                "<g class=\"g-label\"><title>{}</title><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"3\"/>",
-                esc(&e.title), num(b.x), num(b.y), num(b.w), num(b.h)
+                "<g class=\"g-label{}\"><title>{}</title><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" rx=\"3\"/>",
+                if e.missing { " missing" } else { "" }, esc(&e.title), num(b.x), num(b.y), num(b.w), num(b.h)
             ));
             for (i, line) in e.label.iter().enumerate() {
                 out.push_str(&format!(
@@ -155,6 +165,7 @@ impl PipelineGraph {
                 KeyStyle::Conditional => format!("<g class=\"g-node conditional\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
                 KeyStyle::Skipped => format!("<g class=\"g-node run-skipped\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
                 KeyStyle::Model => format!("<g class=\"g-node\"><g class=\"model\" transform=\"translate({},{})\"><rect width=\"38\" height=\"14\" rx=\"7\"/><text x=\"19\" y=\"10.5\" text-anchor=\"middle\">model</text></g></g>", num(x - 6.0), num(y)),
+                KeyStyle::Missing => format!("<g class=\"g-node missing\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
                 KeyStyle::Collapsed => format!("<g class=\"g-edge collapsed\"><path d=\"M{},{} L{},{}\" marker-end=\"url(#g-arrow)\"/></g>", num(x), num(y + 7.0), num(x + KEY_SAMPLE_W), num(y + 7.0)),
             };
             out.push_str(&format!(
