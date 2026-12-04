@@ -38,6 +38,15 @@ export function createTerminal(page: Page) {
   });
   // No saved layout: Welcome alone (main.ts), the Terminal on demand; with Welcome turned off, the Terminal.
   dock.restore(() => { if (!welcomeOnStart()) dock.reopen("terminal"); });
+  // The terminal's box sits in the page (qsmxt.html) until the dock shows it: not laid out yet, it
+  // waits out of sight (the TUI may start in it), and the dock moves it into its panel on demand.
+  if (!dock.has("terminal")) {
+    const parked = document.createElement("div");
+    parked.className = "terminal-parked";
+    parked.hidden = true;
+    document.body.append(parked);
+    parked.append($("#terminal-box"));
+  }
   terminal.open(terminalElement);
   const webgl = useWebgl(terminal, refit);
   terminalElement.dataset.renderer = webgl ? "webgl" : "dom";
