@@ -74,6 +74,17 @@ export function createDatasetViews(page: Page) {
   /** Natively, tiles' slices are cut on the server. */
   const nativeSlicer = backend.slice;
 
+  /** The BIDS dataset folder `path` is (or is inside), as QSMxT recognised it; the innermost. */
+  function datasetFor(path: string): string | undefined {
+    const p = path.replace(/\/+$/, "");
+    let best: string | undefined;
+    for (const f of page.recogniser.found.values()) {
+      if (f.kind !== "bids" || (p !== f.path && !p.startsWith(`${f.path}/`))) continue;
+      if (!best || f.path.length > best.length) best = f.path;
+    }
+    return best;
+  }
+
   /** A dataset's runs as `qsmxt validate` lists them (none until it has been checked). */
   function inputsOf(bids: string): string[] {
     const found = page.recogniser.found.get(bids);
@@ -153,7 +164,7 @@ export function createDatasetViews(page: Page) {
   /** Run logs asked for while their Dataset tab was being opened. */
   const pendingLogs = new Map<string, string>();
 
-  /** Run log `id` (a QSM run on `bids`), in its Dataset tab's Log tab (opened if need be). */
+  /** Log `id` (a command on `bids`), in its Dataset tab's Log tab (opened if need be). */
   function showLog(bids: string, id: string): void {
     const open = openDatasets.get(bids);
     if (open && dock.has(AppStore.datasetKey(bids))) {
@@ -249,7 +260,7 @@ export function createDatasetViews(page: Page) {
     page.openPanel({ id: "bids:", title: "Build BIDS", tooltip: "BIDS builder: qsmxt nifti-convert", view: bidsWizard, onClose: () => { bidsWizard = undefined; } });
   }
   return {
-    resultsHost, inputsOf, showLog, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
+    resultsHost, inputsOf, showLog, datasetFor, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
     showPipeline, openBidsBuilder,
     /** The results view opened last, while it is open (for tests). */
     get lastResults(): WeakRef<RunView> | undefined { return lastResults; },

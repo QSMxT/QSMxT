@@ -129,10 +129,9 @@ export function createRuns(page: Page) {
           const info = lastRun = app.start(id, event, !!bids, logTab, controls);
           if (bids) page.views.viewDataset(bids);
           else openRunTab(info, controls);
-          if (dock.has(info.key)) {
-            dock.focus(info.key);
-            dock.logBelow(logTab, info.key);
-          }
+          if (dock.has(info.key)) dock.focus(info.key);
+          // A run on no dataset: its log (a dock tab) below its own tab. A dataset's is in its Log tab.
+          if (!bids && dock.has(info.key)) dock.logBelow(logTab, info.key);
           page.activity.update();
           return;
         }

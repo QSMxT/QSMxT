@@ -42,15 +42,20 @@ export interface JobsHost {
   /** A real login shell (qsmxt web --shell full): its process, in place of the page's shell. */
   startShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): QsmxtProcess;
   /**
-   * Shows run log `id` in its dataset's Dataset tab (its Log tab). Given, a QSM run on a dataset
-   * gets no dock tab: its log lives in the Dataset tab (`Jobs.logsOf`).
+   * Shows log `id` in its dataset's Dataset tab (its Log tab). Given, a command on a dataset (a
+   * run, a check, a mask, any command naming one of its paths) gets no dock tab: its log lives in
+   * the Dataset tab (`Jobs.logsOf`).
    */
   showLog?(bids: string, id: string): void;
+  /** The dataset folder `path` is (or is inside), if QSMxT has recognised one there. */
+  datasetFor?(path: string): string | undefined;
+  /** A conversion's log moved into the dataset it made (its dock tab closed). */
+  rehomed?(bids: string, id: string, title: string): void;
   /** Saves text as a file (Download log). */
   save?(text: string, name: string): void;
 }
 
-/** A QSM run's log shown in its Dataset tab's Log tab (not a dock tab). */
+/** A command's log shown in its dataset's Dataset tab's Log tab (not a dock tab). */
 export interface RunLog {
   readonly id: string;
   readonly bids: string;
@@ -66,12 +71,34 @@ export interface RunLog {
   shown(): void;
 }
 
-/** The dataset a `qsmxt run` command line runs on (its first path), undefined for other commands. */
-export function runDataset(args: string[]): string | undefined {
-  if (args[0] !== "run" || args.includes("--dry") || args.includes("--dry-run")) return undefined;
-  const bids = args.slice(1).find((a) => !a.startsWith("-"));
-  return bids?.startsWith("/data/") ? bids.replace(/\/+$/, "") : undefined;
+/** The folder a conversion writes (its output, the dataset it makes). */
+export function conversionTarget(args: string[]): string | undefined {
+  const [sub, ...rest] = args;
+  if (sub !== "dicom-convert" && sub !== "nifti-convert") return undefined;
+  const plain = rest.filter((a, i) => !a.startsWith("-") && !(i > 0 && rest[i - 1] === "--mapping"));
+  const out = plain[plain.length - 1];
+  return plain.length > 1 && out?.startsWith("/data/") ? out.replace(/\/+$/, "") : undefined;
 }
+
+/**
+ * The dataset a qsmxt command line works on, whose Dataset tab shows its log: a run's dataset (its
+ * first path), a conversion's target once it is a dataset, else the dataset the command's first
+ * `/data` path is in (validate, mask, init, …). `datasetFor` says which folders are datasets.
+ */
+export function datasetOf(args: string[], datasetFor: (path: string) => string | undefined): string | undefined {
+  const [sub, ...rest] = args;
+  if (!sub || /^(tui|help|--help|-h|--version|news|example|update)$/.test(sub)) return undefined;
+  const conversion = conversionTarget(args);
+  if (conversion) return datasetFor(conversion);
+  if (/^(dicom-convert|nifti-convert)$/.test(sub)) return undefined;
+  const first = rest.find((a) => a.startsWith("/data/"));
+  if (!first) return undefined;
+  // A run is on a dataset even before QSMxT has looked at it (its first path).
+  return datasetFor(first) ?? (sub === "run" ? first.replace(/\/+$/, "") : undefined);
+}
+
+/** Ended logs a dataset keeps (the oldest goes first); the live ones are always kept. */
+const ENDED_LOGS = 6;
 
 const RESET = "\x1b[0m";
 
@@ -152,7 +179,7 @@ export class Jobs {
     }
   }
 
-  /** QSM runs' logs on datasets (shown in their Dataset tab's Log tab), by job id. */
+  /** Commands' logs on datasets (shown in their Dataset tab's Log tab), by job id. */
   private readonly logs = new Map<string, JobTab>();
   private readonly logListeners = new Set<(bids: string) => void>();
 
@@ -199,12 +226,44 @@ export class Jobs {
     else this.host.dock.close(id);
   }
 
-  /** A QSM run on a dataset: its log kept for its Dataset tab; the ended logs of that dataset go. */
+  /** A command on a dataset: its log kept for its Dataset tab (the oldest ended ones beyond a few go). */
   private addLog(tab: JobTab, bids: string): void {
-    for (const t of this.logsOf(bids)) if (!t.live) this.dropLog(t.id);
+    const ended = this.logsOf(bids).filter((t) => !t.live);
+    for (const t of ended.slice(0, Math.max(0, ended.length - ENDED_LOGS + 1))) this.dropLog(t.id);
     tab.bids = bids;
     this.logs.set(tab.id, tab);
     this.logsChanged(bids);
+  }
+
+  /** The dataset a command's log goes to (none: a dock tab). */
+  private datasetOf(args: string[]): string | undefined {
+    if (!this.host.showLog) return undefined;
+    return datasetOf(args, (path) => this.host.datasetFor?.(path));
+  }
+
+  /**
+   * A conversion that made a dataset: its log moves into that dataset's Log tab, its dock tab
+   * closes (the dataset is its home now). False while the target is not a dataset yet.
+   */
+  rehome(id: string): boolean {
+    const tab = this.tabs.get(id);
+    const target = tab?.target;
+    if (!tab || !target || tab.bids || tab.jobState !== "ok") return false;
+    const bids = this.host.datasetFor?.(target);
+    if (!bids || !this.host.showLog) return false;
+    tab.moving = true;
+    this.host.dock.close(id);
+    tab.moving = false;
+    this.tabs.set(id, tab);
+    this.addLog(tab, bids);
+    tab.refresh();
+    this.host.rehomed?.(bids, id, tab.title);
+    return true;
+  }
+
+  /** Conversions that have finished well, waiting for their target to be recognised as a dataset. */
+  rehomeAll(): void {
+    for (const t of [...this.tabs.values()]) if (t.target && !t.bids && t.jobState === "ok") this.rehome(t.id);
   }
 
   constructor(readonly host: JobsHost) {}
@@ -282,10 +341,13 @@ export class Jobs {
     const id = `job:${++this.count}`;
     const tab = new JobTab(this, id, title ?? jobTitle(args), line, args, script);
     this.tabs.set(id, tab);
-    const bids = this.host.showLog ? runDataset(args) : undefined;
+    const bids = this.datasetOf(args);
     if (bids) {
       this.addLog(tab, bids);
-      return tab.start();
+      const started = tab.start();
+      // A check, a mask, …: its output shown in the dataset's Log tab (a run's opens its Dataset tab on its own).
+      if (args[0] !== "run") this.host.showLog?.(bids, id);
+      return started;
     }
     this.host.dock.open({
       id, title: tab.title, tooltip: line, view: tab, preview: true, withTerminal: true,
@@ -305,7 +367,7 @@ export class Jobs {
     const id = `job:${++this.count}`;
     const tab = new JobTab(this, id, jobTitle(args), line, args, undefined, { proc, events, log });
     this.tabs.set(id, tab);
-    const bids = this.host.showLog ? runDataset(args) : undefined;
+    const bids = this.datasetOf(args);
     if (bids) {
       this.addLog(tab, bids);
       void tab.start();
@@ -389,8 +451,12 @@ type JobState = "queued" | "running" | "ok" | "failed" | "stopped";
 /** One command the page ran: its output, then a status line, Stop/Re-run/Copy command/Close. */
 class JobTab extends TermView implements RunLog {
   readonly title: string;
-  /** A QSM run's log on this dataset (shown in its Dataset tab), else "" (a dock tab). */
+  /** A log on this dataset (shown in its Dataset tab), else "" (a dock tab). */
   bids = "";
+  /** A conversion's output folder: once it is a dataset, the log moves there (Jobs.rehome). */
+  readonly target: string | undefined;
+  /** Its dock tab is closing to move it into a Dataset tab: nothing is stopped or disposed. */
+  moving = false;
   readonly started = Date.now();
   private readonly closeButton: HTMLButtonElement;
   private state: JobState = "queued";
@@ -405,6 +471,7 @@ class JobTab extends TermView implements RunLog {
     private adopted?: { proc: number; events: string[]; log: string }) {
     super(jobs, id, () => "/data");
     this.title = title;
+    this.target = conversionTarget(args);
     const bar = document.createElement("div");
     bar.className = "job-bar";
     this.status.className = "job-status";
@@ -423,8 +490,8 @@ class JobTab extends TermView implements RunLog {
     command.textContent = shownPaths(line);
     this.closeButton = button("Close", () => void this.close());
     // A run log (in its Dataset tab): its output copied or saved; a dock tab: its command copied.
-    const copyLog = button("Copy", () => void navigator.clipboard.writeText(this.text()).then(() => toast("Log copied", "info"), () => toast("Could not copy")), "Copy this run's output");
-    const saveLog = button("Download log", () => this.jobs.host.save?.(this.text(), `${this.title.replace(/^QSM run: /, "").replace(/[^\w.-]+/g, "_")}-qsmxt-run.log`), "Save this run's output as a text file");
+    const copyLog = button("Copy", () => void navigator.clipboard.writeText(this.text()).then(() => toast("Log copied", "info"), () => toast("Could not copy")), "Copy this output");
+    const saveLog = button("Download log", () => this.jobs.host.save?.(this.text(), `${this.title.replace(/^QSM run: /, "").replace(/[^\w.-]+/g, "_")}-qsmxt-${args[0] ?? "log"}.log`), "Save this output as a text file");
     const copyCommand = button("Copy command", () => void navigator.clipboard.writeText(shownPaths(line)).then(() => toast("Command copied", "info"), () => toast("Could not copy")));
     copyLog.dataset.log = saveLog.dataset.log = "1";
     copyCommand.dataset.tab = "1";
@@ -474,9 +541,8 @@ class JobTab extends TermView implements RunLog {
     this.status.className = `job-status ${state}`;
     this.stopButton.hidden = state !== "running" && state !== "queued";
     this.rerunButton.hidden = !this.stopButton.hidden;
-    // A run log: Close once it has ended (Stop while it goes); its Copy and Download log.
+    // A log in a Dataset tab: Stop while it goes, Close (stopping it first) always; Copy and Download log.
     const log = !!this.bids;
-    this.closeButton.hidden = log && !this.stopButton.hidden;
     for (const b of this.element.querySelectorAll<HTMLElement>(".job-bar [data-log]")) b.hidden = !log;
     for (const b of this.element.querySelectorAll<HTMLElement>(".job-bar [data-tab]")) b.hidden = log;
     this.element.dataset.state = state;
@@ -561,13 +627,15 @@ class JobTab extends TermView implements RunLog {
     if (code === 0) {
       this.term.write(`\r\n\x1b[32m✓ Finished in ${seconds} s${RESET}\r\n`);
       this.show("ok", `✓ finished in ${seconds} s`);
+      // A conversion that made a dataset: its log goes there (now, or once QSMxT has looked at it).
+      if (this.target && !this.bids) this.jobs.rehome(this.id);
     } else {
       const memory = OUT_OF_MEMORY.test(this.tail);
       const why = memory ? "ran out of memory (each QSMxT has at most 4 GB, and all of them share the computer's memory with the TUI and the Mask preview; close the Mask preview, or try fewer runs at once)" : `exit ${code}`;
       this.term.write(`\r\n\x1b[31m✗ Failed: ${why}${RESET}\r\n`);
       this.show("failed", `✗ failed: ${why}`);
-      // A run log whose run never started (refused, a bad setting): nothing else says so.
-      if (this.bids && !follower.emitted) toast(`${this.title} failed before it started`, "error", { label: "Show log", run: () => this.jobs.reveal(this.id) });
+      // A log in a Dataset tab whose command never got going (a run refused, a bad setting): nothing else says so.
+      if (this.bids && !follower.emitted) toast(`${this.title} failed${this.args[0] === "run" ? " before it started" : ""}`, "error", { label: "Show log", run: () => this.jobs.reveal(this.id) });
     }
     return code;
   }
@@ -601,7 +669,14 @@ class JobTab extends TermView implements RunLog {
     else this.jobs.host.dock.close(this.id);
   }
 
+  /** Its buttons again (moved between a dock tab and a Dataset tab). */
+  refresh(): void {
+    this.show(this.state, this.statusText);
+  }
+
   dispose(): void {
+    // Its dock tab closed to move it into a Dataset tab: it goes on there.
+    if (this.moving) return;
     if (this.disposed) return;
     this.disposed = true;
     if (this.state === "running" || this.state === "queued") this.stop();

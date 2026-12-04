@@ -173,8 +173,10 @@ const jobs = new Jobs({
   adopt: backend.adopt,
   decorate: (term, cwd) => xterm.linkPaths(term, cwd), open: (path) => files.openFile(path), example: () => files.fetchExample(),
   startShell: backend.loginShell,
-  // A QSM run on a dataset: its log in the Dataset tab's Log tab (no dock tab).
+  // A command on a dataset: its log in the Dataset tab's Log tab (no dock tab).
   showLog: (bids, id) => views.showLog(bids, id),
+  datasetFor: (path) => views.datasetFor(path),
+  rehomed: (bids, id, title) => toast(`${title}: done. Its log is in ${bids.replace(/^\/data\/?/, "")}'s Dataset tab.`, "info", { label: "Open dataset", run: () => views.showLog(bids, id) }),
   save: (text, name) => {
     const link = document.createElement("a");
     link.href = blobUrl(new TextEncoder().encode(text), "text/plain");
@@ -293,6 +295,8 @@ const welcome = new Welcome({
   pending: () => recogniser.pending,
 });
 recogniser.onUpdate(() => welcome.refresh());
+// A conversion that made a dataset QSMxT has now recognised: its log moves into that dataset's tab.
+recogniser.onUpdate(() => jobs.rehomeAll());
 
 // The header's activity indicator (activity.ts): every task going now, from the live state.
 const activity = createActivity(page);

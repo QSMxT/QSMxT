@@ -176,7 +176,8 @@ export function renderTable(v: RunView): void {
   meta.append(v.table.tableOnly());
   const proc = el("div", "run-table-panel");
   v.processingBox = proc;
-  // Log: the output of this dataset's QSM runs started from the page (their job's terminal).
+  // Log: the output of the commands on this dataset (runs, checks, masks, conversions into it), each
+  // its own terminal.
   const log = el("div", "run-table-panel run-log-panel");
   v.logBox = log;
   v.switchTableTab = (which) => show(which);
@@ -235,7 +236,7 @@ function gateLog(v: RunView): void {
   const logs = logsOf(v);
   b.hidden = !v.host.logs;
   b.disabled = !logs.length;
-  b.title = logs.length ? "The output of this dataset's QSM runs" : "The output of QSM runs started here shows here";
+  b.title = logs.length ? "The output of what ran on this dataset" : "The output of runs, checks and other commands on this dataset shows here";
   b.classList.toggle("live", logs.some((l) => l.live));
 }
 
@@ -248,7 +249,7 @@ export function logsChanged(v: RunView): void {
   }
 }
 
-/** The Log tab: the chosen run's log (else the newest), and a picker when there are several. */
+/** The Log tab: the chosen log (else the newest), and a picker of every process on the dataset when there are several. */
 export function renderLog(v: RunView): void {
   const box = v.logBox;
   if (!box || box.hidden) return;
@@ -259,9 +260,9 @@ export function renderLog(v: RunView): void {
   if (logs.length > 1) {
     const bar = el("div", "run-log-pick");
     const pick = el("select");
-    pick.title = "Which run's output";
+    pick.title = "Which process's output";
     for (const l of [...logs].reverse()) {
-      const o = el("option", "", `${new Date(l.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${l.title.replace(/^QSM run: /, "")} · ${l.statusText || (l.live ? "Running…" : "")}`);
+      const o = el("option", "", `${new Date(l.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${l.title} · ${l.statusText || (l.live ? "Running…" : "")}`);
       o.value = l.id;
       o.selected = l === shown;
       pick.append(o);
@@ -270,7 +271,8 @@ export function renderLog(v: RunView): void {
       v.ui.logId = pick.value;
       v.renderLog();
     });
-    bar.append(el("span", "muted", `${logs.length} runs:`), pick);
+    const live = logs.filter((l) => l.live).length;
+    bar.append(el("span", "muted", `${logs.length} processes${live ? ` (${live} going)` : ""}:`), pick);
     parts.push(bar);
   }
   parts.push(shown.element);
