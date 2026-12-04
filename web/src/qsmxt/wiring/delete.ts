@@ -5,7 +5,7 @@
 import { formatSize } from "../../app/files.ts";
 import { ask, askChoice, toast } from "../../app/ui.ts";
 import { fromPage, toPage } from "../../protocol/index.ts";
-import { datasetOf } from "../datamodel.ts";
+import { datasetOf, inVariantsOwn, variantOf } from "../datamodel.ts";
 import { MASK_PANEL } from "./mask.ts";
 import type { Page } from "./page.ts";
 
@@ -84,6 +84,11 @@ export function createDelete(page: Page) {
    * uses it.
    */
   async function deleteData(path: string): Promise<void> {
+    // QSMxT's own folders beside the variants (the shared step store): never removed by the page.
+    if (inVariantsOwn(path)) return refuseVariantsOwn(path);
+    // A variant: removed by QSMxT (its index, and the shared steps only it used).
+    const slug = variantOf(path);
+    if (slug) return deleteVariant(path, slug);
     const inside = (p: string | undefined) => !!p && (p === path || p.startsWith(`${path}/`) || path.startsWith(`${p}/`));
     const name = path.replace(/^\/data\/?/, "");
     if (!await stopUsersOf(path, inside, name, "delete")) return;
@@ -122,5 +127,36 @@ export function createDelete(page: Page) {
     void page.storage.showStoreUse();
     toast(linkedName ? `Removed ${name} from QSMxT.` : `Deleted ${name}.`, "info");
   }
-  return { stopUsersOf, deleteRunResults, deleteData };
+  /** Deleting QSMxT's shared step store (or its sweeps, comparisons) by hand: refused, saying why. */
+  function refuseVariantsOwn(path: string): void {
+    const name = path.replace(/^\/data\/?/, "");
+    toast(`${name} is QSMxT's own, shared by the variants: it is cleaned up when a variant is deleted (or with qsmxt variants gc), never by hand.`, "info");
+  }
+
+  /**
+   * Delete… on a variant's results: `qsmxt variants rm`, which removes its folder, its line in
+   * variants.tsv and the shared steps only it used. Asked first, with its size.
+   */
+  async function deleteVariant(path: string, slug: string): Promise<void> {
+    const bids = datasetOf(path);
+    const name = path.replace(/^\/data\/?/, "");
+    const inside = (p: string | undefined) => !!p && (p === path || p.startsWith(`${path}/`) || path.startsWith(`${p}/`));
+    if (!await stopUsersOf(path, inside, name, "delete")) return;
+    if (app.writing(path)) return toast(`${slug} is being written by a run: stop it first.`, "info");
+    if (!await ask(`Delete the variant ${slug} (${formatSize(bytesUnder(path))})? QSMxT removes its results and the shared steps only it used. This can't be undone.`, { confirm: "Delete", danger: true })) return;
+    for (const id of dock.ids()) {
+      const rest = id.replace(/^(results|run|grid):/, "");
+      if (rest === path || rest.startsWith(`${path}/`)) dock.close(id);
+    }
+    const done = await page.checks.quiet(["variants", "rm", bids, slug]);
+    if (done.code !== 0) return toast(`Could not delete ${slug}: ${(done.stderr || done.stdout).trim().split("\n").pop() ?? `exit ${done.code}`}`);
+    app.refresh(bids);
+    await page.files.explorer.refresh();
+    page.recogniser.scan();
+    page.datasetsSoon();
+    void page.storage.showStoreUse();
+    toast(`Deleted the variant ${slug}.`, "info");
+  }
+
+  return { stopUsersOf, deleteRunResults, deleteData, refuseVariantsOwn };
 }

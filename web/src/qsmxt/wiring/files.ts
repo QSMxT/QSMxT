@@ -13,6 +13,7 @@ import { downloadZip as zipDownload, type ZipItem } from "../download.ts";
 import { quote } from "../guide.ts";
 import { overlayKind } from "../outputs.ts";
 import { LIBRARY } from "../pipelines.ts";
+import { inVariantsOwn } from "../datamodel.ts";
 import { isLoaded } from "../vfs.ts";
 import type { RunState } from "../views/dataset/view.ts";
 import { layeredView, layerStyle } from "../volumes.ts";
@@ -275,6 +276,8 @@ export function createFiles(page: Page) {
     // A recognised dataset, results or image folder: deleteData, which says what goes and its size.
     remove: (entry) => {
       const abs = workspace.abs(entry.path);
+      // QSMxT's shared step store (and its sweeps, comparisons): never deleted by hand.
+      if (inVariantsOwn(abs)) return () => page.deleting.refuseVariantsOwn(abs);
       return page.recogniser.found.has(abs) || page.storage.linked.list().some((f) => abs === `/data/${f.name}`) ? () => void page.deleting.deleteData(abs) : undefined;
     },
   });
