@@ -267,9 +267,9 @@ impl App {
     /// The footer of a Design task, in place of the command: where Save and exit writes.
     pub fn design_footer(&self) -> String {
         match self.design.as_ref().map(|d| &d.target) {
-            Some(Target::Edit(s)) => format!("F5 saves '{}' to {} and exits; q discards the changes", s.name(), s.path.display()),
+            Some(Target::Edit(s)) => format!("F5 saves '{}' to {} and exits; q discards the changes", s.name(), crate::convert_task::shown(&s.path)),
             _ => {
-                let dir = self.library_folder().map_or_else(|e| format!("your library ({e})"), |d| d.display().to_string());
+                let dir = self.library_folder().map_or_else(|e| format!("your library ({e})"), |d| crate::convert_task::shown(&d));
                 format!("F5 names the new pipeline, saves it to {dir} and exits; q discards it")
             }
         }

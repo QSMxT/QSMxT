@@ -70,7 +70,7 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
                 .or_else(|| app.selector_modal(r).map(|m| m.title.to_lowercase()))
                 .map(|noun| format!("Choose {noun}")),
             None if app.active_tab == TAB_INPUT && app.active_field == 0 => Some("Choose input mode".to_string()),
-            None if on_series => Some("Choose series type".to_string()),
+            None if on_series => Some("Choose role".to_string()),
             None => None,
         };
         let number = row.as_ref().is_some_and(|r| app.mask().mask_value_text(r).is_some());
@@ -106,6 +106,10 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
         }
         if row.as_ref().is_some_and(|r| app.mask().row_removes_section(r)) {
             keys.push(("d", "Remove section"));
+        }
+        // The Series table's keys, as on the Convert task's Series tab.
+        if on_series {
+            keys.push(("d", "Leave out / back"));
         }
         let many = |s: &usize| app.mask().mask_section_count(crate::app::is_two_pass_section(*s)) > 1;
         match &row {

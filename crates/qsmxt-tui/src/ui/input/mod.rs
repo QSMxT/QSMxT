@@ -183,7 +183,7 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
         }
     } else {
         match app.dicom_state.focus {
-            crate::app::DicomFocus::Series(_) => "Enter: choose the series type",
+            crate::app::DicomFocus::Series(_) => SERIES_HELP,
             crate::app::DicomFocus::Subject(_) => "Enter: the subject label this patient's scans get (letters and digits) · n: number every patient 01, 02, … · s: take off the start all labels share",
             crate::app::DicomFocus::KeepUids => "Space/Enter: keep the study's DICOM UIDs and dates in the sidecars, so a DICOM export files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to that study: don't share it outside your site",
             crate::app::DicomFocus::ConvertButton => "Enter: run dcm2niix conversion",
@@ -309,27 +309,9 @@ fn target_line(app: &App, flags: InputFlags, ori: usize, dicom_lines: Option<&Di
             })
         }
         InputTarget::Dicom(focus) if app.input_mode == crate::app::InputMode::DicomToBids => {
-            // DICOM series area
-            let offset = io_field_count + 2; // blank + header
+            // Where the DICOM section drew it (the Series table's rows, the patients, …).
             match focus {
-                crate::app::DicomFocus::Series(i) => {
-                    // Mirror the unique-series render layout: an acq header line whenever
-                    // the acquisition name changes, then one line per unique series.
-                    let session = app.dicom_state.session.as_ref()?;
-                    let mut line_offset = offset;
-                    let mut current_acq: Option<String> = None;
-                    for (current_flat, g) in session.unique_series().iter().enumerate() {
-                        if current_acq.as_deref() != Some(g.acq_name.as_str()) {
-                            current_acq = Some(g.acq_name.clone());
-                            line_offset += 1; // acq header
-                        }
-                        if current_flat == i {
-                            return Some(line_offset);
-                        }
-                        line_offset += 1;
-                    }
-                    None
-                }
+                crate::app::DicomFocus::Series(i) => dicom_lines?.series.get(i).copied(),
                 crate::app::DicomFocus::Subject(i) => dicom_lines?.subjects.get(i).copied(),
                 crate::app::DicomFocus::KeepUids => dicom_lines.map(|d| d.keep),
                 crate::app::DicomFocus::ConvertButton => dicom_lines.map(|d| d.convert),

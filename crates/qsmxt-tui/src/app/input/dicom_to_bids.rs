@@ -1,4 +1,4 @@
-//! DICOM to BIDS: the scan and conversion state, and the series tree's keys.
+//! DICOM to BIDS: the scan and conversion state, and the Series table's keys.
 
 use super::*;
 use qsmxt_io::dicom;
@@ -49,6 +49,8 @@ pub struct DicomConvertState {
     pub label_cursor: usize,
     pub scan_status: ScanStatus,
     pub scan_error: Option<String>,
+    /// A series' type before `d` left it out, to bring it back (by acquisition and row).
+    skipped: std::collections::HashMap<String, qsmxt_engine::dicom::SeriesType>,
     scan_receiver: Option<mpsc::Receiver<Result<qsmxt_engine::dicom::DicomSession, String>>>,
     scan_progress: Arc<AtomicUsize>,
     convert_receiver: Option<mpsc::Receiver<dicom::convert::ConvertMessage>>,
@@ -76,6 +78,7 @@ impl Default for DicomConvertState {
             label_cursor: 0,
             scan_status: ScanStatus::Idle,
             scan_error: None,
+            skipped: Default::default(),
             scan_receiver: None,
             scan_progress: Arc::new(AtomicUsize::new(0)),
             convert_receiver: None,
@@ -205,6 +208,7 @@ impl DicomConvertState {
         match rx.try_recv() {
             Ok(Ok(session)) => {
                 self.session = Some(session);
+                self.skipped.clear();
                 self.focus = DicomFocus::Series(0);
                 self.scan_status = ScanStatus::Done;
                 self.scan_receiver = None;
@@ -224,6 +228,23 @@ impl DicomConvertState {
                 self.scan_receiver = None;
             }
         }
+    }
+
+    /// `d` on a series (row `row` of the Series table): leave it out of the conversion, or bring
+    /// it back as it was. Every subject's instance of it goes with it.
+    pub fn toggle_skip(&mut self, row: usize) {
+        use qsmxt_engine::dicom::SeriesType;
+        let Some(session) = self.session.as_mut() else { return };
+        let Some(g) = session.unique_series().into_iter().nth(row) else { return };
+        let key = format!("{}:{row}", g.acq_name);
+        let now = session.series_ref(&g.refs[0]).series_type;
+        let next = if now == SeriesType::Skip {
+            self.skipped.remove(&key).unwrap_or(SeriesType::Extra)
+        } else {
+            self.skipped.insert(key, now);
+            SeriesType::Skip
+        };
+        session.set_type_for_refs(&g.refs, next);
     }
 
     pub fn focus_next(&mut self) {
@@ -285,8 +306,8 @@ fn series_type_help(t: qsmxt_engine::dicom::SeriesType) -> &'static str {
 }
 
 impl App {
-    // ─── DICOM series tree key handling ───
-    // Handles navigation within the DICOM series tree area (active_field >= INPUT_IO_FIELDS).
+    // ─── DICOM Series table key handling ───
+    // Handles navigation within the DICOM section (active_field >= INPUT_IO_FIELDS).
     // IO fields (mode selector, directories) are handled by handle_input_tab_key.
 
     pub(super) fn handle_dicom_tab_key(&mut self, key: KeyEvent) {
@@ -331,6 +352,13 @@ impl App {
             }
 
             KeyCode::F(5) => self.finish(),
+
+            // Leave the series out, or bring it back (as the Convert task's Series tab).
+            KeyCode::Char('d') | KeyCode::Delete => {
+                if let DicomFocus::Series(i) = self.dicom_state.focus {
+                    self.dicom_state.toggle_skip(i);
+                }
+            }
 
             // Every patient's label at once: numbered, or a shared start taken off.
             KeyCode::Char('n') if matches!(self.dicom_state.focus, DicomFocus::Subject(_)) => {

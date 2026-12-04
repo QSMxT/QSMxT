@@ -177,6 +177,28 @@ fn the_dicom_convert_task() {
     snapshot::check(DIR, "task_convert_dicom_series.txt", &screen_in(&mut app, dir.path()));
 }
 
+/// The full TUI's Input tab in DICOM mode, on two DICOM folders at once: the Convert task's
+/// Series table, the first series focused, then left out with `d`.
+#[test]
+fn the_input_tabs_dicom_series_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    qsmxt_io::dicom::synth::write_fixture("swi_qsm_and_magnitude", &a);
+    qsmxt_io::dicom::synth::write_fixture("repeat_same_settings", &b);
+    let mut app = app_on(0, None, false);
+    app.input_mode = InputMode::DicomToBids;
+    app.dicom_state.dicom_dir = format!("{}; {}", a.display(), b.display());
+    app.dicom_state.maybe_rescan();
+    while app.dicom_state.scan_status == crate::app::ScanStatus::Scanning {
+        app.dicom_state.poll_scan();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.active_field = App::INPUT_IO_FIELDS;
+    snapshot::check(DIR, "input_dicom_series.txt", &screen_in(&mut app, dir.path()));
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('d')));
+    snapshot::check(DIR, "input_dicom_series_left_out.txt", &screen_in(&mut app, dir.path()));
+}
+
 #[test]
 fn the_nifti_convert_task_and_its_finish() {
     let dir = tempfile::tempdir().unwrap();

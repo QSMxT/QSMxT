@@ -14,15 +14,19 @@
 //! offers to open the dataset in the QSMxT TUI or quit. Linked to a page (`qsmxt web`), it exits as
 //! soon as the dataset is written: the page opens it. `q` quits without converting.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
 use crossterm::event::{KeyCode, KeyEvent};
-use qsmxt_engine::dicom::SeriesType;
 
 use crate::app::line_edit::{char_len, edit_line};
 use crate::app::{App, Choice, ChoiceModal, ConvertStatus, DicomFocus, InputMode, NiftiFocus, ScanStatus, TAB_IMAGES, TAB_SERIES, TAB_SOURCE, TAB_SUBJECTS};
 use crate::task::{Task, TaskSpec};
+use qsmxt_io::page;
+
+/// A path as the page shows it ([`page::shown`]): `/data/…` under `qsmxt web`, else as it is.
+pub(crate) fn shown(path: &std::path::Path) -> String {
+    page::shown(&path.to_string_lossy())
+}
 
 /// How a Convert task ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +71,6 @@ pub struct Conversion {
     pub cursor: usize,
     /// `--subject` and `--subject-map`, given once the scan has found the patients.
     pending_labels: Option<(Vec<String>, Option<String>)>,
-    /// A series' type before `d` left it out, to bring it back.
-    skipped: HashMap<String, SeriesType>,
     /// F5 started a conversion: when it ends, the task ends (or asks what next).
     pub converting: bool,
     /// The last conversion's error.
@@ -82,7 +84,7 @@ impl Conversion {
     fn new(from: InputMode) -> Self {
         Self {
             from, series_row: 0, output_row: 0, editing: None, text: String::new(), cursor: 0, pending_labels: None,
-            skipped: HashMap::new(), converting: false, failed: None, ended: None, scroll: [0; 3],
+            converting: false, failed: None, ended: None, scroll: [0; 3],
         }
     }
 
@@ -135,16 +137,16 @@ impl App {
 
     /// The box above the keys of a Convert task: what F5 does.
     pub fn convert_footer(&self) -> String {
-        format!("F5 converts to {} and exits; q quits without converting", self.convert_target().display())
+        format!("F5 converts to {} and exits; q quits without converting", shown(&self.convert_target()))
     }
 
     /// The header's name for the conversion.
     pub fn convert_header(&self) -> Option<String> {
         let c = self.convert.as_ref()?;
         Some(if c.dicom() {
-            format!("DICOM → BIDS: {}", self.dicom_state.dicom_dir)
+            format!("DICOM → BIDS: {}", page::shown(&self.dicom_state.dicom_dir))
         } else {
-            format!("NIfTI → BIDS: {}", self.nifti_state.input_dir)
+            format!("NIfTI → BIDS: {}", page::shown(&self.nifti_state.input_dir))
         })
     }
 
@@ -243,7 +245,7 @@ impl App {
             return;
         }
         self.choice_modal = Some(ChoiceModal::new(Choice::AfterConvert, "Converted",
-            format!("The BIDS dataset is in {}.", bids_dir.display()), &["Open in the QSMxT TUI", "Quit"]));
+            format!("The BIDS dataset is in {}.", shown(&bids_dir)), &["Open in the QSMxT TUI", "Quit"]));
     }
 
     /// The answer to "Converted": open the dataset in the QSMxT TUI, or quit.
@@ -308,8 +310,8 @@ impl App {
 
     fn source_key(&mut self, key: KeyEvent) {
         if matches!(key.code, KeyCode::Enter | KeyCode::Char(' ')) {
-            let text = if self.convert.as_ref().is_some_and(Conversion::dicom) { self.dicom_state.dicom_dir.clone() } else { self.nifti_state.input_dir.clone() };
-            self.start_editing(Field::Source, text);
+            let text = if self.convert.as_ref().is_some_and(Conversion::dicom) { &self.dicom_state.dicom_dir } else { &self.nifti_state.input_dir };
+            self.start_editing(Field::Source, page::shown(text));
         } else if key.code == KeyCode::Char('r') {
             self.rescan_source();
         }
@@ -340,18 +342,7 @@ impl App {
                 self.open_series_type_modal();
             }
             // Leave the series out, or bring it back as it was.
-            KeyCode::Char('d') | KeyCode::Delete if n > 0 => {
-                let row = c.series_row;
-                let Some(session) = self.dicom_state.session.as_mut() else { return };
-                let Some(g) = session.unique_series().into_iter().nth(row) else { return };
-                let key = format!("{}:{row}", g.acq_name);
-                let now = session.series_ref(&g.refs[0]).series_type;
-                let next = if now == SeriesType::Skip { c.skipped.remove(&key).unwrap_or(SeriesType::Extra) } else {
-                    c.skipped.insert(key, now);
-                    SeriesType::Skip
-                };
-                session.set_type_for_refs(&g.refs, next);
-            }
+            KeyCode::Char('d') | KeyCode::Delete if n > 0 => self.dicom_state.toggle_skip(c.series_row),
             _ => {}
         }
     }
@@ -400,7 +391,7 @@ impl App {
                 }
                 Some(OutputRow::Output) => {
                     let text = if dicom { self.dicom_state.output_dir.clone() } else { self.nifti_state.output_dir.clone() };
-                    let text = if text.trim().is_empty() { self.convert_target().to_string_lossy().to_string() } else { text };
+                    let text = if text.trim().is_empty() { shown(&self.convert_target()) } else { page::shown(&text) };
                     self.start_editing(Field::Output, text);
                 }
                 Some(OutputRow::KeepUids) => self.dicom_state.keep_uids = !self.dicom_state.keep_uids,
@@ -445,8 +436,10 @@ impl App {
             KeyCode::Esc => c.editing = None,
             KeyCode::Enter => {
                 let Some(field) = c.editing.take() else { return };
-                let text = std::mem::take(&mut c.text).trim().to_string();
+                let typed = std::mem::take(&mut c.text).trim().to_string();
                 let dicom = c.dicom();
+                // Paths as typed (the page's `/data/…` under `qsmxt web`) as the paths here.
+                let text = if matches!(field, Field::NiftiSubject(_)) { typed } else { page::native(&typed) };
                 match field {
                     Field::Source if dicom => {
                         self.dicom_state.dicom_dir = text;

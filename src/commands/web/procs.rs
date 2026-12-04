@@ -48,6 +48,9 @@ pub(super) async fn spawn(s: &Shared, l: &Launch) -> Result<(u64, Option<u32>), 
     let link = if wants_link(l, &args) {
         let (sock, page_tx, task) = page_link(s, id)?;
         env.push(("QSMXT_PAGE".into(), sock.display().to_string()));
+        // The page's root: a TUI shows paths under it as the page does (`/data/…`), and its run
+        // events carry data paths (PROTOCOL.md §4.4).
+        env.push(("QSMXT_DATA_ROOT".into(), s.roots().root_text));
         Some((page_tx, task))
     } else {
         None

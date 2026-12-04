@@ -1,13 +1,14 @@
 //! A Convert task's tabs ([`crate::convert_task`]): Source, Series (DICOM) or Images (NIfTI), and
 //! Subjects & output. The Images tab is the Input tab's NIfTI section; the DICOM subjects and the
-//! conversion log are the Input tab's DICOM lines; the Series table is the classification
-//! `dicom-convert --dry-run --json` prints.
+//! conversion log are the Input tab's DICOM lines; the Series table is the Input tab's too (the
+//! classification `dicom-convert --dry-run --json` prints).
 
 use super::*;
-use super::input::dicom_to_bids::{conversion_lines, subject_lines};
+use super::input::dicom_to_bids::{conversion_lines, series_table, subject_lines, SERIES_HELP};
 use super::input::nifti_to_bids::{draw_nifti_section, issue_lines};
 use crate::app::{DicomFocus, ScanStatus, TAB_IMAGES, TAB_SERIES, TAB_SOURCE, TAB_SUBJECTS};
-use crate::convert_task::{Field, OutputRow};
+use crate::convert_task::{shown, Field, OutputRow};
+use qsmxt_io::page;
 
 /// Where a field's text starts (after its label).
 const VALUE_X: usize = 24;
@@ -117,7 +118,7 @@ fn help_text(app: &App) -> &'static str {
     match app.active_tab {
         TAB_SOURCE if dicom => "Enter: change the DICOM folder (searched recursively) · r: scan it again",
         TAB_SOURCE => "Enter: change the NIfTI images, or folders of them, separated by ; · r: ask QSMxT again (your changes are dropped)",
-        TAB_SERIES => "Enter: choose the series' role · d: leave it out of the conversion, or bring it back. As qsmxt dicom-convert --dry-run --json classifies it",
+        TAB_SERIES => SERIES_HELP,
         TAB_IMAGES => "←/→: column · Enter: change it, for every marked image when this one is marked · Space: mark · d: leave out · r: ask QSMxT again. ⚠ marks a guess to check",
         _ => match app.output_row() {
             Some(OutputRow::Subject(_)) if dicom => "Enter: the subject label this patient's scans get (letters and digits) · n: number every patient 01, 02, … · s: take off the start all labels share",
@@ -134,7 +135,7 @@ fn source(app: &App) -> Drawn {
     let dicom = app.convert.as_ref().is_some_and(|c| c.dicom());
     if !dicom {
         let ns = &app.nifti_state;
-        d.field(app, "NIfTI images", Field::Source, ns.input_dir.clone(), "(files or folders; separate with ;)", true);
+        d.field(app, "NIfTI images", Field::Source, page::shown(&ns.input_dir), "(files or folders; separate with ;)", true);
         d.blank();
         if let Some(e) = &ns.scan_error {
             d.push(Line::from(Span::styled(format!("  {e}"), Style::default().fg(Color::Red))));
@@ -162,7 +163,7 @@ fn source(app: &App) -> Drawn {
         return d;
     }
     let ds = &app.dicom_state;
-    d.field(app, "DICOM folder", Field::Source, ds.dicom_dir.clone(), "(required)", true);
+    d.field(app, "DICOM folder", Field::Source, page::shown(&ds.dicom_dir), "(required)", true);
     d.blank();
     match ds.scan_status {
         ScanStatus::Scanning => {
@@ -213,9 +214,6 @@ fn source(app: &App) -> Drawn {
     d
 }
 
-/// The table's columns: header and width (the BIDS name takes the rest).
-const SERIES_COLUMNS: [(&str, usize); 5] = [("Role", 13), ("Series", 30), ("Echoes", 7), ("TE (ms)", 18), ("Field", 7)];
-
 fn series(app: &App) -> Drawn {
     let mut d = Drawn::default();
     let ds = &app.dicom_state;
@@ -226,66 +224,12 @@ fn series(app: &App) -> Drawn {
         });
         return d;
     };
-    let table = qsmxt_io::dicom::classification::classify(session);
     let row = app.convert.as_ref().map_or(0, |c| c.series_row);
-    let mut head = vec![Span::raw("  ")];
-    for (title, width) in SERIES_COLUMNS {
-        head.push(Span::styled(format!("{title:width$}"), Style::default().fg(Color::DarkGray)));
-    }
-    head.push(Span::styled("BIDS name", Style::default().fg(Color::DarkGray)));
-    d.push(Line::from(head));
-    let mut acquisition: Option<&str> = None;
-    for (i, s) in table.series.iter().enumerate() {
-        if acquisition != Some(s.acquisition.as_str()) {
-            acquisition = Some(&s.acquisition);
-            d.push(Line::from(Span::styled(format!("  acq-{}", s.acquisition), Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
-        }
-        let focused = i == row;
-        if focused {
-            d.focused = Some(d.lines.len());
-        }
-        let tes = s.echo_times_ms.iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(", ");
-        let tes = if tes.chars().count() > 17 { format!("{}…", tes.chars().take(16).collect::<String>()) } else { tes };
-        let mut name = s.description.clone();
-        if s.subjects > 1 {
-            name.push_str(&format!(" ×{}", s.subjects));
-        }
-        if let Some(n) = s.uncombined_coils {
-            name.push_str(&format!(" [{n} coils]"));
-        }
-        let name = if name.chars().count() > 29 { format!("{}…", name.chars().take(28).collect::<String>()) } else { name };
-        let role = if s.skipped() { "ignore".to_string() } else { s.kind.clone() };
-        let role_style = match s.kind.as_str() {
-            _ if s.skipped() => Style::default().fg(Color::DarkGray),
-            "Phase" | "Real" | "Imaginary" => Style::default().fg(Color::Cyan),
-            "Magnitude" => Style::default().fg(Color::Green),
-            _ => Style::default().fg(Color::Magenta),
-        };
-        let text = if focused { Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) };
-        d.push(Line::from(vec![
-            Span::styled(if focused { "▸ " } else { "  " }, text),
-            Span::styled(format!("{:13}", role), if focused { role_style.add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { role_style }),
-            Span::styled(format!("{name:30}"), text),
-            Span::styled(format!("{:<7}", s.echoes), text),
-            Span::styled(format!("{tes:18}"), text),
-            Span::styled(format!("{:7}", s.field_strength_t.map_or("?".to_string(), |b| format!("{b} T"))), text),
-            Span::styled(if s.skipped() { "(not converted)".to_string() } else { s.bids_name.clone().unwrap_or_default() },
-                Style::default().fg(Color::DarkGray)),
-        ]));
-        // The focused series in full: its BIDS name, subjects and images.
-        if focused && !s.skipped() {
-            let mut what = format!("      → {}", s.bids_name.clone().unwrap_or_default());
-            what.push_str(&format!("  ({} image{}{})", s.images, if s.images == 1 { "" } else { "s" },
-                if s.subjects > 1 { format!(", {} subjects", s.subjects) } else { String::new() }));
-            d.push(Line::from(Span::styled(what, Style::default().fg(Color::Cyan))));
-        }
-        if let Some(note) = &s.note {
-            d.push(Line::from(Span::styled(format!("      ⚠ {note}"), Style::default().fg(if focused { Color::Yellow } else { Color::DarkGray }))));
-        }
-    }
-    if !table.warnings.is_empty() {
+    let at = series_table(session, Some(row), &mut d.lines);
+    d.focused = at.get(row).copied();
+    if !session.report.warnings.is_empty() {
         d.blank();
-        for w in &table.warnings {
+        for w in &session.report.warnings {
             d.push(Line::from(Span::styled(format!("  ⚠ {w}"), Style::default().fg(Color::Yellow))));
         }
     }
@@ -318,8 +262,7 @@ fn output(app: &App) -> Drawn {
             d.focused = at.get(i).copied();
         }
         d.blank();
-        let output = ds.output_dir.clone();
-        d.field(app, "Output BIDS dir", Field::Output, output, &format!("{} (default)", ds.target().display()), row == Some(OutputRow::Output));
+        d.field(app, "Output BIDS dir", Field::Output, page::shown(&ds.output_dir), &format!("{} (default)", shown(&ds.target())), row == Some(OutputRow::Output));
         let (keep, convert) = conversion_lines(ds, false, &mut d.lines);
         match row {
             Some(OutputRow::KeepUids) => d.focused = Some(keep),
@@ -350,7 +293,7 @@ fn output(app: &App) -> Drawn {
         ]));
     }
     d.blank();
-    d.field(app, "Output BIDS dir", Field::Output, ns.output_dir.clone(), &format!("{} (default)", ns.target().display()), row == Some(OutputRow::Output));
+    d.field(app, "Output BIDS dir", Field::Output, page::shown(&ns.output_dir), &format!("{} (default)", shown(&ns.target())), row == Some(OutputRow::Output));
     d.blank();
     issue_lines(ns, &mut d.lines);
     if let Some(summary) = ns.summary() {

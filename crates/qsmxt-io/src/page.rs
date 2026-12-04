@@ -51,6 +51,42 @@ pub fn send_event(json: &str) {
     let _ = json;
 }
 
+/// The page's root, `QSMXT_DATA_ROOT`: the folder the page shows as `/data`. `qsmxt web` gives it
+/// to the processes it links to a page (the browser build's is `/data` itself).
+pub fn data_root() -> Option<String> {
+    std::env::var("QSMXT_DATA_ROOT").ok().map(|r| r.trim_end_matches('/').to_string()).filter(|r| !r.is_empty())
+}
+
+/// `text` (a path, or paths separated by `;`) as the page shows it: under the page's root
+/// ([`data_root`]) as `/data/…`; anything else, or with no root, as it is.
+pub fn shown(text: &str) -> String {
+    data_root().map_or_else(|| text.to_string(), |root| shown_in(&root, text))
+}
+
+fn shown_in(root: &str, text: &str) -> String {
+    map_paths(text, &|p| qsmxt_protocol::DataPath::under(root, p).map_or_else(|| p.to_string(), |d| d.to_page()))
+}
+
+/// The other way: `/data/…` (one path, or paths separated by `;`) as the path here, under the
+/// page's root; anything else, or with no root, as it is.
+pub fn native(text: &str) -> String {
+    data_root().map_or_else(|| text.to_string(), |root| native_in(&root, text))
+}
+
+fn native_in(root: &str, text: &str) -> String {
+    map_paths(text, &|p| match p.strip_prefix("/data") {
+        Some(rest) if rest.is_empty() || rest.starts_with('/') => format!("{root}{rest}"),
+        _ => p.to_string(),
+    })
+}
+
+fn map_paths(text: &str, f: &dyn Fn(&str) -> String) -> String {
+    if !text.contains(';') {
+        return f(text.trim());
+    }
+    text.split(';').map(str::trim).filter(|p| !p.is_empty()).map(f).collect::<Vec<_>>().join("; ")
+}
+
 #[cfg(unix)]
 mod native {
     use std::io::{BufRead, BufReader, Write};
@@ -118,5 +154,22 @@ mod native {
             }).ok()?;
             Some(Link { writer: Mutex::new(out_tx), queue: Mutex::new(rx), held: Mutex::new(None) })
         }).as_ref()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn paths_under_the_root_are_shown_as_the_page_shows_them_and_back() {
+        let root = "/srv/x";
+        assert_eq!(shown_in(root, "/srv/x/dicoms"), "/data/dicoms");
+        assert_eq!(shown_in(root, "/srv/x"), "/data");
+        assert_eq!(shown_in(root, "/srv/x2/a"), "/srv/x2/a");
+        assert_eq!(shown_in(root, "/srv/x/a; /srv/x/b"), "/data/a; /data/b");
+        assert_eq!(native_in(root, "/data/a; /data/b"), "/srv/x/a; /srv/x/b");
+        assert_eq!(native_in(root, "/data"), "/srv/x");
+        assert_eq!(native_in(root, "/database/a"), "/database/a");
     }
 }

@@ -64,8 +64,9 @@ converting. The command exits with status 0 once converted, 3 when you quit with
 and 1 on an error. `--subject`, `--subject-map` and `--keep-dicom-uids` work with `--tui` too, as
 starting values.
 
-In the full TUI (`qsmxt tui`), choose **Input mode → DICOM -> BIDS** instead: the same series
-list and subjects, under the DICOM directory and output fields, and **Convert to BIDS**.
+In the full TUI (`qsmxt tui`), choose **Input mode → DICOM -> BIDS** instead: the same Series
+table (`Enter` changes a role, `d` leaves a series out) and subjects, under the DICOM directory
+and output fields, and **Convert to BIDS**. Give several DICOM folders separated by `;`.
 
 ## Check it worked
 
