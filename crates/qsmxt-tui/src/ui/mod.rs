@@ -30,7 +30,7 @@ use ratatui::{
     Frame,
 };
 
-use super::app::{AlgoModal, App, ChoiceModal, NewsModal, PipelineRow, TipModal, TAB_NAMES, TAB_INPUT, TAB_METHODS, TAB_PIPELINE};
+use super::app::{AlgoModal, App, ChoiceModal, NewsModal, PipelineRow, TipModal, TAB_INPUT, TAB_METHODS, TAB_PIPELINE};
 use super::command;
 
 /// Draw a frame of `app`, brought up to date first by [`App::prepare_frame`].
@@ -59,7 +59,11 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
     // The Reconstruction tab's sections are a sidebar when there is room beside the rows.
     app.sidebar_layout.set(f.area().width >= super::tabs::SIDEBAR_MIN_WIDTH);
     // Compute command preview height dynamically
-    let cmd = command::build_command_string(app);
+    // A Design task says where Save and exit writes, in place of the command it does not run.
+    let (title, cmd) = match app.design {
+        Some(_) => ("Saving", app.design_footer()),
+        None => ("Command preview", command::build_command_string(app)),
+    };
     let available_width = f.area().width.saturating_sub(4) as usize; // borders + padding
     let cmd_lines = cmd.len()
         .checked_div(available_width)
@@ -79,7 +83,7 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 
     super::tabs::draw_header(f, app, chunks[0]);
     draw_form(f, app, chunks[1]);
-    draw_command_preview_with(f, &cmd, chunks[2]);
+    draw_command_preview_with(f, title, &cmd, chunks[2]);
     draw_help_bar(f, app, chunks[3]);
 
     // The pop-ups in the order they are drawn, the one with the keys last, on top.

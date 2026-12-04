@@ -230,7 +230,7 @@ impl App {
     pub(super) fn handle_example_tab_key(&mut self, key: KeyEvent) {
         let on_button = self.example_state.cursor == ExampleState::BUTTON;
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
             _ if self.switch_tab(key) => {}
             KeyCode::Up | KeyCode::Char('k') => {
@@ -267,7 +267,7 @@ impl App {
                     self.active_field = Self::INPUT_IO_FIELDS;
                 }
             }
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
             _ => {}
         }
     }

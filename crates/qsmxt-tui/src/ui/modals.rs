@@ -66,11 +66,19 @@ pub(super) fn draw_choice_modal(f: &mut Frame, modal: &ChoiceModal, area: Rect, 
     let text_w = popup_w.saturating_sub(6).max(10) as usize;
     let mut lines = vec![Line::from("")];
     lines.extend(tip_lines(&modal.text, text_w));
+    if let Some(text) = &modal.input {
+        lines.push(Line::from(""));
+        lines.push(Line::from(vec![
+            Span::styled("Name: ", Style::default().fg(Color::Gray)),
+            Span::styled(format!("{text}\u{258f}"), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
+        ]));
+    }
     lines.push(Line::from(""));
     lines.push(button_row(&modal.buttons, modal.cursor));
     lines.push(Line::from(""));
     lines.push(
-        Line::from(Span::styled("\u{2190}\u{2192} choose   Enter select", Style::default().fg(Color::DarkGray)))
+        Line::from(Span::styled(if modal.input.is_some() { "Type a name   \u{2190}\u{2192} choose   Enter select" } else { "\u{2190}\u{2192} choose   Enter select" },
+            Style::default().fg(Color::DarkGray)))
             .alignment(Alignment::Center),
     );
     let popup = centered_rect(popup_w, lines.len() as u16 + 2, area);

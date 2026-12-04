@@ -472,6 +472,18 @@
 --json value=JSON num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt pipelines new
+--tui value=TUI num_args=0 action=SetTrue default=false required
+--from value=PIPELINE num_args=1 action=Set
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt pipelines edit
+<name> value=NAME num_args=1 action=Set required
+--tui value=TUI num_args=0 action=SetTrue default=false required
+--bids value=BIDS num_args=1 action=Set
+--help -h num_args=0 action=Help
+
 ## qsmxt pipelines save
 <name> value=NAME num_args=1 action=Set required
 --description value=DESCRIPTION num_args=1 action=Set

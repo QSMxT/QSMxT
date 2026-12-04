@@ -32,7 +32,8 @@ fn main() {
 
     // Run, aggregate and TUI init their own loggers (to write to log files).
     // All other commands use a simple stderr logger.
-    if !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui { .. }) {
+    let tui = matches!(&cli.command, Command::Pipelines { command } if command.opens_tui());
+    if !tui && !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui { .. }) {
         env_logger::Builder::new()
             .filter_level(log::LevelFilter::Info)
             .filter_module("tract_linalg", commands::run::TRACT_LINALG_LEVEL)

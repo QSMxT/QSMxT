@@ -1,0 +1,16 @@
+Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded
+
+Usage: qsmxt pipelines new [OPTIONS] --tui
+
+Options:
+      --tui
+          Open the TUI. Required: the pipeline is designed there
+
+      --from <PIPELINE>
+          Start from this pipeline: a built-in id, a saved pipeline's name, or a file. If omitted: QSMxT's defaults
+
+      --bids <BIDS>
+          A BIDS dataset whose runs the Methods tab plans the pipeline on, and whose pipelines --from also looks in. If omitted: a typical scan
+
+  -h, --help
+          Print help

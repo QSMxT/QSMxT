@@ -7,7 +7,8 @@ use qsmxt_tui::{Outcome, RunOptions, SlurmOptions, SweepOptions};
 
 pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller), bids_dir)? {
-        Outcome::Quit => Ok(()),
+        // Only a Design task (`qsmxt pipelines new|edit --tui`) saves or discards a pipeline.
+        Outcome::Quit | Outcome::PipelineSaved { .. } | Outcome::PipelineDiscarded => Ok(()),
         // Confirmed in the TUI's update window, so not asked again.
         Outcome::BuildMain => {
             let result = super::update::execute(UpdateArgs { yes: true, force: false, main: true, version: None, list: false, allow_unverified: false });

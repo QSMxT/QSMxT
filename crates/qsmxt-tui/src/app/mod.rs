@@ -182,6 +182,10 @@ pub struct App {
     pub page_runs: bool,
     /// The browser build's page shows the NIfTI image in focus (`previews`, [`super::browser`]).
     pub page_previews: bool,
+    /// The task the TUI was started for: its tabs and finish action ([`super::task`]).
+    pub task: super::task::Task,
+    /// A Design task's pipeline ([`super::task::Design`]).
+    pub design: Option<super::task::Design>,
 }
 
 impl App {
@@ -251,6 +255,8 @@ impl App {
             look: Default::default(),
             page_runs: false,
             page_previews: false,
+            task: Default::default(),
+            design: None,
         }
     }
 

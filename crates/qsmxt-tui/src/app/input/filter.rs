@@ -549,7 +549,7 @@ impl App {
 
         // Navigation mode
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
 
             // Tab switching (same as other tabs)
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
@@ -612,7 +612,7 @@ impl App {
                 self.filter_state.manual_override = true;
             }
 
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
 
             _ => {}
         }

@@ -20,7 +20,7 @@ impl App {
             return;
         }
         if matches!(key.code, KeyCode::Char('q') | KeyCode::Esc) {
-            self.should_quit = true;
+            self.quit();
             return;
         }
         // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
@@ -34,7 +34,7 @@ impl App {
                     self.active_field = Self::INPUT_IO_FIELDS - 1;
                 }
             }
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
             KeyCode::Enter => self.activate_nifti_focus(),
             KeyCode::Char(' ') => self.space_nifti_focus(),
             _ => {

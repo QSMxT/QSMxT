@@ -26,6 +26,8 @@ pub fn execute(command: PipelinesCommand) -> qsmxt_io::Result<()> {
                 print!("{}", show_text(&name, diff.as_deref(), bids)?);
             }
         }
+        PipelinesCommand::New { tui: _, from, bids } => design(qsmxt_tui::TaskSpec::NewPipeline { bids, from })?,
+        PipelinesCommand::Edit { name, tui: _, bids } => design(qsmxt_tui::TaskSpec::EditPipeline { name, bids })?,
         PipelinesCommand::Save(args) => save(args)?,
         PipelinesCommand::Rename { name, new_name } => {
             let s = library::rename(&name, &new_name)?;
@@ -54,6 +56,21 @@ pub fn execute(command: PipelinesCommand) -> qsmxt_io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// `qsmxt pipelines new|edit --tui`: the TUI's Design task. Saved: say where (status 0).
+/// Discarded: say so, and leave with status 1.
+fn design(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
+    match qsmxt_tui::run_task(std::sync::Arc::new(super::update::TuiInstaller), spec)? {
+        qsmxt_tui::Outcome::PipelineSaved { name, path } => {
+            println!("Saved '{name}' to {}", path.display());
+            Ok(())
+        }
+        _ => {
+            println!("Discarded: nothing was saved");
+            std::process::exit(1);
+        }
+    }
 }
 
 fn say_dropped(dropped: &[&str]) {

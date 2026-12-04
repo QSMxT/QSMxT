@@ -37,7 +37,7 @@ impl App {
     /// pipeline graph (scrolling, the graph as SVG). Both are read-only.
     pub(super) fn handle_methods_tab_key(&mut self, key: KeyEvent) {
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => return self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => return self.quit(),
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
             _ if self.switch_tab(key) => return,
             // With a sweep set, [ and ] choose whose methods and graph show (the pages are the
@@ -46,7 +46,7 @@ impl App {
             KeyCode::Char(']') if self.variants.sweeping() => return self.cycle_methods_variant(1),
             KeyCode::Char('[') => return self.cycle_page(-1),
             KeyCode::Char(']') => return self.cycle_page(1),
-            KeyCode::F(5) => return self.try_run(),
+            KeyCode::F(5) => return self.finish(),
             // The page's button works from the sidebar too: `c` copies the text, `s` opens the
             // graph (Enter as well, inside the page).
             KeyCode::Char('c') | KeyCode::Char('y') if self.page() != Some(Page::Pipeline) => return self.copy_methods(),
