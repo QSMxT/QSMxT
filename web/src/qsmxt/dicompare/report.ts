@@ -113,7 +113,7 @@ function escape(s: string): string {
   return s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 }
 
-/** dicompare-web's printable report, with a charset and where it came from added. */
+/** dicompare-web's printable report, with where it came from added. */
 export function savedHtml(html: string, report: SavedReport): string {
   const footer = `<div class="print-date" style="margin-top:8px">${[
     `DICOM: ${report.source.dicom.map(escape).join(", ")} (${report.source.files} files, headers only)`,
@@ -121,7 +121,7 @@ export function savedHtml(html: string, report: SavedReport): string {
     escape(report.selection),
     ...report.not_checked.map((n) => `Not checked: ${escape(n.name)} (${escape(n.reason)})`),
   ].join("<br>")}</div>`;
-  return html.replace(/<head>/i, '<head>\n  <meta charset="utf-8">').replace(/<\/body>/i, `${footer}\n</body>`);
+  return html.replace(/<\/body>/i, `${footer}\n</body>`);
 }
 
 /** `derivatives/dicompare/dataset_description.json` (BIDS: a derivative dataset of its own). */

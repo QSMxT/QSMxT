@@ -58,17 +58,11 @@ export interface Progress {
   currentOperation: string;
 }
 
-/** The embed's controller, as far as the page uses it. */
+/** The embed's controller: its public API, as far as the page uses it. */
 interface Controller {
-  dicomFiles: { name: string; data: ArrayBuffer }[];
-  acquisitions: Acquisition[] | null;
-  complianceResults: Compliance[] | null;
-  initializationPromise: Promise<{ pyodide?: string; dicompare?: string }> | null;
-  retainDicomFiles(files: File[]): Promise<void>;
-  ensureInitialized(onProgress?: (p: Progress) => void): Promise<void>;
-  runValidation(onProgress?: (p: Progress) => void): Promise<{ acquisitions: Acquisition[]; complianceResults: Compliance[]; schema: Schema }>;
-  _sendRequest(request: { type: string; payload?: unknown }, onProgress?: (p: Progress) => void): Promise<unknown>;
-  _loadSchema(): Promise<string>;
+  analyze(files?: File[], onProgress?: (p: Progress) => void): Promise<Acquisition[]>;
+  validate(acquisitions: Acquisition[], options?: { schema?: Schema | string; schemaAcquisitionIndex?: number; onProgress?: (p: Progress) => void }): Promise<{ complianceResults: Compliance[]; schema: Schema }>;
+  getVersions(onProgress?: (p: Progress) => void): Promise<{ python?: string | null; dicompare?: string | null }>;
 }
 
 interface Renderer {
@@ -99,7 +93,7 @@ export function loadEmbed(): Promise<Embed> {
 
 /**
  * Checks DICOM files (their headers) against the schema: Python loaded (first time), the files
- * analysed into acquisitions, and the acquisitions `check` keeps validated. One check at a time.
+ * analysed into acquisitions, and the acquisitions `keep` keeps validated. One check at a time.
  */
 export async function runCheck(files: { name: string; bytes: Uint8Array }[], keep: (acquisitions: Acquisition[]) => Acquisition[], onProgress: (p: Progress) => void): Promise<CheckOutput> {
   const previous = queue;
@@ -108,57 +102,20 @@ export async function runCheck(files: { name: string; bytes: Uint8Array }[], kee
   await previous;
   try {
     const { controller } = await loadEmbed();
-    await controller.ensureInitialized((p) => onProgress({ percentage: Math.round(p.percentage * 0.3), currentOperation: p.currentOperation }));
-    const versions = (await controller.initializationPromise) ?? {};
-    if (typeof controller._sendRequest !== "function" || typeof controller._loadSchema !== "function") return await publicCheck(controller, files, keep, onProgress, versions);
-    onProgress({ percentage: 30, currentOperation: `Reading ${files.length} DICOM headers…` });
-    const analysed = await controller._sendRequest({
-      type: "analyzeFiles",
-      payload: { fileNames: files.map((f) => f.name), fileContents: files.map((f) => f.bytes.slice().buffer) },
-    }, (p) => onProgress({ percentage: 30 + Math.round((p.percentage || 0) * 0.4), currentOperation: p.currentOperation || "Reading DICOM headers…" })) as { acquisitions?: unknown } | Acquisition[];
-    const all = listOf(analysed);
-    const checked = keep(all);
-    const schemaContent = await controller._loadSchema();
-    const schema = JSON.parse(schemaContent) as Schema;
-    const complianceResults: Compliance[] = [];
-    for (const [i, acq] of checked.entries()) {
-      const name = acq.protocolName || `Acquisition ${i + 1}`;
-      onProgress({ percentage: 70 + Math.round(((i + 1) / Math.max(1, checked.length)) * 30), currentOperation: `Checking ${name}…` });
-      try {
-        const results = await controller._sendRequest({ type: "validateAcquisition", payload: { acquisition: acq, schemaContent, acquisitionIndex: 0 } });
-        complianceResults.push({ acquisitionName: name, results: Array.isArray(results) ? results as CheckResult[] : [] });
-      } catch (error) {
-        complianceResults.push({ acquisitionName: name, results: [], error: error instanceof Error ? error.message : String(error) });
-      }
-    }
-    return { acquisitions: all, complianceResults, schema, versions: { dicompare: versions.dicompare, python: versions.pyodide } };
+    // The controller reads each file's relative path (webkitRelativePath, or this stand-in).
+    const dicoms = files.map((f) => Object.assign(new File([f.bytes.slice()], f.name.split("/").pop() ?? f.name), { _webkitRelativePath: f.name }));
+    const all = await controller.analyze(dicoms, (p) => onProgress({ percentage: Math.round(p.percentage * 0.7), currentOperation: p.currentOperation || "Reading DICOM headers…" }));
+    const versions = await controller.getVersions();
+    const { complianceResults, schema } = await controller.validate(keep(all), {
+      onProgress: (p) => onProgress({ percentage: 70 + Math.round(p.percentage * 0.3), currentOperation: p.currentOperation }),
+    });
+    return { acquisitions: all, complianceResults, schema, versions: { dicompare: versions.dicompare ?? undefined, python: versions.python ?? undefined } };
   } finally {
     release();
   }
 }
 
 let queue: Promise<void> = Promise.resolve();
-
-/**
- * The controller's public flow (every acquisition validated), its results then narrowed to the
- * acquisitions `keep` keeps: for an embed whose internals have changed (the page uses them to
- * validate only those).
- */
-async function publicCheck(controller: Controller, files: { name: string; bytes: Uint8Array }[], keep: (acquisitions: Acquisition[]) => Acquisition[], onProgress: (p: Progress) => void, versions: { pyodide?: string; dicompare?: string }): Promise<CheckOutput> {
-  await controller.retainDicomFiles(files.map((f) => Object.assign(new File([f.bytes.slice()], f.name.split("/").pop() ?? f.name), { _webkitRelativePath: f.name })));
-  const r = await controller.runValidation(onProgress);
-  const kept = new Set(keep(r.acquisitions));
-  const complianceResults = r.complianceResults.filter((_, i) => kept.has(r.acquisitions[i]));
-  return { acquisitions: r.acquisitions, complianceResults, schema: r.schema, versions: { dicompare: versions.dicompare, python: versions.pyodide } };
-}
-
-/** The analysis's acquisitions as a list (the controller's own normalisation). */
-function listOf(result: { acquisitions?: unknown } | Acquisition[]): Acquisition[] {
-  const acquisitions = Array.isArray(result) ? result : (result.acquisitions ?? result);
-  if (Array.isArray(acquisitions)) return acquisitions as Acquisition[];
-  if (acquisitions && typeof acquisitions === "object") return Object.entries(acquisitions).map(([name, data]) => ({ ...(data as object), protocolName: name }));
-  return [];
-}
 
 /** dicompare-web's printable report for these results (self-contained HTML). */
 export async function reportHtml(data: { acquisitions: Acquisition[]; complianceResults: Compliance[]; schema: Schema }): Promise<string> {
