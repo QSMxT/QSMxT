@@ -3,12 +3,12 @@
 ╭ Series ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  Role         Series                        Echoes TE (ms)           Field  BIDS name                                │
 │  acq-t2starSWIandQSM                                                                                                 │
-│▸ Magnitude    t2star_SWIandQSM                    120.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│▸ Magnitude    t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
 │      → sub-synth01_ses-20240101_acq-t2starSWIandQSM_part-mag_T2starw  (4 images)                                     │
-│  Phase        t2star_SWIandQSM                    120.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  Scanner QSM  t2star_SWIandQSM_QSM                120.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  mIP          mIP_Images(SW)                      120.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  SWI          SWI_Images                          120.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  Phase        t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  Scanner QSM  t2star_SWIandQSM_QSM          1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  mIP          mIP_Images(SW)                1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  SWI          SWI_Images                    1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
