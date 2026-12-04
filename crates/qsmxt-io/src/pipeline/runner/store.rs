@@ -151,7 +151,7 @@ impl FileStore<'_> {
             Item::Magnitude(n) => o.mag_path(key, n),
             Item::CorrectedPhase(n) => o.motion_phase_path(key, n),
             Item::CorrectedMagnitude(n) => o.motion_mag_path(key, n),
-            // Published with `pipeline.do_magnitude` (`--magnitude`); otherwise kept among the
+            // Published with `pipeline.do_magnitude` (`--do-magnitude`); otherwise kept among the
             // run's intermediates for the steps that read it.
             Item::CombinedMagnitude if self.config.pipeline.do_magnitude => o.magnitude_path(key),
             Item::CombinedMagnitude => o.intermediate_magnitude_path(key),
