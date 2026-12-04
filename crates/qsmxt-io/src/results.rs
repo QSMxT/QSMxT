@@ -112,6 +112,13 @@ fn bookkeeping(path: &Path) -> bool {
     path.file_name().is_some_and(|n| n == "key.json")
 }
 
+/// A JSON sidecar of an image the same step recorded (a multi-orientation group's map's): the
+/// image is the output, not its sidecar.
+fn sidecar_of(path: &Path, outputs: &[PathBuf]) -> bool {
+    let Some(stem) = path.to_str().and_then(|p| p.strip_suffix(".json")) else { return false };
+    outputs.iter().any(|o| o.to_str().is_some_and(|o| o == format!("{stem}.nii") || o == format!("{stem}.nii.gz")))
+}
+
 /// A step recorded in a run's `.pipeline_state.json`: its outputs still on disk (paths as
 /// recorded), and how long it took when it was computed (its `provenance.json`).
 pub fn recorded_step(state_path: &Path, step: &str) -> (Vec<OutputInfo>, Option<f64>) {
@@ -337,7 +344,7 @@ pub fn detail(root: &Root, folder: &DataPath, runs: Option<&[String]>, also_aliv
                 let mut outputs = Vec::new();
                 for step in &steps {
                     let Some(rec) = state.completed_steps.get(&step.step) else { continue };
-                    for p in rec.outputs.iter().filter(|p| !bookkeeping(p) && p.exists()) {
+                    for p in rec.outputs.iter().filter(|p| !bookkeeping(p) && !sidecar_of(p, &rec.outputs) && p.exists()) {
                         let mut o = classify(p, Some(&step.step));
                         match root.recorded(p) {
                             Some(d) => o.path = d.to_string(),
