@@ -65,7 +65,11 @@ export function showGrid(v: RunView): void {
       runs: () => v.gridRuns(),
       hover: (run) => v.table?.highlight(run),
       context: (run, anchor, at) => v.runContext(run, anchor, at),
-      status: (run) => runStatus(v.activeState(), run),
+      // "Waiting to start" only for a run of a run going; otherwise a tile without its image says so.
+      status: (run) => {
+        const st = runStatus(v.activeState(), run);
+        return st === "queued" && !v.liveRunKeys.has(run) ? "none" : st;
+      },
       furthest: (run, source) => v.furthestOf(run, source),
       ...(v.table ? {
         select: (run: string, mode: "only" | "toggle" | "range") => v.table?.choose(run, mode),

@@ -494,6 +494,8 @@ export class RunView implements View {
 
   /** The section shown in Pipeline, Analysis and Methods: the selected output's (else the first). */
   get activeSource(): string | undefined {
+    // Nothing chosen and no reconstruction yet (none on disk, none being written): the inputs.
+    if (this.ui.activeSource === undefined && this.state.sources && !this.state.sources.length && !this.liveParts.size) return "";
     return this.ui.activeSource;
   }
   set activeSource(v: string | undefined) {

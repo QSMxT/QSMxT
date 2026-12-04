@@ -33,7 +33,8 @@ export interface GridHost {
   /** A results folder's pipeline name (a column's caption). */
   sourceName?(deriv: string): string | undefined;
   /** A run's status in the results the tiles show (a Dataset view: the active reconstruction's). */
-  status?(run: string): RunStatus;
+  /** "none": not in a run going, and no image (never "waiting to start"). */
+  status?(run: string): RunStatus | "none";
   /** The runs whose tiles show, in order (the table's rows: filtered, sorted, selected); default all. */
   runs?(): string[];
   /** A tile hovered (its row is marked), or none. */
@@ -623,7 +624,7 @@ export class QcGrid implements View {
       const status = this.host.status?.(run) ?? runStatus(this.state, run);
       const failed = status === "failed";
       // A run of a run going with nothing yet: it says so (never an empty "not computed").
-      const missing = failed ? "failed" : status === "running" ? "running…" : status === "queued" ? "waiting to start" : "not computed";
+      const missing = failed ? "failed" : status === "running" ? "running…" : status === "queued" ? "waiting to start" : status === "none" ? "no image" : "not computed";
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
