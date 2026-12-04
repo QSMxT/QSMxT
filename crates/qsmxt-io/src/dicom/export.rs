@@ -1075,8 +1075,6 @@ mod tests {
         assert!(check_outputs(Some(&f(&["dseg", "swi"])), &config).is_err(), "SWI is not made");
         config.pipeline.do_swi = true;
         assert!(check_outputs(Some(&f(&["dseg", "swi"])), &config).is_ok());
-        assert!(check_outputs(Some(&f(&["dseg", "magnitude"])), &config).is_ok(), "χ is made");
-        config.pipeline.do_qsm = false;
         assert!(check_outputs(Some(&f(&["dseg", "magnitude"])), &config).is_err(), "the magnitude is not published");
         config.pipeline.do_magnitude = true;
         assert!(check_outputs(Some(&f(&["dseg", "magnitude"])), &config).is_ok());

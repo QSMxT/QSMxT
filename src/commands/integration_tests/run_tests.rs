@@ -581,6 +581,8 @@ fn a_group_that_never_formed_is_not_in_the_methods() {
     args.local.no_mem_limit = true;
     args.dataset.filter.include = Some(vec!["*acq-highres*".to_string()]);
     args.pipeline.add(&["--orientation-group", "acq"]);
+    // The output grouping needs, given (left out, the run turns it on and its Note says why).
+    args.pipeline.add(&["--magnitude"]);
     args.pipeline.add(&["--qsm-algorithm", "tkd"]);
     args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
     super::run::execute(args).unwrap();

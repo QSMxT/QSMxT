@@ -849,6 +849,8 @@ fn an_oblique_cosmos_group_lands_on_the_acquired_grid_referenced_and_cached() {
     config.multi_orientation.group_by = "acq".into();
     config.multi_orientation.force = true;
     config.multi_orientation.lambda = 1e-2;
+    // The grouping's registration target, as a run's normalised configuration has it.
+    config.pipeline.do_magnitude = true;
     for r in &runs {
         run_pipeline_cached(r, &config, &output, false, &|_| {}).unwrap();
     }
