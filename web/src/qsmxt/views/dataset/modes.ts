@@ -3,10 +3,54 @@ import { viewMode } from "../../selection.ts";
 import { runLabel } from "../../runhead.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { chiMap, runStatus, type Output } from "../../../model/types.ts";
+import type { Column } from "../../qcgrid.ts";
 import { echoOf, nearestEcho } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import { NIFTI, SHOWN } from "./shared.ts";
+
+/**
+ * The one rule for what the Data tab shows of each run: the Showing list's source (the active
+ * one: "" the inputs, else a results folder) and the output chosen last in it (`ui.picks`), while
+ * that source still has it; else the source's default: for the inputs, the last echo's magnitude;
+ * for a reconstruction, each run's output furthest along its pipeline. The grid, a run's viewer,
+ * All runs and a run going all take it from here.
+ */
+export function gridColumn(v: RunView): Column {
+  const source = v.state.sources ? v.activeSource ?? v.state.outputDir : "";
+  const inputs = v.state.sources ? source === "" : false;
+  const pick = v.ui.picks.get(v.state.sources ? source ?? "" : "");
+  const runs = v.gridRuns();
+  const candidates = (run: string) => (inputs ? v.inputsOf(run) : v.state.outputs.filter((o) => o.run === run && !o.input && (!v.state.sources || v.srcOf(o) === source)));
+  if (pick && runs.some((r) => candidates(r).some((o) => o.label === pick.label))) return { label: pick.label, echo: pick.echo, source: inputs ? undefined : source || undefined };
+  if (inputs) {
+    const magnitude = runs.map((r) => v.inputsOf(r).filter((o) => o.label === "Magnitude (input)")).find((m) => m.length);
+    const last = magnitude?.[magnitude.length - 1];
+    return last ? { label: last.label, echo: echoOf(last.path) } : { label: "Magnitude (input)" };
+  }
+  return { source: source || undefined, furthest: true };
+}
+
+/** Run `run`'s image for column `col` (gridColumn's), if it has one. */
+export function outputOf(v: RunView, run: string, col: Column): Output | undefined {
+  if (col.furthest) return v.furthestOf(run, col.source);
+  if (!col.label) return undefined;
+  return nearestEcho([...v.inputsOf(run), ...v.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo);
+}
+
+/** The grid on gridColumn's output (unless it shows it already, or columns added beside it). */
+export function applyGridColumn(v: RunView): void {
+  const grid = v.grid;
+  if (!grid) return;
+  const want = gridColumn(v);
+  const [now, ...extra] = grid.choice.columns;
+  const same = !!now && !!now.furthest === !!want.furthest && (now.source ?? "") === (want.source ?? "") && (want.furthest || (now.label === want.label && (now.echo ?? 0) === (want.echo ?? 0)));
+  if (same) return;
+  // Columns added beside the first (Ctrl-click) stay while they are of this source.
+  if (extra.length && extra.every((c) => (c.source ?? "") === (want.source ?? "")) && (now?.source ?? "") === (want.source ?? "")) return;
+  if (want.furthest) grid.setFurthest(want.source ?? "");
+  else grid.setOutput(want.label!, want.echo, want.source);
+}
 
 /** Every run's tile (qcgrid.ts); a click opens that run here. */
 export function showGrid(v: RunView): void {
@@ -14,8 +58,6 @@ export function showGrid(v: RunView): void {
   v.renderTable();
   const sig = `${v.state.runs.join()}|${v.state.outputs.length}|${!!v.state.finished}|${!!v.table}`;
   if (!v.grid || sig !== v.gridSig) {
-    const was = v.grid?.choice.columns[0];
-    const furthest = was?.furthest ? was.source ?? "" : undefined;
     v.grid?.dispose();
     v.grid = new QcGrid({
       vfs: v.host.vfs, open: (run) => v.openRuns(v.table ? v.table.openOn(run) : [run]), slice: v.host.slice, sidebar: true, extraOutputs: (run) => v.inputsOf(run),
@@ -30,12 +72,12 @@ export function showGrid(v: RunView): void {
         selectMany: (runs: string[], add: boolean) => v.table?.selectMany(runs, add),
       } : {}),
     }, v.state);
-    // Made again (other runs or outputs): still on each run's furthest output, when it was.
-    if (furthest !== undefined) v.grid.setFurthest(furthest);
     v.gridSig = sig;
     v.gridArea.replaceChildren(v.grid.element);
     v.grid.markSelected(v.tableChosen);
   }
+  // What the Showing list shows (its source, the output chosen there), never a run's viewer's.
+  applyGridColumn(v);
   v.mode = "grid";
   v.viewSig = "";
   v.leaveCompare();
@@ -69,14 +111,10 @@ export function openDetail(v: RunView, run?: string): void {
   const shown = run ?? v.selected;
   v.viewSig = shown ?? "";
   if (v.table && shown && (v.tableChosen.length !== 1 || v.tableChosen[0] !== shown)) v.table.choose(shown, "only", true);
-  // From the grid: what its tiles showed, of this run.
-  const col = fromGrid ? v.grid?.choice.columns[0] : undefined;
+  // From the grid: what the Showing list shows (gridColumn), of this run.
   const target = run ?? v.selected;
-  if (col?.furthest && target && !v.picking) {
-    const o = v.furthestOf(target, col.source);
-    if (o) v.show(o);
-  } else if (col?.label && target && !v.picking) {
-    const o = nearestEcho([...v.inputsOf(target), ...v.state.outputs].filter((x) => x.run === target && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo);
+  if (fromGrid && target && !v.picking) {
+    const o = outputOf(v, target, gridColumn(v));
     if (o) v.show(o);
   }
   v.renderHead();
@@ -91,8 +129,8 @@ export function openDetail(v: RunView, run?: string): void {
 export function showRuns(v: RunView, runs: string[], like?: Output): void {
   v.leaveAnalysis();
   const fromGrid = !v.gridArea.hidden;
-  const col = fromGrid ? v.grid?.choice.columns[0] : undefined;
-  const fromCol = (run: string) => col?.label ? nearestEcho([...v.inputsOf(run), ...v.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo) : undefined;
+  const col = fromGrid ? gridColumn(v) : undefined;
+  const fromCol = (run: string) => (col ? outputOf(v, run, col) : undefined);
   const ref = like ?? fromCol(runs[0]) ?? v.base ?? chiMap(v.activeState(), runs[0]);
   const outputs = runs.map((r) => (ref && r !== ref.run ? v.sameIn(r, ref) : ref?.run === r ? ref : undefined) ?? fromCol(r) ?? chiMap(v.activeState(), r)).filter((o): o is Output => !!o);
   v.mode = "detail";
@@ -245,19 +283,9 @@ export function viewSource(v: RunView, deriv: string, toTab = true): void {
 export function showSource(v: RunView, deriv: string): void {
   if (deriv !== "" && !v.state.sources?.some((x) => x.deriv === deriv)) return;
   v.setActive(deriv);
-  if (deriv === "") {
-    // The inputs: the last echo's magnitude on every tile (or the viewer).
-    const run = v.selected ?? v.state.runs[0];
-    const magnitude = run ? v.inputsOf(run).filter((o) => o.label === "Magnitude (input)").pop() : undefined;
-    if (v.mode === "grid" && v.grid && magnitude) v.grid.setOutput(magnitude.label, echoOf(magnitude.path), "");
-    else if (magnitude) v.show(magnitude);
-    v.renderSteps();
-    return;
-  }
-  // A reconstruction: each tile on its run's output furthest along the pipeline (χ once computed);
-  // one run shown, its own.
-  const furthest = v.selected ? v.furthestOf(v.selected, deriv) : undefined;
-  if (v.mode === "grid" && v.grid) v.grid.setFurthest(deriv);
-  else if (furthest) v.show(furthest);
+  // The grid follows (setActive, gridColumn); a run's viewer shows that run's image of it.
+  const run = v.selected ?? v.state.runs[0];
+  const o = run && v.mode !== "grid" ? outputOf(v, run, gridColumn(v)) : undefined;
+  if (o) v.show(o);
   v.renderSteps();
 }

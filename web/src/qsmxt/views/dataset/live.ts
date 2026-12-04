@@ -71,12 +71,15 @@ export function attached(v: RunView): void {
   const newest = v.model.going().pop();
   if (!newest) return;
   // A new run: its reconstruction shows the runs in it, whatever Show all was clicked before.
-  for (const part of newest.run.parts) v.showAllRuns.delete(part.outputDir);
+  // Its tiles on each run's furthest output of it (gridColumn's default), as its steps finish.
+  for (const part of newest.run.parts) {
+    v.showAllRuns.delete(part.outputDir);
+    v.ui.picks.delete(part.outputDir);
+  }
   v.following = true;
   v.followBox.checked = true;
   v.setActive(newest.run.parts[0].outputDir);
-  // The tiles follow the run: each run's furthest output of it, as its steps finish.
-  if (v.mode === "grid" && v.grid) v.grid.setFurthest(newest.run.parts[0].outputDir);
+  v.applyGridColumn();
   v.renderTable();
   v.switchTableTab?.("processing");
   v.applyRunsFilter();

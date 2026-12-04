@@ -257,6 +257,9 @@ export class RunView implements View {
   /** Every run's tile (qcgrid.ts); a click opens that run here. */
   showGrid(): void { modesPart.showGrid(this); }
 
+  /** The grid on what the Showing list shows (modes.ts gridColumn: the one rule). */
+  applyGridColumn(): void { modesPart.applyGridColumn(this); }
+
   /**
    * The Pipeline tab, for the active reconstruction: its header (name, kind, when, how long, QSMxT's
    * version, the run it is planned on), its graph (as the run drew it, else as planned), its
@@ -734,6 +737,8 @@ export class RunView implements View {
     // The table's columns (status, time, memory) are the active reconstruction's: made again.
     this.renderTable();
     this.applyRunsFilter();
+    // The grid on the new source's output (its pick, else its default): never the last source's.
+    modesPart.applyGridColumn(this);
     this.grid?.rebuildTiles();
     this.renderHead();
   }

@@ -38,10 +38,16 @@ export interface DatasetUiState {
   /** Reconstructions whose runs were asked to be shown all (Show all). */
   showAllRuns: Set<string>;
   table: TableUi;
+  /**
+   * The output chosen last in each source the Showing list offers ("" the inputs, else a results
+   * folder): the grid, a run's viewer and All runs all show it while that source is shown (none: its
+   * default, views/dataset/modes.ts gridColumn).
+   */
+  picks: Map<string, { label: string; echo?: number }>;
   /** The echo chosen in each per-echo output group. */
   echoes: Map<string, number>;
 }
 
 export function datasetUi(): DatasetUiState {
-  return { topView: "images", comparing: [], diffColumn: false, showAllRuns: new Set(), table: tableUi(), echoes: new Map() };
+  return { topView: "images", comparing: [], diffColumn: false, showAllRuns: new Set(), table: tableUi(), echoes: new Map(), picks: new Map() };
 }

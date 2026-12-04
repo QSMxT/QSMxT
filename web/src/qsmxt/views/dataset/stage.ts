@@ -178,6 +178,8 @@ export function pick(v: RunView, output: Output, event?: MouseEvent): void {
   v.followBox.checked = false;
   if (event && (event.ctrlKey || event.metaKey || event.shiftKey) && NIFTI.test(output.path)) return v.toggleCompared(output);
   // Several runs chosen in the table: that output of each, side by side.
+  // The output chosen in its source (modes.ts gridColumn): All runs show it too.
+  if (NIFTI.test(output.path) && output.kind !== "mask") v.ui.picks.set(output.input || !v.state.sources ? "" : v.srcOf(output), { label: output.label, echo: echoOf(output.path) });
   if (v.tableChosen.length > 1 && NIFTI.test(output.path)) return v.showRuns(v.tableChosen, output);
   v.show(output);
 }
@@ -224,15 +226,7 @@ export function finish(v: RunView): void {
   // Results of several runs open on their tiles (a dataset's: its runs, whichever reconstruction
   // has the most results); one run (or a run that just ran) on its images.
   if (s.saved && (v.state.sources ? v.state.runs : s.runs).length > 1) {
+    // On what the Showing list shows (modes.ts gridColumn).
     v.showGrid();
-    if (v.state.sources && v.grid && v.grid.choice.source === undefined) {
-      const first = s.outputs.find((o) => !o.input && NIFTI.test(o.path));
-      if (first) v.grid.setFurthest(v.activeSource ?? "");
-      else {
-        const last = v.inputsOf(s.runs[0]).filter((o) => o.label === "Magnitude (input)").pop();
-        if (last) v.grid.setOutput(last.label, echoOf(last.path), "");
-      }
-      v.renderSteps();
-    }
   }
 }

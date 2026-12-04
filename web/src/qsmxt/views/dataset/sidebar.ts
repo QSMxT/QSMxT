@@ -311,7 +311,10 @@ export function inputsOf(v: RunView, run: string): Output[] {
 export function gridPick(v: RunView, output: Output, echo?: number, event?: MouseEvent): void {
   if (!v.grid) return;
   const source = output.input ? "" : v.srcOf(output);
-  if (!output.input) v.setActive(source);
+  const plain = !(event && (event.ctrlKey || event.metaKey || event.shiftKey)) && output.kind !== "mask";
+  // The output chosen in its source (gridColumn's rule): recorded first, so the source shown follows.
+  if (plain) v.ui.picks.set(v.state.sources ? source : "", { label: output.label, echo });
+  if (v.state.sources) v.setActive(source);
   // Ctrl/Shift-click: a column beside the ones shown (another output, echo or pipeline).
   if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) v.grid.toggleColumn(output.label, echo, source);
   else if (output.kind === "mask") v.grid.setOverlay(v.grid.choice.overlay === output.label ? undefined : output.label, source);
