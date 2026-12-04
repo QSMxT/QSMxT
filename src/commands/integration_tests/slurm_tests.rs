@@ -148,6 +148,17 @@ fn run_states(root: &Path) -> Vec<(String, qsmxt_protocol::status::RunState)> {
     qsmxt_io::status::folder_status(root, name, &|_| false).runs.into_iter().map(|r| (r.key, r.entry.state)).collect()
 }
 
+/// One status file for the local invocation (`local`), one per job (`slurm`), and the same
+/// state, done, for the two runs and their orientation group (the COSMOS map's record).
+fn assert_same_status(local: &Path, slurm: &Path) {
+    let status_files = |d: &Path| fs_err::read_dir(d.join(qsmxt_io::status::DIR)).unwrap().count();
+    assert_eq!((status_files(local), status_files(slurm)), (1, 2));
+    let states = run_states(local);
+    assert_eq!(states.len(), 3, "{states:?}");
+    assert!(states.iter().all(|(_, s)| *s == qsmxt_protocol::status::RunState::Done), "{states:?}");
+    assert_eq!(states, run_states(slurm), "the two runs' statuses differ");
+}
+
 /// JSON with what legitimately differs between two executions masked: wall-clock times and
 /// durations, and the command line (a test binary's argv here, `qsmxt slurm …` there).
 fn normalised_json(text: &str) -> serde_json::Value {
@@ -243,14 +254,7 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     let local_deriv = local.join("derivatives/qsmxt");
     let (want, got) = (derivative_files(&local_deriv), derivative_files(&deriv));
     assert_eq!(want, got, "the two runs produced different files");
-    // One status file for the local invocation, one per job, and the same state for every run.
-    let status_files = |d: &Path| fs_err::read_dir(d.join(qsmxt_io::status::DIR)).unwrap().count();
-    assert_eq!((status_files(&local_deriv), status_files(&deriv)), (1, 2));
-    // The two runs and their orientation group (the COSMOS map's record).
-    let states = run_states(&local_deriv);
-    assert_eq!(states.len(), 3, "{states:?}");
-    assert!(states.iter().all(|(_, s)| *s == qsmxt_protocol::status::RunState::Done), "{states:?}");
-    assert_eq!(states, run_states(&deriv), "the two runs' statuses differ");
+    assert_same_status(&local_deriv, &deriv);
     for must in ["desc-reference_summary.tsv", "desc-segmentation_stats.tsv", "dataset_description.json",
                  "pipeline_config.toml", "methods.md", ".bidsignore", "README",
                  "sub-1/ses-1/anat/sub-1_ses-1_desc-cosmos_Chimap.nii"] {
