@@ -29,6 +29,22 @@ export function renderPipeline(v: RunView): void {
     v.panels.pipeline.replaceChildren(box);
     return;
   }
+  // One of the dataset's saved pipelines (from the Pipelines sidebar): it, until closed.
+  const saved = v.ui.savedPipeline;
+  if (saved && show) {
+    const view = new PipelineView({ show: (p, ds, r) => show(p, ds, r, true), note, actions: saved.actions ?? (() => []) }, saved.arg, s.bidsDir);
+    const bar = el("div", "run-saved-pipeline-bar");
+    const back = el("button", "run-head-button", "Close");
+    back.type = "button";
+    back.title = "Back to the reconstruction's pipeline";
+    back.addEventListener("click", () => {
+      v.ui.savedPipeline = undefined;
+      v.renderPipeline();
+    });
+    bar.append(el("span", "muted", `This dataset's saved pipeline: ${saved.name}`), back);
+    v.panels.pipeline.replaceChildren(bar, view.element);
+    return;
+  }
   // The tab in front: its answer ahead of the Overview's background ones.
   const host = { show: (p: PipelineRef, ds: string | undefined, r: string | undefined) => show(p, ds, r, true), note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
   if (v.activeSource === "") {

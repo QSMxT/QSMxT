@@ -43,6 +43,8 @@ import * as tablePart from "./table.ts";
 import * as showingPart from "./showing.ts";
 import * as topviewPart from "./topview.ts";
 import * as stagePart from "./stage.ts";
+import * as extrasPart from "./extras.ts";
+import { isExtra, type ExtraKind, type ExtraView } from "./extras.ts";
 
 
 export { seconds };
@@ -72,7 +74,9 @@ export class RunView implements View {
   readonly head = el("div", "run-head");
   readonly errors = el("div", "run-errors");
   readonly tabs = el("div", "run-tabs");
-  readonly panels: Record<Tab, HTMLElement> = { overview: el("div", "run-tab-panel"), images: el("div", "run-images"), pipeline: el("div", "run-tab-panel") };
+  readonly panels: Record<Tab, HTMLElement> = { overview: el("div", "run-tab-panel"), images: el("div", "run-images"), pipeline: el("div", "run-tab-panel"), file: el("div", "run-extra-panel"), tui: el("div", "run-extra-panel run-tui-panel") };
+  /** The header's views shown only while open (a file, the TUI): extras.ts. */
+  readonly extras = new Map<ExtraKind, ExtraView>();
   get tab(): Tab {
     return this.ui.tab ?? "images";
   }
@@ -187,7 +191,9 @@ export class RunView implements View {
     }
     this.tabs.role = "tablist";
     this.errors.hidden = true;
-    this.element.append(this.head, this.errors, this.panels.overview, this.panels.images, this.panels.pipeline);
+    this.element.append(this.head, this.errors, this.panels.overview, this.panels.images, this.panels.pipeline, this.panels.file, this.panels.tui);
+    this.host.attachExtras?.(this);
+    extrasPart.renderExtraTabs(this);
     if (this.viewer.niivue) {
       // A new NiiVue for the viewer (the context pool parked it): the viewer settings again.
       this.viewer.source.onAttach((nv) => {
@@ -217,8 +223,8 @@ export class RunView implements View {
       this.renderSteps();
       this.finish();
     }
-    // Back where it was (a tab closed and opened again keeps its place).
-    if (restoredTab && restoredTab !== "images") this.showTab(restoredTab);
+    // Back where it was (a tab closed and opened again keeps its place); a File view went with the tab.
+    if (restoredTab && restoredTab !== "images") this.showTab(isExtra(restoredTab) && !this.extras.has(restoredTab) ? this.ui.tabBefore ?? "images" : restoredTab);
     if (this.ui.comparing.length >= 2) this.compareChanged();
     // A run already going on it (its tab opened after the run started): followed from here.
     if (model.going().length) this.attached();
@@ -274,6 +280,8 @@ export class RunView implements View {
   openDetail(run?: string): void { modesPart.openDetail(this, run); }
 
   showTab(tab: Tab): void {
+    if (isExtra(tab) && !this.extras.has(tab)) return;
+    if (!isExtra(tab)) this.ui.tabBefore = tab;
     this.tab = tab;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) {
       const on = b.dataset.tab === tab;
@@ -284,6 +292,7 @@ export class RunView implements View {
     this.renderHead();
     if (tab === "pipeline") this.renderPipeline();
     if (tab === "overview") this.renderOverview();
+    if (isExtra(tab)) extrasPart.showExtra(this, tab);
     if (tab === "images" && this.comparing.length >= 2 && this.topView === "images" && !this.viewSig.startsWith("cmp:")) this.showCompareImages();
     if (tab === "images") {
       if (this.mode === "grid") return;
@@ -357,7 +366,52 @@ export class RunView implements View {
   tabTimer: ReturnType<typeof setTimeout> | undefined;
   overview: OverviewPanel | undefined;
 
+  /** Puts a File or TUI view in the header (undefined: takes it away); shown unless `show` is false. */
+  setExtra(kind: ExtraKind, view: ExtraView | undefined, show = true): void { extrasPart.setExtra(this, kind, view, show); }
+
+  /** The extras' tabs again (a label or its unsaved mark changed). */
+  renderExtraTabs(): void { extrasPart.renderExtraTabs(this); }
+
+  /**
+   * Shows the dataset's file `path` in the Data view's viewer, on its run and its source (an input
+   * or a reconstruction's output); false when the model has no such image.
+   */
+  openPath(path: string): boolean {
+    const s = this.state;
+    let o = s.outputs.find((x) => x.path === path);
+    let source = o ? this.srcOf(o) : undefined;
+    if (!o) {
+      for (const run of s.runs) {
+        o = this.inputsOf(run).find((x) => x.path === path);
+        if (o) {
+          source = "";
+          break;
+        }
+      }
+    }
+    if (!o) return false;
+    this.leaveAnalysis();
+    if (s.sources && source !== undefined && source !== this.activeSource) {
+      this.setActive(source);
+      this.renderShowing();
+    }
+    this.openDetail(o.run);
+    this.show(o);
+    return true;
+  }
+
+  /** `path` over `base` in the Data view's viewer (both images of this dataset); false when either is not. */
+  overlay(path: string, base: string): boolean {
+    const s = this.state;
+    const top = s.outputs.find((x) => x.path === path) ?? s.runs.flatMap((r) => this.inputsOf(r)).find((x) => x.path === path);
+    if (!top || !this.openPath(base)) return false;
+    this.toggleMask(top, true);
+    return true;
+  }
+
   dispose(): void {
+    for (const [kind, x] of this.extras) if (kind === "file") x.dispose?.();
+    this.host.detachExtras?.(this);
     this.unsubscribe();
     this.unsubscribeLogs();
     clearTimeout(this.tabTimer);
@@ -731,6 +785,8 @@ export class RunView implements View {
   setActive(source: string): void {
     if (source === this.activeSource) return;
     this.activeSource = source;
+    // The Pipeline view follows the reconstruction chosen (a saved pipeline shown there goes).
+    this.ui.savedPipeline = undefined;
     if (this.tab !== "images") this.showTab(this.tab);
     this.renderProcessing(true);
     this.renderViewSwitch();

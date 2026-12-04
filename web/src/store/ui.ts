@@ -21,11 +21,15 @@ export function tableUi(): TableUi {
 /** The table panel's tabs: the acquisitions, each run's steps, a run's output. */
 export type TableTab = "metadata" | "processing" | "log";
 
-export type DatasetTab = "overview" | "images" | "pipeline";
+export type DatasetTab = "overview" | "images" | "pipeline" | "file" | "tui";
 
 export interface DatasetUiState {
   /** Undefined until the view first chooses. */
   tab?: DatasetTab;
+  /** The tab shown before a File or TUI view opened: back there when it closes. */
+  tabBefore?: "overview" | "images" | "pipeline";
+  /** A saved pipeline of the dataset's shown in its Pipeline view (the Pipelines sidebar), in place of a reconstruction's. */
+  savedPipeline?: { key: string; arg: string; name: string; actions?: (anchor: HTMLElement) => import("../qsmxt/runhead.ts").MenuEntry[] };
   topView: "images" | "analysis";
   tableTab?: TableTab;
   /** The run log the Log tab shows (its job's id); else the newest. */

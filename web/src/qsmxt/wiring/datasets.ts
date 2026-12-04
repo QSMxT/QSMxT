@@ -16,6 +16,7 @@ import { runMenu } from "../pipelines.ts";
 import type { MenuEntry } from "../runhead.ts";
 import { chooseIn } from "../tuilink.ts";
 import { RunView, type RunState, type RunViewHost, type ViewModel } from "../views/dataset/view.ts";
+import type { ExtraView } from "../views/dataset/extras.ts";
 import { dataPath, type Page } from "./page.ts";
 
 export type DatasetViews = ReturnType<typeof createDatasetViews>;
@@ -26,6 +27,7 @@ export function createDatasetViews(page: Page) {
   function resultsHost(): Omit<RunViewHost, "changed"> {
     return {
       vfs, openFile: (path, mode) => page.files.openFile(path, mode), download: (dir) => page.files.downloadZip(dir),
+      openOwnTab: (path) => page.files.openFile(path, false, { ownTab: true }),
       downloadRun: (state, run) => page.files.downloadRun(state, run),
       tuneMask: (state, run) => {
         const config = `${state.outputDir}/pipeline_config.toml`;
@@ -156,24 +158,100 @@ export function createDatasetViews(page: Page) {
     // View dataset opens on its Overview; View results (a results set named) on its images.
     if (source === undefined && !run) view.openOverview();
     if (run) view.selectRun(run);
-    const log = pendingLogs.get(bids);
-    pendingLogs.delete(bids);
-    if (log) view.showLog(log);
+    const waiting = pending.get(bids) ?? [];
+    pending.delete(bids);
+    for (const f of waiting) f(view);
   }
 
-  /** Run logs asked for while their Dataset tab was being opened. */
-  const pendingLogs = new Map<string, string>();
+  /** What was asked of a Dataset tab while it was being opened (a log, a file shown). */
+  const pending = new Map<string, ((view: RunView) => void)[]>();
 
-  /** Log `id` (a command on `bids`), in its Dataset tab's Log tab (opened if need be). */
-  function showLog(bids: string, id: string): void {
+  /** `f` on dataset `bids`'s Dataset tab, in front (opened first if need be). */
+  function withView(bids: string, f: (view: RunView) => void): void {
     const open = openDatasets.get(bids);
     if (open && dock.has(AppStore.datasetKey(bids))) {
       dock.focus(AppStore.datasetKey(bids));
-      open.showLog(id);
+      f(open);
       return;
     }
-    pendingLogs.set(bids, id);
+    pending.set(bids, [...(pending.get(bids) ?? []), f]);
     viewDataset(bids);
+  }
+
+  /** Log `id` (a command on `bids`), in its Dataset tab's Log tab (opened if need be). */
+  function showLog(bids: string, id: string): void {
+    withView(bids, (view) => view.showLog(id));
+  }
+
+  /** The dataset whose tab `path` opens in: one QSMxT has checked, with runs (else a tab of its own). */
+  function viewableDataset(path: string): string | undefined {
+    const bids = datasetFor(path);
+    const found = bids ? page.recogniser.found.get(bids) : undefined;
+    return found?.kind === "bids" && found.status === "done" && found.report?.runs.length ? bids : undefined;
+  }
+
+  /**
+   * A dataset's file, in its Dataset tab: an image of its runs (an input, or a reconstruction's
+   * output) in the Data view's viewer on that run and source; anything else (README, configs,
+   * methods.md, a log, an intermediate image) in its File view. False: not a dataset's.
+   */
+  function openInDataset(path: string, mode: boolean | "edit" | "view", replace = false): boolean {
+    const bids = viewableDataset(path);
+    if (!bids) return false;
+    withView(bids, (view) => {
+      if (/\.nii(\.gz)?$/i.test(path) && view.openPath(path)) return;
+      void fileInView(view, path, mode, replace);
+    });
+    return true;
+  }
+
+  /** `path`'s panel (files.ts) in `view`'s File view; the one there before, if unsaved, asked about first. */
+  async function fileInView(view: RunView, path: string, mode: boolean | "edit" | "view", replace: boolean): Promise<void> {
+    const old = view.extras.get("file") as (ExtraView & { path?: string; editing?: boolean }) | undefined;
+    const wantsEditor = mode === true || mode === "edit";
+    if (old?.path === path && !replace && !(wantsEditor && !old.editing)) return view.showTab("file");
+    if (old && !replace && old.confirmClose && !await old.confirmClose()) return;
+    let extra: ExtraView & { path: string; editing: boolean };
+    const made = page.files.filePanel(path, mode, {
+      isPreview: () => false,
+      setDirty: (_p, dirty) => {
+        extra.dirty = dirty;
+        view.renderExtraTabs();
+      },
+      pin: () => {},
+      reopen: (p, next) => void fileInView(view, p, next, true),
+    });
+    if (!made) return;
+    extra = {
+      label: made.name, tooltip: path, element: made.element, path, editing: made.editing,
+      shown: () => made.view.shown?.(), focus: () => made.view.focus?.(),
+      confirmClose: () => made.confirmClose(),
+      close: async () => { if (await made.confirmClose()) view.setExtra("file", undefined); },
+      dispose: () => made.dispose(),
+    };
+    view.setExtra("file", extra);
+  }
+
+  /** A view of a dataset's file (its metadata, an overlay) in that dataset's File view; false when not a dataset's. */
+  function showInDataset(path: string, shown: Omit<ExtraView, "close">): boolean {
+    const bids = viewableDataset(path);
+    if (!bids) return false;
+    withView(bids, (view) => view.setExtra("file", { ...shown, close: () => view.setExtra("file", undefined) }));
+    return true;
+  }
+
+  /** `path` over `base`, both images of one dataset's runs: in its Data view's viewer. False otherwise. */
+  function overlayInDataset(path: string, base: string): boolean {
+    const bids = viewableDataset(path);
+    if (!bids || viewableDataset(base) !== bids) return false;
+    const view = openDatasets.get(bids);
+    // Only when the dataset's model has both (else the overlay's own view, in its File view).
+    const key = AppStore.datasetKey(bids);
+    const outputs = app.state(key)?.outputs ?? [];
+    const known = (p: string) => outputs.some((o) => o.path === p) || !!view?.state.runs.some((r) => view.inputsOf(r).some((o) => o.path === p));
+    if (!known(path) || !known(base)) return false;
+    withView(bids, (v) => { v.overlay(path, base); });
+    return true;
   }
 
   /**
@@ -223,8 +301,20 @@ export function createDatasetViews(page: Page) {
     openDatasets.get(bids)?.showProblems();
   }
 
-  /** A pipeline's details tab (the Pipelines sidebar): a preview the next one replaces, or kept. */
+  /**
+   * A pipeline's details (the Pipelines sidebar): a dataset's own saved pipeline in that dataset's
+   * Pipeline view; the library's and built-in ones in a tab, a preview the next one replaces, or kept.
+   */
   function showPipeline(p: { key: string; arg: string; name: string; dataset?: string; unavailable?: string }, actions: (anchor: HTMLElement) => MenuEntry[], pin: boolean): void {
+    const own = p.dataset && viewableDataset(p.dataset);
+    if (own) {
+      withView(own, (view) => {
+        view.ui.savedPipeline = { key: p.key, arg: p.arg, name: p.name, actions };
+        if (view.tab === "pipeline") view.renderPipeline();
+        else view.showTab("pipeline");
+      });
+      return;
+    }
     const id = `pipeline:${p.key}`;
     if (dock.has(id)) {
       if (pin) dock.pin(id);
@@ -260,7 +350,7 @@ export function createDatasetViews(page: Page) {
     page.openPanel({ id: "bids:", title: "Build BIDS", tooltip: "BIDS builder: qsmxt nifti-convert", view: bidsWizard, onClose: () => { bidsWizard = undefined; } });
   }
   return {
-    resultsHost, inputsOf, showLog, datasetFor, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
+    resultsHost, inputsOf, showLog, datasetFor, withView, openInDataset, showInDataset, overlayInDataset, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
     showPipeline, openBidsBuilder,
     /** The results view opened last, while it is open (for tests). */
     get lastResults(): WeakRef<RunView> | undefined { return lastResults; },

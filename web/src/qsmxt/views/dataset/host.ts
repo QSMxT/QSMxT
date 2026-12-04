@@ -86,4 +86,10 @@ export interface RunViewHost {
   };
   /** View dataset on run `run`'s inputs. */
   viewInputs?(bids: string, run: string): void;
+  /** A file in a panel of its own, even one of a dataset's (the sidebar's ↗). */
+  openOwnTab?(path: string): void;
+  /** The view is made: the page's views of this dataset that live outside it (its TUI) go in. */
+  attachExtras?(view: import("./view.ts").RunView): void;
+  /** The view is going. */
+  detachExtras?(view: import("./view.ts").RunView): void;
 }

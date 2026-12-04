@@ -26,6 +26,33 @@ export const EXAMPLE_MARKER = ".downloading";
 
 export type Files = ReturnType<typeof createFiles>;
 
+/** Where a file's panel is: a dock tab, or a Dataset tab's File view. */
+export interface FilePlace {
+  isPreview(path: string): boolean;
+  setDirty(path: string, dirty: boolean): void;
+  /** An edited preview stays. */
+  pin(path: string): void;
+  /** Read again into its panel (Reload, Edit, Preview). */
+  reopen(path: string, mode: "edit" | "view", preview: boolean): void;
+}
+
+/** A file's panel: its bar (path, Save, Edit or Preview, Reload, Download) over its editor or viewer. */
+export interface FilePanel {
+  readonly element: HTMLElement;
+  readonly view: View;
+  /** Its path now (a move in the explorer changes it). */
+  readonly file: { path: string };
+  readonly name: string;
+  readonly editing: boolean;
+  readonly canEdit: boolean;
+  /** Its unsaved edits, if any, discarded or kept (asked first): whether it may close. */
+  confirmClose(): boolean | Promise<boolean>;
+  dispose(): void;
+  /** The file was moved to `to`. */
+  moved(to: string): void;
+}
+
+
 export function createFiles(page: Page) {
   const { vfs, dock, backend } = page;
   const decoder = new TextDecoder();
@@ -84,35 +111,21 @@ export function createFiles(page: Page) {
     preview?: boolean;
     /** Read the file again into its open panel (Reload, Edit, Preview), instead of showing it. */
     replace?: boolean;
+    /** A panel of its own even for a dataset's file ("Open in a tab of its own"). */
+    ownTab?: boolean;
   }
 
-  /**
-   * Opens the file at absolute `path` in a panel. Text opens in the editor (`"view"`: rendered or
-   * read-only instead); other files in their viewer. A file that is open already is shown (and
-   * kept, if it was a preview), unless `replace` or a request to edit it asks for it again.
-   */
-  function openFile(path: string, mode: boolean | "edit" | "view" = false, options: OpenOptions = {}): void {
-    // A file kept in the browser and not read yet: read first, then opened.
-    const stored = vfs.lookup(path);
-    if (stored?.kind === "file" && !isLoaded(stored)) {
-      void vfs.ensure(stored).then(() => openFile(path, mode, options), (error) => toast(`Could not read ${path}: ${errorText(error)}`));
-      return;
-    }
-    const open = fileTabs.get(path);
-    const wantsEditor = mode === true || mode === "edit";
-    if (open && dock.has(path) && !options.replace && !(wantsEditor && open.canEdit && !open.editing)) {
-      if (!options.preview) dock.pin(path);
-      dock.focus(path);
-      return;
-    }
+  /** Reads `path` and makes its panel (undefined, said why, when it cannot be read). */
+  function filePanel(path: string, mode: boolean | "edit" | "view", place: FilePlace): FilePanel | undefined {
     let name = path.split("/").pop()!;
     let bytes: Uint8Array;
     try {
       bytes = vfs.readFile(path).slice();
     } catch (error) {
       toast(`Could not open ${path}: ${errorText(error)}`);
-      return;
+      return undefined;
     }
+    const wantsEditor = mode === true || mode === "edit";
     const canEdit = editable(name, bytes);
     // Rendered by default: HTML reports. Everything else that is text opens in the editor.
     const editing = canEdit && (wantsEditor || (mode === false && !/\.html?$/i.test(name)));
@@ -131,15 +144,13 @@ export function createFiles(page: Page) {
         where.textContent = `${file.path} · ${formatSize(contents.length)}`;
         dirty.textContent = "";
         unsaved.delete(file.path);
-        dock.handle(file.path).setDirty(false);
+        place.setDirty(file.path, false);
       }, (changed) => {
         dirty.textContent = changed ? "● unsaved · Ctrl+S saves" : "";
         if (changed) unsaved.add(file.path);
         else unsaved.delete(file.path);
-        const handle = dock.handle(file.path);
-        handle.setDirty(changed);
-        // An edited preview stays.
-        if (changed) handle.pin();
+        place.setDirty(file.path, changed);
+        if (changed) place.pin(file.path);
       })
       : viewFor(name, bytes);
     unsaved.delete(path);
@@ -164,7 +175,7 @@ export function createFiles(page: Page) {
     /** Switches the panel between the editor and the rendered file, keeping unsaved edits only if asked. */
     const switchTo = async (next: "edit" | "view") => {
       if (unsaved.has(file.path) && !await ask(`${name} has unsaved changes.`, { confirm: "Discard them", cancel: "Keep editing", danger: true })) return;
-      openFile(file.path, next, { replace: true, preview: dock.isPreview(file.path) });
+      place.reopen(file.path, next, place.isPreview(file.path));
     };
     bar.append(where, dirty);
     if (editing) {
@@ -173,41 +184,85 @@ export function createFiles(page: Page) {
     } else if (canEdit) bar.append(button("Edit", "Edit as text", () => void switchTo("edit")));
     bar.append(button("Reload", "Read the file again", () => void switchTo(editing ? "edit" : "view")), download);
     panel.append(bar, view.element);
-    const disposeView = view.dispose;
-    const record = {
-      editing,
-      canEdit,
+    return {
+      element: panel, view, file, editing, canEdit,
+      get name() { return name; },
+      confirmClose: () => !unsaved.has(file.path) ||
+        ask(`${name} has unsaved changes.`, { confirm: "Close without saving", cancel: "Keep open", danger: true }),
+      dispose: () => {
+        view.dispose?.call(view);
+        unsaved.delete(file.path);
+      },
       moved(to: string) {
         if (unsaved.delete(file.path)) unsaved.add(to);
-        fileTabs.delete(file.path);
-        fileTabs.set(to, record);
         file.path = to;
         name = to.split("/").pop()!;
         const node = vfs.lookup(to);
         where.textContent = `${to} · ${formatSize(node?.kind === "file" ? node.size : bytes.length)}`;
       },
     };
+  }
+
+  /** A file kept in the browser and not read yet: read first (then `then`). False when it is ready now. */
+  function readFirst(path: string, then: () => void): boolean {
+    const stored = vfs.lookup(path);
+    if (stored?.kind !== "file" || isLoaded(stored)) return false;
+    void vfs.ensure(stored).then(then, (error) => toast(`Could not read ${path}: ${errorText(error)}`));
+    return true;
+  }
+
+  /**
+   * Opens the file at absolute `path`. A file of a dataset opens in its Dataset tab (an image in its
+   * Data view, on its run; anything else in its File view); other files in a panel of their own:
+   * text in the editor (`"view"`: rendered or read-only instead), other files in their viewer. A
+   * file that is open already is shown (and kept, if it was a preview), unless `replace` or a
+   * request to edit it asks for it again.
+   */
+  function openFile(path: string, mode: boolean | "edit" | "view" = false, options: OpenOptions = {}): void {
+    if (readFirst(path, () => openFile(path, mode, options))) return;
+    if (!options.ownTab && page.views.openInDataset(path, mode, options.replace)) return;
+    const open = fileTabs.get(path);
+    const wantsEditor = mode === true || mode === "edit";
+    if (open && dock.has(path) && !options.replace && !(wantsEditor && open.canEdit && !open.editing)) {
+      if (!options.preview) dock.pin(path);
+      dock.focus(path);
+      return;
+    }
+    const made = filePanel(path, mode, {
+      isPreview: (p) => dock.isPreview(p),
+      setDirty: (p, dirty) => dock.handle(p).setDirty(dirty),
+      pin: (p) => dock.handle(p).pin(),
+      reopen: (p, next, preview) => openFile(p, next, { replace: true, preview, ownTab: true }),
+    });
+    if (!made) return;
+    const record = {
+      editing: made.editing,
+      canEdit: made.canEdit,
+      moved(to: string) {
+        fileTabs.delete(made.file.path);
+        fileTabs.set(to, record);
+        made.moved(to);
+      },
+    };
     fileTabs.set(path, record);
     dock.open({
       id: path,
-      title: name,
+      title: made.name,
       tooltip: path,
       preview: options.preview,
       view: {
-        element: panel,
-        shown: () => view.shown?.(),
-        focus: () => view.focus?.(),
-        get niivue() { return view.niivue; },
+        element: made.element,
+        shown: () => made.view.shown?.(),
+        focus: () => made.view.focus?.(),
+        get niivue() { return made.view.niivue; },
         dispose: () => {
-          disposeView?.call(view);
-          unsaved.delete(file.path);
-          if (fileTabs.get(file.path) === record) fileTabs.delete(file.path);
+          made.dispose();
+          if (fileTabs.get(made.file.path) === record) fileTabs.delete(made.file.path);
         },
       },
-      confirmClose: () => !unsaved.has(file.path) ||
-        ask(`${name} has unsaved changes.`, { confirm: "Close without saving", cancel: "Keep open", danger: true }),
+      confirmClose: () => made.confirmClose(),
     });
-    if (editing && !options.preview) view.focus?.();
+    if (made.editing && !options.preview) made.view.focus?.();
   }
 
   /** Panels of files under `from` (a moved or renamed file or folder) follow it to `to`. */
@@ -549,6 +604,8 @@ export function createFiles(page: Page) {
     const pre = document.createElement("pre");
     pre.className = "view-text";
     pre.textContent = lines.join("\n");
+    // A dataset's file: in its Dataset tab's File view.
+    if (page.views.showInDataset(path, { label: `${path.split("/").pop()} · metadata`, tooltip: `Metadata of ${path}`, element: pre })) return;
     openView(`meta:${path}`, `${path.split("/").pop()} · metadata`, { element: pre }, `Metadata of ${path}`);
   }
 
@@ -583,14 +640,18 @@ export function createFiles(page: Page) {
     if (!others.length) return toast("There is no other NIfTI file to overlay it on.", "info");
     const base = await choose(`Overlay ${path.split("/").pop()} on:`, others);
     if (!base) return;
+    // Both in one dataset: its Data view, the one over the other.
+    if (page.views.overlayInDataset(path, base)) return;
     const view = layeredView([
       { name: base.split("/").pop()!, bytes: await vfs.load(base), ...layerStyle(overlayKind(base), false) },
       { name: path.split("/").pop()!, bytes: await vfs.load(path), ...layerStyle(overlayKind(path) ?? "overlay", true) },
     ]);
+    // One of a dataset's files: in its File view.
+    if (page.views.showInDataset(path, { label: `${path.split("/").pop()} on ${base.split("/").pop()}`, tooltip: `${path} over ${base}`, element: view.element, shown: () => view.shown?.(), dispose: () => view.dispose?.() })) return;
     openView(`overlay:${path}:${base}`, `${path.split("/").pop()} on ${base.split("/").pop()}`, view, `${path} over ${base}`);
   }
   return {
-    workspace, explorer, openFile, filesMoved, openView, refreshSoon, addFiles, fetchExample, uploadInput, folderInput,
+    workspace, explorer, openFile, filePanel, readFirst, filesMoved, openView, refreshSoon, addFiles, fetchExample, uploadInput, folderInput,
     downloadZip, downloadRun, showMetadata, overlay,
   };
 }
