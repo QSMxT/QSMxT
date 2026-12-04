@@ -952,6 +952,13 @@
 --dry value=DRY num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt variants rm-run
+<dir> value=DIR num_args=1 action=Set required
+<name> value=NAME num_args=1 action=Set required
+<runs> value=RUNS num_args=1.. action=Append required
+--dry value=DRY num_args=0 action=SetTrue default=false
+--help -h num_args=0 action=Help
+
 ## qsmxt variants rm
 <dir> value=DIR num_args=1 action=Set required
 <name> value=NAME num_args=1 action=Set required
