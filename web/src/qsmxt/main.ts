@@ -172,6 +172,15 @@ const jobs = new Jobs({
   adopt: backend.adopt,
   decorate: (term, cwd) => xterm.linkPaths(term, cwd), open: (path) => files.openFile(path), example: () => files.fetchExample(),
   startShell: backend.loginShell,
+  // A QSM run on a dataset: its log in the Dataset tab's Log tab (no dock tab).
+  showLog: (bids, id) => views.showLog(bids, id),
+  save: (text, name) => {
+    const link = document.createElement("a");
+    link.href = blobUrl(new TextEncoder().encode(text), "text/plain");
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+  },
 });
 dock.newTerminal = (group) => jobs.newShell({ referenceGroup: group, direction: "within" });
 

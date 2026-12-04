@@ -212,6 +212,14 @@ export function applyRunsFilter(v: RunView): void {
   const deriv = v.activeSource;
   if (!s.sources || !deriv || v.showAllRuns.has(deriv)) return table.restrictTo(undefined);
   const part = v.activeState();
+  // A run going there that this page does not follow (started elsewhere): QSMxT's status says
+  // which runs it covers; those alone, as for a run followed here.
+  if (part.running?.length) {
+    const inRun = s.runs.filter((r) => part.runs.includes(r));
+    if (inRun.length && inRun.length < s.runs.length) {
+      return table.restrictTo(inRun, `Showing the ${inRun.length} run${inRun.length === 1 ? "" : "s"} in this run`, () => v.showAllRuns.add(deriv));
+    }
+  }
   const have = s.runs.filter((r) => part.steps.some((x) => x.run === r));
   if (!have.length || have.length === s.runs.length) return table.restrictTo(undefined);
   table.restrictTo(have, `${have.length} of ${s.runs.length} runs have results`, () => {

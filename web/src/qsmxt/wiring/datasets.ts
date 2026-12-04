@@ -53,6 +53,7 @@ export function createDatasetViews(page: Page) {
       noteAction: (text, label, run) => toast(text, "info", { label, run }),
       tuiOn: (bids, runs) => page.tui.tuiOn({ ...chooseIn(bids), include: runs }),
       deleteRunResults: (deriv, run) => page.deleting.deleteRunResults(deriv, run),
+      logs: { of: (bids) => page.jobs.logsOf(bids), subscribe: (listener) => page.jobs.onLogs(listener) },
       runOn: (bids, runs, anchor) => {
         const found = page.recogniser.found.get(bids);
         runMenu(page.pipelinesHost, anchor, bids, runs, found?.kind === "bids" ? found.report : undefined);
@@ -139,11 +140,29 @@ export function createDatasetViews(page: Page) {
     const view = new RunView(resultsHost(), viewModel(id));
     lastResults = new WeakRef(view);
     openDatasets.set(bids, view);
-    page.files.openView(id, `Dataset · ${name}`, { element: view.element, shown: () => view.shown(), get niivue() { return view.niivue; }, dispose: () => { view.dispose(); if (openDatasets.get(bids) === view) openDatasets.delete(bids); } }, bids, undefined, false);
+    page.files.openView(id, `Dataset · ${name}`, { element: view.element, shown: () => view.shown(), get niivue() { return view.niivue; }, dispose: () => { view.dispose(); if (openDatasets.get(bids) === view) { openDatasets.delete(bids); page.jobs.datasetClosed(bids); } } }, bids, undefined, false);
     if (source) view.showSource(source);
     // View dataset opens on its Overview; View results (a results set named) on its images.
     if (source === undefined && !run) view.openOverview();
     if (run) view.selectRun(run);
+    const log = pendingLogs.get(bids);
+    pendingLogs.delete(bids);
+    if (log) view.showLog(log);
+  }
+
+  /** Run logs asked for while their Dataset tab was being opened. */
+  const pendingLogs = new Map<string, string>();
+
+  /** Run log `id` (a QSM run on `bids`), in its Dataset tab's Log tab (opened if need be). */
+  function showLog(bids: string, id: string): void {
+    const open = openDatasets.get(bids);
+    if (open && dock.has(AppStore.datasetKey(bids))) {
+      dock.focus(AppStore.datasetKey(bids));
+      open.showLog(id);
+      return;
+    }
+    pendingLogs.set(bids, id);
+    viewDataset(bids);
   }
 
   /**
@@ -230,7 +249,7 @@ export function createDatasetViews(page: Page) {
     page.openPanel({ id: "bids:", title: "Build BIDS", tooltip: "BIDS builder: qsmxt nifti-convert", view: bidsWizard, onClose: () => { bidsWizard = undefined; } });
   }
   return {
-    resultsHost, inputsOf, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
+    resultsHost, inputsOf, showLog, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
     showPipeline, openBidsBuilder,
     /** The results view opened last, while it is open (for tests). */
     get lastResults(): WeakRef<RunView> | undefined { return lastResults; },

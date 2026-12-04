@@ -991,3 +991,10 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .qc-tile.loading .qc-frame::after { content: ""; position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border: 2px solid color-mix(in srgb, var(--text) 25%, transparent); border-top-color: var(--accent); border-radius: 50%; opacity: 0; animation: nv-show 0s 150ms forwards, nv-spin .8s linear infinite; }
 @keyframes nv-show { to { opacity: 1; } }
 @keyframes nv-spin { to { transform: rotate(360deg); } }
+
+/* The Data tab's Log: a QSM run's output (its job's terminal, jobs.ts) under the table's tabs. */
+.run-data-table:has(> .run-log-panel:not([hidden])) { min-height: min(320px, 45%); }
+.run-log-panel > .job-view { flex: 1 1 auto; min-height: 0; height: auto; }
+.run-log-pick { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 12px; border-bottom: 1px solid var(--line); flex: none; }
+.run-log-pick select { font-size: 12px; max-width: 100%; }
+.run-table-tab.live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #f5c46b; vertical-align: middle; }

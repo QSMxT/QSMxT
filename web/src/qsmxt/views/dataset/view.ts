@@ -25,7 +25,7 @@ import { CustomMaskButton } from "../../custommasks.ts";
 import { type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
 import { echoOf, nearestEcho } from "../../../model/bids.ts";
 import type { Change } from "../../../store/app.ts";
-import type { DatasetTab, DatasetUiState } from "../../../store/ui.ts";
+import type { DatasetTab, DatasetUiState, TableTab } from "../../../store/ui.ts";
 import { el } from "../../../app/dom.ts";
 import { NIFTI, type OutputGroup } from "./shared.ts";
 import type { RunViewHost, ViewModel } from "./host.ts";
@@ -212,6 +212,7 @@ export class RunView implements View {
     this.renderHead();
     this.showTab("images");
     this.unsubscribe = model.feed.subscribe((changes) => this.apply(changes));
+    if (host.logs) this.unsubscribeLogs = host.logs.subscribe((bids) => { if (bids === this.state.bidsDir) this.logsChanged(); });
     if (this.state.saved) {
       this.renderSteps();
       this.finish();
@@ -355,6 +356,7 @@ export class RunView implements View {
 
   dispose(): void {
     this.unsubscribe();
+    this.unsubscribeLogs();
     clearTimeout(this.tabTimer);
     clearTimeout(this.overviewTimer);
     clearTimeout(this.processingTimer);
@@ -487,10 +489,10 @@ export class RunView implements View {
   renderTable(): void { tablePart.renderTable(this); }
 
   /** The table panel's tab: the acquisitions (Metadata) or each run's steps (Processing). */
-  get tableTab(): "metadata" | "processing" | undefined {
+  get tableTab(): TableTab | undefined {
     return this.ui.tableTab;
   }
-  set tableTab(v: "metadata" | "processing" | undefined) {
+  set tableTab(v: TableTab | undefined) {
     this.ui.tableTab = v;
   }
   processingBox: HTMLElement | undefined;
@@ -536,7 +538,23 @@ export class RunView implements View {
   get liveControls(): { showLog?(): void; stop?(): void } | undefined {
     return this.model.going().pop()?.controls;
   }
-  switchTableTab: ((which: "metadata" | "processing") => void) | undefined;
+  switchTableTab: ((which: TableTab) => void) | undefined;
+  /** The Log tab's panel. */
+  logBox: HTMLElement | undefined;
+
+  /** The Log tab: run log `id` (else the newest) of this dataset's runs. */
+  renderLog(): void { tablePart.renderLog(this); }
+
+  /** Shows run log `id` in the Log tab, on the Data tab. */
+  showLog(id?: string): void {
+    if (id) this.ui.logId = id;
+    if (this.tab !== "images") this.showTab("images");
+    this.switchTableTab?.("log");
+  }
+
+  /** The run logs changed: the Log tab's state, and what it shows. */
+  logsChanged(): void { tablePart.logsChanged(this); }
+  private readonly unsubscribeLogs: () => void = () => {};
   overviewTimer: ReturnType<typeof setTimeout> | undefined;
 
   /**

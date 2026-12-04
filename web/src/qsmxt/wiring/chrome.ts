@@ -200,7 +200,7 @@ export function createActivity(page: Page): ActivityIndicator {
     const followed = app.going().length > 0;
     for (const j of page.jobs.active) {
       if (followed && /^QSM run/.test(j.title)) continue;
-      tasks.push({ label: j.title, detail: j.queued ? "queued" : undefined, open: () => dock.focus(j.id) });
+      tasks.push({ label: j.title, detail: j.queued ? "queued" : undefined, open: () => page.jobs.reveal(j.id) });
     }
     if (page.shell.busy && !page.shell.tuiRunning && !(followed && /^run\b/.test(page.shell.current))) {
       tasks.push({ label: `qsmxt ${page.shell.current}`.trim(), open: () => { dock.reopen("terminal"); page.terminal.focus(); } });

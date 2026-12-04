@@ -6,6 +6,8 @@ import { seconds } from "../../runtabs.ts";
 import { runStatus, statusText } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
+import type { RunLog } from "../../jobs.ts";
+import type { TableTab } from "../../../store/ui.ts";
 import { pillPick } from "../../../model/pick.ts";
 
 /** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
@@ -174,8 +176,12 @@ export function renderTable(v: RunView): void {
   meta.append(v.table.tableOnly());
   const proc = el("div", "run-table-panel");
   v.processingBox = proc;
+  // Log: the output of this dataset's QSM runs started from the page (their job's terminal).
+  const log = el("div", "run-table-panel run-log-panel");
+  v.logBox = log;
   v.switchTableTab = (which) => show(which);
-  const show = (which: "metadata" | "processing") => {
+  const show = (which: TableTab) => {
+    if (which === "log" && !logsOf(v).length) which = "metadata";
     v.tableTab = which;
     for (const b of tabs.querySelectorAll<HTMLButtonElement>("button")) {
       const on = b.dataset.tab === which;
@@ -184,9 +190,11 @@ export function renderTable(v: RunView): void {
     }
     meta.hidden = which !== "metadata";
     proc.hidden = which !== "processing";
+    log.hidden = which !== "log";
     if (which === "processing") v.renderProcessing();
+    if (which === "log") v.renderLog();
   };
-  for (const [id, label] of [["metadata", "Metadata"], ["processing", "Processing"]] as const) {
+  for (const [id, label] of [["metadata", "Metadata"], ["processing", "Processing"], ["log", "Log"]] as const) {
     const b = el("button", "run-table-tab", label);
     b.type = "button";
     b.role = "tab";
@@ -194,10 +202,11 @@ export function renderTable(v: RunView): void {
     b.addEventListener("click", () => show(id));
     tabs.append(b);
   }
-  v.tablePane.replaceChildren(tabs, meta, proc);
+  v.tablePane.replaceChildren(tabs, meta, proc, log);
   v.applyRunsFilter();
   show(v.tableTab);
   gateProcessing(v);
+  gateLog(v);
   // The grid's tiles select rows now: made again.
   v.gridSig = "";
 }
@@ -213,6 +222,63 @@ function gateProcessing(v: RunView): void {
   b.disabled = off;
   b.title = off ? "Choose a reconstruction to see its processing" : "";
   if (off && v.tableTab === "processing") v.switchTableTab?.("metadata");
+}
+
+function logsOf(v: RunView): RunLog[] {
+  return v.host.logs?.of(v.state.bidsDir) ?? [];
+}
+
+/** No run's output this session: the Log tab greyed out (saying why). A live run's marked. */
+function gateLog(v: RunView): void {
+  const b = v.tablePane.querySelector<HTMLButtonElement>('.run-table-tab[data-tab="log"]');
+  if (!b) return;
+  const logs = logsOf(v);
+  b.hidden = !v.host.logs;
+  b.disabled = !logs.length;
+  b.title = logs.length ? "The output of this dataset's QSM runs" : "The output of QSM runs started here shows here";
+  b.classList.toggle("live", logs.some((l) => l.live));
+}
+
+/** The run logs changed (one came or went, or its state moved). */
+export function logsChanged(v: RunView): void {
+  gateLog(v);
+  if (v.tableTab === "log") {
+    if (!logsOf(v).length) v.switchTableTab?.("metadata");
+    else v.renderLog();
+  }
+}
+
+/** The Log tab: the chosen run's log (else the newest), and a picker when there are several. */
+export function renderLog(v: RunView): void {
+  const box = v.logBox;
+  if (!box || box.hidden) return;
+  const logs = logsOf(v);
+  const shown = logs.find((l) => l.id === v.ui.logId) ?? logs[logs.length - 1];
+  if (!shown) return box.replaceChildren();
+  const parts: HTMLElement[] = [];
+  if (logs.length > 1) {
+    const bar = el("div", "run-log-pick");
+    const pick = el("select");
+    pick.title = "Which run's output";
+    for (const l of [...logs].reverse()) {
+      const o = el("option", "", `${new Date(l.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${l.title.replace(/^QSM run: /, "")} · ${l.statusText || (l.live ? "Running…" : "")}`);
+      o.value = l.id;
+      o.selected = l === shown;
+      pick.append(o);
+    }
+    pick.addEventListener("change", () => {
+      v.ui.logId = pick.value;
+      v.renderLog();
+    });
+    bar.append(el("span", "muted", `${logs.length} runs:`), pick);
+    parts.push(bar);
+  }
+  parts.push(shown.element);
+  // Moved only when it changes (moving the terminal loses nothing, but redraws it).
+  const same = box.lastElementChild === shown.element && (logs.length > 1) === !!box.querySelector(".run-log-pick");
+  if (same && logs.length > 1) box.firstElementChild?.replaceWith(parts[0]);
+  else if (!same) box.replaceChildren(...parts);
+  requestAnimationFrame(() => shown.shown());
 }
 
 export function renderProcessing(v: RunView, soon = false): void {

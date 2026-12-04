@@ -119,7 +119,7 @@ export function createRuns(page: Page) {
         if (event.event === "run_started") {
           // Its log: its job's tab, else the terminal.
           const logTab = log ?? "terminal";
-          const showLog = () => (dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info"));
+          const showLog = () => (page.jobs.has(logTab) ? page.jobs.reveal(logTab) : dock.has(logTab) ? dock.focus(logTab) : toast("Its log has been closed.", "info"));
           const stop = logTab.startsWith("job:") ? () => page.jobs.stop(logTab) : undefined;
           const controls = { showLog, ...(stop ? { stop } : {}) };
           id = event.run_id ?? `page-${++liveRunIds}`;

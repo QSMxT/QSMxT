@@ -113,7 +113,7 @@ export function createStartup(page: Page) {
   /** Stops every QSMxT this page runs (the TUI, the terminal's command, jobs), for a folder switch. */
   async function stopEverything(): Promise<void> {
     if (page.shell.busy) page.shell.stop();
-    for (const j of page.jobs.active) dock.close(j.id);
+    for (const j of page.jobs.active) page.jobs.end(j.id);
     for (const id of dock.ids()) if (id.startsWith("shell:")) dock.close(id);
     const until = performance.now() + 5000;
     while (performance.now() < until && (page.shell.busy || page.jobs.active.length)) await new Promise((r) => setTimeout(r, 150));

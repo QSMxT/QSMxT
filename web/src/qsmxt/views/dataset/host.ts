@@ -79,6 +79,11 @@ export interface RunViewHost {
   stop?(): void;
   /** A run's own tab: shows the run's log (its job's tab, or the terminal). */
   showLog?(): void;
+  /** The QSM runs' logs on a dataset (its Log tab), and a listener told when they change. */
+  logs?: {
+    of(bids: string): import("../../jobs.ts").RunLog[];
+    subscribe(listener: (bids: string) => void): () => void;
+  };
   /** View dataset on run `run`'s inputs. */
   viewInputs?(bids: string, run: string): void;
 }

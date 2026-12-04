@@ -35,7 +35,7 @@ export function createDelete(page: Page) {
     const go = await askChoice(`${name} is in use by ${users.join(", ")}.`, [{ label: `Stop and ${verb}`, value: "stop" as const, danger: true }], "Cancel");
     if (go !== "stop") return false;
     if (tui || terminalCommand) page.shell.stop();
-    for (const j of jobsOn) dock.close(j.id);
+    for (const j of jobsOn) page.jobs.end(j.id);
     // Until they have ended (a few seconds at most).
     const until = performance.now() + 5000;
     while (performance.now() < until && ((tui || terminalCommand) && page.shell.busy || page.jobs.active.some((j) => jobsOn.some((x) => x.id === j.id)))) {

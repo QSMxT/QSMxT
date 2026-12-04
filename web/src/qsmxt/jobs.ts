@@ -41,6 +41,36 @@ export interface JobsHost {
   example(): Promise<void>;
   /** A real login shell (qsmxt web --shell full): its process, in place of the page's shell. */
   startShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): QsmxtProcess;
+  /**
+   * Shows run log `id` in its dataset's Dataset tab (its Log tab). Given, a QSM run on a dataset
+   * gets no dock tab: its log lives in the Dataset tab (`Jobs.logsOf`).
+   */
+  showLog?(bids: string, id: string): void;
+  /** Saves text as a file (Download log). */
+  save?(text: string, name: string): void;
+}
+
+/** A QSM run's log shown in its Dataset tab's Log tab (not a dock tab). */
+export interface RunLog {
+  readonly id: string;
+  readonly bids: string;
+  readonly title: string;
+  readonly started: number;
+  /** Running or queued. */
+  readonly live: boolean;
+  /** Its status line ("Running…", "✓ finished in 12 s"). */
+  readonly statusText: string;
+  /** Its bar and terminal: moved into the Log tab that shows it. */
+  readonly element: HTMLElement;
+  /** Fits the terminal to where it is now. */
+  shown(): void;
+}
+
+/** The dataset a `qsmxt run` command line runs on (its first path), undefined for other commands. */
+export function runDataset(args: string[]): string | undefined {
+  if (args[0] !== "run" || args.includes("--dry") || args.includes("--dry-run")) return undefined;
+  const bids = args.slice(1).find((a) => !a.startsWith("-"));
+  return bids?.startsWith("/data/") ? bids.replace(/\/+$/, "") : undefined;
 }
 
 const RESET = "\x1b[0m";
@@ -112,9 +142,69 @@ export class Jobs {
     this.tabs.get(id)?.stop();
   }
 
-  /** A job tab closed. */
+  /** A job tab closed (or a run log dropped). */
   forget(id: string): void {
     this.tabs.delete(id);
+    const log = this.logs.get(id);
+    if (log) {
+      this.logs.delete(id);
+      this.logsChanged(log.bids);
+    }
+  }
+
+  /** QSM runs' logs on datasets (shown in their Dataset tab's Log tab), by job id. */
+  private readonly logs = new Map<string, JobTab>();
+  private readonly logListeners = new Set<(bids: string) => void>();
+
+  /** The run logs of dataset `bids`, oldest first. */
+  logsOf(bids: string): RunLog[] {
+    return [...this.logs.values()].filter((t) => t.bids === bids);
+  }
+
+  /** Told the dataset whose run logs changed (one came, went, or its state moved). */
+  onLogs(listener: (bids: string) => void): () => void {
+    this.logListeners.add(listener);
+    return () => this.logListeners.delete(listener);
+  }
+
+  logsChanged(bids: string): void {
+    for (const l of this.logListeners) l(bids);
+  }
+
+  /** A run log no longer kept: its terminal goes (a run still going is stopped). */
+  dropLog(id: string): void {
+    this.logs.get(id)?.dispose();
+  }
+
+  /** The Dataset tab of `bids` closed: the logs of its runs that have ended go. */
+  datasetClosed(bids: string): void {
+    for (const t of this.logsOf(bids)) if (!t.live) this.dropLog(t.id);
+  }
+
+  /** Shows job `id`'s output: its dock tab, or its run log in its Dataset tab. */
+  reveal(id: string): void {
+    const log = this.logs.get(id);
+    if (log && this.host.showLog) this.host.showLog(log.bids, id);
+    else if (this.host.dock.has(id)) this.host.dock.focus(id);
+  }
+
+  /** Whether job `id` still has its output to show (a dock tab or a run log). */
+  has(id: string): boolean {
+    return this.logs.has(id) || this.host.dock.has(id);
+  }
+
+  /** Ends job `id`: its dock tab closed (stopping it), or its run stopped. */
+  end(id: string): void {
+    if (this.logs.has(id)) this.stop(id);
+    else this.host.dock.close(id);
+  }
+
+  /** A QSM run on a dataset: its log kept for its Dataset tab; the ended logs of that dataset go. */
+  private addLog(tab: JobTab, bids: string): void {
+    for (const t of this.logsOf(bids)) if (!t.live) this.dropLog(t.id);
+    tab.bids = bids;
+    this.logs.set(tab.id, tab);
+    this.logsChanged(bids);
   }
 
   constructor(readonly host: JobsHost) {}
@@ -192,6 +282,11 @@ export class Jobs {
     const id = `job:${++this.count}`;
     const tab = new JobTab(this, id, title ?? jobTitle(args), line, args, script);
     this.tabs.set(id, tab);
+    const bids = this.host.showLog ? runDataset(args) : undefined;
+    if (bids) {
+      this.addLog(tab, bids);
+      return tab.start();
+    }
     this.host.dock.open({
       id, title: tab.title, tooltip: line, view: tab, preview: true, withTerminal: true,
       replaceable: () => tab.replaceable, position: this.position(),
@@ -210,6 +305,12 @@ export class Jobs {
     const id = `job:${++this.count}`;
     const tab = new JobTab(this, id, jobTitle(args), line, args, undefined, { proc, events, log });
     this.tabs.set(id, tab);
+    const bids = this.host.showLog ? runDataset(args) : undefined;
+    if (bids) {
+      this.addLog(tab, bids);
+      void tab.start();
+      return;
+    }
     this.host.dock.open({
       id, title: tab.title, tooltip: line, view: tab, preview: true, withTerminal: true,
       replaceable: () => tab.replaceable, position: this.position(), activate: false,
@@ -286,8 +387,12 @@ abstract class TermView implements View {
 type JobState = "queued" | "running" | "ok" | "failed" | "stopped";
 
 /** One command the page ran: its output, then a status line, Stop/Re-run/Copy command/Close. */
-class JobTab extends TermView {
+class JobTab extends TermView implements RunLog {
   readonly title: string;
+  /** A QSM run's log on this dataset (shown in its Dataset tab), else "" (a dock tab). */
+  bids = "";
+  readonly started = Date.now();
+  private readonly closeButton: HTMLButtonElement;
   private state: JobState = "queued";
   private process: QsmxtProcess | undefined;
   private cancelWait: (() => void) | undefined;
@@ -316,14 +421,42 @@ class JobTab extends TermView {
     const command = document.createElement("code");
     command.className = "job-command";
     command.textContent = shownPaths(line);
-    bar.append(this.status, command, this.stopButton, this.rerunButton,
-      button("Copy command", () => void navigator.clipboard.writeText(shownPaths(line)).then(() => toast("Command copied", "info"), () => toast("Could not copy"))),
-      button("Close", () => void this.close()));
+    this.closeButton = button("Close", () => void this.close());
+    // A run log (in its Dataset tab): its output copied or saved; a dock tab: its command copied.
+    const copyLog = button("Copy", () => void navigator.clipboard.writeText(this.text()).then(() => toast("Log copied", "info"), () => toast("Could not copy")), "Copy this run's output");
+    const saveLog = button("Download log", () => this.jobs.host.save?.(this.text(), `${this.title.replace(/^QSM run: /, "").replace(/[^\w.-]+/g, "_")}-qsmxt-run.log`), "Save this run's output as a text file");
+    const copyCommand = button("Copy command", () => void navigator.clipboard.writeText(shownPaths(line)).then(() => toast("Command copied", "info"), () => toast("Could not copy")));
+    copyLog.dataset.log = saveLog.dataset.log = "1";
+    copyCommand.dataset.tab = "1";
+    bar.append(this.status, command, this.stopButton, this.rerunButton, copyLog, saveLog, copyCommand, this.closeButton);
     this.element.append(bar, this.screen);
   }
 
   get jobState(): JobState {
     return this.state;
+  }
+
+  get live(): boolean {
+    return this.state === "running" || this.state === "queued";
+  }
+
+  get statusText(): string {
+    return this.status.textContent ?? "";
+  }
+
+  /** Its output as plain text (the terminal's whole buffer). */
+  text(): string {
+    const buffer = this.term.buffer.active;
+    const lines: string[] = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (!line) continue;
+      const t = line.translateToString(true);
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += t;
+      else lines.push(t);
+    }
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return `${lines.join("\n")}\n`;
   }
 
   get commandLine(): string {
@@ -341,13 +474,19 @@ class JobTab extends TermView {
     this.status.className = `job-status ${state}`;
     this.stopButton.hidden = state !== "running" && state !== "queued";
     this.rerunButton.hidden = !this.stopButton.hidden;
+    // A run log: Close once it has ended (Stop while it goes); its Copy and Download log.
+    const log = !!this.bids;
+    this.closeButton.hidden = log && !this.stopButton.hidden;
+    for (const b of this.element.querySelectorAll<HTMLElement>(".job-bar [data-log]")) b.hidden = !log;
+    for (const b of this.element.querySelectorAll<HTMLElement>(".job-bar [data-tab]")) b.hidden = log;
     this.element.dataset.state = state;
+    if (log) this.jobs.logsChanged(this.bids);
   }
 
   async start(again = false): Promise<number | undefined> {
     if (again) {
       this.term.reset();
-      this.jobs.host.dock.pin(this.id);
+      if (this.jobs.host.dock.has(this.id)) this.jobs.host.dock.pin(this.id);
     }
     this.term.write(`\x1b[2m$ ${this.line}${RESET}\r\n`);
     this.show("queued", "Queued");
@@ -427,6 +566,8 @@ class JobTab extends TermView {
       const why = memory ? "ran out of memory (each QSMxT has at most 4 GB, and all of them share the computer's memory with the TUI and the Mask preview; close the Mask preview, or try fewer runs at once)" : `exit ${code}`;
       this.term.write(`\r\n\x1b[31m✗ Failed: ${why}${RESET}\r\n`);
       this.show("failed", `✗ failed: ${why}`);
+      // A run log whose run never started (refused, a bad setting): nothing else says so.
+      if (this.bids && !follower.emitted) toast(`${this.title} failed before it started`, "error", { label: "Show log", run: () => this.jobs.reveal(this.id) });
     }
     return code;
   }
@@ -455,10 +596,13 @@ class JobTab extends TermView {
   }
 
   private async close(): Promise<void> {
-    if (await this.confirmClose()) this.jobs.host.dock.close(this.id);
+    if (!await this.confirmClose()) return;
+    if (this.bids) this.jobs.dropLog(this.id);
+    else this.jobs.host.dock.close(this.id);
   }
 
   dispose(): void {
+    if (this.disposed) return;
     this.disposed = true;
     if (this.state === "running" || this.state === "queued") this.stop();
     this.jobs.forget(this.id);

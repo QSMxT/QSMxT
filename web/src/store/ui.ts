@@ -18,13 +18,18 @@ export function tableUi(): TableUi {
   return { picked: new Selection(), columnFilters: new Map(), shownColumns: new Map(), sort: { column: "Subject", up: true }, filter: "" };
 }
 
+/** The table panel's tabs: the acquisitions, each run's steps, a run's output. */
+export type TableTab = "metadata" | "processing" | "log";
+
 export type DatasetTab = "overview" | "images" | "pipeline";
 
 export interface DatasetUiState {
   /** Undefined until the view first chooses. */
   tab?: DatasetTab;
   topView: "images" | "analysis";
-  tableTab?: "metadata" | "processing";
+  tableTab?: TableTab;
+  /** The run log the Log tab shows (its job's id); else the newest. */
+  logId?: string;
   /** The reconstruction shown (its folder; "" the inputs). */
   activeSource?: string;
   /** Reconstructions compared (two or more ⇄). */
