@@ -151,7 +151,15 @@ export class Vfs {
   }
 
   /** The file at `path`, its bytes read first if they are not in memory (a view, as `readFile`'s). */
+  /**
+   * Lists folder `path` when it has not been yet (natively, folders of a run's intermediate files
+   * are listed only when opened: native.ts). Undefined here: every folder is whole.
+   */
+  lazy: ((path: string) => Promise<void>) | undefined;
+
   async load(path: string): Promise<Uint8Array> {
+    // A file in a folder not listed yet: listed first.
+    if (this.lazy && !this.exists(path)) await this.lazy(path);
     const node = this.stat(path);
     if (node.kind !== "file") throw new VfsError("EISDIR", `${path}: is a directory`);
     await this.ensure(node);

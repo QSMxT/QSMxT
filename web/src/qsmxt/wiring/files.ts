@@ -32,6 +32,8 @@ export function createFiles(page: Page) {
   const workspace = {
     abs: (path: string) => `/data${path ? `/${path}` : ""}`,
     async list(path: string): Promise<Entry[]> {
+      // A folder not listed yet (natively, a run's intermediate files): listed when opened.
+      await vfs.lazy?.(this.abs(path));
       return vfs.list(this.abs(path))
         // The saved pipelines' folder is shown in the Datasets tab's Pipelines, not as files.
         .filter(([name]) => path || name !== ".qsmxt")

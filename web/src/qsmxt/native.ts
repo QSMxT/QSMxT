@@ -243,24 +243,109 @@ export class NativeLink {
     await this.resync();
   }
 
-  /** The whole tree again (at the start, and after a reconnect). */
+  /**
+   * The tree again (at the start, and after a reconnect), folder by folder (R4): every folder but
+   * those of a run's intermediate files (`lazyDir`), which are listed when opened (`vfs.lazy`):
+   * datasets, their derivatives and results folders are all there for recognition.
+   */
   private async resync(): Promise<void> {
     const vfs = this.vfs;
     if (!vfs) return;
-    const r = await this.list("/data", true);
-    // The whole tree: no folder needs listing on its own.
+    vfs.lazy = (path) => this.listLazy(path);
+    const seen = new Set<string>();
+    this.unlisted.clear();
+    const r = await this.walkListed("/data", seen);
     this.resyncing = true;
     this.applying = true;
     try {
-      const seen = new Set<string>();
-      for (const e of r) {
-        seen.add(e.path);
-        this.apply(vfs, e);
-      }
-      for (const [path, node] of vfs.walk("/data")) if (!seen.has(path) && node.source) this.originals.remove(path);
+      for (const e of r) this.apply(vfs, e);
+      for (const [path, node] of vfs.walk("/data")) if (!seen.has(path) && node.source && !this.underUnlisted(path)) this.originals.remove(path);
     } finally {
       this.applying = false;
       this.resyncing = false;
+    }
+  }
+
+  /** Folders listed only when opened (their paths), until they are. */
+  private readonly unlisted = new Set<string>();
+
+  /**
+   * Whether folder `dir` (in a folder whose entries are `siblings`) holds a run's intermediate
+   * files: the shared step store (`qsmxt-variants/steps`), or a step's folder in a run's workflow
+   * folder (beside its `.pipeline_state.json`).
+   */
+  private lazyDir(dir: string, siblings: Entry[]): boolean {
+    if (/\/derivatives\/qsmxt-variants\/steps$/.test(dir)) return true;
+    const parent = dir.slice(0, dir.lastIndexOf("/"));
+    return /\/workflow\//.test(dir) && siblings.some((e) => e.path === `${parent}/.pipeline_state.json`);
+  }
+
+  private underUnlisted(path: string): boolean {
+    for (const u of this.unlisted) if (path === u || path.startsWith(`${u}/`)) return true;
+    return false;
+  }
+
+  /** Every entry under `root`, a folder at a time (8 at once), the lazy folders left unlisted. */
+  private async walkListed(root: string, seen: Set<string>): Promise<Entry[]> {
+    const out: Entry[] = [];
+    const queue = [root];
+    const work = async (): Promise<void> => {
+      for (let dir = queue.shift(); dir !== undefined; dir = queue.shift()) {
+        const entries = await this.list(dir, false);
+        for (const e of entries) {
+          seen.add(e.path);
+          out.push(e);
+          if (e.kind !== "dir") continue;
+          if (this.lazyDir(e.path, entries)) this.unlisted.add(e.path);
+          else queue.push(e.path);
+        }
+      }
+    };
+    // Workers take folders as the listings bring them.
+    let active = 0;
+    await new Promise<void>((done, fail) => {
+      const spawn = () => {
+        while (active < 8 && queue.length) {
+          active++;
+          void work().then(() => {
+            active--;
+            if (!queue.length && !active) done();
+            else spawn();
+          }, fail);
+        }
+        if (!queue.length && !active) done();
+      };
+      spawn();
+    });
+    return out;
+  }
+
+  /** Entries listed whole (their folders need no listing of their own). */
+  private applyAll(entries: Entry[]): void {
+    const vfs = this.vfs;
+    if (!vfs) return;
+    const was = this.resyncing;
+    this.applying = this.resyncing = true;
+    try {
+      for (const e of entries) this.apply(vfs, e);
+    } finally {
+      this.applying = false;
+      this.resyncing = was;
+    }
+  }
+
+  /** The unlisted folder(s) holding `path` (or `path` itself), listed whole now. */
+  private async listLazy(path: string): Promise<void> {
+    const vfs = this.vfs;
+    const todo = [...this.unlisted].filter((u) => path === u || path.startsWith(`${u}/`));
+    if (!vfs || !todo.length) return;
+    for (const dir of todo) {
+      this.unlisted.delete(dir);
+      try {
+        this.applyAll(await this.list(dir, true));
+      } catch {
+        this.unlisted.add(dir);
+      }
     }
   }
 
@@ -270,6 +355,8 @@ export class NativeLink {
     this.applying = true;
     try {
       for (const e of entries) {
+        // In a folder not listed yet: listed whole when it is opened.
+        if (this.underUnlisted(e.path) && !this.unlisted.has(e.path)) continue;
         if (e.gone) {
           if (vfs.exists(e.path) && !this.writing.has(e.path)) {
             try {
@@ -285,18 +372,12 @@ export class NativeLink {
 
   private resyncing = false;
 
-  /** A folder's whole contents from the server, applied. */
+  /** A folder's whole contents from the server (moved in whole), applied; a run's intermediate files left for later. */
   private async fillDir(path: string): Promise<void> {
     const vfs = this.vfs;
     if (!vfs) return;
     try {
-      const r = await this.list(path, true);
-      this.applying = true;
-      try {
-        for (const e of r) if (!vfs.exists(e.path) || e.kind !== "dir") this.apply(vfs, e);
-      } finally {
-        this.applying = false;
-      }
+      this.applyAll((await this.walkListed(path, new Set())).filter((e) => !vfs.exists(e.path) || e.kind !== "dir"));
     } catch {}
   }
 
