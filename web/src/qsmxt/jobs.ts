@@ -251,7 +251,7 @@ export class Jobs {
    */
   rehome(id: string): boolean {
     const tab = this.tabs.get(id);
-    const target = tab?.target;
+    const target = tab?.target ?? tab?.keptFor;
     if (!tab || !target || tab.bids || tab.jobState !== "ok") return false;
     const bids = this.host.datasetFor?.(target);
     if (!bids || !this.host.showLog) return false;
@@ -261,13 +261,26 @@ export class Jobs {
     this.tabs.set(id, tab);
     this.addLog(tab, bids);
     tab.refresh();
-    this.host.rehomed?.(bids, id, tab.title);
+    // A kept log's Dataset tab opens on its own (wiring/tasks.ts): no toast.
+    if (!tab.keptFor) this.host.rehomed?.(bids, id, tab.title);
     return true;
+  }
+
+  /**
+   * A command that ran elsewhere and finished well (a TUI task's conversion): its output kept as a
+   * log, moved into the Dataset tab of `target` once that is a dataset (as a conversion's job tab).
+   */
+  keepLog(line: string, args: string[], text: string, target: string): void {
+    const id = `job:${++this.count}`;
+    const tab = new JobTab(this, id, jobTitle(args), line, args);
+    tab.ended(text, target);
+    this.tabs.set(id, tab);
+    this.rehome(id);
   }
 
   /** Conversions that have finished well, waiting for their target to be recognised as a dataset. */
   rehomeAll(): void {
-    for (const t of [...this.tabs.values()]) if (t.target && !t.bids && t.jobState === "ok") this.rehome(t.id);
+    for (const t of [...this.tabs.values()]) if ((t.target || t.keptFor) && !t.bids && t.jobState === "ok") this.rehome(t.id);
   }
 
   constructor(readonly host: JobsHost) {}
@@ -461,6 +474,8 @@ class JobTab extends TermView implements RunLog {
   readonly target: string | undefined;
   /** Its dock tab is closing to move it into a Dataset tab: nothing is stopped or disposed. */
   moving = false;
+  /** A log kept from a command run elsewhere (`Jobs.keepLog`): the folder it made. */
+  keptFor: string | undefined;
   readonly started = Date.now();
   private readonly closeButton: HTMLButtonElement;
   private state: JobState = "queued";
@@ -663,6 +678,13 @@ class JobTab extends TermView implements RunLog {
       if (this.bids && !follower.emitted) toast(`${this.title} failed${this.args[0] === "run" ? " before it started" : ""}`, "error", { label: "Show log", run: () => this.jobs.reveal(this.id) });
     }
     return code;
+  }
+
+  /** Shows `text`, the output of the command run elsewhere, as finished well (`Jobs.keepLog`). */
+  ended(text: string, target: string): void {
+    this.keptFor = target;
+    this.term.write(`\x1b[2m$ ${this.line}${RESET}\r\n${text.replace(/\r?\n/g, "\r\n")}\r\n\x1b[32m✓ Finished${RESET}\r\n`);
+    this.show("ok", "✓ finished");
   }
 
   private output(data: Uint8Array): void {

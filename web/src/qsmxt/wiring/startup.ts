@@ -151,6 +151,8 @@ export function createStartup(page: Page) {
     void link.findJobs();
     // The datasets' own TUIs this page had before a reload, still running there.
     void page.tui.findDatasetTuis();
+    // And its TUI tasks' tabs (New pipeline, Edit, Convert).
+    void page.tasks.findAgain();
     // Not WebAssembly: no module to compile (the page's "loaded" checks see one).
     module = {} as WebAssembly.Module;
     moduleSettled(module);

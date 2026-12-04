@@ -27,8 +27,9 @@ use crate::task::{Task, TaskSpec};
 /// How a Convert task ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ended {
-    /// The dataset was written to this directory; `open_tui`: open it in `qsmxt tui` next.
-    Converted { bids_dir: PathBuf, open_tui: bool },
+    /// The dataset was written to this directory; `open_tui`: open it in `qsmxt tui` next. `log`:
+    /// the conversion's log, printed once the TUI has gone.
+    Converted { bids_dir: PathBuf, open_tui: bool, log: Vec<String> },
     /// Quit without converting; `failed`: the last conversion's error, when one was tried.
     Quit { failed: Option<String> },
 }
@@ -235,7 +236,9 @@ impl App {
             return;
         }
         if qsmxt_io::page::linked() {
-            c.ended = Some(Ended::Converted { bids_dir, open_tui: false });
+            let log = if c.dicom() { self.dicom_state.convert_log.clone() } else { self.nifti_state.convert_log.clone() };
+            let Some(c) = self.convert.as_mut() else { return };
+            c.ended = Some(Ended::Converted { bids_dir, open_tui: false, log });
             self.should_quit = true;
             return;
         }
@@ -246,8 +249,10 @@ impl App {
     /// The answer to "Converted": open the dataset in the QSMxT TUI, or quit.
     pub(crate) fn answer_after_convert(&mut self, answer: usize) {
         let bids_dir = self.convert_target();
+        let dicom = self.convert.as_ref().is_some_and(Conversion::dicom);
+        let log = if dicom { self.dicom_state.convert_log.clone() } else { self.nifti_state.convert_log.clone() };
         if let Some(c) = self.convert.as_mut() {
-            c.ended = Some(Ended::Converted { bids_dir, open_tui: answer == 0 });
+            c.ended = Some(Ended::Converted { bids_dir, open_tui: answer == 0, log });
         }
         self.should_quit = true;
     }

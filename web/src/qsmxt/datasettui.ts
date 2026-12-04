@@ -1,4 +1,7 @@
 /**
+ * A TUI in a terminal of its own: a dataset's (`qsmxt tui <dataset>`), or a TUI task's
+ * (`qsmxt pipelines new --tui`, `qsmxt dicom-convert --tui`, …; wiring/tasks.ts, `args`).
+ *
  * A dataset's own TUI: `qsmxt tui <dataset>` in a terminal of its own, shown as its Dataset tab's
  * TUI view (views/dataset/extras.ts), with the Mask preview (or the conversion's images) beside it.
  * It lives outside the tab's view, so the tab can close and open again (and the page reload,
@@ -24,13 +27,13 @@ export interface DatasetTuiHost {
   /** Clickable paths in its terminal. */
   decorate(term: Terminal): void;
   /** The rest of the link's events (the pipelines changed, a run handed over). */
-  link: Omit<TuiLinkHost, "send" | "mask" | "preview" | "cursor" | "gone" | "handedOver">;
+  link: Omit<TuiLinkHost, "send" | "mask" | "cursor" | "gone" | "handedOver">;
   /** The TUI handed its run over: the page runs it (its log in the dataset's Log tab). */
   handedOver(args: string[]): void;
   /** Its mask settings (the Mask preview beside it follows them). */
   mask(tui: DatasetTui, event: TuiMask): void;
-  /** It has gone (`handedOver`: it handed a run to the page first). */
-  ended(tui: DatasetTui, handedOver: boolean): void;
+  /** It has gone (`handedOver`: it handed a run to the page first; `code`: its exit status, when known). */
+  ended(tui: DatasetTui, handedOver: boolean, code?: number): void;
   /** Its process number is known (natively), or it has gone: kept for a reload. */
   remember(tui: DatasetTui): void;
 }
@@ -52,7 +55,8 @@ export class DatasetTui {
   /** Its mask settings as last said. */
   lastMask: TuiMask | undefined;
 
-  constructor(private readonly host: DatasetTuiHost, readonly bids: string, adopt?: number) {
+  /** `args`: qsmxt's arguments (a TUI task's); by default `tui <bids>`. */
+  constructor(private readonly host: DatasetTuiHost, readonly bids: string, adopt?: number, readonly args: string[] = ["tui", bids]) {
     this.element.className = "dataset-tui";
     this.screen.className = "dataset-tui-screen";
     this.side.className = "dataset-tui-side";
@@ -93,7 +97,7 @@ export class DatasetTui {
       if (adopt !== undefined && this.host.adopt) {
         this.process = this.host.adopt(adopt, output, size, event);
         this.proc = adopt;
-      } else this.process = this.host.start(["tui", this.bids], output, size, event);
+      } else this.process = this.host.start(this.args, output, size, event);
     } catch (error) {
       this.term.write(`\r\n\x1b[31m✗ The TUI could not start: ${error instanceof Error ? error.message : String(error)}${RESET}\r\n`);
       this.done = true;
@@ -106,10 +110,10 @@ export class DatasetTui {
       this.proc = proc;
       this.host.remember(this);
     });
-    void process.exited.then(() => {
+    void process.exited.then((code) => {
       this.done = true;
       this.link.setState(undefined);
-      this.host.ended(this, this.handed);
+      this.host.ended(this, this.handed, code);
     });
   }
 
@@ -154,6 +158,26 @@ export class DatasetTui {
 
   focus(): void {
     this.term.focus();
+  }
+
+  /** Its terminal's text (the normal screen: what the process printed once the TUI had left). */
+  text(): string {
+    const buffer = this.term.buffer.normal;
+    const lines: string[] = [];
+    for (let i = 0; i < buffer.length; i++) {
+      const line = buffer.getLine(i);
+      if (!line) continue;
+      const t = line.translateToString(true);
+      if (line.isWrapped && lines.length) lines[lines.length - 1] += t;
+      else lines.push(t);
+    }
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines.join("\n");
+  }
+
+  /** Stops its process, whatever else has happened (its tab closed). */
+  kill(): void {
+    this.process?.kill();
   }
 
   /** Ends the TUI (its ✕): its process stops, and `ended` follows. */

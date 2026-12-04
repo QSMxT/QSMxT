@@ -276,6 +276,8 @@ export class PipelinesPanel {
         : [["No BIDS dataset in /data yet", null]]), { disabled: !!item.unavailable && !datasets.length }],
       ["Open in TUI", () => this.open(item)],
     ];
+    // A saved pipeline (the library's or a dataset's): changed in a TUI tab of its own.
+    if (item.kind === "custom") items.push(["Edit", () => h.editPipeline(item.arg, item.name, item.dataset)]);
     const pipelines = async (args: string[], note: string) => {
       const r = await h.quiet(["pipelines", ...args]);
       if (r.code !== 0) return h.note((r.stderr || r.stdout).trim().split("\n").pop() ?? "That did not work", "error");
@@ -316,9 +318,8 @@ export class PipelinesPanel {
     return items;
   }
 
-  /** New pipeline…: the TUI's own (its starting points, then a name; it opens there, saved as
-   * it is edited). */
+  /** New pipeline…: `qsmxt pipelines new --tui` in a tab of its own; Save and exit names it. */
   private newPipeline(): void {
-    this.host.tui({ new_pipeline: true });
+    this.host.newPipeline();
   }
 }

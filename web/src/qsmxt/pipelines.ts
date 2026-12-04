@@ -48,6 +48,10 @@ export interface PipelinesHost {
   note(text: string, kind?: "info" | "error"): void;
   /** Hands the TUI a message (starting it if needed). */
   tui(message: Record<string, unknown>): void;
+  /** New pipeline…: `qsmxt pipelines new --tui` in a tab of its own (`bids`: planned on that dataset). */
+  newPipeline(bids?: string): void;
+  /** A saved pipeline's Edit: `qsmxt pipelines edit <arg> --tui` in a tab of its own. */
+  editPipeline(arg: string, name: string, bids?: string): void;
   /** The TUI's settings written to `path`; false when they could not be. */
   saveTuiSettings(path: string): Promise<boolean>;
   download(bytes: Uint8Array, name: string): void;
@@ -122,9 +126,9 @@ export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: st
   items.push(["Custom pipelines", null]);
   // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.
   for (const { p, tag } of custom) items.push([`Run ${p.name}${tag}`, () => run(["--pipeline", quoteArg(p.slug), "--variant"]), { title: p.description }]);
-  // As the Pipelines tab's New pipeline…, with the TUI on this dataset.
-  items.push(["New pipeline…", () => host.tui({ set: { bids_dir: bids }, new_pipeline: true }),
-    { title: "A new pipeline of your own, in the TUI on this dataset: choose where it starts, then name it; it is saved as you edit it" }]);
+  // As the Pipelines tab's New pipeline…, planned on this dataset.
+  items.push(["New pipeline…", () => host.newPipeline(bids),
+    { title: "A new pipeline of your own, designed in a TUI tab of its own (planned on this dataset): Save and exit names it and saves it to your library" }]);
   items.push(["Defaults", null], ["Run QSMxT defaults", () => run([])]);
   const builtIns = new Map<string, { name: string; ok: boolean; reason?: string }>();
   for (const r of report?.runs ?? []) {

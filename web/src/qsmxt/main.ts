@@ -43,6 +43,7 @@ import { createRuns } from "./wiring/runs.ts";
 import { createStartup } from "./wiring/startup.ts";
 import { createStorage } from "./wiring/storage.ts";
 import { createTerminal } from "./wiring/terminal.ts";
+import { createTasks } from "./wiring/tasks.ts";
 import { createTui } from "./wiring/tui.ts";
 
 const params = new URLSearchParams(location.search);
@@ -85,6 +86,7 @@ const page: Page = {
   get mask() { return mask; },
   get runs() { return runs; },
   get tui() { return tui; },
+  get tasks() { return tasks; },
   get commands() { return commands; },
   get deleting() { return deleting; },
   get storage() { return storage; },
@@ -191,16 +193,18 @@ dock.newTerminal = (group) => jobs.newShell({ referenceGroup: group, direction: 
 
 // The running TUI (tuilink.ts), and the page's commands.
 const tui = createTui(page);
+// TUI tasks in tabs of their own: New pipeline…, Edit, Create BIDS dataset… (wiring/tasks.ts).
+const tasks = createTasks(page);
 const commands = createCommands(page);
 
 const guide = new Guide({
   vfs, recogniser, command: commands.command, openFile: (path, mode) => files.openFile(path, mode), overlay: (path) => void files.overlay(path),
   metadata: files.showMetadata, download: files.downloadZip,
   showRun: () => { const lastRun = runs.lastRun; if (lastRun && dock.has(lastRun.key)) dock.focus(lastRun.key); },
-  buildBids: (files, target) => views.openBidsBuilder(files, target),
-  // From DICOM: the dicompare report offered first (dicompare/).
-  createBids: (from, inputs, target) => from === "dicom" ? void dicompare.createBids(inputs, target, () => tui.createBids(from, inputs, target)) : tui.createBids(from, inputs, target),
-  convertDicom: (dir, target, line) => void dicompare.convert(dir, target, () => commands.command(line)),
+  buildBids: (files, target) => tasks.convert("nifti", files, target),
+  // The Convert task in a tab of its own; from DICOM, the dicompare report offered first (dicompare/).
+  createBids: (from, inputs, target) => from === "dicom" ? void dicompare.createBids(inputs, target, () => tasks.convert(from, inputs, target)) : tasks.convert(from, inputs, target),
+  convertDicom: (dir, target) => void dicompare.createBids([dir], target, () => tasks.convert("dicom", [dir], target)),
   viewResults: (deriv) => views.viewResults(deriv),
   tui: tui.tui,
   runPipeline: (bids, anchor) => {
@@ -226,6 +230,8 @@ const pipelinesHost: PipelinesHost = {
   command: (line) => void commands.command(line),
   note: (text, kind = "info") => toast(text, kind),
   tui: (message) => tui.tuiOn(message as TuiMessage),
+  newPipeline: (bids) => tasks.newPipeline(bids),
+  editPipeline: (arg, name, bids) => tasks.editPipeline(arg, name, bids),
   saveTuiSettings: tui.saveTuiSettings,
   download: (bytes, name) => {
     const link = document.createElement("a");

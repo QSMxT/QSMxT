@@ -92,7 +92,7 @@ pub enum Outcome {
     /// A Design task's Discard: nothing was written.
     PipelineDiscarded,
     /// A Convert task's Convert and exit: the dataset, and whether to open it in `qsmxt tui` next.
-    Converted { bids_dir: std::path::PathBuf, open_tui: bool },
+    Converted { bids_dir: std::path::PathBuf, open_tui: bool, log: Vec<String> },
     /// A Convert task quit without converting; `failed`: why the last try failed, if one was made.
     ConvertQuit { failed: Option<String> },
 }
@@ -161,7 +161,7 @@ pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsm
     }
     if let Some(c) = &app.convert {
         return Ok(match c.ended.clone() {
-            Some(convert_task::Ended::Converted { bids_dir, open_tui }) => Outcome::Converted { bids_dir, open_tui },
+            Some(convert_task::Ended::Converted { bids_dir, open_tui, log }) => Outcome::Converted { bids_dir, open_tui, log },
             Some(convert_task::Ended::Quit { failed }) => Outcome::ConvertQuit { failed },
             None => Outcome::ConvertQuit { failed: c.failed.clone() },
         });

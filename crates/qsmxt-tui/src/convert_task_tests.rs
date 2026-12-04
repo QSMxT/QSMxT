@@ -126,7 +126,9 @@ fn the_nifti_task_converts_on_f5_once_nothing_is_missing_then_asks_what_next() {
     let m = app.choice_modal.as_ref().expect("Converted: open or quit");
     assert_eq!(m.buttons, ["Open in the QSMxT TUI", "Quit"]);
     app.handle_key(key(KeyCode::Enter));
-    assert_eq!(app.convert.as_ref().unwrap().ended, Some(Ended::Converted { bids_dir: dir.path().join("bids"), open_tui: true }));
+    let Some(Ended::Converted { bids_dir, open_tui, log }) = app.convert.as_ref().unwrap().ended.clone() else { panic!("not converted") };
+    assert_eq!((bids_dir, open_tui), (dir.path().join("bids"), true));
+    assert!(log.iter().any(|l| l.starts_with("Done: 4 images")), "{log:?}");
     assert!(app.should_quit);
 }
 

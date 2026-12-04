@@ -29,6 +29,7 @@ import type { Mask } from "./mask.ts";
 import type { Checks } from "./quiet.ts";
 import type { Runs } from "./runs.ts";
 import type { Storage } from "./storage.ts";
+import type { Tasks } from "./tasks.ts";
 import type { TuiWiring } from "./tui.ts";
 
 export const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
@@ -73,6 +74,8 @@ export interface Page {
   readonly mask: Mask;
   readonly runs: Runs;
   readonly tui: TuiWiring;
+  /** TUI tasks in tabs of their own (wiring/tasks.ts). */
+  readonly tasks: Tasks;
   readonly commands: Commands;
   readonly deleting: Deleting;
   readonly storage: Storage;

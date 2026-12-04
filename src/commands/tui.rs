@@ -28,7 +28,10 @@ pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
 /// conversion: that error (status 1).
 pub fn convert_task(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_task(std::sync::Arc::new(super::update::TuiInstaller), spec)? {
-        Outcome::Converted { bids_dir, open_tui } => {
+        Outcome::Converted { bids_dir, open_tui, log } => {
+            for line in log {
+                println!("{line}");
+            }
             println!("Converted: BIDS written to {}", bids_dir.display());
             if open_tui {
                 return execute(Some(bids_dir));
