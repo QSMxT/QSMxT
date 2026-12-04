@@ -16,6 +16,34 @@ fn files_on_disk_are_classified_as_qsmxt_names_them() {
     assert_eq!(c("/d/w/sub-1_whatever.nii", None).kind, OutputKind::Other);
 }
 
+/// Items that share a BIDS name are told apart by the file's echo and the step that wrote it (or,
+/// without a record, its workflow folder): a normal run's local field and unreferenced map are
+/// the per-pass items, a per-echo run's carry their echo, and only the two-pass step's map is the
+/// combined one.
+#[test]
+fn items_sharing_a_name_are_told_apart_by_echo_and_step() {
+    let w = "/d/derivatives/qsmxt/workflow/sub-1";
+    let label = |file: &str, step: Option<&str>| classify(Path::new(&format!("{w}/{file}")), step).label;
+    // A normal run.
+    assert_eq!(label("bgremove/sub-1_localfield.nii", Some("bgremove")), "Local field");
+    assert_eq!(label("bgremove/sub-1_bgmask.nii", Some("bgremove")), "Local field mask");
+    assert_eq!(label("invert/sub-1_desc-unreferenced_Chimap.nii", Some("invert")), "Unreferenced susceptibility");
+    assert_eq!(label("unwrap/sub-1_desc-totalppm_fieldmap.nii", Some("unwrap")), "Total field");
+    // A per-echo run.
+    assert_eq!(label("bgremove/sub-1_echo-2_localfield.nii", Some("bgremove")), "Echo local field");
+    assert_eq!(label("bgremove/sub-1_echo-2_bgmask.nii", Some("bgremove")), "Echo local field mask");
+    assert_eq!(label("invert/sub-1_echo-2_desc-unreferenced_Chimap.nii", Some("invert")), "Echo unreferenced susceptibility");
+    assert_eq!(label("unwrap/sub-1_echo-2_desc-totalppm_fieldmap.nii", Some("unwrap")), "Echo field");
+    // A two-pass run.
+    assert_eq!(label("bgremove-reliable/sub-1_localfield.nii", Some("bgremove-reliable")), "Local field (reliable pass)");
+    assert_eq!(label("invert-reliable/sub-1_desc-unreferenced_Chimap.nii", Some("invert-reliable")),
+               "Unreferenced susceptibility (reliable pass)");
+    assert_eq!(label("twopass/sub-1_desc-unreferenced_Chimap.nii", Some("twopass")), "Combined unreferenced susceptibility");
+    // Without a record, the workflow folder says which step wrote it.
+    assert_eq!(label("twopass/sub-1_desc-unreferenced_Chimap.nii", None), "Combined unreferenced susceptibility");
+    assert_eq!(label("invert/sub-1_desc-unreferenced_Chimap.nii", None), "Unreferenced susceptibility");
+}
+
 /// A dataset's reconstructions: the plain results and a variant, named, kinded and with their
 /// runs' status; and a reconstruction's runs with their steps and outputs as data paths.
 #[test]

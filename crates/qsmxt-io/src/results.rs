@@ -7,6 +7,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use qsmxt_engine::bids::entities::parse_entities;
+use qsmxt_engine::plan::{Pass, Stage};
+use qsmxt_engine::store::Item;
 use qsmxt_protocol::events::{OutputInfo, OutputKind};
 use qsmxt_protocol::results::*;
 use qsmxt_protocol::status::{FolderStatus, RunState};
@@ -40,20 +42,44 @@ fn read_json<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
     serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()
 }
 
+/// Whether `item` is the one a file with an `echo-` entity (`echo`) that `step` wrote can be,
+/// among the items sharing its BIDS name: a per-echo item only for a file with an echo, the
+/// two-pass combination only from the step that combines the passes, and a pass's item only from
+/// that pass's step. `step` is the step's id as recorded, or else the workflow folder the file
+/// is in.
+fn fits(item: &Item, echo: bool, step: &str) -> bool {
+    let reliable = step.ends_with(qsmxt_engine::cache::RELIABLE_SUFFIX);
+    match item {
+        Item::CombinedRawChi => step == Stage::TwoPassCombination.name(),
+        Item::LocalField(p) | Item::LocalFieldMask(p) | Item::RawChi(p) =>
+            !echo && (*p == Pass::Reliable) == reliable && step != Stage::TwoPassCombination.name(),
+        Item::QsmartIntermediate(p, _) => step.starts_with("qsmart") && (*p == Pass::Reliable) == reliable,
+        Item::VesselMagnitude => !step.starts_with("qsmart"),
+        _ => item.echo().is_some() == echo,
+    }
+}
+
 /// What a file a run wrote is, from its BIDS name ([`qsmxt_engine::items::Item::meta`]: the
-/// item whose name it ends with, the longest such), for files on disk; `step` the step that
-/// wrote it.
+/// item whose name it ends with, the longest such; of items sharing that name, the one the file's
+/// echo and the step that wrote it fit, [`fits`]), for files on disk; `step` the step that wrote
+/// it.
 pub fn classify(path: &Path, step: Option<&str>) -> OutputInfo {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let stem = [".nii.gz", ".nii", ".json", ".tsv", ".csv", ".svg", ".png", ".txt"].iter()
         .find_map(|x| name.strip_suffix(x)).unwrap_or(&name).to_string();
     let echo = parse_entities(&format!("{stem}.nii")).and_then(|e| e.echo);
-    let mut best: Option<(usize, qsmxt_engine::items::ItemMeta)> = None;
-    for item in qsmxt_engine::store::Item::one_of_each() {
+    let folder = path.parent().and_then(Path::file_name).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let writer = step.unwrap_or(&folder);
+    let mut best: Option<(usize, bool, qsmxt_engine::items::ItemMeta)> = None;
+    for item in Item::one_of_each() {
         let meta = item.meta();
         let Some(b) = meta.bids_name.as_deref() else { continue };
-        if stem.ends_with(&format!("_{b}")) && best.as_ref().is_none_or(|(n, _)| b.len() > *n) {
-            best = Some((b.len(), meta));
+        if !stem.ends_with(&format!("_{b}")) {
+            continue;
+        }
+        let fit = fits(&item, echo.is_some(), writer);
+        if best.as_ref().is_none_or(|(n, f, _)| (b.len(), fit) > (*n, *f)) {
+            best = Some((b.len(), fit, meta));
         }
     }
     let info = |kind, label: String, units: Option<&str>, published| OutputInfo {
@@ -61,7 +87,7 @@ pub fn classify(path: &Path, step: Option<&str>) -> OutputInfo {
     };
     let published = !path.components().any(|c| c.as_os_str() == "workflow");
     let mut out = match best {
-        Some((_, meta)) => {
+        Some((_, _, meta)) => {
             let mut o = crate::events::output_info(path, step, &meta);
             o.path = path.display().to_string();
             o.published = published;
