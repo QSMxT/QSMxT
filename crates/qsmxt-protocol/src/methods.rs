@@ -221,6 +221,19 @@ pub struct ProcessList {
     pub procs: Vec<u64>,
     /// The detached runs followed, with their output and events so far.
     pub jobs: serde_json::Value,
+    /// What each of `procs` runs (a page finds its TUI again after a reload).
+    #[serde(default)]
+    pub info: Vec<ProcInfo>,
+}
+
+/// One running process: what it runs (`qsmxt`'s arguments as `process.spawn` was given them,
+/// page paths; empty for a shell or a detached run) and whether in a terminal.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct ProcInfo {
+    pub proc: u64,
+    pub args: Vec<String>,
+    pub terminal: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

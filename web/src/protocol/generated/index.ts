@@ -39,6 +39,7 @@ export type * from "./PipelineSummary.ts";
 export type * from "./PlannedOn.ts";
 export type * from "./PlannedRun.ts";
 export type * from "./PlannedStep.ts";
+export type * from "./ProcInfo.ts";
 export type * from "./ProcessList.ts";
 export type * from "./ReconKind.ts";
 export type * from "./Reconstruction.ts";

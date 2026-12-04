@@ -3,7 +3,7 @@
 //! `protocol >= 1` ([`notice`] converts what the server tells every page).
 
 use qsmxt_io::results::Root;
-use qsmxt_protocol::methods::{Hello, ProcessList, Reply, Request, RequestEnvelope, Response, Spawned};
+use qsmxt_protocol::methods::{Hello, ProcInfo, ProcessList, Reply, Request, RequestEnvelope, Response, Spawned};
 use qsmxt_protocol::notice::{Entry, Inline, Notice, INLINE_MAX_BYTES};
 use qsmxt_protocol::spawn::Spawn;
 use qsmxt_protocol::{ApiError, DataPath, ErrorKind, RunEventEnvelope, ServerKind, TuiEvent};
@@ -92,7 +92,11 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
             Reply::ProcessPage
         }
         R::ProcessList => {
-            let procs = s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect();
+            let (procs, info) = {
+                let all = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+                let info = all.iter().map(|(&proc, p)| ProcInfo { proc, args: p.args.clone(), terminal: p.terminal }).collect();
+                (all.keys().copied().collect(), info)
+            };
             let mut jobs = jobs::list(s);
             for job in jobs.as_array_mut().into_iter().flatten() {
                 if let Some(events) = job.get_mut("events").and_then(Value::as_array_mut) {
@@ -101,7 +105,7 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
                     *events = typed;
                 }
             }
-            Reply::ProcessList(ProcessList { procs, jobs })
+            Reply::ProcessList(ProcessList { procs, jobs, info })
         }
         R::FilesList { dir, depth, inline } => {
             let inline = inline.unwrap_or_default();

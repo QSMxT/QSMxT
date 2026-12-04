@@ -74,6 +74,10 @@ struct Proc {
     tokio_kill: Option<mpsc::UnboundedSender<()>>,
     /// The TUI or a shell: it ends when no page has been connected for a while (runs go on).
     interactive: bool,
+    /// What it runs, as the page asked (`qsmxt`'s arguments, page paths; empty for a run or a
+    /// shell), and whether in a terminal: `process.list` says so, for a page finding it again.
+    args: Vec<String>,
+    terminal: bool,
 }
 
 /// The folder the page works in (its /data), switchable from the page (`--browse`).

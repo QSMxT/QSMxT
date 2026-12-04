@@ -135,7 +135,7 @@ fn stop(job: Job) {
 fn follow(s: &Shared, id: u64, job: Job, done: Option<Arc<Mutex<Option<i64>>>>) {
     let (kill_tx, mut kill_rx) = mpsc::unbounded_channel::<()>();
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
-        stdin: None, master: None, kill: None, pid: Some(job.pid), page: None, link: None, tokio_kill: Some(kill_tx), interactive: false,
+        stdin: None, master: None, kill: None, pid: Some(job.pid), page: None, link: None, tokio_kill: Some(kill_tx), interactive: false, args: Vec::new(), terminal: false,
     });
     HISTORY.lock().unwrap_or_else(|e| e.into_inner()).push((id, job.clone(), Vec::new()));
     {
