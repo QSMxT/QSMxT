@@ -1,6 +1,6 @@
 ## Command
 
-qsmxt run <bids_dir> --two-pass --motion-correction --do-chisep --magnitude --do-swi --do-smwi --do-t2starmap --do-r2primemap --do-analysis --export-dicom
+qsmxt run <bids_dir> --two-pass --motion-correction --do-chisep --do-magnitude --do-swi --do-smwi --do-t2starmap --do-r2primemap --do-analysis --export-dicom
 
 ## Config hash
 

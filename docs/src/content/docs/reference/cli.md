@@ -461,8 +461,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--chi-sepnet-frame-patch <D> <H> <W>` | χ-sepnet (`--chi-sepnet-route toolbox`): run the networks as a sliding window of patches this size over the 1 mm frame, D H W, each a multiple of 16, so memory follows the patch. Omit to run the whole frame at once, as the authors do. |
 | `--susep-net-patch <D> <H> <W>` | Run SUSEP-Net as a sliding window of patches this size in voxels, D H W, each a multiple of 8, so its memory follows the patch, not the volume. Omit to run the whole volume at once. |
 | `--use-custom-qsm <TOOL>` | Use a bring-your-own QSM (Chimap) from &lt;bids&gt;/derivatives/&lt;TOOL&gt;/ for chi-separation (if omitted: QSM is computed) |
-| `--magnitude` | Publish the combined magnitude (part-mag_T2starw). Without it, the magnitude is still computed, and kept with the run's intermediates, when a step reads it (SMWI, segmentation, a magnitude-weighted inversion) |
-| `--no-magnitude` | Do not publish the combined magnitude (the default; overrides a config's do_magnitude) |
+| `--do-magnitude` | Publish the combined magnitude (part-mag_T2starw). Without it, the magnitude is still computed, and kept with the run's intermediates, when a step reads it (SMWI, segmentation, a magnitude-weighted inversion) |
 | `--do-swi` | Also compute SWI. |
 | `--swi-unwrapping <SWI_UNWRAPPING>` | SWI phase unwrapping before the echoes are combined [default: laplacian]. Values: `laplacian`, `laplacian-slice`, `romeo`. |
 | `--swi-scaling <SWI_SCALING>` | SWI phase-mask scaling (default: tanh) Values: `tanh`, `negative-tanh`, `positive`, `negative`, `triangular`. |

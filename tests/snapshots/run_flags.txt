@@ -1219,10 +1219,8 @@
     /separation/susep_net/patch: null -> [2,2,2]
 --use-custom-qsm 2
     /separation/custom_qsm_tool: null -> "2"
---magnitude
+--do-magnitude
     /pipeline/do_magnitude: false -> true
---no-magnitude
-    (no change)
 --do-swi
     /pipeline/do_swi: false -> true
 --swi-unwrapping laplacian

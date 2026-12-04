@@ -10,7 +10,7 @@ config:
   /pipeline/do_magnitude: false -> true
   /pipeline/export_dicom: false -> true
 command:
-  + --magnitude
+  + --do-magnitude
   + --export-dicom
 methods: 2469d153a04edb39 (13 lines)
 
