@@ -4,13 +4,12 @@ qsmxt run <bids_dir> --pipeline sti-suite-ilsqr
 
 ## Config hash
 
-d15fdf142d5754bf
+86642a718a9b9858
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   9408af275e0523d4
 scale_phase              skipped    -
-magnitude                will_run   d82b40a650fa4990
 mask                     will_run   3b99652d9088e6da
 motion                   skipped    -
 unwrap                   will_run   a4313a686df285a

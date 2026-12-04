@@ -646,7 +646,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 
 | Setting | Type | Default | Option | Description |
 | --- | --- | --- | --- | --- |
-| `pipeline.do_magnitude` | true or false | `true` | `--no-magnitude` | Publish the combined magnitude (part-mag_T2starw): the root sum of squares of the echoes, corrected for inhomogeneity when that is on. Off, it is still made for SMWI, segmentation or a magnitude-weighted inversion, and kept with the run's intermediates. |
+| `pipeline.do_magnitude` | true or false | `false` | `--magnitude` | Publish the combined magnitude (part-mag_T2starw): the root sum of squares of the echoes, corrected for inhomogeneity when that is on. Off, it is still made for SMWI, segmentation or a magnitude-weighted inversion, and kept with the run's intermediates. |
 
 ### Other outputs: SWI/SMWI
 

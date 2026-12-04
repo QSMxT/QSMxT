@@ -144,7 +144,9 @@
     /qsm/reference: "mean" -> "none"
     /reference_pipeline: null -> "uk-biobank"
 --orientation-group 2
+    /pipeline/do_magnitude: false -> true
     /multi_orientation/group_by: "" -> "2"
+    /required_changes: null -> ["The combined magnitude turned on: orientation grouping needs it (the orientations are registered on their published combined magnitude)"]
 --axial-resampling
     /pipeline/axial_resampling: false -> true
 --no-axial-resampling
@@ -1217,8 +1219,10 @@
     /separation/susep_net/patch: null -> [2,2,2]
 --use-custom-qsm 2
     /separation/custom_qsm_tool: null -> "2"
+--magnitude
+    /pipeline/do_magnitude: false -> true
 --no-magnitude
-    /pipeline/do_magnitude: true -> false
+    (no change)
 --do-swi
     /pipeline/do_swi: false -> true
 --swi-unwrapping laplacian

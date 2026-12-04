@@ -17,7 +17,7 @@
 │   SMWI           off│     Mag weight 2:             [ ]                                                              │
 │                     │     Best-path weights:        [ ]                                                              │
 │ OTHER OUTPUTS       │     Temporal uncertain:       [x]                                                              │
-│   Magnitude         │       Quality threshold:      0.5                                                              │
+│   Magnitude      off│       Quality threshold:      0.5                                                              │
 │   SWI            off│     Max seeds:                1                                                                │
 │   Relaxometry    off│     Merge regions:            [ ]                                                              │
 │   Segmentation   off│     Correct regions:          [ ]                                                              │

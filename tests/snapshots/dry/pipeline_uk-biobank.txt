@@ -21,35 +21,31 @@ Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and 
  3 Inhomogeneity correction · makehomogeneous
      each echo
      ← 1 Load: Magnitude (as acquired)
- 4 Combined magnitude · root sum of squares
-     of the corrected echoes
-     ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude
-     → Combined magnitude (part-mag_T2starw)
- 5 Brain mask
+ 4 Brain mask
      magnitude: HD-BET, signal-gated erosion (removal of low-signal boundary voxels; QSM-CI)
      model: HD-BET
      ← 2 Phase scaling: Phase
      ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude
      → Brain mask (mask)
- 6 Field map · Laplacian
+ 5 Field map · Laplacian
      fft solver
      field kept over the whole volume
      B0 by weighted average
      ← 2 Phase scaling: Phase
      ← 1 Load: Magnitude (as acquired)
-     ← 5 Brain mask: Brain mask
+     ← 4 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)
- 7 Background-field removal · V-SHARP
+ 6 Background-field removal · V-SHARP
      SMV kernel radii from 12 to 2 mm in 1 mm steps
-     ← 6 Field map: Total field, Field mask
- 8 Dipole inversion · iLSQR
+     ← 5 Field map: Total field, Field mask
+ 7 Dipole inversion · iLSQR
      zero-padding = 64 mm per side
      precision = single
-     ← 7 Background-field removal: Local field, Local field mask
- 9 Referencing · none
-     ← 8 Dipole inversion: Unreferenced susceptibility
-     ← 7 Background-field removal: Local field mask
+     ← 6 Background-field removal: Local field, Local field mask
+ 8 Referencing · none
+     ← 7 Dipole inversion: Unreferenced susceptibility
+     ← 6 Background-field removal: Local field mask
      → Susceptibility (Chimap)
      → Susceptibility support (desc-qsm_mask)
 

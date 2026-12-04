@@ -4,13 +4,12 @@ qsmxt run <bids_dir> --pipeline decompose
 
 ## Config hash
 
-71c29f26b374ef1d
+8bf9ecdbff302b1e
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   9408af275e0523d4
 scale_phase              skipped    -
-magnitude                will_run   d82b40a650fa4990
 mask                     will_run   79b20a1f57f10bfe
 motion                   skipped    -
 unwrap                   will_run   11f8b0e6152a7940

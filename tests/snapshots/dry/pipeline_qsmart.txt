@@ -18,36 +18,32 @@ Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and 
      only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
  3 Inhomogeneity correction · N4
-     each echo
+     the first echo
      make_nii geometry
      echo mean, N4 as QSMART does (vessel detection)
      ← 1 Load: Magnitude (as acquired)
- 4 Combined magnitude · root sum of squares
-     of the corrected echoes
-     ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude
-     → Combined magnitude (part-mag_T2starw)
- 5 Brain mask
+ 4 Brain mask
      first-echo magnitude: BET, removal of voxels with an intensity below 100, a 3×3×3 majority filter, morphological closing (radius 2 voxels)
      ← 2 Phase scaling: Phase
      ← 3 Inhomogeneity correction: Inhomogeneity-corrected magnitude
      → Brain mask (mask)
- 6 Field map · Laplacian
+ 5 Field map · Laplacian
      mirror solver
      raw phase over the whole volume
      B0 by QSMART's echo fit
      ← 2 Phase scaling: Phase
      ← 1 Load: Magnitude (as acquired)
-     ← 5 Brain mask: Brain mask
+     ← 4 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)
- 7 QSMART · QSMART
+ 6 QSMART · QSMART
      iLSQR inversion
      the stages' offset adjusted on the dipole grid of QSMART's adjust_offset.m
-     ← 6 Field map: Total field, Field mask, Echo-fit reliability mask
+     ← 5 Field map: Total field, Field mask, Echo-fit reliability mask
      ← 3 Inhomogeneity correction: QSMART vessel magnitude
- 8 Referencing · none
-     ← 7 QSMART: Unreferenced susceptibility
-     ← 6 Field map: Field mask
+ 7 Referencing · none
+     ← 6 QSMART: Unreferenced susceptibility
+     ← 5 Field map: Field mask
      → Susceptibility (Chimap)
      → Susceptibility support (desc-qsm_mask)
 
@@ -55,7 +51,7 @@ Methods (a run writes them to <tmp>/out/derivatives/qsmxt/methods.md):
 
 # Methods
 
-QSM processing was performed using qsmxt (Stewart, 2026). Processing followed the QSMART pipeline. N4 inhomogeneity correction (Tustison et al., 2010) was applied to each echo's magnitude. A brain mask was generated using BET brain extraction (Smith, 2002; f=0.20) of the inhomogeneity-corrected first-echo magnitude image, followed by removal of voxels with an intensity below 100, a 3×3×3 majority filter, and morphological closing (radius 2 voxels). Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency). Phase unwrapping was performed separately for each echo, on the raw phase over the whole volume, using the Laplacian method (Schofield & Zhu, 2003) with an FFT Poisson solve on the volume mirrored along each axis. The B0 field map was estimated by a magnitude-weighted fit of phase vs echo time through the origin, as in QSMART (Yaghmaie et al., 2021), and voxels whose blurred fit residual exceeded 40 were excluded from the QSMART reconstruction. QSM was computed using QSMART (Yaghmaie et al., 2021), with spatially dependent filtering for background field removal, iLSQR dipole inversion (Li et al., 2015), and Frangi vesselness-based tissue/vasculature separation, with the stages' offset adjusted on the dipole grid of QSMART's adjust_offset.m. Vessels were detected on the mean magnitude over echoes, bias-corrected with N4 (Tustison et al., 2010). No susceptibility referencing was applied.
+QSM processing was performed using qsmxt (Stewart, 2026). Processing followed the QSMART pipeline. N4 inhomogeneity correction (Tustison et al., 2010) was applied to the first-echo magnitude. A brain mask was generated using BET brain extraction (Smith, 2002; f=0.20) of the inhomogeneity-corrected first-echo magnitude image, followed by removal of voxels with an intensity below 100, a 3×3×3 majority filter, and morphological closing (radius 2 voxels). Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency). Phase unwrapping was performed separately for each echo, on the raw phase over the whole volume, using the Laplacian method (Schofield & Zhu, 2003) with an FFT Poisson solve on the volume mirrored along each axis. The B0 field map was estimated by a magnitude-weighted fit of phase vs echo time through the origin, as in QSMART (Yaghmaie et al., 2021), and voxels whose blurred fit residual exceeded 40 were excluded from the QSMART reconstruction. QSM was computed using QSMART (Yaghmaie et al., 2021), with spatially dependent filtering for background field removal, iLSQR dipole inversion (Li et al., 2015), and Frangi vesselness-based tissue/vasculature separation, with the stages' offset adjusted on the dipole grid of QSMART's adjust_offset.m. Vessels were detected on the mean magnitude over echoes, bias-corrected with N4 (Tustison et al., 2010). No susceptibility referencing was applied.
 
 ## References
 

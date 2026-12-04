@@ -17,7 +17,7 @@
 │   SMWI           off│                                                                                                │
 │                     │                                                                                                │
 │ OTHER OUTPUTS       │                                                                                                │
-│   Magnitude         │                                                                                                │
+│   Magnitude      off│                                                                                                │
 │   SWI            off│                                                                                                │
 │ ▸ Relaxometry    off│                                                                                                │
 │   Segmentation   off│                                                                                                │

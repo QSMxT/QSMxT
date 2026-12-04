@@ -402,6 +402,7 @@
 --chi-sepnet-frame-patch value=D,H,W num_args=3 action=Append
 --susep-net-patch value=D,H,W num_args=3 action=Append
 --use-custom-qsm value=TOOL num_args=1 action=Set
+--magnitude value=MAGNITUDE num_args=0 action=SetTrue default=false
 --no-magnitude value=NO_MAGNITUDE num_args=0 action=SetTrue default=false
 --do-swi value=DO_SWI num_args=0 action=SetTrue default=false
 --swi-unwrapping value=SWI_UNWRAPPING num_args=1 action=Set values=laplacian,laplacian-slice,romeo
@@ -857,6 +858,7 @@
 --chi-sepnet-frame-patch value=D,H,W num_args=3 action=Append
 --susep-net-patch value=D,H,W num_args=3 action=Append
 --use-custom-qsm value=TOOL num_args=1 action=Set
+--magnitude value=MAGNITUDE num_args=0 action=SetTrue default=false
 --no-magnitude value=NO_MAGNITUDE num_args=0 action=SetTrue default=false
 --do-swi value=DO_SWI num_args=0 action=SetTrue default=false
 --swi-unwrapping value=SWI_UNWRAPPING num_args=1 action=Set values=laplacian,laplacian-slice,romeo
@@ -1394,6 +1396,7 @@
 --chi-sepnet-frame-patch value=D,H,W num_args=3 action=Append
 --susep-net-patch value=D,H,W num_args=3 action=Append
 --use-custom-qsm value=TOOL num_args=1 action=Set
+--magnitude value=MAGNITUDE num_args=0 action=SetTrue default=false
 --no-magnitude value=NO_MAGNITUDE num_args=0 action=SetTrue default=false
 --do-swi value=DO_SWI num_args=0 action=SetTrue default=false
 --swi-unwrapping value=SWI_UNWRAPPING num_args=1 action=Set values=laplacian,laplacian-slice,romeo
@@ -1820,6 +1823,7 @@
 --chi-sepnet-frame-patch value=D,H,W num_args=3 action=Append
 --susep-net-patch value=D,H,W num_args=3 action=Append
 --use-custom-qsm value=TOOL num_args=1 action=Set
+--magnitude value=MAGNITUDE num_args=0 action=SetTrue default=false
 --no-magnitude value=NO_MAGNITUDE num_args=0 action=SetTrue default=false
 --do-swi value=DO_SWI num_args=0 action=SetTrue default=false
 --swi-unwrapping value=SWI_UNWRAPPING num_args=1 action=Set values=laplacian,laplacian-slice,romeo

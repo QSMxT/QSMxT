@@ -17,33 +17,30 @@ Pipeline graph (a run writes it to <tmp>/out/derivatives/qsmxt/pipeline.mmd and 
  2 Phase scaling
      only when the phase is not in radians
      ← 1 Load: Phase (as acquired)
- 3 Combined magnitude · root sum of squares
-     ← 1 Load: Magnitude (as acquired)
-     → Combined magnitude (part-mag_T2starw)
- 4 Brain mask
+ 3 Brain mask
      last-echo magnitude: STI Suite threshold, the largest connected component kept, every hole filled
      ← 2 Phase scaling: Phase
      ← 1 Load: Magnitude (as acquired)
      → Brain mask (mask)
- 5 Field map · Laplacian
+ 4 Field map · Laplacian
      fft solver
      raw phase over the whole volume
      B0 by weighted average
      ← 2 Phase scaling: Phase
      ← 1 Load: Magnitude (as acquired)
-     ← 4 Brain mask: Brain mask
+     ← 3 Brain mask: Brain mask
      → Total field (desc-total_fieldmap)
      → Field map magnitude (desc-total_magnitude)
- 6 Background-field removal · V-SHARP
+ 5 Background-field removal · V-SHARP
      SMV kernel radii from 12 to 2 mm in 1 mm steps
-     ← 5 Field map: Total field, Field mask
- 7 Dipole inversion · iLSQR
+     ← 4 Field map: Total field, Field mask
+ 6 Dipole inversion · iLSQR
      at most 40 iterations
      precision = single
-     ← 6 Background-field removal: Local field, Local field mask
- 8 Referencing · none
-     ← 7 Dipole inversion: Unreferenced susceptibility
-     ← 6 Background-field removal: Local field mask
+     ← 5 Background-field removal: Local field, Local field mask
+ 7 Referencing · none
+     ← 6 Dipole inversion: Unreferenced susceptibility
+     ← 5 Background-field removal: Local field mask
      → Susceptibility (Chimap)
      → Susceptibility support (desc-qsm_mask)
 
