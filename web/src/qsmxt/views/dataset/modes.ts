@@ -204,27 +204,27 @@ export function applyRunsFilter(v: RunView): void {
   const table = v.table;
   if (!table) return;
   const s = v.state;
-  if (v.model.going().length) {
+  const only = (runs: string[]) => `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`;
+  // A run's own tab (no dataset's sections): the runs going.
+  if (!s.sources) {
     const runs = [...v.liveRunKeys];
-    if (runs.length && runs.length < s.runs.length) table.restrictTo(runs, `Showing the ${runs.length} run${runs.length === 1 ? "" : "s"} in this run`);
-    return;
+    return table.restrictTo(runs.length && runs.length < s.runs.length ? runs : undefined, only(runs));
   }
+  // The inputs: every run, always.
   const deriv = v.activeSource;
-  if (!s.sources || !deriv || v.showAllRuns.has(deriv)) return table.restrictTo(undefined);
+  if (!deriv || v.showAllRuns.has(deriv)) return table.restrictTo(undefined);
   const part = v.activeState();
-  // A run going there that this page does not follow (started elsewhere): QSMxT's status says
-  // which runs it covers; those alone, as for a run followed here.
-  if (part.running?.length) {
-    const inRun = s.runs.filter((r) => part.runs.includes(r));
-    if (inRun.length && inRun.length < s.runs.length) {
-      return table.restrictTo(inRun, `Showing the ${inRun.length} run${inRun.length === 1 ? "" : "s"} in this run`, () => v.showAllRuns.add(deriv));
-    }
-  }
-  const have = s.runs.filter((r) => part.steps.some((x) => x.run === r));
+  // The reconstruction a run is writing (followed here, or QSMxT's status says so): the runs in
+  // that run alone, never the others' old results or empty squares.
+  const live = new Set(part.running ?? []);
+  for (const info of v.model.going()) if (info.run.parts.some((x) => x.outputDir === deriv)) for (const r of info.run.runs) live.add(r);
+  const cleared = () => v.showAllRuns.add(deriv);
+  const inRun = s.runs.filter((r) => live.has(r));
+  if (inRun.length) return table.restrictTo(inRun.length < s.runs.length ? inRun : undefined, only(inRun), cleared);
+  // Else the runs it has an image for ("2 of 4 runs have results"): no "not computed" squares.
+  const have = s.runs.filter((r) => part.outputs.some((o) => o.run === r));
   if (!have.length || have.length === s.runs.length) return table.restrictTo(undefined);
-  table.restrictTo(have, `${have.length} of ${s.runs.length} runs have results`, () => {
-    v.showAllRuns.add(deriv);
-  });
+  table.restrictTo(have, `${have.length} of ${s.runs.length} runs have results`, cleared);
 }
 
 /** The tiles (every filtered row's, in the table's order), their marks and the Clear pill. */

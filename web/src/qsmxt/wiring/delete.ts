@@ -4,10 +4,11 @@
  */
 import { formatSize } from "../../app/files.ts";
 import { ask, askChoice, toast } from "../../app/ui.ts";
+import { ApiFailure } from "../../backend/api.ts";
 import { fromPage, toPage } from "../../protocol/index.ts";
 import { datasetOf, inVariantsOwn, variantOf } from "../datamodel.ts";
 import { MASK_PANEL } from "./mask.ts";
-import type { Page } from "./page.ts";
+import { errorText, type Page } from "./page.ts";
 
 export type Deleting = ReturnType<typeof createDelete>;
 
@@ -44,30 +45,26 @@ export function createDelete(page: Page) {
     return true;
   }
 
-  /** "Delete this run's results…": run `run`'s outputs in results folder `deriv` and its workflow
-   * folder, asking first with their size. */
+  /** "Delete this run's results…": QSMxT removes run `run` from results folder `deriv`
+   * (`results.remove`: its outputs, workflow folder, records and counts, then the step store's
+   * unused steps), asked first with their size. */
   async function deleteRunResults(deriv: string, run: string): Promise<void> {
-    // What QSMxT says the run made there (its published outputs) and its workflow folder.
+    // What QSMxT says the run made there (its outputs) and its workflow folder: the size asked about.
     const detail = await backend.call("results.get", { folder: fromPage(deriv), runs: [run] }).catch(() => undefined);
     const mine = detail?.runs.find((r) => r.key === run);
-    const files = new Set<string>((mine?.outputs ?? []).filter((o) => o.published).map((o) => toPage(o.path)));
-    const work = mine?.workflow_dir ? toPage(mine.workflow_dir) : undefined;
+    if (!mine) return toast(`No results of ${run.replace(/_/g, " · ")} to delete.`, "info");
+    const files = new Set<string>(mine.outputs.filter((o) => o.published).map((o) => toPage(o.path)));
     let bytes = 0;
     for (const f of files) bytes += (vfs.lookup(f) as { size?: number } | undefined)?.size ?? 0;
-    if (work) bytes += bytesUnder(work);
-    if (!files.size && !work) return toast(`No results of ${run.replace(/_/g, " · ")} to delete.`, "info");
+    if (mine.workflow_dir) bytes += bytesUnder(toPage(mine.workflow_dir));
     const label = run.replace(/_/g, " · ");
     if (!await stopUsersOf(deriv, (p) => !!p && (deriv.startsWith(`${p}/`) || p === deriv), label, "delete")) return;
     if (!await ask(`Delete the results of ${label} (${formatSize(bytes)})? Its other runs' results stay.`, { confirm: "Delete", danger: true })) return;
-    for (const f of files) {
-      try {
-        vfs.remove(f);
-      } catch {}
-    }
-    if (work) {
-      try {
-        vfs.remove(work);
-      } catch {}
+    try {
+      await backend.call("results.remove", { folder: fromPage(deriv), runs: [run] });
+    } catch (error) {
+      const running = error instanceof ApiFailure && error.code === "variant_running";
+      return toast(running ? `A run is writing these results: stop it first, then delete ${label}'s.` : `Could not delete ${label}'s results: ${errorText(error)}`);
     }
     app.refresh(datasetOf(deriv));
     await page.files.explorer.refresh();

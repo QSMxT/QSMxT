@@ -70,6 +70,8 @@ export function apply(v: RunView, changes: Change[]): void {
 export function attached(v: RunView): void {
   const newest = v.model.going().pop();
   if (!newest) return;
+  // A new run: its reconstruction shows the runs in it, whatever Show all was clicked before.
+  for (const part of newest.run.parts) v.showAllRuns.delete(part.outputDir);
   v.following = true;
   v.followBox.checked = true;
   v.setActive(newest.run.parts[0].outputDir);
