@@ -63,7 +63,7 @@ pub fn process_start(pid: u32) -> Option<String> {
 /// Keep this invocation's status files from now on (a run that computes; not a dry run), with a
 /// heartbeat while it runs.
 pub fn start(run_id: &str) {
-    let pid = std::process::id();
+    let pid = crate::process_id();
     let t = now();
     let template = RunStatusFile {
         protocol: PROTOCOL, run_id: run_id.to_string(), pid, host: host(), process_start: process_start(pid), started: t,

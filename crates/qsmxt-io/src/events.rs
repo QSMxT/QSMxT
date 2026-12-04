@@ -36,7 +36,8 @@ fn sink() -> std::sync::MutexGuard<'static, Option<Sink>> {
     SINK.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// This invocation's id: `given` (`--run-id`), else `QSMXT_RUN_ID`, else `<epoch seconds>-<pid>`.
+/// This invocation's id: `given` (`--run-id`), else `QSMXT_RUN_ID`, else `<epoch seconds>-<pid>`
+/// (on WASI, which has no pids, [`crate::process_tag`] in its place).
 pub fn make_run_id(given: Option<&str>) -> String {
     if let Some(id) = given.filter(|s| !s.trim().is_empty()) {
         return id.trim().to_string();
@@ -45,7 +46,7 @@ pub fn make_run_id(given: Option<&str>) -> String {
         return id.trim().to_string();
     }
     let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-    format!("{secs}-{}", std::process::id())
+    format!("{secs}-{}", crate::process_tag())
 }
 
 /// Start the events for this invocation, `run_id` ([`make_run_id`]): written to `file` when given

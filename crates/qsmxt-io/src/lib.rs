@@ -34,6 +34,15 @@ pub mod version;
 
 pub use error::Result;
 
+/// This process's id, or 0 where there are no process ids (the WebAssembly build, whose
+/// `std::process::id` panics): status files then go by their heartbeat ([`status::alive`]).
+pub fn process_id() -> u32 {
+    #[cfg(target_os = "wasi")]
+    return 0;
+    #[allow(unreachable_code)]
+    std::process::id()
+}
+
 /// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
 /// build, whose `std::process::id` panics) the clock's nanoseconds when it first asks.
 pub fn process_tag() -> String {

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Builds public/qsmxt/qsmxt.wasm, which qsmxt.html runs, from a QSMxT checkout with the browser
-# build (QSMxT branch browser-wasm): qsmxt for wasm32-wasip1-threads with SIMD and deep learning
+# Builds public/qsmxt/qsmxt.wasm, which the page runs when no `qsmxt web` serves it, from this
+# QSMxT checkout (the one web/ is in): qsmxt for wasm32-wasip1-threads with SIMD and deep learning
 # (tract), then without its custom sections, then through wasm-opt when binaryen is installed.
 #
-#   scripts/build-qsmxt-wasm.sh [path/to/QSMxT]     (default: $QSMXT_DIR, else ../QSMxT)
+#   scripts/build-qsmxt-wasm.sh [path/to/QSMxT]     (default: $QSMXT_DIR, else this checkout)
 #
-# The wasm (~40 MB) is not committed. For production it would be a QSMxT release asset
-# (qsmxt-wasm32-wasip1-threads.wasm), which the page loads with ?wasm=URL or from its own copy.
+# The wasm (~40 MB) is not committed (vite keeps it out of web/dist). The docs deploy builds it the
+# same way for the hosted page at /QSMxT/app/; ?wasm=URL loads another one.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
-qsmxt="${1:-${QSMXT_DIR:-$here/../QSMxT}}"
+qsmxt="${1:-${QSMXT_DIR:-$here/..}}"
 target=wasm32-wasip1-threads
 rustup target add "$target" >/dev/null 2>&1 || true
 (cd "$qsmxt" && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target "$target" --features qsm-core/simd)

@@ -1,13 +1,21 @@
-# QSMxT terminal
+# The QSMxT page
 
-QSMxT itself (the `qsmxt` command line and TUI, built for WebAssembly) in the browser, with the
-files kept in the browser, NiiVue viewers, the run and results views, and BIDS conversion through
-the TUI. Deployed at `terminal/` beside qsmbly (staging: `/staging/terminal/`).
+QSMxT's browser page: the `qsmxt` command line and TUI in a terminal, the files, NiiVue viewers,
+the run and results views, and BIDS conversion through the TUI. One page, two back ends
+(`src/backend/`):
 
-- `qsmxt-rev`: the QSMxT commit `qsmxt.wasm` is built from (the browser build is on QSMxT's
-  `browser-tui-bridge` branch until it is merged; then this follows qsmbly's `qsmxt-engine` pin).
-- Build: `npm run wasm -- path/to/QSMxT` (or copy a built `qsmxt.wasm` to `public/qsmxt/`), then
-  `npm run build`; `npm run dev` serves it with the isolation headers.
-- Cross-origin isolation (shared wasm memory) on a static host comes from `public/qsmxt-sw.js`,
-  registered with this folder as its scope, the longest scope here, so qsmbly's own
-  `coi-serviceworker.js` keeps its pages. It also caches the app for offline use.
+- **Native** (`qsmxt web`): the release binary embeds the committed build (`dist/`) and runs
+  QSMxT on the server's files. The page talks to it over protocol v1
+  (`crates/qsmxt-protocol/PROTOCOL.md`).
+- **In the browser** (served statically, e.g. the docs site's `/QSMxT/app/`, or `?backend=wasm`):
+  QSMxT built for WebAssembly (WASI with threads) runs in the page on files kept in the browser.
+  One long-lived `qsmxt serve` answers the protocol's query methods there.
+
+Development:
+
+- `npm run wasm` builds `public/qsmxt/qsmxt.wasm` from this checkout (or copy a built one there).
+  It is never committed and stays out of `dist/`.
+- `npm run dev` serves the page with the cross-origin isolation headers. On a static host the
+  isolation comes from `public/qsmxt-sw.js`.
+- `npm run build` writes `dist/`, which is committed: CI checks it is what `src/` builds to.
+- `npm test` runs the model tests.
