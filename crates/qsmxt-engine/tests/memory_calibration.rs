@@ -114,7 +114,7 @@ fn config(fx: &Value, r: &Value, browser: bool) -> PipelineConfig {
 }
 
 /// A `rss` or `wasi` record's configuration: QSMxT's defaults today (no `earlier_defaults`) with
-/// the record's settings on top.
+/// the record's settings on top (which name the magnitude output, on when they were measured).
 fn current_config(r: &Value) -> PipelineConfig {
     let mut c = PipelineConfig::default();
     for s in r["settings"].as_array().unwrap() {

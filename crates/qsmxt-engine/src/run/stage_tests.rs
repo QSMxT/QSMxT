@@ -577,7 +577,7 @@ fn motion_correction_runs_in_memory() {
     config.motion_correction.enabled = false;
     let off = run_once(&config, &facts, &mut store);
     assert!(store.get(&Item::CoverageMask).is_none(), "the coverage mask is not this run's");
-    assert_eq!(off.computed, ["load", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
+    assert_eq!(off.computed, ["load", "mask", "unwrap", "bgremove", "invert", "reference"]);
 }
 
 /// QSMART's vessel magnitude is the mean over every echo: a run missing one echo's magnitude
