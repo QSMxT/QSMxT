@@ -1,9 +1,8 @@
 /** The Data tab's lower half: the runs table (Metadata) and each run's steps (Processing), with the splitter between it and the images. */
 import { DatasetView } from "../../datasetview.ts";
 import { runResultsOf } from "../../recon.ts";
-import { runLabel } from "../../runhead.ts";
 import { seconds } from "../../runtabs.ts";
-import { runStatus, statusText } from "../../../model/types.ts";
+import { groupKeys, groupMembers, runStatus, statusText } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import type { RunLog } from "../../jobs.ts";
@@ -118,7 +117,7 @@ export function renderTable(v: RunView): void {
   const values = (run: string): Record<string, string> => {
     const s = v.state;
     const active = v.activeState();
-    if (!s.runs.includes(run)) return { Status: "—" };
+    if (!s.runs.includes(run) && !v.isGroup(run)) return { Status: "—" };
     // The active pipeline's: its status, time and memory ("—": no results of it).
     const has = active.steps.some((x) => x.run === run);
     const time = active.steps.filter((x) => x.run === run && !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
@@ -166,6 +165,15 @@ export function renderTable(v: RunView): void {
     open: (runs) => v.openRuns(runs),
     hover: (run) => v.grid?.highlight(run),
     context: (run: string, anchor: HTMLElement, at: MouseEvent) => v.runContext(run, anchor, at),
+    // The active reconstruction's multi-orientation groups (the inputs: none), below the runs.
+    groups: () => {
+      if (v.state.sources && v.activeSource === "") return [];
+      const st = v.activeState();
+      return groupKeys(st).map((key) => {
+        const g = st.groups![key];
+        return { key, label: v.keyLabel(key), memberKeys: g.members, members: groupMembers(key, g), method: g.method };
+      });
+    },
     ...(v.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => v.host.runOn?.(v.state.bidsDir, runs, anchor) } : {}),
   }, s.bidsDir, report);
   // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
@@ -296,10 +304,12 @@ export function renderProcessing(v: RunView, soon = false): void {
   const going = v.liveRunKeys;
   const liveParts = v.liveParts;
   v.processing.update(st, {
-    runs: (v.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)),
+    // The runs shown, then their groups (a COSMOS or STI step of their own).
+    runs: [...(v.tableRuns ?? st.runs).filter((r) => st.runs.includes(r)), ...v.groupsShown()],
+    label: (run) => v.keyLabel(run),
     chosen: v.tableChosen,
     peak: (run) => st.peaks?.[run],
-    choose: (run, mode) => (v.table ? v.table.choose(run, mode) : v.openDetail(run)),
+    choose: (run, mode) => (v.isGroup(run) ? v.openDetail(run) : v.table ? v.table.choose(run, mode) : v.openDetail(run)),
     open: (run, _output, step) => {
       // The reconstruction stays the active one (a live one's too): its output, of that run, or
       // its step awaited; never another reconstruction's (pillPick).
@@ -322,8 +332,8 @@ export function renderProcessing(v: RunView, soon = false): void {
       v.masks = [];
       v.viewer.element.hidden = true;
       v.stageNote.hidden = false;
-      v.stageNote.replaceChildren(el("span", "", `${step.label} is still being made for ${runLabel(run)}… it shows here when it is done.`));
-      v.captionText.textContent = `${runLabel(run)}: ${step.label}, under way`;
+      v.stageNote.replaceChildren(el("span", "", `${step.label} is still being made for ${v.keyLabel(run)}… it shows here when it is done.`));
+      v.captionText.textContent = `${v.keyLabel(run)}: ${step.label}, under way`;
       v.maskControl.element.hidden = true;
       v.renderSteps();
     },

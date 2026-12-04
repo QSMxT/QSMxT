@@ -105,13 +105,19 @@ fn a_typed_run_has_no_paths_in_its_flags() {
 #[test]
 fn a_folder_is_running_while_any_run_goes() {
     use status::*;
-    let run = |key: &str, state| RunStatus { key: key.into(), entry: RunEntry { state, step: None, label: None, seconds: None, error: None } };
+    let run = |key: &str, state| RunStatus { key: key.into(), kind: RunKind::Run, group: None, entry: RunEntry { state, step: None, label: None, seconds: None, error: None } };
     let f = DataPath::new("ds/derivatives/qsmxt").unwrap();
     assert_eq!(FolderStatus::of(f.clone(), vec![], vec![], None).state, FolderState::Empty);
     assert_eq!(FolderStatus::of(f.clone(), vec![run("a", RunState::Done), run("b", RunState::Queued)], vec![], None).state, FolderState::Running);
     assert_eq!(FolderStatus::of(f.clone(), vec![run("a", RunState::Failed), run("b", RunState::Interrupted)], vec![], None).state, FolderState::Failed);
     let s = FolderStatus::of(f, vec![run("a", RunState::Done), run("b", RunState::Interrupted)], vec![], None);
     assert_eq!((s.state, s.counts.done, s.counts.interrupted), (FolderState::Interrupted, 1, 1));
+    // A multi-orientation group is counted apart from the runs.
+    let group = RunStatus { kind: RunKind::Group, group: Some(GroupInfo { method: GroupMethod::Cosmos, members: vec!["a".into(), "b".into()] }), ..run("g", RunState::Done) };
+    let s = FolderStatus::of(DataPath::new("ds/derivatives/qsmxt").unwrap(), vec![run("a", RunState::Done), run("b", RunState::Done), group], vec![], None);
+    assert_eq!((s.state, s.counts.done, s.counts.groups), (FolderState::Done, 2, 1));
+    let v = serde_json::to_value(&s.runs[2]).unwrap();
+    assert_eq!((v["kind"].as_str(), v["group"]["method"].as_str()), (Some("group"), Some("cosmos")));
 }
 
 #[test]

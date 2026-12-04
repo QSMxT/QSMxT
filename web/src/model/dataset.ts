@@ -44,6 +44,8 @@ export function datasetState(model: DatasetModel, runs: (id: string) => LiveRun 
         ...part,
         bidsDir: s.bidsDir,
         runs: [...new Set([...(prev?.runs ?? []), ...part.runs])],
+        // Its groups (read from disk: a run's events say nothing of them) stay until it is read again.
+        ...(prev?.groups || part.groups ? { groups: { ...prev?.groups, ...part.groups } } : {}),
         steps: [...(prev?.steps.filter(keep) ?? []), ...part.steps],
         outputs: [...(prev?.outputs.filter(keep) ?? []), ...part.outputs],
         // The other runs keep how they ended (else, the folder going, they would read as running).

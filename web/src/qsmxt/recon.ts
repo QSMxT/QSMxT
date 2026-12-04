@@ -4,7 +4,7 @@
  * finished or failed, how long they took, when they ran (QSMxT's `results.list`), and the settings
  * that differ from QSMxT's defaults (`pipelines.diff`).
  */
-import { runStatus, type RunState } from "../model/types.ts";
+import { groupKeys, groupLabel, runStatus, type RunState } from "../model/types.ts";
 import { toPage, type PipelineRef, type ReconKind, type Reconstruction, type ResultsList, type SettingDiff } from "../protocol/index.ts";
 
 /** One colour per reconstruction, in their order (dots, plots, compare columns). */
@@ -25,6 +25,8 @@ export interface Recon {
   failed: number;
   /** The runs it has results for, of the dataset's. */
   total: number;
+  /** Its multi-orientation groups (COSMOS or STI maps over several runs): not counted as runs. */
+  groups: string[];
   /** The runs' computing time, summed (cached steps not counted). */
   seconds: number;
   /** Some of its runs are going now. */
@@ -40,14 +42,19 @@ export function kindText(r: Reconstruction): string {
   return r.kind === "sweep" && r.sweep ? `Sweep · ${r.sweep}` : KIND[r.kind];
 }
 
-/** A reconstruction's runs in a few words: "4/4 ✓", "2/4 · running", "0/4 · 2 ✗" (one wording). */
+/**
+ * A reconstruction's runs in a few words: "4/4 ✓", "2/4 · running", "0/4 · 2 ✗" (one wording),
+ * and its multi-orientation groups after them ("2/2 ✓ · 1 group"): QSMxT counts the runs alone.
+ */
 export function reconProgress(r: Reconstruction, total: number): { text: string; ok: number; failed: number; running: boolean } {
   const c = r.status.counts;
   const ok = c.done;
   const running = c.running + c.queued > 0;
   const failed = running ? 0 : c.failed + c.interrupted;
-  const n = total || r.status.runs.length;
-  return { text: `${ok}/${n}${running ? " · running" : failed ? ` · ${failed} ✗` : ok === n && n ? " ✓" : ""}`, ok, failed, running };
+  const n = total || r.status.runs.filter((x) => x.kind !== "group").length;
+  const groups = c.groups ?? 0;
+  const also = groups ? ` · ${groups} group${groups === 1 ? "" : "s"}` : "";
+  return { text: `${ok}/${n}${running ? " · running" : failed ? ` · ${failed} ✗` : ok === n && n ? " ✓" : ""}${also}`, ok, failed, running };
 }
 
 /** The reconstructions of a Dataset view's state (its `sources`), in order, with what QSMxT says of each. */
@@ -66,9 +73,19 @@ export function reconsOf(state: RunState, list: ResultsList | undefined): Recon[
     const seconds = part.steps.filter((x) => !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
     return {
       deriv: src.deriv, name: unnamed ? "QSMxT results (unnamed)" : info?.name ?? src.name, colour: RECON_COLOURS[i % RECON_COLOURS.length], state: part,
-      unnamed, kind, axes, ok, failed, total: state.runs.length, seconds, running, info,
+      unnamed, kind, axes, ok, failed, total: state.runs.length, groups: groupLabels(part), seconds, running, info,
     };
   });
+}
+
+/** A state's multi-orientation groups in words: "COSMOS · sub-1 ses-1 (2 runs)". */
+function groupLabels(state: RunState): string[] {
+  return groupKeys(state).map((k) => groupLabel(k, state.groups![k]));
+}
+
+/** "· 1 group" after a reconstruction's run count (its multi-orientation groups), else "". */
+export function groupsNote(r: Recon): string {
+  return r.groups.length ? ` · ${r.groups.length} group${r.groups.length === 1 ? "" : "s"}` : "";
 }
 
 export interface When {

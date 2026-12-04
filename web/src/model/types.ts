@@ -86,6 +86,49 @@ export interface RunState {
    * name, the steps and outputs tagged with theirs (`source`). Undefined: one, `outputDir`.
    */
   sources?: { deriv: string; name: string; state?: RunState }[];
+  /**
+   * The multi-orientation groups among these results (COSMOS or STI over several runs), by key.
+   * Never in `runs`: a group is no input, never run on its own, and not counted as a run; its
+   * steps and outputs are in `steps` and `outputs` under its key.
+   */
+  groups?: Record<string, GroupOf>;
+}
+
+/** A multi-orientation group (QSMxT's `GroupInfo`): how it was made, and from which runs. */
+export interface GroupOf {
+  method: "cosmos" | "sti";
+  /** Its member runs, by key, the reference orientation first. */
+  members: string[];
+}
+
+/** The groups of `state`, by key order. */
+export function groupKeys(state: RunState): string[] {
+  return Object.keys(state.groups ?? {}).sort();
+}
+
+/** Whether `key` is a multi-orientation group of `state`. */
+export function isGroup(state: RunState, key: string): boolean {
+  return !!state.groups?.[key];
+}
+
+/** A group's name as people read it: "COSMOS · sub-1 ses-1 (2 runs)". */
+export function groupLabel(key: string, g: GroupOf): string {
+  const parts = key.split("_");
+  const where = parts.slice(0, -1).join(" ");
+  const n = g.members.length;
+  return `${g.method === "sti" ? "STI" : "COSMOS"} · ${where || key}${n ? ` (${n} runs)` : ""}`;
+}
+
+/** A group's members as people read them: what tells each apart ("acq-a, acq-b"), else their keys. */
+export function groupMembers(key: string, g: GroupOf): string {
+  const shared = new Set(key.split("_"));
+  return g.members.map((m) => m.split("_").filter((t) => !shared.has(t)).join(" ") || m).join(", ");
+}
+
+/** A run's or a group's name in `state`: a group's label, else the run's (`sub-1 · MEGRE`). */
+export function keyLabel(state: RunState | undefined, key: string): string {
+  const g = state?.groups?.[key];
+  return g ? groupLabel(key, g) : key.replace(/_/g, " · ");
 }
 
 /** Where one run of several stands. */

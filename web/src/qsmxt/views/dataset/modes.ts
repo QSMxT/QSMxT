@@ -1,6 +1,5 @@
 /** What the Data tab's top panel shows (every run's tiles, one run's viewer, several side by side), from the table's selection. */
 import { viewMode } from "../../selection.ts";
-import { runLabel } from "../../runhead.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { chiMap, runStatus, type Output } from "../../../model/types.ts";
 import type { Column } from "../../qcgrid.ts";
@@ -56,11 +55,14 @@ export function applyGridColumn(v: RunView): void {
 export function showGrid(v: RunView): void {
   v.leaveAnalysis();
   v.renderTable();
-  const sig = `${v.state.runs.join()}|${v.state.outputs.length}|${!!v.state.finished}|${!!v.table}`;
+  const sig = `${v.state.runs.join()}|${Object.keys(v.state.groups ?? {}).join()}|${v.state.outputs.length}|${!!v.state.finished}|${!!v.table}`;
   if (!v.grid || sig !== v.gridSig) {
     v.grid?.dispose();
     v.grid = new QcGrid({
-      vfs: v.host.vfs, open: (run) => v.openRuns(v.table ? v.table.openOn(run) : [run]), slice: v.host.slice, sidebar: true, extraOutputs: (run) => v.inputsOf(run),
+      // A multi-orientation group's tile opens it (it is no row of the table, never selected as a run).
+      vfs: v.host.vfs, open: (run) => (v.isGroup(run) ? v.openDetail(run) : v.openRuns(v.table ? v.table.openOn(run) : [run])),
+      label: (run) => v.keyLabel(run),
+      isGroup: (run) => v.isGroup(run), slice: v.host.slice, sidebar: true, extraOutputs: (run) => v.inputsOf(run),
       sourceName: (deriv) => v.state.sources?.find((x) => x.deriv === deriv)?.name,
       runs: () => v.gridRuns(),
       hover: (run) => v.table?.highlight(run),
@@ -189,7 +191,7 @@ export function select(v: RunView, run: string): void {
     v.viewer.set([]);
     // Waiting to start: only a run of the run going that has not started yet.
     const waiting = v.liveRunKeys.has(run) && runStatus(v.activeState(), run) === "queued";
-    v.captionText.textContent = `${runLabel(run)}: ${waiting ? "waiting to start" : "nothing to show for this run"}.`;
+    v.captionText.textContent = `${v.keyLabel(run)}: ${waiting ? "waiting to start" : "nothing to show for this run"}.`;
     v.viewer.element.hidden = true;
     v.stageNote.hidden = false;
     v.stageNote.replaceChildren(el("span", "", waiting ? "Waiting to start." : "Nothing to show for this run: choose an output in the sidebar."));

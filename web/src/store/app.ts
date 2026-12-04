@@ -260,6 +260,7 @@ export class AppStore {
       if (src) src.state = state;
       else sources.push({ deriv, name, state });
       for (const r of got.runs) if (!m.saved.runs.includes(r)) m.saved.runs.push(r);
+      if (got.groups) m.saved.groups = { ...m.saved.groups, ...got.groups };
     }
     m.live = m.live.filter((id) => id !== run.id);
     m.version++;

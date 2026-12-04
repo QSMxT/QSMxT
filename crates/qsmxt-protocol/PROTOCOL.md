@@ -242,8 +242,18 @@ state: "running" | "done" | "failed", runs: {<key>: RunState}}`, `RunState` = `{
 - natively, the server's job registry also counts as alive.
 
 `FolderStatus` = `{folder, state: "running" | "done" | "failed" | "interrupted" | "empty", runs:
-{key, state, step?, label?, seconds?, error?}[], counts: {done, failed, running, queued,
-interrupted}, run_ids: string[] (invocations alive), heartbeat?}`.
+{key, kind: "run" | "group", group?, state, step?, label?, seconds?, error?}[], counts: {done,
+failed, running, queued, interrupted, groups}, run_ids: string[] (invocations alive), heartbeat?}`.
+
+**Multi-orientation groups.** A COSMOS or STI map over several runs (`--orientation-group`) has a
+`.pipeline_state.json` of its own, under the group's key (the members' shared entities, e.g.
+`sub-1_ses-1_MEGRE`). It is listed among `runs` with `kind: "group"` and `group: {method: "cosmos"
+| "sti", members: string[]}` (the member runs' keys, the reference orientation first, from the
+group's sidecar `Sources`); a run has `kind: "run"` and `group: null`. A group is done once its one
+step (`cosmos` / `sti`) is recorded. `counts` counts runs alone (`done`, `failed`, …); `groups` is
+how many groups the folder has. A group is never an input: a front end shows it as a group (its
+own tile, row and steps), never counts it as a run, and never offers to run, re-run or select it
+as one.
 
 Natively the watcher pushes a `status` notice when a status file changes, so the page never
 polls and never guesses from file times.
@@ -261,9 +271,11 @@ cached steps not counted), started?, finished? (Unix seconds, from provenance), 
 (pipeline_config.toml), methods?: {path, provisional}, created?}`.
 
 `ResultsDetail` = `{reconstruction: Reconstruction, runs: RunDetail[]}`;
-`RunDetail` = `{key, entities: {subject, session?, acquisition?, reconstruction?, inversion?,
-run?, suffix}, state, error?, workflow_dir?, steps: StepDetail[], outputs: OutputInfo[],
-resources?: Resources, peak_bytes?}`; `StepDetail` = `{step, label, short, state: "done" |
+`RunDetail` = `{key, kind: "run" | "group", group?: {method, members}, entities: {subject,
+session?, acquisition?, reconstruction?, inversion?, run?, suffix}, state, error?, workflow_dir?,
+steps: StepDetail[], outputs: OutputInfo[], resources?: Resources, peak_bytes?}` (a group's
+`steps` are its own: one `cosmos` or `sti` step, its outputs the group's map, sidecar and, with
+analysis, statistics; see §6); `StepDetail` = `{step, label, short, state: "done" |
 "cached" | "skipped" | "failed" | "running" | "pending", seconds?, seconds_when_computed?}`;
 `Resources` = `resources.json` resolved (a run that shared its process gets its window of the
 process's samples): `{interval_s, samples: {t, rss_bytes?, cpu_cores?}[], steps: {name, start,

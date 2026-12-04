@@ -132,13 +132,15 @@ export function gridItems(v: RunView, byStep: Map<string, Output[]>, source: str
     const median = times.length ? times[Math.floor(times.length / 2)] : undefined;
     const agg: Step = { ...these[0], seconds: median ?? (these.every((x) => x.cached) ? 0 : these[0].seconds), cached: these.every((x) => x.cached), failed: these.some((x) => x.failed) && these.every((x) => x.failed) };
     const byLabel = new Map<string, Output[]>();
-    for (const run of s.runs) for (const o of byStep.get(`${source}|${run}|${id}`) ?? []) byLabel.set(o.label, [...(byLabel.get(o.label) ?? []), o]);
+    // The runs' outputs, and the shown groups' (a COSMOS or STI step): counted over the runs alone.
+    for (const run of [...s.runs, ...v.groupsShown()]) for (const o of byStep.get(`${source}|${run}|${id}`) ?? []) byLabel.set(o.label, [...(byLabel.get(o.label) ?? []), o]);
     const reps: Output[] = [];
     const counts = new Map<string, number>();
     for (const [label, outs] of byLabel) {
       const first = outs[0].run;
       reps.push(...outs.filter((o) => o.run === first));
-      counts.set(label, new Set(outs.map((o) => o.run)).size);
+      const runs = new Set(outs.map((o) => o.run).filter((r) => !v.isGroup(r)));
+      if (runs.size) counts.set(label, runs.size);
     }
     const li = v.stepItem(agg, reps, mark(reps), compared);
     li.querySelector(".run-step-time")?.setAttribute("title", median !== undefined ? `Median over ${times.length} runs` : "");
@@ -287,6 +289,8 @@ export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | un
 export function inputsOf(v: RunView, run: string): Output[] {
   const known = v.inputs.get(run);
   if (known) return known;
+  // A multi-orientation group has no inputs of its own (its members do).
+  if (v.isGroup(run)) return [];
   // Its images as QSMxT's report lists them (`dataset.inspect`), else as its folder has them.
   const files = v.host.report?.(v.state.bidsDir)?.runs.find((r) => r.key === run)?.images ?? runFiles(v.host.vfs, v.state.bidsDir, run);
   const input = (path: string, kind: string, label: string): Output => ({ run, step: "load", path, kind, label, units: null, published: false, input: true });

@@ -220,14 +220,36 @@ pub fn alive(f: &RunStatusFile, here: &str) -> bool {
     now() - f.heartbeat < HEARTBEAT_STALE_SECONDS
 }
 
+/// A run recorded in a `.pipeline_state.json`: whether it completed, and, for a
+/// multi-orientation group, what it is.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Recorded {
+    pub complete: bool,
+    pub group: Option<GroupInfo>,
+}
+
+/// The multi-orientation group a state file is the record of: its step is COSMOS or STI
+/// (`reconstruct_group`), its members the `Sources` of the group's sidecar among its outputs.
+pub fn group_of(state: &crate::pipeline::graph::PipelineState) -> Option<GroupInfo> {
+    let (method, record) = state.completed_steps.iter().find_map(|(step, r)| Some((GroupMethod::from_step(step)?, r)))?;
+    let members = record.outputs.iter().filter(|p| p.extension().is_some_and(|x| x == "json"))
+        .filter_map(|p| serde_json::from_str::<serde_json::Value>(&std::fs::read_to_string(p).ok()?).ok())
+        .find_map(|v| v.get("Sources")?.as_array().map(|a| a.iter().filter_map(|k| k.as_str().map(str::to_string)).collect()))
+        .unwrap_or_default();
+    Some(GroupInfo { method, members })
+}
+
 /// The runs recorded in `folder`'s `.pipeline_state.json` files (results with or without status
-/// files): each run key and whether it completed.
-pub fn recorded_runs(folder: &Path) -> BTreeMap<String, bool> {
+/// files), by key. A group is complete once its one step is (results from before groups' records
+/// were marked complete included).
+pub fn recorded_runs(folder: &Path) -> BTreeMap<String, Recorded> {
     let mut out = BTreeMap::new();
     for path in crate::variants::state_files(folder) {
         let Ok(text) = std::fs::read_to_string(&path) else { continue };
         let Ok(state) = serde_json::from_str::<crate::pipeline::graph::PipelineState>(&text) else { continue };
-        out.insert(state.run_key, state.status == crate::pipeline::graph::RunStatus::Complete);
+        let group = group_of(&state);
+        let complete = group.is_some() || state.status == crate::pipeline::graph::RunStatus::Complete;
+        out.insert(state.run_key, Recorded { complete, group });
     }
     out
 }
@@ -258,14 +280,18 @@ pub fn folder_status(folder: &Path, name: DataPath, also_alive: &dyn Fn(&str) ->
     }
     // Runs from before status files (or not in any): their state file says.
     let locked = crate::variants::in_use(folder);
-    for (key, complete) in recorded_runs(folder) {
-        runs.entry(key).or_insert_with(|| match (complete, locked) {
+    let recorded = recorded_runs(folder);
+    for (key, r) in &recorded {
+        runs.entry(key.clone()).or_insert_with(|| match (r.complete, locked) {
             (true, _) => entry(RunState::Done),
             (false, true) => entry(RunState::Running),
             (false, false) => RunEntry { error: Some("it did not finish: see its log in the workflow folder".into()), ..entry(RunState::Interrupted) },
         });
     }
-    let runs = runs.into_iter().map(|(key, entry)| RunStatus { key, entry }).collect();
+    let runs = runs.into_iter().map(|(key, entry)| {
+        let group = recorded.get(&key).and_then(|r| r.group.clone());
+        RunStatus { kind: if group.is_some() { RunKind::Group } else { RunKind::Run }, group, key, entry }
+    }).collect();
     FolderStatus::of(name, runs, run_ids, heartbeat)
 }
 

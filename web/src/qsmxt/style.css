@@ -998,3 +998,10 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .run-log-pick { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 12px; border-bottom: 1px solid var(--line); flex: none; }
 .run-log-pick select { font-size: 12px; max-width: 100%; }
 .run-table-tab.live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #f5c46b; vertical-align: middle; }
+
+/* A multi-orientation group (COSMOS / STI over several runs): its own tile and row, marked as a group, never a run. */
+.qc-tile.group { border-style: dashed; border-color: var(--brand); }
+.qc-tile.group .qc-label { font-weight: 600; }
+.dataset-table tbody tr.dataset-group { background: var(--brand-fill); border-top: 1px dashed var(--line); }
+.dataset-table tbody tr.dataset-group td { white-space: nowrap; }
+.dataset-group-badge { display: inline-block; padding: 0 6px; border-radius: 9px; border: 1px solid var(--brand); color: var(--brand); font-size: 0.85em; text-transform: uppercase; letter-spacing: 0.03em; }

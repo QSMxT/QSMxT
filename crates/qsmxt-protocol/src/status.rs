@@ -102,23 +102,81 @@ pub enum FolderState {
     Empty,
 }
 
+/// What a key of a results folder is: a run (one acquisition, a runnable input), or a
+/// multi-orientation group (COSMOS or STI over several runs, made after them; never an input).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum RunKind {
+    #[default]
+    Run,
+    Group,
+}
+
+/// A multi-orientation method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[serde(rename_all = "snake_case")]
+pub enum GroupMethod {
+    Cosmos,
+    Sti,
+}
+
+impl GroupMethod {
+    /// Its step's name in a group's state and provenance (`cosmos`, `sti`).
+    pub fn step(self) -> &'static str {
+        match self {
+            GroupMethod::Cosmos => "cosmos",
+            GroupMethod::Sti => "sti",
+        }
+    }
+
+    /// The method a group step's name is.
+    pub fn from_step(step: &str) -> Option<GroupMethod> {
+        match step {
+            "cosmos" => Some(GroupMethod::Cosmos),
+            "sti" => Some(GroupMethod::Sti),
+            _ => None,
+        }
+    }
+}
+
+/// A multi-orientation group: how it was made, and from which runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct GroupInfo {
+    pub method: GroupMethod,
+    /// Its member runs, by key, the reference orientation first (empty when its record does not
+    /// say).
+    pub members: Vec<String>,
+}
+
 /// One run of a folder, resolved.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RunStatus {
     pub key: String,
+    /// A run, or a multi-orientation group (which `group` describes).
+    #[serde(default)]
+    pub kind: RunKind,
+    #[serde(default)]
+    pub group: Option<GroupInfo>,
     #[serde(flatten)]
     pub entry: RunEntry,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+/// Runs only: a folder's multi-orientation groups are counted apart, in `groups`.
 pub struct RunCounts {
     pub done: u32,
     pub failed: u32,
     pub running: u32,
     pub queued: u32,
     pub interrupted: u32,
+    /// Its multi-orientation groups (any state).
+    #[serde(default)]
+    pub groups: u32,
 }
 
 /// A results folder's status: one rule for every list the page shows.
@@ -141,6 +199,10 @@ impl FolderStatus {
     pub fn of(folder: DataPath, runs: Vec<RunStatus>, run_ids: Vec<String>, heartbeat: Option<f64>) -> FolderStatus {
         let mut counts = RunCounts::default();
         for r in &runs {
+            if r.kind == RunKind::Group {
+                counts.groups += 1;
+                continue;
+            }
             match r.entry.state {
                 RunState::Done => counts.done += 1,
                 RunState::Failed => counts.failed += 1,

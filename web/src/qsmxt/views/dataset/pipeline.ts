@@ -17,7 +17,9 @@ export function renderPipeline(v: RunView): void {
   const token = ++v.pipelineToken;
   const s = v.state;
   const st = v.activeState();
-  const run = v.pipelineRun ?? (v.tableChosen.length === 1 ? v.tableChosen[0] : undefined) ?? v.selected ?? s.runs[0];
+  // A run's pipeline (a multi-orientation group has none of its own: its first member's).
+  const selected = v.selected && v.isGroup(v.selected) ? st.groups?.[v.selected]?.members.find((m) => s.runs.includes(m)) ?? s.runs[0] : v.selected;
+  const run = v.pipelineRun ?? (v.tableChosen.length === 1 ? v.tableChosen[0] : undefined) ?? selected ?? s.runs[0];
   const note = (t: string) => v.host.note?.(t);
   const show = v.host.show;
   const going = !st.saved && !st.finished;

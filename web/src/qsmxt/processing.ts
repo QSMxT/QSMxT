@@ -22,7 +22,7 @@ const SHORT: Record<string, [string, string]> = {
   mask: ["Mask", "Mk"], "mask-reliable": ["Mask 2", "Mk2"], motion: ["Motion", "Mo"], swi: ["SWI", "SWI"], segmentation: ["Seg", "Sg"],
   t2star_r2star: ["R2*", "R2*"], r2_r2prime: ["R2′", "R2′"], unwrap: ["Field", "Fd"], bgremove: ["BFR", "BFR"], "bgremove-reliable": ["BFR 2", "BF2"],
   invert: ["Inversion", "Inv"], "invert-reliable": ["Inversion 2", "In2"], tgv: ["TGV", "TGV"], "tgv-reliable": ["TGV 2", "TG2"],
-  qsmart: ["QSMART", "QM"], "qsmart-reliable": ["QSMART 2", "QM2"], twopass: ["Two-pass", "2P"], reference: ["Ref", "Ref"],
+  cosmos: ["COSMOS", "COS"], sti: ["STI", "STI"], qsmart: ["QSMART", "QM"], "qsmart-reliable": ["QSMART 2", "QM2"], twopass: ["Two-pass", "2P"], reference: ["Ref", "Ref"],
   "reference-singlepass": ["Ref 1", "Rf1"], smwi: ["SMWI", "SM"], chi_separation: ["χ-sep", "χs"], analysis: ["Stats", "St"], output_space: ["Regrid", "Rg"],
 };
 
@@ -33,8 +33,10 @@ export function shortName(step: string, label: string, short?: { name: string; a
 }
 
 export interface ProcessingHost {
-  /** The runs shown (the Metadata table's filtered rows, in its order). */
+  /** The runs shown (the Metadata table's filtered rows, in its order), then their groups. */
   runs: string[];
+  /** A row's name (a multi-orientation group's own), else the run's. */
+  label?(run: string): string;
   /** The runs chosen (marked). */
   chosen: string[];
   /** Each run's peak memory, if known. */
@@ -173,8 +175,9 @@ export class ProcessingTable {
       : status === "failed" ? `failed${state.done?.[run]?.error ? `: ${state.done[run].error}` : ""}` : statusText(status, index.going(run)?.label, "plain");
     // The run's status: its mark beside its name (in full on hover); the strip shows the rest.
     const name = el("td", `processing-run ${status}`);
-    name.append(el("span", "processing-mark", status === "done" ? "✓" : status === "failed" ? "✗" : status === "running" ? "▸" : has ? "" : "·"), el("span", "", runLabel(run)));
-    name.title = `${runLabel(run)}: ${text}`;
+    const called = this.host!.label?.(run) ?? runLabel(run);
+    name.append(el("span", "processing-mark", status === "done" ? "✓" : status === "failed" ? "✗" : status === "running" ? "▸" : has ? "" : "·"), el("span", "", called));
+    name.title = `${called}: ${text}`;
     tr.append(name, el("td", "processing-num", time ? seconds(time) : ""), el("td", "processing-num", peak ? `${(peak / 1e9).toFixed(1)} GB` : ""));
     const strip = el("td", "processing-strip");
     const line = el("span", "proc-line");

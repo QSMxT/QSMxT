@@ -130,6 +130,10 @@ pub fn absolute(path: &Path) -> String {
 /// A step's short names ([`qsmxt_engine::plan::Stage::short`]); a step QSMxT has no stage for
 /// gets its label's first word.
 pub fn step_short(step: &str, label: &str) -> StepShort {
+    if let Some(m) = qsmxt_protocol::status::GroupMethod::from_step(step) {
+        let name = group_method_name(m);
+        return StepShort { name: name.to_string(), abbrev: name.chars().take(3).collect() };
+    }
     match qsmxt_engine::plan::Stage::from_name(step) {
         Some(s) => {
             let (name, abbrev) = s.short();
@@ -142,8 +146,19 @@ pub fn step_short(step: &str, label: &str) -> StepShort {
     }
 }
 
+/// A multi-orientation method's display name.
+pub fn group_method_name(m: qsmxt_protocol::status::GroupMethod) -> &'static str {
+    match m {
+        qsmxt_protocol::status::GroupMethod::Cosmos => "COSMOS",
+        qsmxt_protocol::status::GroupMethod::Sti => "STI",
+    }
+}
+
 /// A step's label as the run record and the plan give it ([`qsmxt_engine::plan::Stage::label`]).
 pub fn step_label(step: &str) -> String {
+    if let Some(m) = qsmxt_protocol::status::GroupMethod::from_step(step) {
+        return format!("{} reconstruction (multi-orientation)", group_method_name(m));
+    }
     qsmxt_engine::plan::Stage::from_name(step).map_or_else(|| step.to_string(), |s| s.label())
 }
 

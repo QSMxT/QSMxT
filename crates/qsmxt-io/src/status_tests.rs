@@ -89,3 +89,30 @@ fn runs_without_status_files_are_read_from_their_states() {
     assert_eq!(s.state, FolderState::Interrupted);
     assert_eq!((s.counts.done, s.counts.interrupted), (1, 1));
 }
+
+/// A multi-orientation group's state is a group, not a run: its method and members (from its
+/// sidecar's `Sources`), done once its step is (even with its state left pending, as results
+/// made before groups were marked complete are), and counted apart from the runs.
+#[test]
+fn a_group_is_marked_apart_from_the_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let state = |key: &str, status: &str, steps: serde_json::Value| {
+        let d = dir.path().join(format!("workflow/{key}"));
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::write(d.join(".pipeline_state.json"), serde_json::json!({
+            "version": "x", "config_hash": "h", "run_key": key, "status": status, "completed_steps": steps,
+        }).to_string()).unwrap();
+    };
+    state("sub-1_run-1_MEGRE", "complete", serde_json::json!({}));
+    state("sub-1_run-2_MEGRE", "complete", serde_json::json!({}));
+    let sidecar = dir.path().join("sub-1_desc-cosmos_Chimap.json");
+    std::fs::write(&sidecar, serde_json::json!({ "Sources": ["sub-1_run-1_MEGRE", "sub-1_run-2_MEGRE"] }).to_string()).unwrap();
+    state("sub-1_MEGRE", "pending", serde_json::json!({ "cosmos": { "outputs": [sidecar] } }));
+    let s = folder_status(dir.path(), data("x"), &|_| false);
+    assert_eq!(s.state, FolderState::Done);
+    assert_eq!((s.counts.done, s.counts.groups), (2, 1));
+    let g = s.runs.iter().find(|r| r.key == "sub-1_MEGRE").unwrap();
+    assert_eq!(g.kind, RunKind::Group);
+    assert_eq!(g.group, Some(GroupInfo { method: GroupMethod::Cosmos, members: vec!["sub-1_run-1_MEGRE".into(), "sub-1_run-2_MEGRE".into()] }));
+    assert!(s.runs.iter().filter(|r| r.key != "sub-1_MEGRE").all(|r| r.kind == RunKind::Run && r.group.is_none()));
+}

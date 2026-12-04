@@ -37,6 +37,10 @@ export interface GridHost {
   status?(run: string): RunStatus | "none";
   /** The runs whose tiles show, in order (the table's rows: filtered, sorted, selected); default all. */
   runs?(): string[];
+  /** A tile's name (a multi-orientation group's own), else the run's. */
+  label?(run: string): string;
+  /** Whether a tile is a multi-orientation group's (marked, and opened rather than selected). */
+  isGroup?(run: string): boolean;
   /** A tile hovered (its row is marked), or none. */
   hover?(run: string | undefined): void;
   /** A tile's click: selects its run (alone, added or a range); without it, a click opens it. */
@@ -155,7 +159,7 @@ export class QcGrid implements View {
       const [l, r] = [Math.min(start.x, e.clientX), Math.max(start.x, e.clientX)];
       const [t, b] = [Math.min(start.y, e.clientY), Math.max(start.y, e.clientY)];
       Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
-      const runs = [...this.tiles.querySelectorAll<HTMLElement>(".qc-tile")].filter((tile) => {
+      const runs = [...this.tiles.querySelectorAll<HTMLElement>(".qc-tile:not(.group)")].filter((tile) => {
         const q = tile.getBoundingClientRect();
         return q.right >= l && q.left <= r && q.bottom >= t && q.top <= b;
       }).map((tile) => tile.dataset.run!);
@@ -625,10 +629,12 @@ export class QcGrid implements View {
       const failed = status === "failed";
       // A run of a run going with nothing yet: it says so (never an empty "not computed").
       const missing = failed ? "failed" : status === "running" ? "running…" : status === "queued" ? "waiting to start" : status === "none" ? "no image" : "not computed";
-      const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
+      const group = this.host.isGroup?.(run) ?? false;
+      const name = this.host.label?.(run) ?? runLabel(run);
+      const tile = el("button", `qc-tile${failed ? " failed" : ""}${group ? " group" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
-      tile.title = `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: select (Ctrl/Shift-click or drag a box: several) · double-click or Enter: open" : "Click: open it"}`;
+      tile.title = group ? `${name}: a multi-orientation group, made from its runs (not a run of its own)\nClick: open it` : `${runLabel(run)}${failed ? " · failed" : ""}${masks.has(run) ? " · custom mask" : ""}\n${this.host.select ? "Click: select (Ctrl/Shift-click or drag a box: several) · double-click or Enter: open" : "Click: open it"}`;
       // A frame per column (one, unless more were added): each its output of this run.
       const frames = el("div", "qc-frames");
       let any = false;
@@ -645,7 +651,7 @@ export class QcGrid implements View {
           frames.append(box);
         } else frames.append(frame);
       }
-      const label = el("span", "qc-label", runLabel(run));
+      const label = el("span", "qc-label", name);
       if (cols[0]?.furthest && furthestLabels.size > 1) {
         const shows = this.labelOf(run, cols[0]);
         if (shows) label.append(el("span", "qc-shows", ` · ${short(shows)}`));
@@ -653,7 +659,8 @@ export class QcGrid implements View {
       if (masks.has(run)) label.prepend(el("span", "qc-mark", "● "));
       if (failed) label.prepend(el("span", "qc-fail", "✗ "));
       tile.append(frames, label);
-      if (this.host.select) {
+      if (group) tile.addEventListener("click", () => this.host.open(run));
+      else if (this.host.select) {
         tile.addEventListener("click", (e) => this.host.select?.(run, e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "only"));
         tile.addEventListener("dblclick", () => this.host.open(run));
         tile.addEventListener("keydown", (e) => {

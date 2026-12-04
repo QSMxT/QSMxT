@@ -26,7 +26,9 @@ export function folderState(detail: ResultsDetail, bids: string): RunState | und
   };
   for (const run of detail.runs) {
     const key = run.key;
-    state.runs.push(key);
+    // A multi-orientation group: kept apart from the runs (its steps and outputs as theirs).
+    if (run.kind === "group" && run.group) (state.groups ??= {})[key] = { method: run.group.method, members: [...run.group.members] };
+    else state.runs.push(key);
     if (run.state === "running" || run.state === "queued") (state.running ??= []).push(key);
     else if (run.state === "failed") (state.done ??= {})[key] = { ok: false, error: run.error ?? "it did not finish: see its log in the workflow folder" };
     else if (run.state === "interrupted") (state.done ??= {})[key] = { ok: false, error: `interrupted${run.error ? `: ${run.error}` : ": its run stopped before it finished"}` };
@@ -44,7 +46,7 @@ export function folderState(detail: ResultsDetail, bids: string): RunState | und
     }
     for (const o of run.outputs) if (o.step !== null) state.outputs.push(outputOf(o, key));
   }
-  if (!state.runs.length) return undefined;
+  if (!state.runs.length && !state.groups) return undefined;
   state.finished = { ok: true, seconds: r.seconds, methods: r.methods ? toPage(r.methods.path) : undefined };
   return state;
 }
@@ -65,6 +67,7 @@ export function datasetState(list: ResultsList | undefined, details: (ResultsDet
     const name = sectionName(r);
     state.sources!.push({ deriv, name, state: { ...part, saved: true, variant: name } });
     for (const k of part.runs) if (!state.runs.includes(k)) state.runs.push(k);
+    if (part.groups) state.groups = { ...state.groups, ...part.groups };
     for (const [k, d] of Object.entries(part.done ?? {})) if (!d.ok) (state.done ??= {})[k] = d;
     for (const k of part.running ?? []) if (!state.running?.includes(k)) (state.running ??= []).push(k);
     const when = r.finished ?? r.started ?? 0;

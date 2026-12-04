@@ -6,7 +6,7 @@
  */
 import { capabilitySummary } from "./capabilities.ts";
 import { ReadmePanel } from "./readme.ts";
-import { clock, whenRan, type Against, type Recon } from "./recon.ts";
+import { clock, groupsNote, whenRan, type Against, type Recon } from "./recon.ts";
 import type { ValidateReport } from "./recognise.ts";
 import type { SettingDiff } from "../protocol/index.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
@@ -167,6 +167,12 @@ export class OverviewPanel {
       runs.append(`${r.ok}/${r.total}`);
       if (r.running) runs.append(" ", el("span", "running-note", "running"));
       else if (r.failed) runs.append(" ", el("span", "bad", `${r.failed} failed`));
+      // Its multi-orientation groups, after the runs (never counted as runs).
+      if (r.groups.length) {
+        const g = el("span", "muted", groupsNote(r));
+        g.title = r.groups.join("\n");
+        runs.append(g);
+      }
       const last = el("td", "muted", "");
       const w = whenRan(r);
       last.textContent = w ? `${clock(w.end)}${w.approx ? " approx." : ""}` : "";

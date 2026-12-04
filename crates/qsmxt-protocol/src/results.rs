@@ -4,7 +4,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::events::{OutputInfo, StepShort};
-use crate::status::{FolderStatus, RunState};
+use crate::status::{FolderStatus, GroupInfo, RunKind, RunState};
 use crate::{DataPath, SettingDiff};
 
 /// What kind of reconstruction a results folder is.
@@ -151,6 +151,9 @@ pub struct Resources {
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RunDetail {
     pub key: String,
+    /// A run, or a multi-orientation group (which `group` describes; its steps are the group's own).
+    pub kind: RunKind,
+    pub group: Option<GroupInfo>,
     pub entities: Entities,
     pub state: RunState,
     pub error: Option<String>,

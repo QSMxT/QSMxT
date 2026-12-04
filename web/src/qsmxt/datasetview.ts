@@ -20,6 +20,15 @@ import { el } from "../app/dom.ts";
 
 type Run = ValidateReport["runs"][number];
 
+/** A multi-orientation group's row: its key, name, members (keys, and as people read them) and method. */
+export interface GroupRow {
+  key: string;
+  label: string;
+  memberKeys: string[];
+  members: string;
+  method: string;
+}
+
 export { tableUi, type TableUi };
 
 export interface DatasetViewHost {
@@ -46,6 +55,12 @@ export interface DatasetViewHost {
   context?(run: string, anchor: HTMLElement, at: MouseEvent): void;
   /** Run pipeline… on the selected runs (the checkbox column shows only with this). */
   runOn?(runs: string[], anchor: HTMLElement): void;
+  /**
+   * The multi-orientation groups to list below the runs (COSMOS or STI over several of them): a
+   * row each, marked as a group, with its members. Never selected, ticked or run: a double-click
+   * or Enter opens it (`open`), a right-click its menu (`context`).
+   */
+  groups?(): GroupRow[];
 }
 
 
@@ -367,8 +382,20 @@ export class DatasetView implements View {
     return this.picked.list;
   }
 
-  /** Selects run `run` (a tile's click): alone, or added/removed (Ctrl), or a range (Shift). */
+  /** A multi-orientation group's row shown as chosen (its image above): never in the selection. */
+  private groupChosen: string | undefined;
+
+  /** Selects run `run` (a tile's click): alone, or added/removed (Ctrl), or a range (Shift). A
+   * group (no run's row) is never selected: its row is marked, and no run is selected. */
   choose(run: string, mode: "only" | "toggle" | "range" = "only", quiet = false): void {
+    if (!this.rows.some((r) => r.run.key === run)) {
+      this.groupChosen = run;
+      this.picked.clear();
+      this.marks();
+      if (!quiet) this.host.onSelect?.([]);
+      return;
+    }
+    this.groupChosen = undefined;
     if (quiet) this.picked.set(run);
     else this.picked.choose(run, mode);
     this.marks();
@@ -390,6 +417,7 @@ export class DatasetView implements View {
 
   /** No row selected. */
   clearSelection(): void {
+    this.groupChosen = undefined;
     this.picked.clear();
     this.marks();
     this.host.onSelect?.([]);
@@ -402,7 +430,7 @@ export class DatasetView implements View {
 
   private marks(): void {
     for (const tr of this.tbody?.querySelectorAll<HTMLElement>("tr") ?? []) {
-      const on = this.picked.has(tr.dataset.run ?? "");
+      const on = tr.dataset.group ? tr.dataset.run === this.groupChosen : this.picked.has(tr.dataset.run ?? "");
       tr.classList.toggle("chosen", on);
       tr.setAttribute("aria-selected", String(on));
     }
@@ -448,6 +476,7 @@ export class DatasetView implements View {
 
   /** The runs a double-click, Enter or Open on `run` opens: the selection when it is in it, else it alone (selected). */
   openOn(run: string): string[] {
+    if (!this.rows.some((r) => r.run.key === run)) return [run];
     if (!this.picked.has(run)) this.choose(run, "only");
     return this.selection;
   }
@@ -706,6 +735,13 @@ export class DatasetView implements View {
         });
         return tr;
       }));
+      // The multi-orientation groups of the runs shown: a row each, below them, marked as a group.
+      const shownRuns = new Set(rows.map((r) => r.run.key));
+      for (const g of this.host.groups?.() ?? []) {
+        if (g.memberKeys.length && !g.memberKeys.some((m) => shownRuns.has(m))) continue;
+        if (!words.every((w) => `${g.key} ${g.label} ${g.members}`.toLowerCase().includes(w))) continue;
+        tbody.append(this.groupRow(g, visible, ticks));
+      }
       this.shownKeys = rows.map((r) => r.run.key);
       // Rows filtered out are not selected.
       this.picked.setShown(this.shownKeys);
@@ -738,7 +774,7 @@ export class DatasetView implements View {
       drag = undefined;
     };
     tbody.addEventListener("pointerdown", (e) => {
-      const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-run]");
+      const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-run]:not([data-group])");
       if (!this.host.onSelect || e.button !== 0 || !tr || (e.target as HTMLElement).closest("input, button, a")) return;
       drag = { from: tr.dataset.run!, add: e.ctrlKey || e.metaKey || e.shiftKey, base: this.selection };
       dragged = false;
@@ -746,7 +782,7 @@ export class DatasetView implements View {
     });
     tbody.addEventListener("pointerover", (e) => {
       if (!drag || !(e.buttons & 1)) return;
-      const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-run]");
+      const tr = (e.target as HTMLElement).closest<HTMLElement>("tr[data-run]:not([data-group])");
       const to = tr?.dataset.run;
       if (!to || (to === drag.from && !dragged)) return;
       const [i, j] = [this.shownKeys.indexOf(drag.from), this.shownKeys.indexOf(to)].sort((a, b) => a - b);
@@ -767,6 +803,54 @@ export class DatasetView implements View {
       this.clearSelection();
     });
     return box;
+  }
+
+  /**
+   * A multi-orientation group's row: its subject and session, then one cell across the acquisition
+   * columns naming it and its members, then the results columns (status, time) as a run's. No
+   * checkbox: it is never selected or run.
+   */
+  private groupRow(g: GroupRow, visible: string[], ticks: boolean): HTMLElement {
+    const tr = el("tr", "dataset-group");
+    tr.dataset.run = g.key;
+    tr.dataset.group = g.method;
+    tr.tabIndex = 0;
+    tr.title = `${g.label}: a multi-orientation group, made from ${g.members}\nDouble-click or Enter: open its image · it is not a run: it is never selected or run on its own`;
+    if (ticks) tr.append(el("td", "dataset-tick-cell"));
+    const tokens = g.key.split("_");
+    const entity = (p: string) => tokens.find((t) => t.startsWith(`${p}-`))?.slice(p.length + 1) ?? "";
+    const more = this.host.extra?.values(g.key) ?? {};
+    let spanned: HTMLTableCellElement | undefined;
+    for (const c of visible) {
+      if (c === "Subject" || c === "Session") {
+        tr.append(el("td", "", entity(c === "Subject" ? "sub" : "ses")));
+        spanned = undefined;
+      } else if (c in more) {
+        tr.append(el("td", c === "Status" && /failed|interrupted/.test(more[c]) ? "bad" : "", more[c]));
+        spanned = undefined;
+      } else if (spanned) spanned.colSpan++;
+      else {
+        spanned = el("td", "dataset-group-cell");
+        spanned.append(el("span", "dataset-group-badge", g.method), el("span", "", ` ${g.label.replace(/^[^·]*·\s*/, "")} · from ${g.members}`));
+        tr.append(spanned);
+      }
+    }
+    tr.addEventListener("click", () => this.choose(g.key, "only"));
+    tr.addEventListener("dblclick", () => this.host.open?.([g.key]));
+    tr.addEventListener("contextmenu", (e) => {
+      if (!this.host.context) return;
+      e.preventDefault();
+      this.choose(g.key, "only");
+      this.host.context(g.key, tr, e);
+    });
+    tr.addEventListener("mouseenter", () => this.host.hover?.(g.key));
+    tr.addEventListener("mouseleave", () => this.host.hover?.(undefined));
+    tr.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") this.host.open?.([g.key]);
+      if (e.key === "Escape" && this.host.onSelect) this.clearSelection();
+    });
+    if (g.key === this.groupChosen) tr.classList.add("chosen");
+    return tr;
   }
 
   dispose(): void {

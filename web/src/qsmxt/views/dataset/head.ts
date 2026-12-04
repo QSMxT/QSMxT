@@ -75,7 +75,7 @@ export function renderHead(v: RunView): void {
       const items: MenuEntry[] = [];
       const active = s.sources?.find((x) => x.deriv === v.activeSource) ?? s.sources![0];
       if (run && v.host.downloadRun) {
-        items.push([`This run (${runLabel(run)}, all pipelines)`, () => { for (const src of s.sources ?? []) if (s.steps.some((x) => x.run === run && v.srcOf(x) === src.deriv)) v.host.downloadRun?.({ ...s, outputDir: src.deriv }, run); }]);
+        items.push([`This ${v.isGroup(run) ? "group" : "run"} (${v.keyLabel(run)}, all pipelines)`, () => { for (const src of s.sources ?? []) if (s.steps.some((x) => x.run === run && v.srcOf(x) === src.deriv)) v.host.downloadRun?.({ ...s, outputDir: src.deriv }, run); }]);
         items.push([`${active.name} · this run`, () => v.host.downloadRun?.({ ...s, outputDir: active.deriv }, run)]);
       }
       items.push([`${active.name} · all runs`, () => v.host.download(active.deriv)]);
@@ -88,7 +88,7 @@ export function renderHead(v: RunView): void {
     download.setAttribute("aria-haspopup", "menu");
     download.addEventListener("click", () => {
       const items: [string, () => void][] = [];
-      if (run && v.host.downloadRun && s.runs.length > 1) items.push([`This run (${runLabel(run)})`, () => v.host.downloadRun?.(s, run)]);
+      if (run && v.host.downloadRun && s.runs.length > 1) items.push([`This ${v.isGroup(run) ? "group" : "run"} (${v.keyLabel(run)})`, () => v.host.downloadRun?.(s, run)]);
       items.push([s.runs.length > 1 ? `All runs (${s.runs.length})` : `Results (${runLabel(run ?? "")})`, () => v.host.download(s.outputDir)]);
       popupMenu(download, items);
     });

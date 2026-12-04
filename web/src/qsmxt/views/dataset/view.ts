@@ -22,7 +22,7 @@ import { seconds } from "../../runtabs.ts";
 import { ViewerLook } from "../../viewerlook.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { CustomMaskButton } from "../../custommasks.ts";
-import { type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
+import { groupKeys, keyLabel, type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
 import { echoOf, nearestEcho } from "../../../model/bids.ts";
 import type { Change } from "../../../store/app.ts";
 import type { DatasetTab, DatasetUiState, TableTab } from "../../../store/ui.ts";
@@ -532,7 +532,32 @@ export class RunView implements View {
 
   /** The runs the grid shows: those selected in the table, else every row it shows, in its order. */
   gridRuns(): string[] {
-    return this.tableRuns ?? this.state.runs;
+    return [...(this.tableRuns ?? this.state.runs), ...this.groupsShown()];
+  }
+
+  /**
+   * The multi-orientation groups shown beside the runs (their own tile, row and steps): the active
+   * reconstruction's (none for the inputs: a group has none), those with a member among the rows
+   * the table shows.
+   */
+  groupsShown(): string[] {
+    if (this.state.sources && this.activeSource === "") return [];
+    const st = this.activeState();
+    const rows = new Set(this.tableRuns ?? this.state.runs);
+    return groupKeys(st).filter((k) => {
+      const members = st.groups![k].members;
+      return !members.length || members.some((m) => rows.has(m));
+    });
+  }
+
+  /** Whether `key` is a multi-orientation group of these results (not a run). */
+  isGroup(key: string): boolean {
+    return !!this.state.groups?.[key] || !!this.activeState().groups?.[key];
+  }
+
+  /** A run's name, or a group's ("COSMOS · sub-1 ses-1 (2 runs)"). */
+  keyLabel(key: string): string {
+    return keyLabel(this.state.groups?.[key] ? this.state : this.activeState(), key);
   }
 
   /** The tiles (every filtered row's, in the table's order), their marks and the Clear pill. */

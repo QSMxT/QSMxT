@@ -352,7 +352,7 @@ pub fn detail(root: &Root, folder: &DataPath, runs: Option<&[String]>, also_aliv
         };
         let peak_bytes = res.as_ref().map(|r| r.samples.iter().filter_map(|s| s.rss_bytes).fold(0.0, f64::max)).filter(|p| *p > 0.0);
         out.push(RunDetail {
-            key: s.key.clone(), entities, state: s.entry.state, error: s.entry.error.clone(), workflow_dir, steps, outputs, resources: res, peak_bytes,
+            key: s.key.clone(), kind: s.kind, group: s.group.clone(), entities, state: s.entry.state, error: s.entry.error.clone(), workflow_dir, steps, outputs, resources: res, peak_bytes,
         });
     }
     Some(ResultsDetail { reconstruction, runs: out })

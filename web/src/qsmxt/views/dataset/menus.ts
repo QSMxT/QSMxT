@@ -19,6 +19,17 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
   const s = v.state;
   const st = v.activeState();
   const deriv = v.activeSource ?? st.outputDir;
+  // A multi-orientation group: open it, its runs, copy its key, download. It is never run, re-run
+  // or masked on its own (its members are), nor taken into the runs' selection.
+  if (v.isGroup(run)) {
+    const g = st.groups?.[run] ?? s.groups?.[run];
+    const items: MenuEntry[] = [["Open", () => v.openDetail(run)]];
+    const members = (g?.members ?? []).filter((m) => s.runs.includes(m));
+    if (members.length && v.table) items.push([`Select its ${members.length} runs`, () => v.table?.selectMany(members)]);
+    items.push(["Copy group key", () => void navigator.clipboard?.writeText(run).then(() => h.note?.("Group key copied"), () => h.note?.("Could not copy"))]);
+    if (st.steps.some((x) => x.run === run) && h.downloadRun) items.push(["Download results", () => h.downloadRun?.({ ...st, outputDir: deriv }, run)]);
+    return popupMenu(anchor, items, at);
+  }
   const chosen = v.tableChosen;
   // The selection when the run is in it (a right-click selects a run outside it first), else the run.
   const set = chosen.length > 1 && chosen.includes(run) ? chosen : [run];

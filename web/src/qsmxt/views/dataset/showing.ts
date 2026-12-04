@@ -2,7 +2,7 @@
 import type { Candidate } from "../../compare.ts";
 import type { Plane } from "../../nifti.ts";
 import { CompareView } from "../../compare.ts";
-import { settingsBetween, type Recon } from "../../recon.ts";
+import { groupsNote, settingsBetween, type Recon } from "../../recon.ts";
 import { popupMenu, runLabel } from "../../runhead.ts";
 import { paintTile, percentileWindow } from "../../qcgrid.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
@@ -40,7 +40,7 @@ export function renderShowing(v: RunView): void {
     return li;
   };
   list.append(row("", "Inputs", "#6b7385", `${s.runs.length}`));
-  for (const r of v.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.running ? " · running" : r.failed ? ` · ${r.failed} ✗` : ""}`, r));
+  for (const r of v.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.running ? " · running" : r.failed ? ` · ${r.failed} ✗` : ""}${groupsNote(r)}`, r));
   v.renderViewSwitch();
   const parts: HTMLElement[] = [el("h3", "", "Showing"), list];
   if (v.comparing.length >= 2) parts.push(v.differPanel());
