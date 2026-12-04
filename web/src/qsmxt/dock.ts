@@ -258,6 +258,21 @@ export class Dock {
     this.focus(id);
   }
 
+  /**
+   * Opens a `define`d panel as a tab of the main area (the group files open in), full size and
+   * focused: moved there when it is open in a split of its own (the terminal below), added there
+   * when it is closed.
+   */
+  reopenAsTab(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    const target = this.contentTarget();
+    const panel = this.api.getPanel(id);
+    if (!panel) this.add({ ...entry.spec, position: target ? { referenceGroup: target.id, direction: "within" } : undefined });
+    else if (target && panel.group !== target) panel.api.moveTo({ group: target, position: "center" });
+    this.focus(id);
+  }
+
   has(id: string): boolean {
     return !!this.api.getPanel(id);
   }

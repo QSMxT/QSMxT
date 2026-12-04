@@ -192,7 +192,7 @@ export function askText(message: string, initial = "", confirm = "OK"): Promise<
 
 /** Menu items that start something (run QSMxT, drive the TUI): shown in the accent colour. */
 export function startsSomething(label: string): boolean {
-  return /^(Run|Re-run|Open in TUI|Load in TUI|Validate|Create BIDS|Convert|Build BIDS|Tune|Preview mask)/.test(label);
+  return /^(Run|Re-run|Open in TUI|Load in TUI|Validate|Create BIDS|Convert|Build BIDS|Tune|Preview mask|New pipeline)/.test(label);
 }
 
 /** Menu items without repeats: the first of each label is kept. */

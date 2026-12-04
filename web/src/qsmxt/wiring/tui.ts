@@ -23,7 +23,9 @@ export function createTui(page: Page) {
 
   /** The TUI with `message` (a section to open): the running one, or a new one started with it. */
   function tuiOn(message: TuiMessage): void {
-    dock.reopen("terminal");
+    // A new pipeline gets the TUI as a tab of its own in the main area (not split off beside it).
+    if ((message as Record<string, unknown>).new_pipeline === true) dock.reopenAsTab("terminal");
+    else dock.reopen("terminal");
     if (page.shell.sendToTui(message)) {
       page.terminal.focus();
       return;

@@ -110,7 +110,7 @@ export function shortNames(names: string[]): Map<string, string> {
 
 /**
  * Run pipeline…: the pipelines to run `bids` (its runs `includes`, or all) with, in sections:
- * the custom ones (the library's, and the dataset's tagged), QSMxT's defaults, and the toolbox
+ * the custom ones (the library's, and the dataset's tagged) and New pipeline…, QSMxT's defaults, and the toolbox
  * pipelines this dataset can run (the others dimmed, with why). One goes at once.
  */
 export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: string, includes: string[], report?: ValidateReport): Promise<void> {
@@ -119,11 +119,12 @@ export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: st
   const items: MenuEntry[] = [];
   const [library, own] = await Promise.all([savedPipelines(host.call), savedPipelines(host.call, bids)]);
   const custom = [...library.map((p) => ({ p, tag: "" })), ...own.map((p) => ({ p, tag: " · this dataset" }))];
-  if (custom.length) {
-    items.push(["Custom pipelines", null]);
-    // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.
-    for (const { p, tag } of custom) items.push([`Run ${p.name}${tag}`, () => run(["--pipeline", quoteArg(p.slug), "--variant"]), { title: p.description }]);
-  }
+  items.push(["Custom pipelines", null]);
+  // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.
+  for (const { p, tag } of custom) items.push([`Run ${p.name}${tag}`, () => run(["--pipeline", quoteArg(p.slug), "--variant"]), { title: p.description }]);
+  // As the Pipelines tab's New pipeline…, with the TUI on this dataset.
+  items.push(["New pipeline…", () => host.tui({ set: { bids_dir: bids }, new_pipeline: true }),
+    { title: "A new pipeline of your own, in the TUI on this dataset: choose where it starts, then name it; it is saved as you edit it" }]);
   items.push(["Defaults", null], ["Run QSMxT defaults", () => run([])]);
   const builtIns = new Map<string, { name: string; ok: boolean; reason?: string }>();
   for (const r of report?.runs ?? []) {
