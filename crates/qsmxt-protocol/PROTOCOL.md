@@ -82,7 +82,7 @@ Every path in params and results is a **`DataPath`** (§5) unless named otherwis
 | `convert.save_mapping` | `target`, `mapping` | `{path}` | PUT of `<target>.mapping.json` with `/data` paths (audit B11) |
 | `process.spawn` | `command: Spawn`, `terminal?`, `link?` | `{proc, pid?}` | spawning with an argv |
 | `process.stdin` / `resize` / `kill` / `page` | `proc`, … | `{}` | |
-| `process.list` | | `{procs, jobs}` | |
+| `process.list` | | `{procs, jobs, info}` | `info`: `ProcInfo` per process, `{proc, args, terminal}` (its `qsmxt` arguments as spawned, page paths; empty for a shell or a run), so a page finds its own TUIs again after a reload |
 | `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s; `files.list`: `dir`, `depth`, `inline?` | entries | (bytes only when `inline` asks, §4.5) |
 | `root.list_dirs` / `root.set` | native paths (the folder picker) | | |
 
