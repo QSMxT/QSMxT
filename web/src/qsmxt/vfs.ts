@@ -152,10 +152,11 @@ export class Vfs {
 
   /** The file at `path`, its bytes read first if they are not in memory (a view, as `readFile`'s). */
   /**
-   * Lists folder `path` when it has not been yet (natively, folders of a run's intermediate files
-   * are listed only when opened: native.ts). Undefined here: every folder is whole.
+   * Lists folder `path` (`deep`: and the folders under it) when it has not been yet (natively, folders of
+   * a run's intermediate files are listed only when opened: native.ts). Undefined here: every
+   * folder is whole.
    */
-  lazy: ((path: string) => Promise<void>) | undefined;
+  lazy: ((path: string, deep?: boolean) => Promise<void>) | undefined;
 
   async load(path: string): Promise<Uint8Array> {
     // A file in a folder not listed yet: listed first.

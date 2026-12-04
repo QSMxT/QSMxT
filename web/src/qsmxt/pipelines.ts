@@ -7,6 +7,7 @@
  * the TUI's settings, at once.
  */
 import type { Call } from "../backend/api.ts";
+import { fromPage } from "../protocol/index.ts";
 import { askText } from "../app/ui.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import type { QuietResult, ValidateReport } from "./recognise.ts";
@@ -22,40 +23,18 @@ export interface SavedPipeline {
   slug: string;
   name: string;
   description: string;
-  modified: string;
 }
 
-/** The library's pipelines, from their files' `[saved_pipeline]` tables. */
-export function readLibrary(vfs: Vfs): SavedPipeline[] {
-  return readFolder(vfs, LIBRARY);
-}
-
-/** The pipelines in folder `dir`. */
-function readFolder(vfs: Vfs, dir: string): SavedPipeline[] {
-  let entries: [string, unknown][] = [];
-  try {
-    entries = vfs.list(dir);
-  } catch {
-    return [];
-  }
-  const out: SavedPipeline[] = [];
-  for (const [file] of entries) {
-    if (!file.endsWith(".toml")) continue;
-    let text = "";
-    try {
-      text = new TextDecoder().decode(vfs.readFile(`${dir}/${file}`));
-    } catch {
-      continue;
-    }
-    const table = text.match(/^\[saved_pipeline\]\s*\n([\s\S]*?)(?=^\[|$(?![\s\S]))/m)?.[1] ?? "";
-    const field = (key: string) => {
-      const m = table.match(new RegExp(`^${key}\\s*=\\s*"((?:[^"\\\\]|\\\\.)*)"`, "m"));
-      return m ? m[1].replace(/\\"/g, '"').replace(/\\\\/g, "\\") : "";
-    };
-    const slug = file.replace(/\.toml$/, "");
-    out.push({ slug, name: field("name") || slug, description: field("description"), modified: field("modified") });
-  }
-  return out.sort((a, b) => a.name.localeCompare(b.name));
+/**
+ * The saved pipelines (`pipelines.list`): the library's, or (`bids`) a dataset's own (its
+ * code/qsmxt/pipelines/), as QSMxT reads them.
+ */
+export async function savedPipelines(call: Call, bids?: string): Promise<SavedPipeline[]> {
+  const all = await call("pipelines.list", { dataset: bids ? fromPage(bids) : null }).catch(() => []);
+  return all
+    .filter((p) => p.kind === "saved" && (p.place ?? "library") === (bids ? "dataset" : "library"))
+    .map((p) => ({ slug: p.id, name: p.name, description: p.description }))
+    .sort((x, y) => x.name.localeCompare(y.name));
 }
 
 export interface PipelinesHost {
@@ -110,11 +89,6 @@ export async function saveTuiAsPipeline(host: PipelinesHost): Promise<void> {
 }
 
 
-/** A dataset's own pipelines (its code/qsmxt/pipelines/), as the library's are read. */
-export function readDatasetPipelines(vfs: Vfs, bids: string): SavedPipeline[] {
-  return readFolder(vfs, `${bids}/code/qsmxt/pipelines`);
-}
-
 /**
  * Short names for pipelines listed together: where several share the part before " · " (the
  * toolbox), that part is shortened ("χ-separation toolbox · iLSQR" → "χ-separation · iLSQR") so
@@ -139,11 +113,12 @@ export function shortNames(names: string[]): Map<string, string> {
  * the custom ones (the library's, and the dataset's tagged), QSMxT's defaults, and the toolbox
  * pipelines this dataset can run (the others dimmed, with why). One goes at once.
  */
-export function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: string, includes: string[], report?: ValidateReport): void {
+export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: string, includes: string[], report?: ValidateReport): Promise<void> {
   const include = includes.length ? ` --include ${includes.map(quoteArg).join(" ")}` : "";
   const run = (pipeline: string[]) => host.command(`qsmxt run ${quoteArg(bids)} ${pipeline.join(" ")}${include}`.replace(/\s+/g, " ").trim());
   const items: MenuEntry[] = [];
-  const custom = [...readLibrary(host.vfs).map((p) => ({ p, tag: "" })), ...readDatasetPipelines(host.vfs, bids).map((p) => ({ p, tag: " · this dataset" }))];
+  const [library, own] = await Promise.all([savedPipelines(host.call), savedPipelines(host.call, bids)]);
+  const custom = [...library.map((p) => ({ p, tag: "" })), ...own.map((p) => ({ p, tag: " · this dataset" }))];
   if (custom.length) {
     items.push(["Custom pipelines", null]);
     // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.

@@ -251,7 +251,7 @@ export class NativeLink {
   private async resync(): Promise<void> {
     const vfs = this.vfs;
     if (!vfs) return;
-    vfs.lazy = (path) => this.listLazy(path);
+    vfs.lazy = (path, deep) => this.listLazy(path, deep);
     const seen = new Set<string>();
     this.unlisted.clear();
     const r = await this.walkListed("/data", seen);
@@ -334,10 +334,11 @@ export class NativeLink {
     }
   }
 
-  /** The unlisted folder(s) holding `path` (or `path` itself), listed whole now. */
-  private async listLazy(path: string): Promise<void> {
+  /** The unlisted folder holding `path`, or `path` itself (`deep`: and those under it), listed whole now. */
+  private async listLazy(path: string, deep = false): Promise<void> {
     const vfs = this.vfs;
-    const todo = [...this.unlisted].filter((u) => path === u || path.startsWith(`${u}/`));
+    // The folder holding `path`, and (`path` a folder) those under it.
+    const todo = [...this.unlisted].filter((u) => path === u || path.startsWith(`${u}/`) || (deep && u.startsWith(`${path}/`)));
     if (!vfs || !todo.length) return;
     for (const dir of todo) {
       this.unlisted.delete(dir);

@@ -8,7 +8,7 @@
  * .toml dropped on the tab) and New pipeline… are in the header.
  */
 import { askText } from "../app/ui.ts";
-import { importPipeline, readDatasetPipelines, readLibrary, shortNames, type PipelinesHost, type SavedPipeline } from "./pipelines.ts";
+import { importPipeline, savedPipelines, shortNames, type PipelinesHost, type SavedPipeline } from "./pipelines.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
 import type { Found } from "./recognise.ts";
 import type { TuiState } from "./tuilink.ts";
@@ -101,6 +101,23 @@ export class PipelinesPanel {
     this.render();
   }
 
+  /** The saved pipelines (the library's, and each dataset's own), as QSMxT last listed them. */
+  private saved: { p: SavedPipeline; dataset?: string }[] = [];
+  private savedTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** The saved pipelines asked for again (`pipelines.list`), drawn again when they changed. */
+  private loadSavedSoon(): void {
+    clearTimeout(this.savedTimer);
+    this.savedTimer = setTimeout(() => void (async () => {
+      const datasets = this.bidsDatasets().map((f) => f.path);
+      const [library, ...own] = await Promise.all([savedPipelines(this.host.call), ...datasets.map((d) => savedPipelines(this.host.call, d))]);
+      const saved = [...library.map((p) => ({ p })), ...own.flatMap((list, i) => list.map((p) => ({ p, dataset: datasets[i] })))];
+      if (JSON.stringify(saved) === JSON.stringify(this.saved)) return;
+      this.saved = saved;
+      this.render();
+    })(), 150);
+  }
+
   private bidsDatasets(): Found[] {
     return this.host.found().filter((f) => f.kind === "bids" && f.status === "done");
   }
@@ -111,8 +128,8 @@ export class PipelinesPanel {
     const builtIns = this.builtIns ?? [];
     const defaults = builtIns.find((b) => b.name === "QSMxT defaults");
     items.push({ arg: defaults?.id ?? "qsmxt", name: "QSMxT defaults", description: "QSMxT's own settings", kind: "default" });
-    const custom: { p: SavedPipeline; dataset?: string }[] = readLibrary(this.host.vfs).map((p) => ({ p }));
-    for (const f of this.bidsDatasets()) for (const p of readDatasetPipelines(this.host.vfs, f.path)) custom.push({ p, dataset: f.path });
+    const custom = this.saved;
+    this.loadSavedSoon();
     // The TUI's untitled draft first, then the saved ones (the one open in the TUI marked).
     const tui = this.host.tuiState();
     if (tui?.draft) items.push({ arg: "", name: "Untitled pipeline", description: `from ${tui.draft.from_name} · not saved yet`, kind: "custom", draft: true, open: tui.pipeline_open?.kind === "draft" });

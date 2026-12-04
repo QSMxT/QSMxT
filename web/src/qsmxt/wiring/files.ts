@@ -453,8 +453,10 @@ export function createFiles(page: Page) {
   });
 
   /** Every file under `dir`, as a zip download. */
-  function downloadZip(dir: string): void {
+  async function downloadZip(dir: string): Promise<void> {
     if (page.downloadsOff) return toast(backend.refusal("download"), "info");
+    // Its folders not listed yet (a run's step records), listed first.
+    await vfs.lazy?.(dir, true);
     const base = dir.split("/").pop() || "results";
     const items: ZipItem[] = [];
     let skipped = 0;
@@ -473,11 +475,13 @@ export function createFiles(page: Page) {
   const downloadHost = { vfs, note: (text: string, kind: "info" | "error" = "info") => toast(text, kind) };
 
   /** One run's results (of several): the same download, of its outputs and records only. */
-  function downloadRun(state: RunState, run: string): void {
+  async function downloadRun(state: RunState, run: string): Promise<void> {
     if (page.downloadsOff) return toast(backend.refusal("download"), "info");
     // Its published outputs (the intermediate images stay out, as in "Download all").
     const outputs = state.outputs.filter((o) => o.run === run && o.published).map((o) => o.path);
     const workflow = outputs.map((p) => p.match(/^(.*\/workflow\/[^/]+(?:\/ses-[^/]+)?)\//)?.[1]).find(Boolean);
+    // Its step records, in folders not listed yet: listed first.
+    if (workflow) await vfs.lazy?.(workflow, true);
     const records = workflow ? [...vfs.walk(workflow)].map(([p]) => p).filter((p) => !/\.nii(\.gz)?$/i.test(p)) : [];
     if (!outputs.length) return toast(`${run} has no outputs yet.`, "info");
     const dataset = state.bidsDir.split("/").pop() || "qsmxt";
