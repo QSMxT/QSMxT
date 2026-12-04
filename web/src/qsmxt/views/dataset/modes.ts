@@ -273,6 +273,11 @@ export function syncGrid(v: RunView): void {
 
 /** The Data tab on a reconstruction ("": the inputs). */
 export function viewSource(v: RunView, deriv: string, toTab = true): void {
+  // Another source than the run going: the view stops following the run (it would come back).
+  if (!v.liveParts.has(deriv)) {
+    v.following = false;
+    v.followBox.checked = false;
+  }
   if (toTab && v.tab !== "images") v.showTab("images");
   if (v.mode !== "grid" && !v.viewSig.startsWith("cmp:") && v.topView === "images" && !v.tableChosen.length) v.showGrid();
   v.showSource(deriv);

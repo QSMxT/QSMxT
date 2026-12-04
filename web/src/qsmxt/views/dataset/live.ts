@@ -92,7 +92,7 @@ export function attached(v: RunView): void {
 export function reloaded(v: RunView): void {
   const s = v.state;
   // A reconstruction renamed or deleted: the active one and the compare set keep what is left.
-  if (v.activeSource && !s.sources?.some((x) => x.deriv === v.activeSource)) v.activeSource = s.sources?.length ? s.outputDir : undefined;
+  if (v.activeSource && !v.liveParts.has(v.activeSource) && !s.sources?.some((x) => x.deriv === v.activeSource)) v.activeSource = s.sources?.length ? s.outputDir : undefined;
   const kept = v.comparing.filter((d) => s.sources?.some((x) => x.deriv === d));
   if (kept.length !== v.comparing.length) {
     v.comparing = kept;

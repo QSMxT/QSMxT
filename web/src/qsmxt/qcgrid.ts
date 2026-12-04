@@ -620,7 +620,10 @@ export class QcGrid implements View {
     // Furthest along: what each tile shows, said on the tiles when they differ.
     const furthestLabels = new Set(cols[0]?.furthest ? runs.map((r) => this.labelOf(r, cols[0]) ?? "") : []);
     for (const run of runs) {
-      const failed = (this.host.status?.(run) ?? runStatus(this.state, run)) === "failed";
+      const status = this.host.status?.(run) ?? runStatus(this.state, run);
+      const failed = status === "failed";
+      // A run of a run going with nothing yet: it says so (never an empty "not computed").
+      const missing = failed ? "failed" : status === "running" ? "running…" : status === "queued" ? "waiting to start" : "not computed";
       const tile = el("button", `qc-tile${failed ? " failed" : ""}`);
       tile.type = "button";
       tile.dataset.run = run;
@@ -633,7 +636,7 @@ export class QcGrid implements View {
         const frame = el("div", "qc-frame");
         frame.dataset.col = String(i);
         if (shown) frame.append(el("canvas", "qc-canvas"));
-        else frame.append(el("span", "qc-missing", failed ? "failed" : "not computed"));
+        else frame.append(el("span", "qc-missing", missing));
         any ||= !!shown;
         if (cols.length > 1) {
           const box = el("div", "qc-column");
