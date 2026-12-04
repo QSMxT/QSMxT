@@ -138,6 +138,29 @@ jobs:
           RUSTFLAGS: -C target-feature=+simd128
         run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown --features simd,onnx
 
+  # The browser page runs the `qsmxt` binary itself, built for WASI with threads and SIMD (as
+  # docs.yml and web/scripts/build-qsmxt-wasm.sh build it, there in release). Before this job only
+  # the deploy built it, so a change that broke the WASI build reached main unnoticed. A debug
+  # build, not a check, so linking for the target is tested too. What compiles but panics on WASI
+  # (`std::process::id`) is caught by clippy's disallowed-methods (clippy.toml) in the job above.
+  wasi:
+    name: WebAssembly build (qsmxt, WASI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add wasm32-wasip1-threads
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasi
+
+      - name: Build
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+        run: cargo build --bin qsmxt --target wasm32-wasip1-threads --features qsm-core/simd
+
   # The derivatives of a run that makes every output QSMxT names have to pass the BIDS validator
   # with only the documented `.bidsignore` entries (#275). The fixture (an ignored test) writes
   # one derivatives dataset per case — a full multi-echo run, per-coil data, COSMOS, STI and an
