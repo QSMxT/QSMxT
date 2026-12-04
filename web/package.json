@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
-  "description": "QSMxT in the browser: the qsmxt CLI and TUI (WebAssembly) with files, viewers and results.",
+  "description": "QSMbly, QSMxT in the browser: the qsmxt CLI and TUI (WebAssembly) with files, viewers and results.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -6,7 +6,7 @@
          app until main.ts has set it up (body.ready); meanwhile a small logo. -->
     <style>
       :root { color-scheme: dark; }
-      html, body { margin: 0; background: #111318; color: #e6e8ec; font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+      html, body { margin: 0; background: #111318; color: #e6e8ec; font: 14px/1.45 "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif; }
       body:not(.ready) > :not(#boot) { visibility: hidden; }
       body.ready > #boot { display: none; }
       #boot { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
@@ -15,22 +15,24 @@
       @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
     </style>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>QSMxT</title>
-    <link rel="icon" href="brand/qsmxt.svg" type="image/svg+xml">
+    <title>QSMbly</title>
+    <link rel="icon" href="brand/qsmbly.svg" type="image/svg+xml">
     <link rel="manifest" href="qsmxt.webmanifest">
     <meta name="theme-color" content="#111318">
-    <link rel="apple-touch-icon" href="brand/qsmxt-192.png">
+    <link rel="apple-touch-icon" href="brand/qsmbly-192.png">
+    <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/jetbrains-mono-700.woff2" as="font" type="font/woff2" crossorigin>
     <!-- The page's stylesheets as links, so they load with the page rather than with its script. -->
     <link rel="stylesheet" href="./node_modules/@xterm/xterm/css/xterm.css">
     <link rel="stylesheet" href="./src/app/style.css">
     <link rel="stylesheet" href="./src/qsmxt/style.css">
+    <link rel="stylesheet" href="./src/qsmxt/splash.css">
   </head>
   <body class="qsmxt">
-    <div id="boot" aria-hidden="true"><img src="brand/qsmxt.svg" alt=""></div>
+    <div id="boot" aria-hidden="true"><img src="brand/qsmbly.svg" alt=""></div>
     <header>
-      <h1><img src="brand/qsmxt.svg" alt="" width="24" height="24"> QSMxT <span class="subtitle">in your browser</span></h1>
+      <h1><img src="brand/qsmbly.svg" alt="" width="24" height="24"> QSMbly <span class="subtitle">in your browser</span></h1>
       <span class="header-status">
         <button id="activity" class="activity" type="button" hidden aria-haspopup="dialog"></button>
         <progress id="progress" hidden></progress>

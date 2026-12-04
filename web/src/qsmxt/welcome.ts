@@ -103,11 +103,11 @@ export class Welcome {
 
     const hero = el("div", "welcome-hero");
     const logo = el("img");
-    logo.src = "brand/qsmxt.svg";
+    logo.src = "brand/qsmbly.svg";
     logo.alt = "";
     const heading = el("div");
-    heading.append(el("h2", "welcome-title", "Welcome to QSMxT"),
-      el("p", "welcome-intro", this.host.intro ?? "QSMxT runs entirely in your browser. Your files stay on your computer, kept in this browser until you clear them."));
+    heading.append(el("h2", "welcome-title", "Welcome to QSMbly"),
+      el("p", "welcome-intro", this.host.intro ?? "QSMbly runs QSMxT entirely in your browser. Your files stay on your computer, kept in this browser until you clear them."));
     hero.append(logo, heading);
 
     // Upload is one tile: the tile chooses files; a quiet link inside it chooses a folder.

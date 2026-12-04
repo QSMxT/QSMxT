@@ -6,7 +6,7 @@
 .mask-check { display: inline-flex; align-items: center; gap: 5px; color: var(--text); }
 .mask-preview select { width: auto; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 2px 4px; font: inherit; }
 .mask-preview button { padding: 3px 9px; font: inherit; }
-.mask-preview button.primary { border-color: #9d6bff; color: #e5d8ff; }
+.mask-preview button.primary { border-color: var(--brand); color: var(--brand-text); }
 .mask-run { max-width: 220px; }
 
 .mask-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
@@ -19,14 +19,14 @@
 
 /* What is being computed, over the viewer (or why it failed) */
 .mask-badge { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); display: inline-flex; align-items: center; gap: 8px; max-width: calc(100% - 24px);
-  padding: 6px 12px; border: 1px solid #6b4fb0; border-radius: 999px; background: rgb(26 22 40 / 0.92); color: #e5d8ff; font-size: 12.5px;
+  padding: 6px 12px; border: 1px solid var(--brand-line); border-radius: 999px; background: color-mix(in srgb, var(--brand-tint) 92%, transparent); color: var(--brand-text); font-size: 12.5px;
   box-shadow: 0 4px 16px rgb(0 0 0 / 0.35); pointer-events: none; }
 .mask-badge[hidden] { display: none; }
 .mask-badge-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mask-badge.error { border-color: var(--bad); background: rgb(48 20 22 / 0.94); color: #ffc9c9; border-radius: 8px; pointer-events: auto; }
 .mask-badge.error .mask-badge-text { white-space: normal; }
 .mask-badge.error .mask-spinner { display: none; }
-.mask-spinner { flex: none; width: 13px; height: 13px; border: 2px solid rgb(205 180 255 / 0.3); border-top-color: #cdb4ff; border-radius: 50%; animation: mask-spin 0.8s linear infinite; }
+.mask-spinner { flex: none; width: 13px; height: 13px; border: 2px solid color-mix(in srgb, var(--brand-pale) 30%, transparent); border-top-color: var(--brand-pale); border-radius: 50%; animation: mask-spin 0.8s linear infinite; }
 @keyframes mask-spin { to { transform: rotate(360deg); } }
 .mask-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 10px; background: #0d0f13; color: var(--muted); font-size: 13px; }
 .mask-placeholder[hidden] { display: none; }
@@ -43,7 +43,7 @@
 .mask-preview.updating .mask-stats::before { content: "updating…"; color: #f5c46b; font-style: italic; }
 
 @media (prefers-reduced-motion: reduce) {
-  .mask-spinner { animation: none; border-top-color: rgb(205 180 255 / 0.3); background: #cdb4ff; transform: scale(0.55); }
+  .mask-spinner { animation: none; border-top-color: color-mix(in srgb, var(--brand-pale) 30%, transparent); background: var(--brand-pale); transform: scale(0.55); }
   .mask-viewer, .mask-preview.updating .mask-stats, .mask-preview.updating .mask-charts { transition: none; }
 }
 .mask-status { padding: 3px 10px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); }

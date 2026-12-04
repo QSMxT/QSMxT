@@ -103,8 +103,8 @@ export function createStorage(page: Page) {
     const restored = await storeOpened;
     const note = $("#store-note");
     if (store.unavailable === "other-tab") {
-      note.textContent = "QSMxT is open in another tab, which keeps the stored files: files here are kept in this tab's memory only.";
-      toast("QSMxT is open in another tab: this one works in memory only, and keeps nothing after it closes.", "info");
+      note.textContent = "QSMbly is open in another tab, which keeps the stored files: files here are kept in this tab's memory only.";
+      toast("QSMbly is open in another tab: this one works in memory only, and keeps nothing after it closes.", "info");
       return;
     }
     if (store.unavailable === "skipped") {

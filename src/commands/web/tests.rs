@@ -98,7 +98,7 @@ async fn the_token_page_takes_the_token() {
     let page = send(&s, request(Method::GET, "/", None, "")).await;
     assert_eq!(page.status(), StatusCode::FORBIDDEN);
     let html = text(page).await;
-    assert!(html.contains("This QSMxT web needs its access token") && html.contains("Paste the access token") && !html.contains("id=pw"), "{html}");
+    assert!(html.contains("QSMbly needs this server's access token") && html.contains("Paste the access token") && !html.contains("id=pw"), "{html}");
     let give = |t: &str| request(Method::POST, "/api/token", None, &json!({ "token": t }).to_string());
     let wrong = send(&s, give("not-the-token-at-all")).await;
     assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);

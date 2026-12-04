@@ -31,7 +31,7 @@ export function tokens(): Tokens {
     border: v("--line", "#2c313b"),
     text: v("--text", "#e6e8ec"),
     muted: v("--muted", "#9aa1ad"),
-    accent: "#9d6bff",
+    accent: v("--brand", "#3b82f6"),
     success: v("--ok", "#4cc38a"),
     warning: "#f5c46b",
     danger: v("--bad", "#ff6b6b"),

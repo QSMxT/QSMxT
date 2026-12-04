@@ -1,0 +1,71 @@
+/* QSMbly's splash (splash.ts), after qsmbly's own landing page (css/landing.css), in the page's
+   tokens. Only the in-browser page shows it. */
+.splash {
+  position: fixed; inset: 0; z-index: 1500; display: flex; overflow: hidden; color: var(--text);
+  background:
+    radial-gradient(1200px 600px at 15% -10%, rgb(var(--brand-rgb) / 0.18), transparent 60%),
+    radial-gradient(1000px 500px at 100% 0%, rgb(var(--brand-rgb) / 0.10), transparent 55%),
+    var(--bg);
+}
+.splash[hidden] { display: none; }
+.splash-scroll { width: 100%; height: 100%; overflow-y: auto; scrollbar-width: thin; }
+.splash-inner { max-width: 1080px; margin: 0 auto; padding: 24px 32px 48px; }
+.splash a { color: var(--brand-light); }
+
+.splash-nav { position: sticky; top: 0; z-index: 2; background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(140%) blur(10px); border-bottom: 1px solid var(--line); }
+.splash-nav-inner { max-width: 1080px; height: 56px; margin: 0 auto; padding: 0 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.splash-brand { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.splash-brand img { border-radius: 6px; }
+.splash-nav-links { display: flex; align-items: center; gap: 4px; }
+.splash .splash-nav-links a { padding: 6px 11px; border-radius: 8px; color: var(--muted); font-size: 14.5px; font-weight: 500; text-decoration: none; }
+.splash .splash-nav-links a:hover { color: var(--text); background: rgb(255 255 255 / 0.06); }
+.splash .splash-nav-links a.splash-nav-launch { color: var(--brand-light); font-weight: 600; }
+.splash .splash-nav-links a.splash-nav-launch:hover { background: rgb(var(--brand-rgb) / 0.25); }
+
+.splash-hero { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; align-items: center; padding: 48px 0; }
+@media (min-width: 900px) { .splash-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; } }
+.splash-art svg { display: block; width: 100%; height: auto; }
+.splash-title {
+  margin: 0 0 16px; font-size: clamp(2.3rem, 6vw, 3.7rem); line-height: 1.04; font-weight: 700; letter-spacing: -0.025em;
+  background: linear-gradient(100deg, var(--brand-light), var(--brand-strong)); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
+}
+.splash-tagline { max-width: 640px; margin: 0 0 8px; font-size: 19px; font-weight: 500; }
+.splash-sub { max-width: 620px; margin: 0 0 32px; color: var(--muted); font-size: 16px; line-height: 1.6; }
+.splash-cta { display: flex; flex-wrap: wrap; gap: 16px; }
+.splash-primary, .splash-ghost {
+  display: inline-flex; align-items: center; gap: 8px; padding: 13px 26px; border: 1px solid transparent; border-radius: 8px;
+  font: inherit; font-size: 16px; font-weight: 600; cursor: pointer; transition: transform 0.15s, box-shadow 0.15s, background 0.15s, border-color 0.15s;
+}
+.splash-primary { color: #fff; background: linear-gradient(100deg, var(--brand), var(--brand-strong)); box-shadow: 0 4px 12px rgb(0 0 0 / 0.25), 0 0 24px rgb(var(--brand-rgb) / 0.35); }
+.splash-primary:hover { transform: translateY(-1px); box-shadow: 0 8px 24px rgb(0 0 0 / 0.3), 0 0 32px rgb(var(--brand-rgb) / 0.5); }
+.splash-ghost { color: var(--text); background: var(--panel); border-color: var(--line); }
+.splash-ghost:hover { background: var(--raised); border-color: var(--brand); }
+.splash button:focus-visible, .splash a:focus-visible { outline: 2px solid var(--brand-light); outline-offset: 2px; }
+
+.splash-section { margin-top: 48px; }
+.splash-section h2 { margin: 0 0 32px; font-size: 24px; font-weight: 600; text-align: center; }
+.splash-features { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+.splash-card { padding: 24px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); transition: transform 0.15s, border-color 0.15s; }
+.splash-card:hover { transform: translateY(-2px); border-color: var(--brand-line); }
+.splash-card-icon { display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; margin-bottom: 16px; border-radius: 8px; background: rgb(var(--brand-rgb) / 0.12); color: var(--brand-light); }
+.splash-card h3 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.splash-card p { margin: 0; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+
+.splash-sibling { margin-top: 48px; padding: 32px; border: 1px solid var(--line); border-radius: 12px; text-align: center; background: linear-gradient(120deg, rgb(var(--brand-rgb) / 0.08), rgb(var(--brand-rgb) / 0.04)), var(--panel); }
+.splash-sibling p { max-width: 680px; margin: 0 auto 16px; color: var(--muted); line-height: 1.6; }
+.splash-sibling a { text-decoration: none; font-weight: 500; }
+.splash-sibling a:hover { text-decoration: underline; }
+.splash-sibling code { font: 13px var(--mono); }
+
+.splash-footer { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13.5px; }
+.splash .splash-footer a { color: var(--muted); text-decoration: none; }
+.splash .splash-footer a:hover { color: var(--text); }
+
+@media (max-width: 640px) {
+  .splash-inner, .splash-nav-inner { padding-left: 16px; padding-right: 16px; }
+  .splash .splash-nav-links a:not(.splash-nav-launch) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .splash-primary, .splash-ghost, .splash-card { transition: none; } .splash-primary:hover, .splash-card:hover { transform: none; } }
+
+/* The header's logo brings the splash back (the in-browser page only). */
+body.has-splash header h1 { cursor: pointer; }

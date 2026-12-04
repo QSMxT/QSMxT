@@ -25,6 +25,7 @@ import { runMenu, type PipelinesHost } from "./pipelines.ts";
 import { PipelinesPanel } from "./pipelinespanel.ts";
 import { Recogniser } from "./recognise.ts";
 import { Shell } from "./shell.ts";
+import { Splash } from "./splash.ts";
 import type { TuiMessage } from "./tuilink.ts";
 import { Vfs, VfsError } from "./vfs.ts";
 import { Welcome, welcomeOnStart } from "./welcome.ts";
@@ -320,6 +321,19 @@ const title = createTitle(page);
 
 // For automated tests: the file system and the shell.
 Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => views.lastResults?.deref(), store: storage.store, vfs, shell, terminal, openFile: files.openFile, dock, openPanel, designMask: mask.designMask, maskPreview: () => mask.preview, VfsError, recogniser, guide, command: commands.command, quiet: checks.quiet, run: () => runs.lastRun && liveState(runs.lastRun.run), app, backend, jobs, tui: tui.tui, tuiState: () => tui.state, sendTui: tui.sendTui, showWelcome, explorer: files.explorer, buildBids: views.openBidsBuilder, bidsWizard: () => views.bidsWizard, linked: storage.linked, exportSettings: tui.exportSettings, importSettingsFile: tui.importSettingsFile, native: nativeLink } });
+
+// QSMbly's splash (splash.ts): the front door of the in-browser page only, never with `qsmxt web`
+// (no native back end answered api/hello, or ?backend=wasm). The header's logo brings it back.
+if (!nativeLink) {
+  const splash = new Splash({ example: () => $<HTMLButtonElement>("#example").click() });
+  document.body.classList.add("has-splash");
+  const logo = $("header h1");
+  logo.title = "QSMbly: back to the start page";
+  logo.tabIndex = 0;
+  logo.setAttribute("role", "button");
+  logo.addEventListener("click", () => splash.show());
+  logo.addEventListener("keydown", (e) => { if (e.key === "Enter") splash.show(); });
+}
 
 // Set up: the app shows (qsmxt.html hides it until now, so no unstyled frame is painted).
 document.body.classList.add("ready");

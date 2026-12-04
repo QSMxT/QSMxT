@@ -140,16 +140,16 @@ fn signed_in(s: &Server, req: &Request) -> bool {
     sessions.contains_key(&session)
 }
 
-/// The page a browser gets before it may see QSMxT: the access token (`token`) when it has none,
+/// The page a browser gets before it may see the page (QSMbly): the access token (`token`) when it has none,
 /// and the password (`password`) when the server has one, in one form. Self-contained: nothing
 /// else is served before it.
 fn gate_page(status: StatusCode, token: bool, password: bool) -> Response {
-    let logo = include_str!("../../../web/public/brand/qsmxt.svg");
+    let logo = include_str!("../../../web/public/brand/qsmbly.svg");
     let (heading, explain) = if token {
-        ("This QSMxT web needs its access token",
+        ("QSMbly needs this server's access token",
          "It is in the address <code>qsmxt web</code> printed when it started (after <code>?token=</code>), or in the file given to its <code>--token-file</code>.")
     } else {
-        ("Sign in to this QSMxT web", "This server also asks for its password.")
+        ("Sign in to QSMbly", "This server also asks for its password.")
     };
     let token_field = if token { r#"<label>Paste the access token<input id=tk autocomplete=off spellcheck=false autofocus required></label>"# } else { "" };
     let password_field = if password {
@@ -157,14 +157,14 @@ fn gate_page(status: StatusCode, token: bool, password: bool) -> Response {
     } else {
         String::new()
     };
-    let html = format!(r#"<!doctype html><html lang=en><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QSMxT · sign in</title>
+    let html = format!(r#"<!doctype html><html lang=en><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>QSMbly · sign in</title>
 <style>:root{{color-scheme:dark}}body{{margin:0;display:grid;place-items:center;min-height:100vh;background:#111318;color:#e6e8ec;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}}
 form{{display:grid;gap:12px;padding:24px;margin:16px;border:1px solid #2c313b;border-radius:12px;background:#1a1d24;width:min(420px,100%);box-sizing:border-box}}
 .brand{{display:flex;align-items:center;gap:8px;font-weight:600}}.brand svg{{width:24px;height:24px}}h1{{margin:0;font-size:17px}}p{{margin:0;color:#9aa1ad}}
 code{{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#e6e8ec}}label{{display:grid;gap:4px;color:#9aa1ad}}
-input,button{{padding:8px 10px;border-radius:6px;border:1px solid #2c313b;background:#111318;color:#e6e8ec;font:inherit}}input:focus{{outline:none;border-color:#5aa9ff}}
-button{{background:#242833;cursor:pointer}}button:hover{{border-color:#5aa9ff}}#m{{color:#ff6b6b;min-height:1.2em}}</style>
-<form id=f><div class=brand>{logo} QSMxT</div><h1>{heading}</h1><p>{explain}</p>{token_field}{password_field}<button>Sign in</button><p id=m role=status></p></form>
+input,button{{padding:8px 10px;border-radius:6px;border:1px solid #2c313b;background:#111318;color:#e6e8ec;font:inherit}}input:focus{{outline:none;border-color:#3b82f6}}
+button{{background:#3b82f6;border-color:#3b82f6;color:#fff;font-weight:600;cursor:pointer}}button:hover{{background:#2563eb}}#m{{color:#ff6b6b;min-height:1.2em}}</style>
+<form id=f><div class=brand>{logo} QSMbly</div><h1>{heading}</h1><p>{explain}</p>{token_field}{password_field}<button>Sign in</button><p id=m role=status></p></form>
 <script>
 const post=(u,b)=>fetch(u,{{method:"POST",headers:{{"content-type":"application/json"}},body:JSON.stringify(b)}});
 f.onsubmit=async(e)=>{{e.preventDefault();m.textContent="";

@@ -104,10 +104,10 @@ export function createDelete(page: Page) {
       what = `the QSMxT results in ${name} (${size})`;
     }
     const message = linkedName
-      ? `Remove ${what} from QSMxT? The folder on this computer is not touched; link it again to work in it.`
+      ? `Remove ${what} from QSMbly? The folder on this computer is not touched; link it again to work in it.`
       : backend.host ? `Delete ${what} from ${path.replace(/^\/data/, backend.root)} on ${backend.host}? This can't be undone.`
       : `Delete ${what}? This removes it from this browser's storage.${inLinked ? ` The files in ${inLinked} on this computer stay.` : ""}`;
-    if (!await ask(message, { confirm: linkedName ? "Remove from QSMxT" : "Delete", danger: true })) return;
+    if (!await ask(message, { confirm: linkedName ? "Remove from QSMbly" : "Delete", danger: true })) return;
     if (linkedName) await page.storage.linked.unlink(linkedName);
     for (const id of dock.ids()) {
       const rest = id.replace(/^(results|run|grid|dataset):/, "");

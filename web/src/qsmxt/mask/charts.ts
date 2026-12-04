@@ -5,7 +5,7 @@
  */
 import type { Histogram } from "./server.ts";
 
-const COLORS = { bar: "#5b6b86", line: "#ff6b6b", otsu: "#f5c46b", axis: "#9aa1ad", fill: "#9d6bff", compare: "#4fd1e8" };
+const COLORS = { bar: "#5b6b86", line: "#ff6b6b", otsu: "#f5c46b", axis: "#9aa1ad", fill: "#3b82f6", compare: "#4fd1e8" };
 
 function setup(canvas: HTMLCanvasElement): CanvasRenderingContext2D {
   const ratio = window.devicePixelRatio || 1;

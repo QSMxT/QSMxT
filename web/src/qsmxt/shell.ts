@@ -129,7 +129,7 @@ export class Shell {
   }
 
   private prompt(): string {
-    return `${BOLD}\x1b[38;5;141mqsmxt${RESET}:${BOLD}\x1b[38;5;75m${this.cwd}${RESET}$ `;
+    return `${BOLD}\x1b[38;5;69mqsmxt${RESET}:${BOLD}\x1b[38;5;75m${this.cwd}${RESET}$ `;
   }
 
   private promptWidth(): number {
@@ -402,7 +402,7 @@ export class Shell {
   }
 
   private help(): void {
-    this.print(`${BOLD}QSMxT in your browser${RESET}: the qsmxt command line and TUI, compiled to WebAssembly.
+    this.print(`${BOLD}QSMbly${RESET}: QSMxT in your browser, its qsmxt command line and TUI compiled to WebAssembly.
 Files are at /data (the panel on the left), kept in this browser until you clear them there
 (Clear stored files); download results you want to keep elsewhere.
 

@@ -402,6 +402,6 @@ export class AnalysisPanel {
 
 /** The chart with its styles inline (a saved file has no page stylesheet). */
 function styled(text: string): string {
-  const css = "<style>text{font:11px sans-serif;fill:#c3c8d1}.axis{fill:#8b93a1}.bar{fill:#6b56a8}.sd{stroke:#cdb4ff;stroke-width:1.5}.zero{stroke:#555}.track{stroke:#2a303c}.median{stroke:#cdb4ff;stroke-width:2}.dot{fill:#9d6bff}.dot.out{fill:#ff6b6b}</style>";
+  const css = "<style>text{font:11px sans-serif;fill:#c3c8d1}.axis{fill:#8b93a1}.bar{fill:#285092}.sd{stroke:#93c5fd;stroke-width:1.5}.zero{stroke:#555}.track{stroke:#2a303c}.median{stroke:#93c5fd;stroke-width:2}.dot{fill:#3b82f6}.dot.out{fill:#ff6b6b}</style>";
   return text.replace(/(<svg[^>]*>)/, `$1${css}`);
 }

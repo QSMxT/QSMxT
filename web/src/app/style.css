@@ -6,12 +6,30 @@
   --line: #2c313b;
   --text: #e6e8ec;
   --muted: #9aa1ad;
-  --accent: #5aa9ff;
+  /* The QSMbly accent, qsmbly's own blue (its css/modern-styles.css --color-primary #3b82f6 and
+     --color-primary-hover #2563eb; its logo's gradient runs #60a5fa to #2563eb). The rest of the
+     ladder is that blue at a strength over the page's background: use these, never a hex. */
+  --brand: #3b82f6;
+  --brand-rgb: 59 130 246;
+  --brand-strong: #2563eb;
+  --brand-light: #60a5fa;
+  --brand-pale: #93c5fd;
+  --brand-text: #dbeafe;
+  --brand-line: color-mix(in srgb, var(--brand) 55%, var(--bg));
+  --brand-fill: color-mix(in srgb, var(--brand) 20%, var(--bg));
+  --brand-fill-hover: color-mix(in srgb, var(--brand) 30%, var(--bg));
+  --brand-tint: color-mix(in srgb, var(--brand) 11%, var(--bg));
+  --brand-wash: color-mix(in srgb, var(--brand) 6%, var(--bg));
+  --accent: var(--brand-light);
   --ok: #4cc38a;
   --bad: #ff6b6b;
   --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* qsmbly's typeface: Inter (variable, latin; public/fonts/Inter-OFL.txt), self-hosted. */
+  --font-ui: "Inter Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
+  font: 14px/1.45 var(--font-ui);
 }
+
+@font-face { font-family: "Inter Variable"; font-style: normal; font-weight: 100 900; font-display: swap; src: url("/fonts/inter-latin-var.woff2") format("woff2-variations"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
 
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }

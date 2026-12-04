@@ -18,9 +18,9 @@ export function seconds(s: number): string {
 /** The graph's colours in the page's (its own stylesheet is for a white page). */
 const GRAPH_THEME = `
 :host { display: block; }
-svg { max-width: 100%; height: auto; font-family: system-ui, sans-serif; }
+svg { max-width: 100%; height: auto; font-family: var(--font-ui, system-ui), sans-serif; }
 .bg { fill: transparent; }
-.g-group rect { fill: rgb(157 107 255 / 0.06); stroke: #2c313b; }
+.g-group rect { fill: rgb(var(--brand-rgb) / 0.06); stroke: #2c313b; }
 .g-group text { fill: #8a92a0; }
 .g-edge path { stroke: #6b7385; }
 #g-arrow path { fill: #6b7385; }
@@ -29,9 +29,9 @@ svg { max-width: 100%; height: auto; font-family: system-ui, sans-serif; }
 .g-node rect.box { fill: #1a1d24; stroke: #4a5160; }
 .g-node text.title, .g-node text.algorithm { fill: #e6e8ec; }
 .g-node text.when { fill: #8a92a0; }
-.g-node text.run { fill: #b79cff; }
-.g-node .model rect { fill: rgb(157 107 255 / 0.12); stroke: #9d6bff; }
-.g-node .model text { fill: #cdb4ff; }
+.g-node text.run { fill: var(--brand-light); }
+.g-node .model rect { fill: rgb(var(--brand-rgb) / 0.12); stroke: var(--brand); }
+.g-node .model text { fill: var(--brand-pale); }
 `;
 
 /** The pipeline graph QSMxT wrote for `run` (its own, as it ran), else the dataset's. */

@@ -34,7 +34,7 @@ export function createStartup(page: Page) {
       // the page itself is still the old one until reloaded.
       if (navigator.serviceWorker.controller) {
         navigator.serviceWorker.addEventListener("controllerchange", () => {
-          toast("QSMxT was updated.", "info", { label: "Reload", run: () => location.reload() });
+          toast("QSMbly was updated.", "info", { label: "Reload", run: () => location.reload() });
         }, { once: true });
       }
       // Isolated already (the server's headers, or a worker): the app's worker for next time.
@@ -80,7 +80,7 @@ export function createStartup(page: Page) {
 
   async function start(): Promise<void> {
     if (page.nativeLink) return startNative(page.nativeLink);
-    page.terminal.writeln("\x1b[1;38;5;141mQSMxT\x1b[0m in your browser \x1b[2m(qsmxt compiled to WebAssembly)\x1b[0m");
+    page.terminal.writeln("\x1b[1;38;5;69mQSMbly\x1b[0m: QSMxT in your browser \x1b[2m(qsmxt compiled to WebAssembly)\x1b[0m");
     if (!await isolate()) {
       moduleSettled(undefined);
       page.status.setStatus("This browser cannot run QSMxT here", "failed");
@@ -126,7 +126,7 @@ export function createStartup(page: Page) {
     const h = link.hello;
     setRealRoot(h.root);
     const where = `${h.host} · native`;
-    page.terminal.writeln(`\x1b[1;38;5;141mQSMxT\x1b[0m on ${h.host} \x1b[2m(native, ${h.cpus} CPUs${h.memory_bytes ? `, ${gb(h.memory_bytes)}` : ""}; /data is ${h.root})\x1b[0m`);
+    page.terminal.writeln(`\x1b[1;38;5;69mQSMbly\x1b[0m: QSMxT on ${h.host} \x1b[2m(native, ${h.cpus} CPUs${h.memory_bytes ? `, ${gb(h.memory_bytes)}` : ""}; /data is ${h.root})\x1b[0m`);
     page.status.setStatus("Connecting…", "busy");
     link.onState = (up) => {
       if (up) page.status.setStatus(where, "native");

@@ -4,13 +4,14 @@
     <meta charset="utf-8">
     <!-- The first paint already looks like the page: its dark colours and font, and nothing of the
          app until main.ts has set it up (body.ready); meanwhile a small logo. -->
-    <style>:root{color-scheme:dark}html,body{color:#e6e8ec;background:#111318;margin:0;font:14px/1.45 system-ui,-apple-system,Segoe UI,sans-serif}body:not(.ready)>:not(#boot){visibility:hidden}body.ready>#boot{display:none}#boot{pointer-events:none;place-items:center;display:grid;position:fixed;inset:0}#boot img{opacity:.85;width:44px;height:44px;animation:1.4s ease-in-out infinite boot-pulse}@keyframes boot-pulse{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){#boot img{animation:none}}</style>
+    <style>:root{color-scheme:dark}html,body{color:#e6e8ec;background:#111318;margin:0;font:14px/1.45 Inter Variable,system-ui,-apple-system,Segoe UI,sans-serif}body:not(.ready)>:not(#boot){visibility:hidden}body.ready>#boot{display:none}#boot{pointer-events:none;place-items:center;display:grid;position:fixed;inset:0}#boot img{opacity:.85;width:44px;height:44px;animation:1.4s ease-in-out infinite boot-pulse}@keyframes boot-pulse{50%{opacity:.45}}@media (prefers-reduced-motion:reduce){#boot img{animation:none}}</style>
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>QSMxT</title>
-    <link rel="icon" href="brand/qsmxt.svg" type="image/svg+xml">
+    <title>QSMbly</title>
+    <link rel="icon" href="brand/qsmbly.svg" type="image/svg+xml">
     <link rel="manifest" href="qsmxt.webmanifest">
     <meta name="theme-color" content="#111318">
-    <link rel="apple-touch-icon" href="brand/qsmxt-192.png">
+    <link rel="apple-touch-icon" href="brand/qsmbly-192.png">
+    <link rel="preload" href="fonts/inter-latin-var.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/jetbrains-mono-400.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="fonts/jetbrains-mono-700.woff2" as="font" type="font/woff2" crossorigin>
     <!-- The page's stylesheets as links, so they load with the page rather than with its script. -->
@@ -22,9 +23,9 @@
     <link rel="stylesheet" crossorigin href="./assets/index.css">
   </head>
   <body class="qsmxt">
-    <div id="boot" aria-hidden="true"><img src="brand/qsmxt.svg" alt=""></div>
+    <div id="boot" aria-hidden="true"><img src="brand/qsmbly.svg" alt=""></div>
     <header>
-      <h1><img src="brand/qsmxt.svg" alt="" width="24" height="24"> QSMxT <span class="subtitle">in your browser</span></h1>
+      <h1><img src="brand/qsmbly.svg" alt="" width="24" height="24"> QSMbly <span class="subtitle">in your browser</span></h1>
       <span class="header-status">
         <button id="activity" class="activity" type="button" hidden aria-haspopup="dialog"></button>
         <progress id="progress" hidden></progress>
