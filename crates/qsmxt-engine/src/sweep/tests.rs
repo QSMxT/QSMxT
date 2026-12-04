@@ -158,3 +158,27 @@ fn a_sweep_written_as_a_file_reads_back_the_same() {
     let text = spec.to_toml();
     assert_eq!(SweepSpec::parse(&text).unwrap(), spec, "{text}");
 }
+
+/// Every built-in pipeline, named in a sweep by its id or its display name, expands to that
+/// pipeline (or, for one this build cannot run, says why), never to an unknown name.
+#[test]
+fn every_built_in_pipeline_expands_by_its_id_or_its_display_name() {
+    for p in crate::pipelines::pipelines() {
+        for name in [p.id, p.name] {
+            let spec = SweepSpec {
+                name: "s".into(), max_variants: MAX_VARIANTS,
+                variants: vec![ExplicitVariant { pipeline: Some(name.into()), ..Default::default() }],
+                ..Default::default()
+            };
+            let e = expand(&spec, &PipelineConfig::default(), &builtin_only);
+            match crate::pipelines::unavailable(&PipelineConfig::default(), p.id) {
+                Some(why) => assert!(e.problems.iter().any(|x| x.contains(why)), "{name}: {:?}", e.problems),
+                None => {
+                    assert!(e.problems.is_empty(), "{name}: {:?}", e.problems);
+                    let want = (p.id != crate::pipelines::QSMXT_DEFAULTS).then(|| p.id.to_string());
+                    assert_eq!(e.variants[0].config.reference_pipeline, want, "{name}");
+                }
+            }
+        }
+    }
+}

@@ -1,7 +1,7 @@
 //! The step store shared by a dataset's named variants ([`crate::variants`]):
 //! `derivatives/qsmxt-variants/steps/<run>/<step>/<key16>/`, one folder per step and chained key
-//! ([`qsmxt_engine::cache::chained_key`]), holding the step's outputs, `key.json` (the full key and
-//! what each file is) and a `done` marker written last.
+//! ([`qsmxt_engine::cache::chained_key`]), holding the step's outputs, `key.json` (the full key,
+//! what each file is and the step's provenance record) and a `done` marker written last.
 //!
 //! A variant's run writes each step's outputs into the step's folder and keeps its published maps
 //! as hard links to them in its own `anat/` (a copy where the file system cannot link); sidecars
@@ -10,6 +10,11 @@
 //! computed its folder is locked (`<key16>.lock`), so a variant reaching it at the same time waits
 //! for it. Nothing in the store is ever rewritten: the return to the acquired grid writes its own
 //! files, in its own folder.
+//!
+//! A variant's state file records each step's folder beside its outputs (`store`), and its
+//! `provenance.json` names both the files in the store and the maps published from them, so its
+//! BIDS-Prov records and sidecars say which step made each published map, whether the variant
+//! computed the step or reused it.
 //!
 //! `qsmxt variants gc` (and `rm`) remove the folders no variant's state file refers to.
 
@@ -27,15 +32,19 @@ const DONE: &str = "done";
 /// A step folder's record of itself.
 const KEY: &str = "key.json";
 
-/// A step found done in the store: its files (and `key.json`, which keeps the folder referenced),
-/// what it decided and what it kept beside its files, for the variant's state file.
+/// A step found done in the store: its folder, its files, what it decided, what it kept beside its
+/// files and its provenance record, for the variant's state file and `provenance.json`.
 #[derive(Debug)]
 pub(crate) struct Reused {
+    pub(crate) dir: PathBuf,
     pub(crate) files: Vec<PathBuf>,
     /// Each output and where it is.
     pub(crate) items: Vec<(Item, PathBuf)>,
     pub(crate) decisions: Vec<qsmxt_engine::record::Decision>,
     pub(crate) metadata: Option<serde_json::Value>,
+    /// The `provenance.json` of the run that computed it, naming only the files in the store;
+    /// `None` for a folder written before it was kept.
+    pub(crate) provenance: Option<serde_json::Value>,
 }
 
 /// The step store of one run of one variant.
@@ -84,7 +93,7 @@ impl StepStore {
 
     /// Whether `step` is in the store under `key`: its folder is done and its `key.json` holds this
     /// very key (the folder's name is only a hash of it). When it is, what it wrote is located
-    /// and returned (the files, then `key.json`, which keeps the folder referenced). When it is
+    /// and returned. When it is
     /// not, the folder is taken for computing it: locked (waiting for a variant computing it
     /// now, which may finish it), emptied of anything a crashed run left, and made current.
     pub(crate) fn cached(&mut self, step: &str, key: &str) -> Option<Reused> {
@@ -133,29 +142,40 @@ impl StepStore {
         for (item, path) in &items {
             self.located.insert(item.key(), path.clone());
         }
-        files.push(dir.join(KEY));
         let decisions = serde_json::from_value(record["decisions"].clone()).unwrap_or_default();
         let metadata = Some(record["metadata"].clone()).filter(|m| !m.is_null());
-        Some(Reused { files, items, decisions, metadata })
+        let provenance = Some(record["provenance"].clone()).filter(|p| p.is_object());
+        Some(Reused { dir: dir.to_path_buf(), files, items, decisions, metadata, provenance })
     }
 
     /// The step being computed is complete under `key`, having written `outputs`: its `key.json`
-    /// and its `done` marker, then the lock goes. Returns `key.json`, recorded with the step's
-    /// outputs so the folder stays referenced.
+    /// and its `done` marker, then the lock goes. `provenance` is the step's `provenance.json`;
+    /// the store keeps it naming only the files in the folder, for the variants that reuse it.
+    /// Returns the folder, which the variant's state file records.
     pub(crate) fn complete(
         &mut self, step: &str, key: &str, outputs: &[(Item, PathBuf)], decisions: &[qsmxt_engine::record::Decision],
-        metadata: Option<&serde_json::Value>,
+        metadata: Option<&serde_json::Value>, provenance: Option<serde_json::Value>,
     ) -> crate::Result<Option<PathBuf>> {
         let Some(dir) = self.current.take() else { return Ok(None) };
+        let in_dir = |p: &Path| p.parent() == Some(dir.as_path());
         let files: Vec<serde_json::Value> = outputs.iter()
-            .filter(|(_, p)| p.parent() == Some(dir.as_path()))
+            .filter(|(_, p)| in_dir(p))
             .filter_map(|(i, p)| Some(serde_json::json!([i.key(), p.file_name()?.to_string_lossy()])))
             .collect();
-        let record = serde_json::json!({ "step": step, "key": key, "outputs": files, "decisions": decisions, "metadata": metadata });
+        let provenance = provenance.map(|mut prov| {
+            if let Some(outs) = prov["outputs"].as_array_mut() {
+                outs.retain(|o| o.as_str().is_some_and(|o| in_dir(Path::new(o))));
+            }
+            prov
+        });
+        let record = serde_json::json!({
+            "step": step, "key": key, "outputs": files, "decisions": decisions, "metadata": metadata,
+            "provenance": provenance,
+        });
         fs_err::write(dir.join(KEY), serde_json::to_string_pretty(&record).unwrap_or_default())?;
         fs_err::write(dir.join(DONE), "")?;
         self.release();
-        Ok(Some(dir.join(KEY)))
+        Ok(Some(dir))
     }
 
     /// Let go of the folder being computed (the step finished, or the run ended).
@@ -217,11 +237,15 @@ mod tests {
         assert!(s.cached("invert", "k1").is_none());
         let out = s.write_path(&Item::Chi, "chi.nii".as_ref()).unwrap();
         fs_err::write(&out, "x").unwrap();
-        s.complete("invert", "k1", &[(Item::Chi, out.clone())], &[], None).unwrap();
+        let prov = serde_json::json!({ "step": "invert", "outputs": [out.display().to_string(), "/v/anat/chi.nii"] });
+        let folder = s.complete("invert", "k1", &[(Item::Chi, out.clone())], &[], None, Some(prov)).unwrap();
+        assert_eq!(folder.as_deref(), out.parent());
 
         let mut other = store(dir.path());
         let found = other.cached("invert", "k1").expect("reused");
-        assert_eq!(found.files[0], out);
+        assert_eq!(found.files, vec![out.clone()], "the step's data only, not the store's own files");
+        assert_eq!(found.provenance.unwrap()["outputs"], serde_json::json!([out.display().to_string()]),
+                   "the provenance kept names the store's files, not one variant's published maps");
         assert_eq!(other.located(&Item::Chi), Some(&out));
         assert!(other.cached("invert", "k2").is_none(), "another key is another folder");
         other.release();

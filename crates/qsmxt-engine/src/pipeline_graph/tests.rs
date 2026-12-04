@@ -59,12 +59,24 @@ fn assert_consistent(g: &PipelineGraph) {
 
 // A table of configurations: the steps, their branches and their arrows, one test per group.
 
+/// The defaults, with the combined magnitude published.
+fn magnitude_published() -> PipelineConfig {
+    let mut config = PipelineConfig::default();
+    config.pipeline.do_magnitude = true;
+    config
+}
+
 #[test]
 fn the_default_graph() {
-    // The defaults: one box per step that does something.
+    // The defaults: one box per step that does something. Nothing reads or publishes the combined
+    // magnitude, so it has no box.
     let g = graph(&PipelineConfig::default(), &facts());
     // The defaults keep the acquired grid whatever the header says: nothing resamples, and nothing
     // returns to the acquired grid.
+    assert_eq!(ids(&g), ["load", "scale_phase", "inhomog", "mask", "unwrap", "bgremove", "invert", "reference"]);
+    assert_consistent(&g);
+    // With the magnitude published, the same steps and the combined magnitude after the correction.
+    let g = graph(&magnitude_published(), &facts());
     assert_eq!(ids(&g), ["load", "scale_phase", "inhomog", "magnitude", "mask", "unwrap", "bgremove", "invert",
                          "reference"]);
     assert!(!g.two_pass && g.nodes.iter().all(|n| n.branch.is_none() && n.enabled_by.is_none()));
@@ -114,7 +126,7 @@ fn two_pass_graphs() {
     // Two-pass with TGV: the passes are a mask and a TGV each.
     config.inversion.algorithm = QsmAlgorithm::Tgv;
     let g = graph(&config, &facts());
-    assert_eq!(ids(&g)[5..], ["unwrap", "tgv", "mask-reliable", "tgv-reliable", "twopass", "reference-singlepass",
+    assert_eq!(ids(&g)[4..], ["unwrap", "tgv", "mask-reliable", "tgv-reliable", "twopass", "reference-singlepass",
                               "reference"]);
     assert!(g.has_edge("unwrap", "tgv") && g.has_edge("unwrap", "tgv-reliable"));
     assert_consistent(&g);
@@ -160,6 +172,51 @@ fn the_chi_separation_graph() {
     assert_eq!(g.node("chi_separation").unwrap().algorithm_label.as_deref(), Some("χ-separation"));
     assert!(g.node("r2_r2prime").unwrap().writes.contains(&item_key(&Item::R2primeCoverage)));
     assert_consistent(&g);
+}
+
+/// A required input this scan cannot give is drawn, as missing, with the requirements check's
+/// reason: χ-sep MEDI with R2′ measured from a MESE the scan lacks. An optional one is left out.
+#[test]
+fn a_required_input_the_scan_cannot_give_is_drawn_missing() {
+    let mut config = PipelineConfig::default();
+    config.pipeline.do_r2primemap = true;
+    config.pipeline.do_chi_separation = true;
+    config.separation.algorithm = SeparationAlgorithm::ChiSepMedi;
+    config.separation.r2prime_strategy = crate::enums::R2PrimeStrategy::Mese;
+    let f = facts();
+    assert!(f.mese_echo_times.is_none());
+    let g = graph(&config, &f);
+    let r2prime = item_key(&Item::R2prime);
+    let e = g.edges.iter().find(|e| e.from == "r2_r2prime" && e.to == "chi_separation").expect("the R2′ arrow");
+    assert_eq!((&e.items, &e.missing), (&vec![r2prime.clone()], &vec![r2prime.clone()]));
+    let n = g.node("r2_r2prime").unwrap();
+    assert!(!n.writes.contains(&r2prime) && !n.publishes.contains(&r2prime), "{n:?}");
+    let m = n.missing.iter().find(|m| m.item == r2prime).expect("R2′ missing");
+    assert_eq!(Some(m.reason.clone()), crate::requirements::r2prime_problem(&f, &config));
+    // R2 itself is required by nothing here (R2′ stands in for it), so it is not drawn missing.
+    assert!(n.missing.iter().all(|m| m.item != item_key(&Item::R2)), "{:?}", n.missing);
+    let l = g.layout();
+    assert!(l.nodes.iter().any(|n| n.id == "r2_r2prime" && n.missing));
+    assert!(l.edges.iter().any(|e| e.to == "chi_separation" && e.missing));
+    assert!(l.key.iter().any(|k| k.style == layout::KeyStyle::Missing));
+    assert!(g.to_svg().contains("g-node optional missing"));
+    assert!(g.to_mermaid().contains("r2_r2prime -.->|\"R2′ (missing)\"| chi_separation"));
+    assert!(g.to_text().contains("R2′ (missing)"));
+    // A run records only what it can read and write.
+    let details = step_details(&crate::plan::plan(&config, &f), &config, &f, None);
+    assert!(details.iter().all(|d| !d.reads.contains(&Item::R2prime) && !d.writes.contains(&Item::R2prime)));
+
+    // With a usable MESE nothing is missing.
+    let mut with = f.clone();
+    with.mese_echo_times = Some(vec![0.01, 0.02, 0.03, 0.04]);
+    let g = graph(&config, &with);
+    assert!(g.nodes.iter().all(|n| n.missing.is_empty()) && g.edges.iter().all(|e| e.missing.is_empty()));
+    assert!(g.has_edge("r2_r2prime", "chi_separation"));
+
+    // DECOMPOSE reads R2′ only where there is one: no arrow, and nothing that needs it is missing.
+    config.separation.algorithm = SeparationAlgorithm::Decompose;
+    let g = graph(&config, &f);
+    assert!(!g.has_edge("r2_r2prime", "chi_separation"), "{:?}", g.edges);
 }
 
 #[test]
@@ -298,7 +355,7 @@ fn axial_resampling_graphs() {
     config.pipeline.axial_resampling = true;
     let plan = crate::plan::plan(&config, &facts());
     let unknown = pipeline_graph(&plan, &config, &facts(), None);
-    assert_eq!(ids(&unknown), ["load", "scale_phase", "resample_axial", "inhomog", "magnitude", "mask", "unwrap", "bgremove",
+    assert_eq!(ids(&unknown), ["load", "scale_phase", "resample_axial", "inhomog", "mask", "unwrap", "bgremove",
                                "invert", "reference", "output_space"]);
     for id in ["resample_axial", "output_space"] {
         assert_eq!(unknown.node(id).unwrap().only_when.as_deref(), Some("the run is resampled"), "{id}");
@@ -315,7 +372,7 @@ fn axial_resampling_graphs() {
     for id in ["resample_axial", "output_space"] {
         assert!(resampled.node(id).unwrap().only_when.is_none(), "{id}");
     }
-    for from in ["mask", "magnitude", "unwrap", "reference"] {
+    for from in ["mask", "unwrap", "reference"] {
         assert!(resampled.has_edge(from, "output_space"), "{from}");
     }
     assert_consistent(&resampled);
@@ -348,7 +405,7 @@ fn tukey_window_graphs() {
     let mut config = PipelineConfig::default();
     config.pipeline.tukey_window = 0.3;
     let g = graph(&config, &facts());
-    assert_eq!(ids(&g)[..5], ["load", "scale_phase", "tukey_window", "inhomog", "magnitude"]);
+    assert_eq!(ids(&g)[..5], ["load", "scale_phase", "tukey_window", "inhomog", "mask"]);
     let tukey = g.node("tukey_window").unwrap();
     assert_eq!((tukey.enabled_by.as_deref(), tukey.settings.clone()), (Some("pipeline.tukey_window"), vec!["taper ratio 0.3".to_string()]));
     for (from, to) in [("scale_phase", "tukey_window"), ("load", "tukey_window"), ("tukey_window", "inhomog"),
@@ -359,7 +416,7 @@ fn tukey_window_graphs() {
     assert_consistent(&g);
     config.pipeline.axial_resampling = true;
     let g = graph(&config, &facts());
-    assert_eq!(ids(&g)[..6], ["load", "scale_phase", "tukey_window", "resample_axial", "inhomog", "magnitude"]);
+    assert_eq!(ids(&g)[..6], ["load", "scale_phase", "tukey_window", "resample_axial", "inhomog", "mask"]);
     assert!(g.has_edge("tukey_window", "resample_axial") && !g.has_edge("scale_phase", "resample_axial")
             && !g.has_edge("load", "resample_axial"));
     assert_consistent(&g);
@@ -389,7 +446,7 @@ fn the_segmentation_graph() {
 
 #[test]
 fn the_default_graph_in_mermaid() {
-    let g = graph(&PipelineConfig::default(), &facts());
+    let g = graph(&magnitude_published(), &facts());
     let expected = r#"flowchart TD
     load["Load"]
     scale_phase["Phase scaling<br/><small>only when the phase is not in radians</small>"]
@@ -607,7 +664,7 @@ fn plan_steps_carry_their_name_label_algorithm_and_outputs() {
     let motion = plan.steps.iter().find(|s| s.name == "motion").unwrap();
     assert!(motion.reads.is_empty() && motion.outputs.is_empty());
     let v = serde_json::to_value(&plan).unwrap();
-    let step = &v["steps"][6];
+    let step = &v["steps"][5];
     assert_eq!((&step["name"], &step["label"], &step["algorithm"], &step["algorithm_label"]),
                (&serde_json::json!("unwrap"), &serde_json::json!("Field map"), &serde_json::json!("phase_offset_removal"),
                 &serde_json::json!("ROMEO")));
@@ -753,7 +810,7 @@ fn box_text_wraps_and_svg_escapes() {
 /// applies, and a line for each step it reads from naming what flows along that arrow.
 #[test]
 fn the_graph_as_text() {
-    let text = graph(&PipelineConfig::default(), &facts()).to_text();
+    let text = graph(&magnitude_published(), &facts()).to_text();
     assert!(text.starts_with(concat!(" 1 Load\n 2 Phase scaling\n     only when the phase is not in radians\n",
                                      "     ← 1 Load: Phase (as acquired)\n")), "{text}");
     assert!(text.contains(concat!(
@@ -791,7 +848,7 @@ fn the_text_names_passes_and_models() {
     config.masking.two_pass = true;
     config.inversion.algorithm = QsmAlgorithm::Tgv;
     let text = graph(&config, &facts()).to_text();
-    assert!(text.contains(" 5 Brain mask  [main pass]\n"), "{text}");
+    assert!(text.contains(" 4 Brain mask  [main pass]\n"), "{text}");
     assert!(text.contains("Reliable-phase mask  [reliable pass]\n"), "{text}");
     assert!(text.contains("TGV-QSM (reliable pass) · TGV\n"), "{text}");
     assert!(text.contains("Two-pass combination\n"), "{text}");
@@ -919,7 +976,9 @@ fn a_group_setting_alone_draws_nothing() {
     grouped.multi_orientation.group_by = "acq".into();
     let plan = crate::plan::plan(&grouped, &f);
     let planned = pipeline_graph(&plan, &grouped, &f, None);
-    assert_eq!(planned, pipeline_graph(&crate::plan::plan(&PipelineConfig::default(), &f), &PipelineConfig::default(), &f, None));
+    // The grouping publishes the combined magnitude, which it registers on.
+    let published = magnitude_published();
+    assert_eq!(planned, pipeline_graph(&crate::plan::plan(&published, &f), &published, &f, None));
     assert!(!planned.to_text().contains("COSMOS") && !planned.to_text().contains("rientation"), "{}", planned.to_text());
 
     let steps = plan.steps.iter().map(|s| crate::record::StepRecord {
@@ -999,7 +1058,7 @@ fn a_windowed_resampled_graph_in_mermaid() {
         "    load -->|\"Magnitude (as acquired)\"| tukey_window\n",
         "    tukey_window -->|\"Windowed phase (acquired grid), Windowed magnitude (acquired grid)\"| resample_axial\n",
         "    resample_axial -->|\"Magnitude\"| inhomog\n",
-        "    inhomog -->|\"Inhomogeneity-corrected magnitude\"| magnitude\n",
+        "    inhomog -->|\"Inhomogeneity-corrected magnitude\"| mask\n",
         "    resample_axial -->|\"Phase\"| mask\n",
         "    class tukey_window,resample_axial optional\n",
         "    class scale_phase,resample_axial,output_space conditional\n",

@@ -6,7 +6,8 @@
 //! - **Axes** are list axes, crossed with each other. A setting a variant's plan does not read
 //!   (TV's λ beside RTS) makes variants that compute the same thing: the list shows them dimmed as
 //!   duplicates, and the run computes each once ([`qsmxt_engine::sweep::dedupe`]).
-//! - **Also run** adds saved or built-in pipelines as variants of their own.
+//! - **Also run** lists every pipeline, ticked or not, to run as a variant of its own
+//!   ([`also`]); each is kept and passed by its id, never by the name shown.
 //! - **Excluding** a variant writes an `[[exclude]]` of its axis values; a variant given its own
 //!   settings in the advice pop-up becomes an explicit `[[variant]]` of its own.
 //! - The state is plain data ([`VariantsState`] serialises), so the last session keeps it and a
@@ -40,7 +41,8 @@ pub struct VariantsState {
     /// results are kept as (empty: as the Pipeline tab has it).
     pub name: String,
     pub axes: Vec<AxisEntry>,
-    /// Saved or built-in pipelines run as variants of their own, by name.
+    /// Saved or built-in pipelines run as variants of their own, by id (a built-in's id, a custom
+    /// pipeline's slug).
     pub also_run: Vec<String>,
     /// The combinations left out, by axis values.
     pub exclude: Vec<BTreeMap<String, Value>>,
@@ -101,8 +103,9 @@ pub struct ListedVariant {
     /// Which "Also run" pipeline it is, if one.
     pub also: Option<usize>,
     pub config: PipelineConfig,
-    /// What it changes from the base, in a few words.
-    pub differs: String,
+    /// What it changes from the base, most telling first: the pipeline it runs, or its axis
+    /// values, then its other differences.
+    pub differs: Vec<String>,
     /// Its estimated peak memory on the scan the tab plans on.
     pub peak: u64,
     /// planned, done, running, failed…, or "other settings" (results to replace).
@@ -120,6 +123,8 @@ pub struct Listing {
     pub problems: Vec<String>,
     /// The scan it was worked out on ("sub-1_…", or a typical scan).
     pub scan: String,
+    /// The pipelines the "Also run" list offers.
+    pub candidates: Vec<Candidate>,
 }
 
 impl Listing {
@@ -281,11 +286,16 @@ impl VariantsState {
     fn cached(&self, key: &str) -> Option<std::rc::Rc<Listing>> {
         self.cache.borrow().as_ref().filter(|(k, _)| k == key).map(|(_, l)| l.clone())
     }
+
+    /// The listing last worked out, whatever it was from (the help bar's rows), or none.
+    pub fn last_listing(&self) -> std::rc::Rc<Listing> {
+        self.cache.borrow().as_ref().map(|(_, l)| l.clone()).unwrap_or_default()
+    }
 }
 
 /// A pipeline named by the sweep, as `qsmxt run` finds it: a built-in, then the dataset's copies
 /// and the library.
-fn lookup(bids: &str) -> impl Fn(&PipelineConfig, &str) -> Result<PipelineConfig, String> + '_ {
+pub(crate) fn lookup(bids: &str) -> impl Fn(&PipelineConfig, &str) -> Result<PipelineConfig, String> + '_ {
     move |config: &PipelineConfig, name: &str| {
         let dir = (!bids.trim().is_empty()).then(|| qsmxt_io::home::expand_tilde(bids.trim()));
         match qsmxt_io::library::find(name, dir.as_deref()).map_err(|e| e.to_string())? {
@@ -345,9 +355,12 @@ impl App {
     /// each with its peak memory, its advice and the results its name already holds.
     pub fn variant_listing(&mut self) -> std::rc::Rc<Listing> {
         let Ok(base) = self.current_config().into_owned() else { return Default::default() };
+        self.refresh_custom(false);
         let (source, facts) = self.plan_scan(&base);
-        let key = format!("{}|{}|{:?}|{}", serde_json::to_string(&self.variants).unwrap_or_default(),
-            qsmxt_engine::cache::config_hash(&base), source, self.variants_base().display());
+        let custom: Vec<String> = self.pipelines.library.saved.iter()
+            .map(|s| format!("{}={}", s.slug, qsmxt_engine::cache::config_hash(&s.config))).collect();
+        let key = format!("{}|{}|{:?}|{}|{}", serde_json::to_string(&self.variants).unwrap_or_default(),
+            qsmxt_engine::cache::config_hash(&base), source, self.variants_base().display(), custom.join(","));
         if let Some(l) = self.variants.cached(&key) {
             return l;
         }
@@ -365,6 +378,9 @@ impl App {
             },
             ..Default::default()
         };
+        let run = self.first_run_read(source);
+        let facts_of = |c: &PipelineConfig| run.map_or_else(|| facts.clone(), |r| qsmxt_io::pipeline::requirements::scan_facts(r, c));
+        out.candidates = self.also_candidates(base, &facts_of);
         if !st.sweeping() {
             return out;
         }
@@ -385,8 +401,6 @@ impl App {
             }
         }
         let excluded = |v: &SweepVariant| st.exclude.iter().any(|ex| !ex.is_empty() && ex.iter().all(|(k, x)| v.axis_values.iter().any(|(vk, vx)| vk == k && vx == x)));
-        let run = self.first_run_read(source);
-        let facts_of = |c: &PipelineConfig| run.map_or_else(|| facts.clone(), |r| qsmxt_io::pipeline::requirements::scan_facts(r, c));
         let rule_facts = self.rule_facts();
         let vbase = self.variants_base();
         let mut runnable = Vec::new();
@@ -407,11 +421,7 @@ impl App {
             } else {
                 Listed::Run
             };
-            let d = qsmxt_engine::saved_pipeline::differences(base, &v.config);
-            let mut differs: Vec<String> = d.iter().take(3).map(|d| format!("{} {}", d.label, d.to)).collect();
-            if d.len() > 3 {
-                differs.push(format!("{} more", d.len() - 3));
-            }
+            let differs = differs(base, &v, &out.candidates);
             let status = match qsmxt_io::variants::Variant::new(&v.slug).ok().and_then(|x| qsmxt_io::variants::read(&x.dir(&vbase))) {
                 None => "planned".to_string(),
                 Some(r) if r.config_hash != qsmxt_engine::cache::config_hash(&v.config) => "other settings".to_string(),
@@ -425,7 +435,7 @@ impl App {
             }
             info.push(ListedVariant {
                 slug: v.slug, axis_values: v.axis_values, also, config: v.config,
-                differs: if differs.is_empty() { "—".into() } else { differs.join(", ") }, peak, status, state, advice,
+                differs, peak, status, state, advice,
             });
         }
         let (_, dropped) = sweep::dedupe(runnable, facts);
@@ -438,6 +448,37 @@ impl App {
         out
     }
 }
+
+/// What variant `v` changes from `base`, most telling first: the pipeline it runs (with how many
+/// settings that changes), its axis values, then any other difference (its own settings).
+fn differs(base: &PipelineConfig, v: &SweepVariant, candidates: &[Candidate]) -> Vec<String> {
+    let d = qsmxt_engine::saved_pipeline::differences(base, &v.config);
+    let mut parts = Vec::new();
+    let mut covered: Vec<&str> = Vec::new();
+    let mut pipeline = false;
+    for (k, value) in &v.axis_values {
+        if k == sweep::PIPELINE_AXIS {
+            let id = value.as_str().unwrap_or_default();
+            let name = candidates.iter().find(|c| c.id == id).map_or(id, |c| c.name.as_str());
+            let n = d.len();
+            parts.push(format!("{name} ({n} setting{} changed)", if n == 1 { "" } else { "s" }));
+            pipeline = true;
+            continue;
+        }
+        // The short label, as the other differences are named.
+        let label = schema::setting(k).map_or_else(|| axis_label(k), |s| s.label.to_string());
+        parts.push(format!("{label} {}", value_name(k, value)));
+        covered.push(k);
+    }
+    // A pipeline's own changes are summed up in its count.
+    if !pipeline {
+        parts.extend(d.iter().filter(|d| !covered.contains(&d.path)).map(|d| format!("{} {}", d.label, d.to)));
+    }
+    parts
+}
+
+mod also;
+pub use also::{Candidate, Group};
 
 #[cfg(test)]
 mod tests;

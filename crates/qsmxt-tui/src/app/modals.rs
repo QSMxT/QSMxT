@@ -190,8 +190,6 @@ pub enum AlgoModalTarget {
     NewPipelineFrom,
     /// A setting to sweep, of these (registry paths), on the Variants tab.
     AddAxis(Vec<String>),
-    /// A pipeline to run as a variant too, of these names.
-    AlsoRun(Vec<String>),
     /// The type of the focused DICOM series (Input tab, DICOM mode), in [`qsmxt_engine::dicom::SeriesType::ALL`]'s order.
     DicomSeriesType,
 }
@@ -382,7 +380,6 @@ impl App {
             }
             AlgoModalTarget::NewPipelineFrom => self.new_pipeline_from(m.cursor),
             AlgoModalTarget::AddAxis(paths) => if let Some(p) = paths.get(m.cursor) { self.open_axis_modal(p) },
-            AlgoModalTarget::AlsoRun(names) => if let Some(n) = names.get(m.cursor) { self.add_also_run(n.clone()) },
             AlgoModalTarget::DicomSeriesType => {
                 if let Some(&t) = qsmxt_engine::dicom::SeriesType::ALL.get(m.cursor) { self.set_focused_unique_series_type(t); }
             }

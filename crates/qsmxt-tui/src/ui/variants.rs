@@ -1,9 +1,11 @@
-//! The Variants tab ([`crate::variants`]): the name, the axes, the pipelines also run, the options,
-//! and the variants they expand to; and the pop-up choosing an axis's values.
+//! The Variants tab ([`crate::variants`]): the name, the axes, the pipelines also run (every
+//! pipeline, ticked or not, in its group), the options, and the variants they expand to; and the
+//! pop-up choosing an axis's values. Every row and every value in the pop-up is clickable.
 
 use super::*;
 use crate::app::{AxisModal, VRow};
-use crate::variants::{axis_label, value_name, Listed};
+use crate::mouse::Hit;
+use crate::variants::{axis_label, value_name, Group, Listed};
 
 const LABEL_W: usize = 22;
 
@@ -20,13 +22,17 @@ pub(super) fn draw_variants_tab(f: &mut Frame, app: &mut App, area: Rect) {
     let muted = Style::default().fg(Color::DarkGray);
     let heading = |t: &str| Line::from(Span::styled(format!(" ─ {t} ─"), crate::tabs::sidebar_heading_style()));
     let mut lines: Vec<Line> = Vec::new();
+    // The line each row is drawn on, for the mouse.
+    let mut row_lines: Vec<usize> = Vec::new();
     let mut focus_line = 0;
     let mut last_section = "";
+    let mut last_group = None;
+    let desc_w = (inner.width as usize).saturating_sub(70).clamp(34, 90);
     for (i, row) in rows.iter().enumerate() {
         let section = match row {
             VRow::Name => "",
             VRow::Axis(_) | VRow::AddAxis => "Axes",
-            VRow::Also(_) | VRow::AddAlso => "Also run",
+            VRow::Pipeline(_) => "Also run",
             VRow::SkipInvalid | VRow::MaxVariants => "Options",
             VRow::Variant(_) => "Variants",
         };
@@ -40,6 +46,18 @@ pub(super) fn draw_variants_tab(f: &mut Frame, app: &mut App, area: Rect) {
                 lines.push(heading(section));
             }
             last_section = section;
+        }
+        if let VRow::Pipeline(c) = row {
+            let group = listing.candidates[*c].group;
+            if last_group != Some(group) {
+                // The custom group's heading stays when there are none, saying how to make one.
+                if last_group == Some(Group::Defaults) && group == Group::Toolbox {
+                    lines.push(Line::from(Span::styled(format!("   {}", Group::Custom.heading()), muted)));
+                    lines.push(Line::from(Span::styled("     none saved: save one on the Pipeline tab", muted)));
+                }
+                lines.push(Line::from(Span::styled(format!("   {}", group.heading()), muted)));
+                last_group = Some(group);
+            }
         }
         let focused = in_page && i == focus;
         if focused {
@@ -67,16 +85,16 @@ pub(super) fn draw_variants_tab(f: &mut Frame, app: &mut App, area: Rect) {
                 Line::from(vec![Span::raw(format!("   {:<LABEL_W$}", axis_label(&axis.key))), Span::raw(values.join(", "))])
             }
             VRow::AddAxis => Line::from(Span::styled("   + Add axis…  (a, or v on a Reconstruction row)", muted)),
-            VRow::Also(a) => Line::from(Span::raw(format!("   {}", st.also_run[a]))),
-            VRow::AddAlso => Line::from(Span::styled("   + Add pipeline…  (+)", muted)),
+            VRow::Pipeline(c) => pipeline_line(&listing.candidates[c], st.also_run.contains(&listing.candidates[c].id)),
             VRow::SkipInvalid => Line::from(Span::raw(format!("   [{}] Skip the variants the data cannot run", if st.skip_invalid { "x" } else { " " }))),
             VRow::MaxVariants => {
                 let value = editing(&st.max_variants.map(|m| m.to_string()).unwrap_or_default());
                 let shown = if value.is_empty() { Span::styled(format!("({})", qsmxt_engine::sweep::MAX_VARIANTS), muted) } else { Span::raw(value) };
                 Line::from(vec![Span::raw(format!("   {:<LABEL_W$}", "Most variants")), shown])
             }
-            VRow::Variant(v) => variant_line(&listing.variants[v]),
+            VRow::Variant(v) => variant_line(&listing.variants[v], desc_w),
         };
+        row_lines.push(lines.len());
         lines.push(if focused { line.style(Style::default().add_modifier(Modifier::REVERSED)) } else { line });
     }
     if !listing.problems.is_empty() {
@@ -89,12 +107,60 @@ pub(super) fn draw_variants_tab(f: &mut Frame, app: &mut App, area: Rect) {
     lines.push(Line::from(Span::styled(format!("   {}", summary(app, &listing)), muted)));
     let height = inner.height as usize;
     let scroll = (focus_line + 3).saturating_sub(height);
+    for (i, line) in row_lines.into_iter().enumerate() {
+        if line >= scroll && line - scroll < height {
+            app.hits.add(Rect { y: inner.y + (line - scroll) as u16, height: 1, ..inner }, Hit::VariantRow(i));
+        }
+    }
     f.render_widget(Paragraph::new(lines).scroll((scroll as u16, 0)), inner);
+}
+
+/// A pipeline of the "Also run" list: its tick box and name, where a custom one is kept, and
+/// dimmed with the reason when the data cannot run it.
+fn pipeline_line(c: &crate::variants::Candidate, ticked: bool) -> Line<'static> {
+    let muted = Style::default().fg(Color::DarkGray);
+    let mut spans = vec![Span::raw(format!("     [{}] {}", if ticked { "x" } else { " " }, c.name))];
+    if let Some(place) = c.place {
+        spans.push(Span::styled(format!("  ({place})"), muted));
+    }
+    match &c.unavailable {
+        Some(why) => {
+            spans.push(Span::raw(format!("  cannot run: {why}")));
+            Line::from(spans).style(muted)
+        }
+        None => Line::from(spans),
+    }
+}
+
+/// `parts` joined to fit `w` characters: whole parts while they fit, then how many more, so the
+/// first (most telling) part is never cut while room is left.
+fn fit_parts(parts: &[String], w: usize) -> String {
+    if parts.is_empty() {
+        return "—".into();
+    }
+    let cut = |t: &str, w: usize| if t.chars().count() <= w { t.to_string() } else { format!("{}…", t.chars().take(w.saturating_sub(1)).collect::<String>()) };
+    let mut out = String::new();
+    for (i, p) in parts.iter().enumerate() {
+        let joined = if out.is_empty() { p.clone() } else { format!("{out}, {p}") };
+        let rest = parts.len() - i - 1;
+        let more = if rest > 0 { format!(", +{rest} more") } else { String::new() };
+        if joined.chars().count() + more.chars().count() <= w {
+            out = joined;
+            continue;
+        }
+        let more = format!("+{} more", parts.len() - i);
+        return match out.is_empty() {
+            true if rest == 0 => cut(p, w),
+            true => format!("{}, +{rest} more", cut(p, w.saturating_sub(rest.to_string().len() + 8))),
+            false => format!("{out}, {more}"),
+        };
+    }
+    out
 }
 
 /// A variant's line: a mark, its name, what it changes, its peak and its results; dimmed with the
 /// reason when it does not run.
-fn variant_line(v: &crate::variants::ListedVariant) -> Line<'static> {
+fn variant_line(v: &crate::variants::ListedVariant, desc_w: usize) -> Line<'static> {
     let (mark, why) = match &v.state {
         Listed::Run if v.status == "done" => ("✓", None),
         Listed::Run if v.advice > 0 => ("⚑", None),
@@ -104,7 +170,7 @@ fn variant_line(v: &crate::variants::ListedVariant) -> Line<'static> {
         Listed::Refused(e) => ("!", Some(format!("cannot run: {e}"))),
     };
     let fit = |t: &str, w: usize| if t.chars().count() <= w { t.to_string() } else { format!("{}…", t.chars().take(w - 1).collect::<String>()) };
-    let text = format!(" {mark} {:<38} {:<34} {:>9}  {}", fit(&v.slug, 38), fit(&v.differs, 34), qsmxt_engine::memory::format_bytes(v.peak), why.unwrap_or_else(|| v.status.clone()));
+    let text = format!(" {mark} {:<38} {:<desc_w$} {:>9}  {}", fit(&v.slug, 38), fit_parts(&v.differs, desc_w), qsmxt_engine::memory::format_bytes(v.peak), why.unwrap_or_else(|| v.status.clone()));
     let style = if v.state == Listed::Run { Style::default() } else { Style::default().fg(Color::DarkGray) };
     Line::from(Span::styled(text, style))
 }
@@ -113,7 +179,7 @@ fn variant_line(v: &crate::variants::ListedVariant) -> Line<'static> {
 fn summary(app: &App, listing: &crate::variants::Listing) -> String {
     let st = &app.variants;
     if !st.sweeping() {
-        return "No axes: F5 runs the Reconstruction settings once. Add an axis (a) or a pipeline (+) to sweep.".into();
+        return "No axes: F5 runs the Reconstruction settings once. Add an axis (a) or tick a pipeline under Also run to sweep.".into();
     }
     let n = listing.running().count();
     format!("{n} variant(s) to run · est. peak {} · s saves the sweep · F5 runs all", qsmxt_engine::memory::format_bytes(listing.peak()))
@@ -124,6 +190,7 @@ pub(super) fn draw_axis_modal(f: &mut Frame, m: &AxisModal, area: Rect, hits: &c
     let popup_w = 60.min(area.width);
     let muted = Style::default().fg(Color::DarkGray);
     let mut lines = vec![Line::from("")];
+    let mut choice_lines = Vec::new();
     if m.choices.is_empty() {
         lines.push(Line::from(Span::styled("Values, comma-separated:", muted)));
         lines.push(Line::from(vec![Span::raw(m.text.clone()), Span::styled("▏", Style::default().fg(Color::Yellow))]));
@@ -131,6 +198,7 @@ pub(super) fn draw_axis_modal(f: &mut Frame, m: &AxisModal, area: Rect, hits: &c
         lines.push(Line::from(Span::styled("Enter keeps them (none removes the axis)   Esc cancels", muted)));
     } else {
         for (i, (name, _, on)) in m.choices.iter().enumerate() {
+            choice_lines.push(lines.len());
             let line = Line::from(format!("[{}] {name}", if *on { "x" } else { " " }));
             lines.push(if i == m.at { line.style(Style::default().add_modifier(Modifier::REVERSED)) } else { line });
         }
@@ -147,6 +215,11 @@ pub(super) fn draw_axis_modal(f: &mut Frame, m: &AxisModal, area: Rect, hits: &c
     let inner = block.inner(popup);
     f.render_widget(block, popup);
     let text_area = Rect { x: inner.x + 2, width: inner.width.saturating_sub(4), ..inner };
+    for (i, line) in choice_lines.into_iter().enumerate() {
+        if (line as u16) < text_area.height {
+            hits.add(Rect { y: text_area.y + line as u16, height: 1, ..text_area }, Hit::AxisChoice(i));
+        }
+    }
     f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), text_area);
 }
 

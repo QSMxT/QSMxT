@@ -158,7 +158,7 @@ fn hovered(app: &App) -> Option<Rect> {
     }
     let line = Rect { y, height: 1, ..area };
     match hit {
-        Hit::Rows { .. } | Hit::Pipelines | Hit::Picker { .. } | Hit::Input(_) => Some(line),
+        Hit::Rows { .. } | Hit::Pipelines | Hit::Picker { .. } | Hit::Input(_) | Hit::VariantRow(_) | Hit::AxisChoice(_) => Some(line),
         Hit::Tab(_) | Hit::SubTab(_) | Hit::Button(_) | Hit::AdviceRow(_) | Hit::PageButton => Some(area),
         Hit::Page | Hit::Popup => None,
     }

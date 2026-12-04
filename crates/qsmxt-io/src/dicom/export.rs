@@ -235,7 +235,8 @@ pub fn check_outputs(filter: Option<&[String]>, config: &qsmxt_engine::PipelineC
         return Ok(());
     }
     Err("--dicom-outputs selects the segmentation (dseg) but no map its DICOM SEG can be drawn on: \
-         add magnitude, chimap or another map the run makes (swi, r2starmap, ...) to --dicom-outputs".into())
+         add chimap, magnitude (with --do-magnitude) or another map the run makes (swi, r2starmap, \
+         ...) to --dicom-outputs".into())
 }
 
 /// The segmentation as a DICOM SEG on the first exported series on its grid ([`SEG_REFERENCES`]);
@@ -1070,10 +1071,12 @@ mod tests {
         let f = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
         assert!(check_outputs(None, &config).is_ok(), "everything exported");
         let err = check_outputs(Some(&f(&["dseg"])), &config).unwrap_err();
-        assert!(err.contains("magnitude, chimap"), "{err}");
+        assert!(err.contains("chimap, magnitude (with --do-magnitude)"), "{err}");
         assert!(check_outputs(Some(&f(&["dseg", "swi"])), &config).is_err(), "SWI is not made");
         config.pipeline.do_swi = true;
         assert!(check_outputs(Some(&f(&["dseg", "swi"])), &config).is_ok());
+        assert!(check_outputs(Some(&f(&["dseg", "magnitude"])), &config).is_err(), "the magnitude is not published");
+        config.pipeline.do_magnitude = true;
         assert!(check_outputs(Some(&f(&["dseg", "magnitude"])), &config).is_ok());
         assert!(check_outputs(Some(&f(&["chimap"])), &config).is_ok(), "no segmentation selected");
     }

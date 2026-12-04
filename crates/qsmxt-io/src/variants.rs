@@ -387,9 +387,13 @@ fn unreferenced_steps(base: &Path) -> Vec<PathBuf> {
         for state in state_files(&c.join(&r.slug)) {
             let Ok(text) = fs_err::read_to_string(&state) else { continue };
             let Ok(s) = serde_json::from_str::<crate::pipeline::graph::PipelineState>(&text) else { continue };
-            for p in s.completed_steps.values().flat_map(|r| r.outputs.iter()) {
-                if let (true, Some(dir)) = (p.starts_with(&steps), p.parent()) {
-                    referenced.insert(dir.to_path_buf());
+            for r in s.completed_steps.values() {
+                referenced.extend(r.store.iter().cloned());
+                // A state file written before `store` was kept names the folder by its files.
+                for p in &r.outputs {
+                    if let (true, Some(dir)) = (p.starts_with(&steps), p.parent()) {
+                        referenced.insert(dir.to_path_buf());
+                    }
                 }
             }
         }

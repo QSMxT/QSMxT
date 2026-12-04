@@ -419,7 +419,7 @@ impl DerivativeOutputs {
     pub fn vessel_magnitude_path(&self, key: &AcquisitionKey) -> PathBuf {
         self.workflow_nifti_path(key, "inhomog", naming::magnitude().with("desc", "vessels"))
     }
-    /// The combined magnitude of a run that does not publish it (`--no-magnitude`), kept for the
+    /// The combined magnitude of a run that does not publish it (`pipeline.do_magnitude` off, the default), kept for the
     /// steps that read it.
     /// A map that is published when asked for, kept instead with step `step`'s intermediates when
     /// a run computes it only for another step (χ-sepnet's measured R2′ and R2).

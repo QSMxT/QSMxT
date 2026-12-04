@@ -173,17 +173,16 @@ fn pipeline_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
 /// The Variants tab's keys, for the focused row.
 fn variants_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'static str)> {
     use crate::app::VRow;
-    let rows = app.variant_rows(&Default::default());
+    let rows = app.variant_rows(&app.variants.last_listing());
     let row = rows.get(app.variants.focus).copied();
     let mut keys = vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Navigate")];
     match row {
         Some(VRow::Name | VRow::MaxVariants) => keys.push(("Enter", "Edit")),
         Some(VRow::Axis(_)) => keys.extend([("Enter", "Edit values"), ("x", "Remove")]),
-        Some(VRow::Also(_)) => keys.push(("x", "Remove")),
-        Some(VRow::SkipInvalid) => keys.push(("Space", "Toggle")),
-        None if app.variants.sweeping() => keys.extend([("Space", "Exclude/include"), ("!", "Advice"), ("Enter", "Methods")]),
+        Some(VRow::Pipeline(_) | VRow::SkipInvalid) => keys.push(("Space", "Toggle")),
+        Some(VRow::Variant(_)) => keys.extend([("Space", "Exclude/include"), ("!", "Advice"), ("Enter", "Methods")]),
         _ => {}
     }
-    keys.extend([("a", "Add axis"), ("+", "Add pipeline"), ("s/S", "Save/Save as"), ("F5", "Run"), ("q", "Quit")]);
+    keys.extend([("a", "Add axis"), ("s/S", "Save/Save as"), ("F5", "Run"), ("q", "Quit")]);
     keys
 }

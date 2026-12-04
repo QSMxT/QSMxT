@@ -5,6 +5,15 @@ command:
   + --export-dicom
 methods: 2469d153a04edb39 (13 lines)
 
+## toggle export_dicom, toggle pipeline.do_magnitude
+config:
+  /pipeline/do_magnitude: false -> true
+  /pipeline/export_dicom: false -> true
+command:
+  + --do-magnitude
+  + --export-dicom
+methods: 2469d153a04edb39 (13 lines)
+
 ## toggle export_dicom, toggle pipeline.do_t2starmap
 config:
   /pipeline/do_t2starmap: false -> true

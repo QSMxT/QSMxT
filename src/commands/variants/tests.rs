@@ -86,9 +86,31 @@ fn step_states(vdir: &std::path::Path) -> std::collections::HashMap<String, Stri
         .map(|s| (s["id"].as_str().unwrap().to_string(), s["state"].as_str().unwrap_or_default().to_string())).collect()
 }
 
+/// Every map a variant published names, in its sidecar, the BIDS-Prov activity that made it (the
+/// run otherwise warns that no step recorded writing it), and the steps' recorded outputs are
+/// their data, not the step store's own files.
+fn assert_published_maps_have_provenance(vdir: &std::path::Path) {
+    let read = |p: &std::path::Path| -> serde_json::Value { serde_json::from_str(&fs_err::read_to_string(p).unwrap()).unwrap() };
+    let act = read(&vdir.join("prov/prov-qsmxt_act.json"));
+    let maps: Vec<_> = glob::glob(&format!("{}/sub-*/**/*.nii", vdir.display())).unwrap().flatten().collect();
+    assert!(maps.len() >= 3, "{maps:?}");
+    for map in &maps {
+        let sidecar = read(&map.with_extension("json"));
+        let by = sidecar["GeneratedBy"].as_str().unwrap_or_else(|| panic!("{} names no GeneratedBy: {sidecar}", map.display()));
+        assert!(act.get(by).is_some(), "{}: {by} is not in prov/", map.display());
+    }
+    let state = glob::glob(&format!("{}/workflow/**/.pipeline_state.json", vdir.display())).unwrap().next().unwrap().unwrap();
+    let state: qsmxt_io::pipeline::graph::PipelineState = serde_json::from_value(read(&state)).unwrap();
+    for (step, r) in state.completed_steps.iter().filter(|(s, _)| *s != "load") {
+        assert!(r.outputs.iter().all(|p| p.file_name().is_some_and(|n| n != "key.json")), "{step}: {:?}", r.outputs);
+        assert!(r.store.as_ref().is_some_and(|d| d.join("done").is_file()), "{step} names its store folder: {:?}", r.store);
+    }
+}
+
 /// Two variants that differ only in the inversion share the steps before it: the second finds them
 /// in the step store and computes only the inversion and what reads it. Its published maps are
-/// links into the store. Removing a variant keeps the steps the other still uses.
+/// links into the store, and name the steps that made them, computed or reused. Removing a variant
+/// keeps the steps the other still uses.
 #[test]
 fn variants_share_the_steps_they_have_in_common() {
     let dir = tempfile::tempdir().unwrap();
@@ -112,6 +134,8 @@ fn variants_share_the_steps_they_have_in_common() {
     assert!(container.join("steps").is_dir());
     let chi = |v: &str| glob::glob(&format!("{}/{v}/sub-*/anat/*_Chimap.nii", container.display())).unwrap().next().unwrap().unwrap();
     assert!(chi("tkd").exists() && chi("tsvd").exists());
+    assert_published_maps_have_provenance(&container.join("tkd"));
+    assert_published_maps_have_provenance(&container.join("tsvd"));
 
     // The second run of the same variant reuses everything.
     run(&second).unwrap();

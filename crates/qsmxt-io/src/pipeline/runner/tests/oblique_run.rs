@@ -298,6 +298,16 @@ fn every_published_image_has_resolvable_provenance() {
     // activities that made them.
     let resample = &act[format!("bids::prov/#output_space-{}", run.key.basename())];
     assert!(resample["Used"].as_array().unwrap().len() > 1, "{resample}");
+    // ...each one by the step that made it: the return to the acquired grid rewrote their files
+    // in place, but the steps that made them keep their records (it used to drop them).
+    let used: Vec<&str> = resample["Used"].as_array().unwrap().iter().filter_map(|u| u.as_str())
+        .filter(|u| u.contains("working-grid")).collect();
+    assert!(used.iter().any(|u| u.ends_with("_Chimap.nii")), "{used:?}");
+    for u in used {
+        let by = ent[u]["GeneratedBy"].as_str().unwrap_or_else(|| panic!("{u} was read by output_space but names no maker"));
+        assert!(act.get(by).is_some() && !by.contains("#output_space-"), "{u}: {by}");
+    }
+    assert!(act.get(format!("bids::prov/#invert-{}", run.key.basename())).is_some(), "the inversion's record is kept");
     for dir_entry in fs_err::read_dir(deriv.join("prov")).unwrap() {
         let text = fs_err::read_to_string(dir_entry.unwrap().path()).unwrap();
         assert!(!text.contains("unknown"), "provenance still says unknown");
@@ -779,8 +789,8 @@ fn output_space_keeps_labels_valid_and_rebuilds_the_smwi_projections() {
 }
 
 /// `--output-space working` on a resampled run names its outputs `space-axial` with a
-/// `SpatialReference`; switching back to the acquired grid leaves no `space-axial` file behind
-/// (#275).
+/// `SpatialReference`: its combined magnitude there when it publishes one, else its brain mask
+/// there. Switching back to the acquired grid leaves no `space-axial` file behind (#275).
 #[test]
 fn working_grid_outputs_are_named_in_their_space() {
     let dir = tempfile::tempdir().unwrap();
@@ -793,11 +803,17 @@ fn working_grid_outputs_are_named_in_their_space() {
     assert!(axial.qsm_path(&run.key).exists());
     assert!(!output.qsm_path(&run.key).exists(), "an unlabelled map on the working grid");
     assert_eq!(output.published(&run.key).qsm_path(&run.key), axial.qsm_path(&run.key));
-    let sidecar: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(
-        crate::bids::entities::sidecar_path(&axial.qsm_path(&run.key)).unwrap()).unwrap()).unwrap();
-    let reference = sidecar["SpatialReference"].as_str().unwrap();
-    assert!(output.output_dir.join(reference).exists(), "{reference}");
-    assert!(reference.ends_with("_part-mag_space-axial_T2starw.nii"), "{reference}");
+    let reference = || {
+        let sidecar: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(
+            crate::bids::entities::sidecar_path(&axial.qsm_path(&run.key)).unwrap()).unwrap()).unwrap();
+        let reference = sidecar["SpatialReference"].as_str().unwrap().to_string();
+        assert!(output.output_dir.join(&reference).exists(), "{reference}");
+        reference
+    };
+    assert!(reference().ends_with("_space-axial_mask.nii"), "the magnitude is not published");
+    config.pipeline.do_magnitude = true;
+    run_pipeline_cached(&run, &config, &output, false, &|_| {}).unwrap();
+    assert!(reference().ends_with("_part-mag_space-axial_T2starw.nii"));
 
     config.pipeline.output_space = qsmxt_engine::OutputSpace::Acquired;
     run_pipeline_cached(&run, &config, &output, false, &|_| {}).unwrap();
@@ -833,6 +849,8 @@ fn an_oblique_cosmos_group_lands_on_the_acquired_grid_referenced_and_cached() {
     config.multi_orientation.group_by = "acq".into();
     config.multi_orientation.force = true;
     config.multi_orientation.lambda = 1e-2;
+    // The grouping's registration target, as a run's normalised configuration has it.
+    config.pipeline.do_magnitude = true;
     for r in &runs {
         run_pipeline_cached(r, &config, &output, false, &|_| {}).unwrap();
     }

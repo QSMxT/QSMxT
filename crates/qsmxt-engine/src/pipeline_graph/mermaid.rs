@@ -16,8 +16,9 @@ fn mermaid_id(id: &str) -> String {
 impl PipelineGraph {
     /// The graph as a Mermaid flowchart: one box per step (label, algorithm, settings), each
     /// arrow labelled with what flows along it (an echo's items once, for all echoes). A two-pass
-    /// run's passes are subgraphs; a step a setting asked for is dashed, and one that may do
-    /// nothing is dotted.
+    /// run's passes are subgraphs; a step a setting asked for is dashed, one that may do
+    /// nothing is dotted, and a step and arrow carrying what this scan cannot give are red (the
+    /// arrow dotted).
     pub fn to_mermaid(&self) -> String {
         let mut out = String::from("flowchart TD\n");
         let node_line = |n: &Node| {
@@ -30,6 +31,9 @@ impl PipelineGraph {
             }
             if let Some(when) = &n.only_when {
                 text.push_str(&format!("<br/><small>only when {}</small>", mermaid_text(when)));
+            }
+            for m in &n.missing {
+                text.push_str(&format!("<br/><small><b>{}</b></small>", mermaid_text(&m.text(true))));
             }
             if let Some(run) = &n.run {
                 let state = match run.state {
@@ -69,15 +73,25 @@ impl PipelineGraph {
             }
             out.push_str("    end\n");
         }
-        for e in &self.edges {
+        // The arrows that carry only what this scan cannot give, by their index among the links.
+        let mut missing_links: Vec<String> = Vec::new();
+        for (k, e) in self.edges.iter().enumerate() {
             let mut labels: Vec<String> = Vec::new();
             for key in &e.items {
-                let label = self.item(key).map_or_else(|| key.clone(), |i| i.label.clone());
+                let mut label = self.item(key).map_or_else(|| key.clone(), |i| i.label.clone());
+                if e.missing.contains(key) {
+                    label.push_str(" (missing)");
+                }
                 if !labels.contains(&label) {
                     labels.push(label);
                 }
             }
-            out.push_str(&format!("    {} -->|\"{}\"| {}\n", mermaid_id(&e.from), mermaid_text(&labels.join(", ")), mermaid_id(&e.to)));
+            let missing = !e.items.is_empty() && e.items.iter().all(|i| e.missing.contains(i));
+            let arrow = if missing { "-.->" } else { "-->" };
+            if missing {
+                missing_links.push(k.to_string());
+            }
+            out.push_str(&format!("    {} {arrow}|\"{}\"| {}\n", mermaid_id(&e.from), mermaid_text(&labels.join(", ")), mermaid_id(&e.to)));
         }
         // The published outputs, as leaves.
         for n in &self.nodes {
@@ -97,6 +111,14 @@ impl PipelineGraph {
         if !conditional.is_empty() {
             out.push_str("    classDef conditional stroke-dasharray: 2 3\n");
             out.push_str(&format!("    class {} conditional\n", conditional.join(",")));
+        }
+        let missing: Vec<String> = self.nodes.iter().filter(|n| !n.missing.is_empty()).map(|n| mermaid_id(&n.id)).collect();
+        if !missing.is_empty() {
+            out.push_str("    classDef missing stroke:#c62828,stroke-width:2px,color:#c62828\n");
+            out.push_str(&format!("    class {} missing\n", missing.join(",")));
+        }
+        if !missing_links.is_empty() {
+            out.push_str(&format!("    linkStyle {} stroke:#c62828,color:#c62828\n", missing_links.join(",")));
         }
         let skipped: Vec<String> = self.nodes.iter()
             .filter(|n| n.run.as_ref().is_some_and(|r| r.state == StepState::Skipped))

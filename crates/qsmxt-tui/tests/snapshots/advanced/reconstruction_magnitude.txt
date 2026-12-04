@@ -1,7 +1,7 @@
   QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Variants   5 Execution   6 Methods
 ────────────────────────────────━━━━━━━━━━━━━━━━━━── Pipeline: QSMxT defaults ──
 ╭ Reconstruction › Other outputs › Magnitude ──────────────────────────────────────────────────────────────────────────╮
-│ PREPROCESSING       │   Combined magnitude:   [x]                                                                    │
+│ PREPROCESSING       │   Combined magnitude:   [ ]                                                                    │
 │   Geometry          │                                                                                                │
 │   Masking          ⓘ│                                                                                                │
 │   Motion            │                                                                                                │
@@ -17,7 +17,7 @@
 │   SMWI           off│                                                                                                │
 │                     │                                                                                                │
 │ OTHER OUTPUTS       │                                                                                                │
-│ ▸ Magnitude         │                                                                                                │
+│ ▸ Magnitude      off│                                                                                                │
 │   SWI            off│                                                                                                │
 │   Relaxometry    off│                                                                                                │
 │   Segmentation   off│                                                                                                │

@@ -1356,8 +1356,8 @@ Options:
       --use-custom-qsm <TOOL>
           Use a bring-your-own QSM (Chimap) from <bids>/derivatives/<TOOL>/ for chi-separation (if omitted: QSM is computed)
 
-      --no-magnitude
-          Do not publish the combined magnitude (part-mag_T2starw). It is still computed, and kept with the run's intermediates, when a step reads it (SMWI, segmentation, a magnitude-weighted inversion)
+      --do-magnitude
+          Publish the combined magnitude (part-mag_T2starw). Without it, the magnitude is still computed, and kept with the run's intermediates, when a step reads it (SMWI, segmentation, a magnitude-weighted inversion)
 
       --do-swi
           Also compute SWI

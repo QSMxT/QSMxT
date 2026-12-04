@@ -67,6 +67,31 @@ fn is_input(item: &Item) -> bool {
 }
 
 impl FileStore<'_> {
+    /// Another step whose provenance names one of the files `step` now claims as its output no
+    /// longer made what is there (its record is forgotten, or already was): it would be named
+    /// their maker. `claimed` are the files `step` wrote and, in a variant's run, the maps
+    /// published from them.
+    ///
+    /// Not for the return to the acquired grid: it rewrites the earlier steps' maps in place (or,
+    /// in a variant's run, publishes its own over them), and those steps still made what it read.
+    /// BIDS-Prov names it the maker of the maps, being later in [`crate::bids::bidsprov::STEPS`],
+    /// and links what it read to the steps that made it through their records.
+    fn drop_stale_provenance(&self, step: &str, claimed: &[PathBuf]) -> crate::Result<()> {
+        if step == "output_space" {
+            return Ok(());
+        }
+        for &other in crate::bids::bidsprov::STEPS.iter().filter(|&&s| s != step && s != "output_space") {
+            let stale = self.output.provenance_path(&self.run.key, other);
+            let Ok(text) = fs_err::read_to_string(&stale) else { continue };
+            let theirs: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+            let theirs = theirs["outputs"].as_array().cloned().unwrap_or_default();
+            if theirs.iter().filter_map(|p| p.as_str()).any(|p| claimed.iter().any(|o| o.display().to_string() == p)) {
+                fs_err::remove_file(stale)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Where `item` is kept, when it has a place: in a variant's run, where the step store has it
     /// once the run has written or reused it; otherwise its place among the run's outputs.
     pub(super) fn path(&self, item: &Item) -> Option<PathBuf> {
@@ -126,8 +151,8 @@ impl FileStore<'_> {
             Item::Magnitude(n) => o.mag_path(key, n),
             Item::CorrectedPhase(n) => o.motion_phase_path(key, n),
             Item::CorrectedMagnitude(n) => o.motion_mag_path(key, n),
-            // Published unless `--no-magnitude`: then kept among the run's intermediates for the
-            // steps that read it.
+            // Published with `pipeline.do_magnitude` (`--do-magnitude`); otherwise kept among the
+            // run's intermediates for the steps that read it.
             Item::CombinedMagnitude if self.config.pipeline.do_magnitude => o.magnitude_path(key),
             Item::CombinedMagnitude => o.intermediate_magnitude_path(key),
             Item::HomogeneousMagnitude(n) => o.homogeneous_mag_path(key, n),
@@ -351,8 +376,8 @@ impl StageStore for FileStore<'_> {
             self.state.save(&self.state_path)?;
         }
         self.output = self.output.in_space(space);
-        // `--no-magnitude`: a combined magnitude an earlier run published does not stay beside
-        // this run's outputs (nor reach its DICOM export).
+        // `pipeline.do_magnitude` off: a combined magnitude an earlier run published does not
+        // stay beside this run's outputs (nor reach its DICOM export).
         if !self.config.pipeline.do_magnitude {
             let published = self.output.magnitude_path(&self.run.key);
             for path in std::iter::once(published.clone()).chain(crate::bids::entities::sidecar_path(&published)) {
@@ -425,13 +450,29 @@ impl StageStore for FileStore<'_> {
         let Some(reused) = shared.cached(step, key) else { return false };
         let published: Vec<(PathBuf, PathBuf)> = reused.items.iter()
             .filter_map(|(item, f)| Some((f.clone(), self.published_path(item)?))).collect();
-        for (stored, to) in published {
-            if let Err(e) = super::step_store::publish(&stored, &to) {
+        for (stored, to) in &published {
+            if let Err(e) = super::step_store::publish(stored, to) {
                 log::warn!(target: LOG_TARGET, "{}: could not publish {}: {e}", self.run.key, to.display());
                 return false;
             }
         }
+        let published_to = published.into_iter().map(|(_, to)| to);
+        // Its provenance, as the run that computed it recorded it, names this variant's published
+        // maps too: BIDS-Prov finds which step made each one by its path.
+        if let Some(mut prov) = reused.provenance {
+            let claimed: Vec<PathBuf> = reused.files.iter().cloned().chain(published_to).collect();
+            prov["outputs"] = serde_json::json!(claimed.iter().map(|p| p.display().to_string()).collect::<Vec<_>>());
+            let path = self.output.provenance_path(&self.run.key, step);
+            let written = path.parent().map_or(Ok(()), fs_err::create_dir_all)
+                .and_then(|()| fs_err::write(&path, serde_json::to_string_pretty(&prov).unwrap_or_default()))
+                .map_err(QsmxtError::from)
+                .and_then(|()| self.drop_stale_provenance(step, &claimed));
+            if let Err(e) = written {
+                log::warn!(target: LOG_TARGET, "{}: could not record {step}'s provenance: {e}", self.run.key);
+            }
+        }
         self.state.mark_completed_with_metadata(step, reused.files, Some(key.to_string()), reused.metadata);
+        self.state.set_store(step, reused.dir);
         self.state.set_decisions(step, &reused.decisions);
         self.state.save(&self.state_path).is_ok()
     }
@@ -574,19 +615,17 @@ impl StageStore for FileStore<'_> {
 
     /// Each output left on the working grid gets a `SpatialReference`: the BIDS sidecar field a
     /// `space-` label that is not a standard template needs, pointing at the run's combined
-    /// magnitude in that space, or its brain mask when the magnitude is not published.
+    /// magnitude in that space, or its brain mask when the magnitude is not published, or else
+    /// the first of the run's outputs in that space (a run that publishes neither: SWI alone).
     fn keep_working_grid(&mut self) -> crate::Result<()> {
         let Some(space) = self.output.space.as_deref() else { return Ok(()) };
-        let reference = if self.config.pipeline.do_magnitude {
-            crate::pipeline::multiorient::spatial_reference(&self.output, &self.run.key, space)
-        } else {
-            let mask = self.output.in_space(Some(space)).mask_path(&self.run.key);
-            mask.strip_prefix(&self.output.output_dir).unwrap_or(&mask).display().to_string()
-        };
         let files: Vec<PathBuf> = self.output.run_published_niftis(&self.run.key).into_iter()
             .filter(|p| p.file_name().and_then(|n| crate::bids::naming::entity_of(&n.to_string_lossy(), "space"))
                 .as_deref() == Some(space))
             .collect();
+        let Some(reference) = crate::pipeline::multiorient::spatial_reference(&self.output, &self.run.key, space)
+            .or_else(|| files.first().map(|f| f.strip_prefix(&self.output.output_dir).unwrap_or(f).display().to_string()))
+        else { return Ok(()) };
         for f in files {
             let Some(sidecar) = crate::bids::entities::sidecar_path(&f) else { continue };
             let mut obj = read_json_object(&sidecar);
@@ -610,6 +649,16 @@ impl StageStore for FileStore<'_> {
             inputs = outputs.iter().filter_map(|f| f.file_name().map(|n| stash.join(n))).collect();
         }
         outputs.append(&mut self.extra_outputs);
+        // A variant's run: the step wrote into the store, and its published maps are links to
+        // what it wrote there. Its provenance names both, so BIDS-Prov finds the step that made
+        // each published map; its state names only what it wrote.
+        let pairs: Vec<(Item, PathBuf)> = c.outputs.iter().filter_map(|i| Some((*i, self.path(i)?))).collect();
+        let published: Vec<(PathBuf, PathBuf)> = if self.shared.is_some() {
+            pairs.iter().filter_map(|(i, stored)| Some((stored.clone(), self.published_path(i)?))).collect()
+        } else {
+            Vec::new()
+        };
+        let claimed: Vec<PathBuf> = outputs.iter().cloned().chain(published.iter().map(|(_, to)| to.clone())).collect();
         let input_refs: Vec<&Path> = inputs.iter().map(|p| p.as_path()).collect();
         let start = self.started.take().unwrap_or_else(Instant::now);
         // What the step found in the data is recorded next to its parameters; only the parameters
@@ -619,19 +668,8 @@ impl StageStore for FileStore<'_> {
             recorded[*name] = value.clone();
         }
         let prov_path = self.output.provenance_path(&self.run.key, c.step);
-        write_step_provenance(&prov_path, c.step, c.algorithm, &recorded, &input_refs, &outputs, start)?;
-        // Another step whose provenance names one of these files as its output no longer made
-        // what is there (its record is forgotten below, or already was): it would be named their
-        // maker.
-        for &other in crate::bids::bidsprov::STEPS.iter().filter(|&&s| s != c.step && s != "output_space") {
-            let stale = self.output.provenance_path(&self.run.key, other);
-            let Ok(text) = fs_err::read_to_string(&stale) else { continue };
-            let theirs: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
-            let theirs = theirs["outputs"].as_array().cloned().unwrap_or_default();
-            if theirs.iter().filter_map(|p| p.as_str()).any(|p| outputs.iter().any(|o| o.display().to_string() == p)) {
-                fs_err::remove_file(stale)?;
-            }
-        }
+        write_step_provenance(&prov_path, c.step, c.algorithm, &recorded, &input_refs, &claimed, start)?;
+        self.drop_stale_provenance(c.step, &claimed)?;
 
         // Whatever read this step's previous output is stale now that it has been recomputed with
         // other parameters, or for the first time (a step newly switched on, say), which the
@@ -649,20 +687,21 @@ impl StageStore for FileStore<'_> {
                 }
             }
         }
-        // A variant's run: the step's folder in the store is complete, and its published maps are
-        // linked into the variant.
-        let pairs: Vec<(Item, PathBuf)> = c.outputs.iter().filter_map(|i| Some((*i, self.path(i)?))).collect();
+        // A variant's run: the step's folder in the store is complete (keeping the step's
+        // provenance for the variants that reuse it), and its published maps are linked into the
+        // variant.
+        let mut folder = None;
         if let Some(shared) = self.shared.as_mut() {
-            if let Some(key_file) = shared.complete(c.step, c.key, &pairs, c.decisions, self.metadata.as_ref())? {
-                outputs.push(key_file);
-            }
-            for (item, stored) in &pairs {
-                if let Some(to) = self.published_path(item) {
-                    super::step_store::publish(stored, &to)?;
-                }
+            let prov = fs_err::read_to_string(&prov_path).ok().and_then(|t| serde_json::from_str(&t).ok());
+            folder = shared.complete(c.step, c.key, &pairs, c.decisions, self.metadata.as_ref(), prov)?;
+            for (stored, to) in &published {
+                super::step_store::publish(stored, to)?;
             }
         }
         self.state.mark_completed_with_metadata(c.step, outputs, Some(c.key.to_string()), self.metadata.take());
+        if let Some(dir) = folder {
+            self.state.set_store(c.step, dir);
+        }
         self.state.set_inputs(c.step, inputs);
         self.state.set_decisions(c.step, c.decisions);
         self.state.save(&self.state_path)

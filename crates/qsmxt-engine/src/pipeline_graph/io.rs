@@ -8,6 +8,36 @@ use crate::requirements;
 use crate::store::{Contrast, Item};
 
 impl Ctx<'_> {
+    /// Why this scan cannot give `item`, for the items a step requires that the scan may not
+    /// give: R2 and R2′ (and the maps supplied for them) and a supplied QSM. The reason is the
+    /// requirements check's, so the graph and the warning before a run agree.
+    fn missing(&self, item: Item) -> Option<String> {
+        use crate::requirements as r;
+        let (f, c) = (self.facts, self.config);
+        match item {
+            Item::R2 => r::r2_problem(f, c),
+            Item::SuppliedR2 if !f.custom_r2 => r::r2_problem(f, c),
+            Item::R2prime => r::r2prime_problem(f, c),
+            Item::SuppliedR2prime if !f.custom_r2prime => r::r2prime_problem(f, c),
+            Item::SuppliedChi if !f.custom_qsm => r::chisep_problem(f, c),
+            _ => None,
+        }
+    }
+
+    /// [`Self::io`], with what `stage` writes split into what this scan gives and what it cannot
+    /// give, with why ([`Self::missing`]). `missing` is what earlier steps could not give.
+    pub(super) fn io_on_scan(&self, stage: Stage, written: &[Item], missing: &[Item]) -> (Vec<Item>, Vec<Item>, Vec<(Item, String)>) {
+        let (reads, writes) = self.io(stage, written, missing);
+        let (mut gives, mut lost) = (Vec::new(), Vec::new());
+        for item in writes {
+            match self.missing(item) {
+                Some(why) => lost.push((item, why)),
+                None => gives.push(item),
+            }
+        }
+        (reads, gives, lost)
+    }
+
     /// The items a per-echo QSM's `stage` reads and writes, for the stages that run per echo.
     fn io_per_echo(&self, stage: Stage) -> Option<(Vec<Item>, Vec<Item>)> {
         let c = self.config;
@@ -61,8 +91,11 @@ impl Ctx<'_> {
         Some((reads, writes))
     }
 
-    /// The items `stage` reads and writes, as the run reads and writes them.
-    pub(super) fn io(&self, stage: Stage, written: &[Item]) -> (Vec<Item>, Vec<Item>) {
+    /// The items `stage` reads and writes, as the run reads and writes them. `written` is what the
+    /// earlier steps wrote, `missing` what they would have written but this scan cannot give
+    /// ([`Ctx::missing`]): a step that requires one of those reads it, so the graph draws it as
+    /// missing. What it writes includes what this scan cannot give ([`Ctx::io_on_scan`] splits it).
+    pub(super) fn io(&self, stage: Stage, written: &[Item], missing: &[Item]) -> (Vec<Item>, Vec<Item>) {
         if self.per_echo() {
             if let Some(io) = self.io_per_echo(stage) {
                 return io;
@@ -79,7 +112,7 @@ impl Ctx<'_> {
             Stage::Inversion(_) | Stage::Tgv(_) | Stage::Qsmart(_) | Stage::TwoPassCombination | Stage::Reference
             | Stage::SinglePassReference => self.io_reconstruction(stage, written, &mut reads, &mut writes),
             Stage::Swi | Stage::Smwi | Stage::Relaxometry | Stage::R2 | Stage::ChiSeparation =>
-                self.io_other_maps(stage, written, &mut reads, &mut writes),
+                self.io_other_maps(stage, written, missing, &mut reads, &mut writes),
             Stage::Segmentation | Stage::Analysis | Stage::OutputSpace => self.io_regions(stage, written, &mut reads, &mut writes),
         }
         (reads, writes)
@@ -106,12 +139,13 @@ impl Ctx<'_> {
                     }
                 }
                 let s = &c.separation;
+                // A supplied R2, R2′ or QSM has no fallback: one the scan lacks is missing.
                 for (supplied, item) in [
                     (self.supplied_mask(), Item::SuppliedMask),
                     (self.supplied_dseg(), Item::SuppliedSegmentation),
-                    (s.custom_r2_tool.is_some() && f.custom_r2, Item::SuppliedR2),
-                    (s.custom_r2prime_tool.is_some() && f.custom_r2prime, Item::SuppliedR2prime),
-                    (s.custom_qsm_tool.is_some() && f.custom_qsm, Item::SuppliedChi),
+                    (s.custom_r2_tool.is_some(), Item::SuppliedR2),
+                    (s.custom_r2prime_tool.is_some(), Item::SuppliedR2prime),
+                    (s.custom_qsm_tool.is_some(), Item::SuppliedChi),
                 ] {
                     if supplied {
                         writes.push(item);
@@ -402,9 +436,11 @@ impl Ctx<'_> {
     }
 
     /// [`Self::io`] of SWI, SMWI, relaxometry, R2 and R2′, and χ-separation.
-    fn io_other_maps(&self, stage: Stage, written: &[Item], reads: &mut Vec<Item>, writes: &mut Vec<Item>) {
-        let (c, f) = (self.config, self.facts);
+    fn io_other_maps(&self, stage: Stage, written: &[Item], missing: &[Item], reads: &mut Vec<Item>, writes: &mut Vec<Item>) {
+        let c = self.config;
         let has = |i: &Item| written.contains(i);
+        // A required input: read when an earlier step writes it, or would but this scan cannot give it.
+        let required = |i: &Item| has(i) || missing.contains(i);
         match stage {
             Stage::Swi => {
                 reads.extend(self.echo_phases());
@@ -429,35 +465,29 @@ impl Ctx<'_> {
             Stage::R2 => {
                 let s = &c.separation;
                 reads.push(self.mask_item());
-                let r2 = if s.custom_r2_tool.is_some() {
-                    has(&Item::SuppliedR2).then_some(Item::SuppliedR2)
+                if s.custom_r2_tool.is_some() {
+                    if required(&Item::SuppliedR2) {
+                        reads.push(Item::SuppliedR2);
+                    }
                 } else {
-                    let mese = self.mese();
-                    let usable = !mese.is_empty() && requirements::mese_problem(f).is_none();
-                    reads.extend(mese);
-                    usable.then_some(Item::R2)
-                };
-                if let Some(supplied @ Item::SuppliedR2) = r2 {
-                    reads.push(supplied);
+                    reads.extend(self.mese());
                 }
-                if r2.is_some() {
-                    writes.push(Item::R2);
-                }
+                // R2, from the supplied map or the MESE: missing when this scan gives neither.
+                let r2 = requirements::r2_problem(self.facts, c).is_none();
+                writes.push(Item::R2);
                 if c.pipeline.do_r2primemap {
                     if s.custom_r2prime_tool.is_some() {
-                        if has(&Item::SuppliedR2prime) {
+                        if required(&Item::SuppliedR2prime) {
                             reads.push(Item::SuppliedR2prime);
-                            writes.push(Item::R2prime);
                         }
+                        writes.push(Item::R2prime);
                     } else if has(&Item::R2star) {
                         reads.push(Item::R2star);
-                        let measured = r2.is_some() && s.r2prime_strategy != R2PrimeStrategy::R2primenet;
-                        if measured {
+                        if r2 && s.r2prime_strategy != R2PrimeStrategy::R2primenet {
                             writes.push(Item::R2primeCoverage);
                         }
-                        if measured || s.r2prime_strategy != R2PrimeStrategy::Mese {
-                            writes.push(Item::R2prime);
-                        }
+                        // Measured, or predicted: missing when it can be neither.
+                        writes.push(Item::R2prime);
                     }
                 }
             }
@@ -483,8 +513,10 @@ impl Ctx<'_> {
                 // an R2′ map predicted beside it is no input to it.
                 let route_estimates = crate::config::chisepnet_route_can_estimate_r2prime(c)
                     && !(has(&Item::R2) && c.separation.r2prime_strategy != R2PrimeStrategy::R2primenet);
+                // An algorithm that cannot run without R2′ reads it even where this scan cannot give it.
+                let needs_r2prime = requirements::chisep_needs_r2prime(c) && missing.contains(&r2prime);
                 for item in [Item::R2star, r2prime, Item::LocalField(Pass::Main)] {
-                    if has(&item) && !(route_estimates && item == Item::R2prime) {
+                    if (has(&item) && !(route_estimates && item == Item::R2prime)) || (item == r2prime && needs_r2prime) {
                         reads.push(item);
                     }
                 }

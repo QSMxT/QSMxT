@@ -118,6 +118,7 @@ fn slurm_mode_carries_debug_and_dicom_export() {
     app.form.source_dicom = "/dicom".to_string();
     // SWI makes swi and minIP; unticking minIP exports the magnitude, χ and SWI only.
     app.form.settings.set("pipeline.do_swi", true);
+    app.form.settings.set("pipeline.do_magnitude", true);
     app.form.dicom_unticked = vec!["minip".to_string()];
 
     let args = build_slurm_args(&app).unwrap();

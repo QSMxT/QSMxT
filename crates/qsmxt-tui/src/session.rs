@@ -180,6 +180,7 @@ impl App {
             let dir = self.variants.dir.take();
             self.variants = v;
             self.variants.dir = dir;
+            self.variants.normalise();
         }
         self.status_message = Some("Settings from your last session restored".into());
     }

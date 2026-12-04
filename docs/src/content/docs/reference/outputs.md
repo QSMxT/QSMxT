@@ -20,7 +20,7 @@ Below, `<run>` is the run's BIDS basename: its `sub-`, `ses-`, `acq-`, `rec-`,
 | `<run>_mask.nii` | Brain mask | default |
 | `<run>_desc-qsm_mask.nii` | The voxels the `Chimap` is defined on | default |
 | `<run>_desc-echo<n>_Chimap.nii` | Each echo's susceptibility map (ppm), referenced; the `Chimap` is their mean | `--qsm-per-echo true` |
-| `<run>_part-mag_T2starw.nii` | Combined magnitude: the root sum of squares of the echoes' magnitudes, each corrected for inhomogeneity when that is on | default, with magnitude input; `--no-magnitude` leaves it out |
+| `<run>_part-mag_T2starw.nii` | Combined magnitude: the root sum of squares of the echoes' magnitudes, each corrected for inhomogeneity when that is on | `--do-magnitude` (and orientation grouping), with magnitude input |
 | `<run>_desc-singlepass_Chimap.nii` | The conventional single-pass map of a two-pass run | `--two-pass` |
 | `<run>_desc-reliable_mask.nii` | The reliable-phase mask of a two-pass run | `--two-pass` |
 | `<run>_desc-motioncoverage_mask.nii` | The mask every motion-corrected echo still covers | `--motion-correction` |
@@ -71,9 +71,10 @@ A run resampled to an axial grid (an oblique acquisition with
 `--axial-resampling`, or a deep-learning method) is returned to the acquired
 grid by default, under the names above. With `--output-space working` its
 outputs stay on the axial grid and say so: every name carries `space-axial`
-(`<run>_space-axial_Chimap.nii`, `<run>_part-mag_space-axial_T2starw.nii`) and
-every sidecar a `SpatialReference` naming that run's
-`part-mag_space-axial_T2starw` image. A run that was never resampled keeps its
+(`<run>_space-axial_Chimap.nii`, `<run>_space-axial_mask.nii`) and every
+sidecar a `SpatialReference` naming that run's `part-mag_space-axial_T2starw`
+image when it publishes the magnitude (`--do-magnitude`), else its
+`space-axial_mask`. A run that was never resampled keeps its
 plain names either way.
 
 ## Runs that differ only by suffix
@@ -148,7 +149,7 @@ pipelines stay side by side ([Compare pipelines side by side](/QSMxT/how-to/comp
 | `<name>/variant.json` | The variant's name, the identity of its settings (`config_hash`), the toolbox pipeline they follow, its status (`running`, `done`, `failed: <n> run(s)`) and how many runs finished |
 | `<name>/dataset_description.json` | As above, with `GeneratedBy[0].Description` and a `QSMxTVariant` object (`slug`, `name`, `config_hash`) naming the variant |
 | `variants.tsv` | One line per variant: `slug`, `name`, `config_hash`, `sweep`, `status`, `runs_ok`, `runs_failed`, `created` |
-| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided) and a `done` marker |
+| `steps/<run>/<step>/<key>/` | The step store the variants share: each step's outputs once per distinct key, with `key.json` (the step's full key, what each file is, what it decided, its provenance record) and a `done` marker |
 | `compare/` | `qsmxt compare`'s tables and report over every variant (a sweep's comparison goes in its own folder): see [Compare pipelines side by side](/QSMxT/how-to/compare-pipelines/#compare-the-variants) |
 | `sweeps/<name>/` | A [sweep](/QSMxT/how-to/sweep/)'s folder: `sweep.toml` (the sweep as given), `variants.tsv` (each variant it expanded to, and whether it ran, was excluded, refused or merged as a duplicate), `methods.md` and `qsmxt.log` |
 

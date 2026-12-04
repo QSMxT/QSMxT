@@ -35,6 +35,11 @@ pub struct StepRecord {
     /// load step and for a state written before it was kept, which fall back to the fixed table.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub inputs: Option<Vec<PathBuf>>,
+    /// A named variant's run: the step's folder in the step store
+    /// ([`crate::pipeline::runner::step_store`]), which `qsmxt variants gc` keeps while this
+    /// record names it. Not among `outputs`: its bookkeeping is not the step's data.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub store: Option<PathBuf>,
 }
 
 /// Persistent pipeline state, serialised to JSON.
@@ -240,8 +245,15 @@ impl PipelineState {
         }
         self.completed_steps.insert(
             step_name.to_string(),
-            StepRecord { outputs, metadata, params_hash, outputs_removed: false, decisions: Vec::new(), inputs: None },
+            StepRecord { outputs, metadata, params_hash, outputs_removed: false, decisions: Vec::new(), inputs: None, store: None },
         );
+    }
+
+    /// Keep the step-store folder a completed step's outputs are in.
+    pub fn set_store(&mut self, step_name: &str, dir: PathBuf) {
+        if let Some(r) = self.completed_steps.get_mut(step_name) {
+            r.store = Some(dir);
+        }
     }
 
     /// Keep the files a completed step read when it was computed.
@@ -465,7 +477,7 @@ mod tests {
 
         state.completed_steps.insert("invert".into(), StepRecord {
             outputs: vec![raw.clone()], metadata: None, params_hash: Some("a".into()), outputs_removed: false,
-            decisions: Vec::new(), inputs: None,
+            decisions: Vec::new(), inputs: None, store: None,
         });
         assert!(!state.is_step_cached_with_hash("invert", Some("a")));
         assert!(!state.completed_steps.contains_key("invert"));

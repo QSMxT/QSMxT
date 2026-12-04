@@ -31,8 +31,8 @@ fn a_dry_run_says_what_the_run_then_does() {
 
     erode_the_brain_mask(&mut config);
     let e = expect_then_run(&config, &facts, &mut store);
-    assert_eq!(states(&e, &["magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]),
-               [("magnitude", Cached), ("mask", Changed), ("unwrap", Stale), ("bgremove", Stale), ("invert", Stale), ("reference", Stale)]);
+    assert_eq!(states(&e, &["mask", "unwrap", "bgremove", "invert", "reference"]),
+               [("mask", Changed), ("unwrap", Stale), ("bgremove", Stale), ("invert", Stale), ("reference", Stale)]);
 
     store.set_identity(json!("phantom-2"));
     let e = expect_then_run(&config, &facts, &mut store);
@@ -193,4 +193,21 @@ fn a_dry_run_on_a_restored_store() {
     config.inversion.tkd.threshold *= 2.0;
     let e = expect_then_run(&config, &facts, &mut restored);
     assert_eq!(states(&e, &["invert", "reference"]), [("invert", ExpectedState::Changed), ("reference", ExpectedState::Stale)]);
+}
+
+/// Leaving out a step nothing reads (the MEDI toolbox's combined magnitude, with the magnitude
+/// output off) changes no other step's cache key.
+#[test]
+fn a_step_left_out_changes_no_other_steps_key() {
+    let (facts, store) = phantom();
+    let unpublished = crate::pipelines::target(&PipelineConfig::default(), "medi-toolbox",
+                                               &crate::schema::ViewFacts::of_example(&facts)).unwrap();
+    let mut medi = unpublished.clone();
+    medi.pipeline.do_magnitude = true;
+    let keys = |c: &PipelineConfig| dry_run(&crate::plan::plan(c, &facts), c, &facts, &store).unwrap()
+        .into_iter().map(|e| (e.id, e.key)).collect::<Vec<_>>();
+    let with = keys(&medi);
+    assert!(with.iter().any(|(id, _)| id == "magnitude"), "{with:?}");
+    let without: Vec<_> = with.into_iter().filter(|(id, _)| id != "magnitude").collect();
+    assert_eq!(keys(&unpublished), without);
 }

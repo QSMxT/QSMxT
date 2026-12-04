@@ -779,6 +779,7 @@ fn the_dicom_checklist_follows_what_the_settings_make() {
     let mut app = App::new();
     app.form.export_dicom = true;
     app.form.settings.set("pipeline.do_swi", true);
+    app.form.settings.set("pipeline.do_magnitude", true);
     let fields: Vec<&str> = app.page_rows(Page::Export).iter().filter_map(row_field).collect();
     assert!(["dicom_out_chimap", "dicom_out_swi", "dicom_out_minip"].iter().all(|f| fields.contains(f)), "{fields:?}");
     assert!(!fields.contains(&"dicom_out_t2starmap"), "T2* is not made: {fields:?}");
@@ -825,6 +826,8 @@ fn the_segmentation_needs_a_map_to_be_drawn_on() {
     let fields = |app: &App| app.page_rows(Page::Export).iter().filter_map(row_field).collect::<Vec<_>>();
     assert!(!fields(&app).contains(&"dicom_out_dseg"), "no segmentation, no SEG");
     app.form.settings.set("pipeline.do_segmentation", true);
+    assert!(!fields(&app).contains(&"dicom_out_magnitude"), "the magnitude is not published");
+    app.form.settings.set("pipeline.do_magnitude", true);
     assert!(fields(&app).contains(&"dicom_out_dseg") && fields(&app).contains(&"dicom_out_magnitude"));
     let note = |app: &App| app.page_rows(Page::Export).iter().any(|r| matches!(r, PipelineRow::Note { text } if text.contains("needs a map to be drawn on")));
     assert!(!note(&app));

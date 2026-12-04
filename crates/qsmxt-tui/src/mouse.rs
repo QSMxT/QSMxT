@@ -13,7 +13,9 @@
 //!     acquisition ticks; anything else (a subject, a series, a button) is focused by the first
 //!     click and pressed by the next.
 //!   - A pipeline, or a picker's entry: the first click highlights it, the next chooses it.
-//!   - A pop-up's button: presses it.
+//!   - A pop-up's button: presses it. A value of the axis pop-up ticks.
+//!   - A row of the Variants tab: as a settings row (a tick box ticks, a value to edit opens,
+//!     anything else is focused by the first click and pressed by the next).
 //!   - The Methods tab's button (Copy methods text, Open graph): presses it, and focus goes into
 //!     the page. A click anywhere else on the page goes into it too.
 //! - **While a pop-up is open**, only its own entries and buttons answer, as only its keys do.
@@ -58,6 +60,10 @@ pub enum Hit {
     Button(usize),
     /// A row of the open advice pop-up's checklist, by index: a click ticks it.
     AdviceRow(usize),
+    /// A row of the Variants tab, by index ([`App::variant_rows`]).
+    VariantRow(usize),
+    /// A value of the open axis pop-up, by index: a click ticks it.
+    AxisChoice(usize),
     /// A line of the Input page.
     Input(InputTarget),
     /// The open pop-up, anywhere in it: a click there does nothing, a click outside it closes it.
@@ -84,7 +90,7 @@ pub enum InputTarget {
 impl Hit {
     /// Whether it belongs to a pop-up (and so answers while one is open).
     pub(crate) fn in_popup(self) -> bool {
-        matches!(self, Hit::Picker { .. } | Hit::Button(_) | Hit::AdviceRow(_) | Hit::Popup)
+        matches!(self, Hit::Picker { .. } | Hit::Button(_) | Hit::AdviceRow(_) | Hit::AxisChoice(_) | Hit::Popup)
     }
 }
 
@@ -269,6 +275,8 @@ impl App {
                     m.toggle(i);
                 }
             }
+            Hit::VariantRow(i) => self.click_variant_row(i),
+            Hit::AxisChoice(i) => self.click_axis_choice(i),
             Hit::Popup => {}
             Hit::Input(target) => self.click_input(target),
             Hit::Page => (self.tab_focus, self.subtab_focus) = (false, false),

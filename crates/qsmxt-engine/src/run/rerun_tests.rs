@@ -17,7 +17,7 @@ fn a_plan_runs_end_to_end_in_memory_and_reruns_only_what_changed() {
     let mut config = config();
     let first = run_once(&config, &facts, &mut store);
     // The phantom's phase is in radians: phase scaling is skipped.
-    assert_eq!(first.computed, ["load", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
+    assert_eq!(first.computed, ["load", "mask", "unwrap", "bgremove", "invert", "reference"]);
     assert!(first.outputs.contains(&Item::Chi) && first.outputs.contains(&Item::ChiSupport));
     let (Some(VolumeData::Real(chi)), Some(VolumeData::Mask(support))) =
         (store.get(&Item::Chi), store.get(&Item::ChiSupport)) else { panic!("no final map") };
@@ -52,7 +52,7 @@ fn an_axial_only_inversion_on_axial_data_keeps_the_steps_before_it() {
     run_once(&config, &facts, &mut store);
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
     let events = run_until_done_or_failed(&config, &facts, &mut store);
-    assert_eq!(events.cached, ["load", "magnitude", "mask", "unwrap", "bgremove"]);
+    assert_eq!(events.cached, ["load", "mask", "unwrap", "bgremove"]);
     assert_eq!(events.computed.first().map(String::as_str), Some("invert"), "{:?}", events.computed);
 }
 
@@ -73,7 +73,7 @@ fn an_axial_only_inversion_on_oblique_data_recomputes_from_the_load_step() {
     // is in radians: phase scaling is skipped).
     let mut resampled = first.computed.clone();
     resampled.insert(1, "resample_axial".to_string());
-    assert_eq!(first.computed[1], "magnitude");
+    assert_eq!(first.computed[1], "mask");
     assert_eq!(events.computed[..resampled.len() - 2], resampled[..resampled.len() - 2]);
     assert!(store.grid().is_some_and(|m| m.source_geometry.is_some()), "resampled for xQSM");
 }

@@ -36,9 +36,10 @@ lambda = 0.0
 See [multi-orientation](/QSMxT/reference/multi-orientation/)
 for what the pattern matches and what will be refused.
 
-The combined magnitude is published unless `pipeline.do_magnitude = false`
-(`--no-magnitude`); it is still made, and kept with the run's intermediates, for
-SMWI, segmentation and the inversions that weight by it.
+The combined magnitude is published only with `pipeline.do_magnitude = true`
+(`--do-magnitude`), and always for orientation grouping, which registers on it.
+Otherwise it is still made, and kept with the run's intermediates, for SMWI,
+segmentation and the inversions that weight by it.
 
 The inhomogeneity correction's method is `masking.inhomogeneity_method`, and each
 method's settings have their own section: `[homogeneity]` for `makehomogeneous`
@@ -645,7 +646,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 
 | Setting | Type | Default | Option | Description |
 | --- | --- | --- | --- | --- |
-| `pipeline.do_magnitude` | true or false | `true` | `--no-magnitude` | Publish the combined magnitude (part-mag_T2starw): the root sum of squares of the echoes, corrected for inhomogeneity when that is on. Off, it is still made for SMWI, segmentation or a magnitude-weighted inversion, and kept with the run's intermediates. |
+| `pipeline.do_magnitude` | true or false | `false` | `--do-magnitude` | Publish the combined magnitude (part-mag_T2starw): the root sum of squares of the echoes, corrected for inhomogeneity when that is on. Off, it is still made for SMWI, segmentation or a magnitude-weighted inversion, and kept with the run's intermediates. |
 
 ### Other outputs: SWI/SMWI
 

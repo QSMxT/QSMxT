@@ -135,8 +135,9 @@ fn computed_magnitude_echoes_are_kept_in_double_precision() {
 }
 
 /// The BIDS name the engine gives each item ([`qsmxt_engine::store::Item::meta`]) is the one
-/// its file is written under, and what it calls published is what lands among the run's
-/// outputs rather than in a workflow directory.
+/// its file is written under, and what a run of the configuration publishes
+/// ([`Item::published_in`]) is what lands among the run's outputs rather than in a workflow
+/// directory (the combined magnitude, unpublished by default, among the intermediates).
 #[test]
 fn item_metadata_names_the_files_qsmxt_writes() {
     use crate::bids::derivatives::DerivativeOutputs;
@@ -159,7 +160,7 @@ fn item_metadata_names_the_files_qsmxt_writes() {
         let name = path.file_name().unwrap().to_string_lossy().to_string();
         let stem = name.split('.').next().unwrap();
         assert!(stem.ends_with(&format!("_{bids}")), "{item:?}: {name} is not named {bids}");
-        assert_eq!(meta.published, !path.starts_with("/out/workflow"), "{item:?}: {}", path.display());
+        assert_eq!(item.published_in(&config), !path.starts_with("/out/workflow"), "{item:?}: {}", path.display());
     }
 }
 

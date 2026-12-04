@@ -4,14 +4,13 @@ qsmxt run <bids_dir> --pipeline qsmart
 
 ## Config hash
 
-fb86cef08ce86351
+fa0e04c15fa78214
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   9408af275e0523d4
 scale_phase              skipped    -
-inhomog                  will_run   df8800df7a34de01
-magnitude                will_run   9c8af2ebff243f82
+inhomog                  will_run   103af11cfad1e76a
 mask                     will_run   ce4a76ab15a11e7b
 motion                   skipped    -
 unwrap                   will_run   139accc57c724a9
@@ -23,7 +22,7 @@ output_space             skipped    -
 
 # Methods
 
-QSM processing was performed using qsmxt (Stewart, 2026). Processing followed the QSMART pipeline. N4 inhomogeneity correction (Tustison et al., 2010) was applied to each echo's magnitude. A brain mask was generated using BET brain extraction (Smith, 2002; f=0.20) of the inhomogeneity-corrected first-echo magnitude image, followed by removal of voxels with an intensity below 100, a 3×3×3 majority filter, and morphological closing (radius 2 voxels). Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency). Phase offset removal was performed using MCPC-3D-S (Eckstein et al., 2018). Phase unwrapping was performed separately for each echo, on the raw phase over the whole volume, using the Laplacian method (Schofield & Zhu, 2003) with an FFT Poisson solve on the volume mirrored along each axis. The B0 field map was estimated by a magnitude-weighted fit of phase vs echo time through the origin, as in QSMART (Yaghmaie et al., 2021), and voxels whose blurred fit residual exceeded 40 were excluded from the QSMART reconstruction. QSM was computed using QSMART (Yaghmaie et al., 2021), with spatially dependent filtering for background field removal, iLSQR dipole inversion (Li et al., 2015), and Frangi vesselness-based tissue/vasculature separation, with the stages' offset adjusted on the dipole grid of QSMART's adjust_offset.m. Vessels were detected on the mean magnitude over echoes, bias-corrected with N4 (Tustison et al., 2010). No susceptibility referencing was applied.
+QSM processing was performed using qsmxt (Stewart, 2026). Processing followed the QSMART pipeline. N4 inhomogeneity correction (Tustison et al., 2010) was applied to the first-echo magnitude. A brain mask was generated using BET brain extraction (Smith, 2002; f=0.20) of the inhomogeneity-corrected first-echo magnitude image, followed by removal of voxels with an intensity below 100, a 3×3×3 majority filter, and morphological closing (radius 2 voxels). Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency). Phase offset removal was performed using MCPC-3D-S (Eckstein et al., 2018). Phase unwrapping was performed separately for each echo, on the raw phase over the whole volume, using the Laplacian method (Schofield & Zhu, 2003) with an FFT Poisson solve on the volume mirrored along each axis. The B0 field map was estimated by a magnitude-weighted fit of phase vs echo time through the origin, as in QSMART (Yaghmaie et al., 2021), and voxels whose blurred fit residual exceeded 40 were excluded from the QSMART reconstruction. QSM was computed using QSMART (Yaghmaie et al., 2021), with spatially dependent filtering for background field removal, iLSQR dipole inversion (Li et al., 2015), and Frangi vesselness-based tissue/vasculature separation, with the stages' offset adjusted on the dipole grid of QSMART's adjust_offset.m. Vessels were detected on the mean magnitude over echoes, bias-corrected with N4 (Tustison et al., 2010). No susceptibility referencing was applied.
 
 ## References
 
