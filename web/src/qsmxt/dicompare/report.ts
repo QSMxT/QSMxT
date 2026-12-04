@@ -40,7 +40,7 @@ export interface SavedReport {
   compliance: Compliance[];
 }
 
-function status(s: string): "pass" | "fail" | "warning" | "other" {
+export function status(s: string): "pass" | "fail" | "warning" | "other" {
   const v = s.toLowerCase();
   return v === "pass" || v === "ok" ? "pass" : v === "fail" || v === "error" ? "fail" : v === "warning" ? "warning" : "other";
 }

@@ -1,15 +1,90 @@
-/* dicompare reports (dicompare/index.ts, ui.ts): the Overview card and the conversion option. */
-.dicompare-summary { font-size: 15px; font-weight: 600; }
-.dicompare-pass { color: var(--ok); }
-.dicompare-fail { color: var(--bad); }
-.dicompare-warn { color: var(--warn, #e0b341); }
+/* dicompare reports (dicompare/index.ts, inline.ts, ui.ts): the Overview card and the conversion option. */
+.dicompare-card { --dc-warn: #f5c46b; }
+.dicompare-by { color: var(--muted); font-size: 12px; }
 .dicompare-busy { color: var(--accent); }
-.dicompare-list { margin: 6px 0; padding-left: 18px; font-size: 13px; }
-.dicompare-list li { margin: 4px 0; }
-.dicompare-list li > div { margin-left: 4px; font-size: 12.5px; }
-.dicompare-frame { display: block; width: 100%; height: 70vh; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+.dicompare-tally { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 0; font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dicompare-tally-part + .dicompare-tally-part::before { content: "·"; margin: 0 8px; color: var(--muted); }
+.dicompare-tally-part.fail, .dicompare-tally-part.warning { color: var(--text); }
+.dicompare-tally-part.fail::after, .dicompare-tally-part.warning::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--dc-warn); vertical-align: 1px; }
+.dicompare-tally-part.warning::after { background: none; border: 1px solid var(--dc-warn); width: 5px; height: 5px; }
+.dicompare-tally-part.error { color: var(--bad); }
+.dicompare-acq-head .dicompare-tally { margin-left: auto; }
+/* The card, collapsed: one line; opened: the full report. */
+.dicompare-card { padding-top: 0; padding-bottom: 0; }
+.dicompare-card > .overview-card-head { margin: 14px 0 10px; }
+.dicompare-card > .overview-empty, .dicompare-card > p:last-child { margin-bottom: 14px; }
+.dicompare-fold > .dicompare-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 -16px; padding: 13px 16px; cursor: pointer; list-style: none; user-select: none; border-radius: 10px; }
+.dicompare-fold > .dicompare-line::-webkit-details-marker { display: none; }
+.dicompare-fold > .dicompare-line:hover { background: var(--brand-wash); }
+.dicompare-fold > .dicompare-line:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.dicompare-line-title { display: inline-flex; align-items: baseline; gap: 8px; }
+.dicompare-toggle { margin-left: auto; color: var(--brand-light); font-size: 12px; }
+.dicompare-toggle::before { content: "Show report ▸"; }
+.dicompare-fold[open] .dicompare-toggle::before { content: "Hide report ▾"; }
+.dicompare-fold[open] { padding-bottom: 14px; }
+.dicompare-fold[open] > .dicompare-line { margin-bottom: 4px; border-radius: 10px 10px 0 0; }
+.dicompare-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: -2px 0 12px; color: var(--muted); font-size: 12px; }
+.dicompare-meta > span:not(.dicompare-actions) + span:not(.dicompare-actions)::before { content: "·"; margin-right: 14px; color: var(--line); }
+.dicompare-actions { display: inline-flex; gap: 6px; margin-left: 4px; }
+.dicompare-actions .run-head-button { height: 24px; font-size: 11.5px; }
+
+.dicompare-report { display: flex; flex-direction: column; gap: 8px; }
+.dicompare-acq { border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
+.dicompare-acq-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 9px 12px; cursor: pointer; list-style: none; user-select: none; }
+.dicompare-acq-head::-webkit-details-marker { display: none; }
+.dicompare-acq-head::before { content: "▸"; width: 10px; color: var(--muted); font-size: 11px; transition: transform .12s; }
+.dicompare-acq[open] > .dicompare-acq-head::before { transform: rotate(90deg); }
+.dicompare-acq-head:hover .dicompare-acq-name { color: var(--brand-text); }
+.dicompare-acq-head:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; border-radius: 8px; }
+.dicompare-acq-name { font: 600 12.5px var(--mono); }
+.dicompare-acq-series { color: var(--muted); font-size: 12px; }
+.dicompare-error { margin: 0 12px 10px; color: var(--bad); font-size: 12.5px; }
+
+.dicompare-checks { width: 100%; border-collapse: collapse; font-size: 12.5px; border-top: 1px solid var(--line); }
+.dicompare-checks th { padding: 6px 10px; color: var(--muted); font-size: 11px; font-weight: 600; text-align: left; border-bottom: 1px solid var(--line); }
+.dicompare-checks td { padding: 7px 10px; vertical-align: top; border-bottom: 1px solid var(--line); }
+.dicompare-checks tr:last-child td { border-bottom: 0; }
+.dicompare-checks th:first-child, .dicompare-checks td:first-child { width: 28px; padding-left: 12px; padding-right: 0; }
+.dicompare-mark { color: var(--muted); font-size: 11px; opacity: .8; }
+.dicompare-check.fail .dicompare-mark { color: var(--dc-warn); opacity: 1; }
+.dicompare-check.warning .dicompare-mark { color: color-mix(in srgb, var(--dc-warn) 55%, var(--muted)); opacity: 1; }
+.dicompare-what { width: 34%; }
+.dicompare-name { font-weight: 600; }
+.dicompare-fields { color: var(--muted); font: 11px var(--mono); margin-top: 1px; }
+.dicompare-message { margin-top: 3px; color: #c3c8d1; }
+.dicompare-expected { width: 30%; color: var(--muted); }
+.dicompare-found { font: 12px var(--mono); overflow-wrap: anywhere; }
+.dicompare-found > div + div { margin-top: 2px; }
+
+.dicompare-unchecked { padding: 8px 12px; border: 1px dashed var(--line); border-radius: 8px; font-size: 12.5px; }
+.dicompare-unchecked-head { margin-bottom: 4px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.dicompare-unchecked ul { margin: 0; padding: 0; list-style: none; }
+.dicompare-unchecked li { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; padding: 2px 0; }
+.dicompare-note { margin: 2px 0 0 !important; color: var(--muted); font-size: 12px; }
+
+/* Narrow panels: each check stacks, with its column's name beside each value. */
+@container (max-width: 640px) {
+  .dicompare-checks thead { display: none; }
+  .dicompare-checks tr { display: grid; grid-template-columns: 22px minmax(0, 1fr); padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  .dicompare-checks tr:last-child { border-bottom: 0; }
+  .dicompare-checks td { display: block; width: auto !important; padding: 0 !important; border: 0; }
+  .dicompare-checks td.dicompare-mark { grid-row: span 3; }
+  .dicompare-checks td.dicompare-expected, .dicompare-checks td.dicompare-found { margin-top: 4px; }
+  .dicompare-checks td[data-label]::before { content: attr(data-label); display: block; color: var(--muted); font: 600 10.5px var(--font-ui); text-transform: uppercase; letter-spacing: .05em; }
+  .dicompare-acq-head .dicompare-tally { margin-left: 0; width: 100%; }
+  .dicompare-toggle { margin-left: 0; }
+}
+
 dialog.dicompare-ask { max-width: 520px; }
 dialog.dicompare-ask p { margin: 0 0 10px; }
 dialog.dicompare-ask .dicompare-ask-title { font-weight: 600; }
 .dicompare-ask-option { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; cursor: pointer; }
 dialog.dicompare-ask .dicompare-ask-help { margin: 0 0 16px 24px; font-size: 12.5px; }
+.dicompare-actions .run-head-button { white-space: nowrap; }
+/* Very narrow: no dot separators (they would start lines); the parts wrap with gaps. */
+@container (max-width: 420px) {
+  .dicompare-tally { gap: 2px 12px; }
+  .dicompare-tally-part + .dicompare-tally-part::before, .dicompare-meta > span + span::before { content: none !important; }
+  .dicompare-meta { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .dicompare-actions { margin: 6px 0 0; flex-wrap: wrap; }
+}

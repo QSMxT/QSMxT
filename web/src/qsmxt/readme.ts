@@ -101,8 +101,9 @@ export class ReadmePanel {
     if (!path) {
       body.append(el("p", "muted", "This dataset has no README."));
       const create = this.button("Create README", "Write a README.md for this dataset", () => this.edit(`${this.bids}/README.md`, `# ${head.querySelector("h2")?.textContent ?? ""}\n\n`));
-      bar.append(el("span", "muted", "README"), el("span", "run-head-gap"), create);
-      this.element.replaceChildren(head, bar, body);
+      bar.append(create);
+      bar.classList.add("readme-bar-after");
+      this.element.replaceChildren(head, body, bar);
       return;
     }
     const name = path.split("/").pop()!;
@@ -125,7 +126,8 @@ export class ReadmePanel {
       }
       this.images(body, path);
     }
-    bar.append(el("span", "muted", name), el("span", "run-head-gap"), this.button("Edit", `Edit ${name}`, () => this.edit(path, content)));
+    // The file and its Edit side by side (never pushed to the far edge of a wide panel).
+    bar.append(el("span", "readme-file", name), this.button("Edit", `Edit ${name}`, () => this.edit(path, content)));
     this.element.replaceChildren(head, bar, body);
   }
 
@@ -202,7 +204,7 @@ export class ReadmePanel {
       void this.render();
     })());
     const bar = el("div", "readme-bar");
-    bar.append(state, el("span", "run-head-gap"), cancel, save);
+    bar.append(save, cancel, state);
     const head = this.element.querySelector(".readme-head");
     view.element.classList.add("readme-editor");
     this.element.replaceChildren(...(head ? [head] : []), bar, view.element);

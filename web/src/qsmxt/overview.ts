@@ -1,10 +1,11 @@
 /**
- * The Dataset view's Overview tab: the inputs (subjects, sessions, runs, what was acquired, what
- * the runs can make, their problems), when each reconstruction ran, the reconstructions as a
- * table (each: its pipeline, its runs, when and how long, what it changes from the pipeline it was run with,
- * and its actions), and the dataset's README.
+ * The Dataset view's Overview tab: a header with the dataset and its inputs (subjects, sessions,
+ * runs, what was acquired, what the runs can make as chips, their problems); then, in two columns
+ * on a wide panel, the reconstructions as a table (each: its pipeline, its runs, when and how
+ * long, what it changes from the pipeline it was run with, and its actions), the dicompare
+ * acquisition check and when each reconstruction ran, beside the dataset's README.
  */
-import { capabilitySummary } from "./capabilities.ts";
+import { abilities } from "./capabilities.ts";
 import { ReadmePanel } from "./readme.ts";
 import { clock, groupsNote, whenRan, type Against, type Recon } from "./recon.ts";
 import type { ValidateReport } from "./recognise.ts";
@@ -22,6 +23,8 @@ function button(label: string, title: string, run: (b: HTMLButtonElement) => voi
   b.addEventListener("click", () => run(b));
   return b;
 }
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export interface OverviewHost {
   vfs: Vfs;
@@ -42,7 +45,7 @@ export interface OverviewHost {
   runPipeline?(anchor: HTMLElement): void;
   /** A reconstruction's ⋯ menu (Re-run, Re-run failed, Download, Rename, Delete; Name this…). */
   menu(recon: Recon, anchor: HTMLElement): MenuEntry[];
-  /** The dataset's dicompare report card (dicompare/), shown after the inputs. */
+  /** The dataset's dicompare report card (dicompare/), shown after the reconstructions. */
   dicompare?(bids: string): HTMLElement;
 }
 
@@ -59,46 +62,88 @@ export class OverviewPanel {
   }
 
   private render(): void {
-    const readmeBox = el("section", "overview-readme");
-    const parts: HTMLElement[] = [this.inputs(readmeBox)];
+    const main = el("div", "overview-main");
+    main.append(this.table());
     const dicompare = this.host.dicompare?.(this.bids);
-    if (dicompare) parts.push(dicompare);
-    if (this.recons.length) parts.push(this.timeline());
-    parts.push(this.table());
+    if (dicompare) main.append(dicompare);
+    if (this.recons.length) main.append(this.timeline());
+    const readme = el("section", "overview-card overview-readme");
     this.readme = new ReadmePanel({ vfs: this.host.vfs, canWrite: this.host.canWrite, report: undefined, note: (t) => this.host.note(t) }, this.bids);
-    readmeBox.append(el("h3", "overview-h", "README"), this.readme.element);
-    parts.push(readmeBox);
-    this.element.replaceChildren(...parts);
+    readme.append(el("h3", "overview-h", "README"), this.readme.element);
+    const side = el("div", "overview-side");
+    side.append(readme);
+    const columns = el("div", "overview-columns");
+    columns.append(main, side);
+    const page = el("div", "overview-page");
+    page.append(this.header(), columns);
+    this.element.replaceChildren(page);
   }
 
-  /** The inputs: how many, what was acquired, what they can make, their problems. */
-  private inputs(readme: HTMLElement): HTMLElement {
-    const card = el("section", "overview-card");
-    card.append(el("h3", "overview-h", "Inputs"));
+  /** The header: the dataset, its inputs (how many, what was acquired), what they can make, their problems. */
+  private header(): HTMLElement {
+    const head = el("div", "overview-hero");
+    const title = el("h2", "overview-title", this.bids.split("/").pop() || this.bids);
+    void this.host.vfs.load(`${this.bids}/dataset_description.json`).then((bytes) => {
+      const name = (JSON.parse(new TextDecoder().decode(bytes)) as { Name?: unknown }).Name;
+      if (typeof name === "string" && name.trim()) title.textContent = name.trim();
+    }).catch(() => {});
+    head.append(title, el("p", "overview-path", this.bids.replace(/^\/data\/?/, "") || this.bids));
     const r = this.report;
     if (!r) {
-      card.append(el("p", "muted", "Not checked yet (qsmxt validate)."));
-      return card;
+      head.append(el("p", "muted", "Inputs not checked yet (qsmxt validate)."));
+      return head;
     }
-    const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
-    card.append(el("p", "overview-big", [plural(r.subjects.length, "subject"), r.sessions.length ? plural(r.sessions.length, "session") : "", plural(r.runs.length, "run")].filter(Boolean).join(" · ")));
-    const echoes = r.runs.map((x) => x.echoes);
-    const fields = [...new Set(r.runs.map((x) => x.field_strength_t.toFixed(1)))];
-    const lo = Math.min(...echoes);
-    const hi = Math.max(...echoes);
-    if (r.runs.length) card.append(el("p", "", `GRE, ${lo === hi ? lo : `${lo}–${hi}`} echoes at ${fields.join(", ")} T${r.runs.some((x) => !x.magnitude) ? " · some runs without magnitude" : ""}`));
-    if (r.runs.length) card.append(el("p", "muted", `Can run: ${capabilitySummary(r).split(" · ").slice(1).join(" · ")}`));
+    const facts = el("div", "overview-facts");
+    const stat = (n: number, w: string) => {
+      const s = el("span", "overview-stat");
+      s.append(el("strong", "", String(n)), ` ${w}${n === 1 ? "" : "s"}`);
+      return s;
+    };
+    facts.append(stat(r.subjects.length, "subject"));
+    if (r.sessions.length) facts.append(stat(r.sessions.length, "session"));
+    facts.append(stat(r.runs.length, "run"));
+    if (r.runs.length) {
+      const echoes = r.runs.map((x) => x.echoes);
+      const fields = [...new Set(r.runs.map((x) => x.field_strength_t.toFixed(1)))];
+      const lo = Math.min(...echoes);
+      const hi = Math.max(...echoes);
+      facts.append(el("span", "overview-stat overview-acq", `GRE · ${lo === hi ? lo : `${lo}–${hi}`} echoes · ${fields.join(", ")} T`));
+      if (r.runs.some((x) => !x.magnitude)) facts.append(el("span", "overview-stat muted", "some runs without magnitude"));
+    }
+    head.append(facts);
+    const chips = this.abilities(r);
+    if (chips) head.append(chips);
     if (r.problems.length) {
       const p = el("p", "overview-problems", `⚠ ${plural(r.problems.length, "problem")}: ${r.problems[0]}${r.problems.length > 1 ? " …" : ""} `);
       p.title = r.problems.join("\n");
       p.append(button("Show the runs", "The runs with problems in the Data tab's table", () => this.host.showProblems(), "run-hint-link"));
-      card.append(p);
+      head.append(p);
     }
-    const actions = el("div", "overview-actions");
-    actions.append(button("View inputs", "The runs' input images in the Data tab", () => this.host.view("")),
-      button("README", "The dataset's README, below", () => readme.scrollIntoView({ behavior: "smooth", block: "start" })));
-    card.append(actions);
-    return card;
+    return head;
+  }
+
+  /** What the runs can make, a chip each: ✓ every run, k/N some, — none (QSMxT's validate decides). */
+  private abilities(r: ValidateReport): HTMLElement | undefined {
+    const n = r.runs.length;
+    const counts = new Map<string, { k: number; notes: Set<string> }>();
+    for (const run of r.runs) {
+      for (const a of abilities(run)) {
+        const c = counts.get(a.label) ?? { k: 0, notes: new Set<string>() };
+        if (a.ok) c.k++;
+        c.notes.add(a.note);
+        counts.set(a.label, c);
+      }
+    }
+    if (!counts.size) return undefined;
+    const chips = el("div", "overview-chips");
+    chips.append(el("span", "overview-chips-label", "Can run"));
+    for (const [label, { k, notes }] of counts) {
+      const chip = el("span", `overview-chip ${k === n ? "yes" : k ? "some" : "no"}`);
+      chip.append(el("span", "", label), el("span", "overview-chip-mark", k === n ? "✓" : k ? `${k}/${n}` : "—"));
+      chip.title = [...notes].join("\n");
+      chips.append(chip);
+    }
+    return chips;
   }
 
   /** When they ran: a bar per reconstruction on a shared time axis (approx. from file times). */
@@ -140,15 +185,20 @@ export class OverviewPanel {
 
   /** The reconstructions, a row each: what, how many runs, when, how long, what differs. */
   private table(): HTMLElement {
-    const box = el("section", "overview-card");
-    const head = el("div", "overview-table-head");
-    head.append(el("h3", "overview-h", "Reconstructions"), el("span", "run-head-gap"));
-    if (this.host.runPipeline) head.append(button("Run pipeline…", "Run a pipeline on this dataset's runs", (b) => this.host.runPipeline?.(b), "run-head-button primary"));
-    box.append(head);
+    const box = el("section", "overview-card overview-recons");
+    const head = el("div", "overview-card-head");
+    head.append(el("h3", "overview-h", "Reconstructions"));
+    if (this.recons.length) head.append(el("span", "overview-count", String(this.recons.length)));
+    const run = this.host.runPipeline && button("Run pipeline…", "Run a pipeline on this dataset's runs", (b) => this.host.runPipeline?.(b), "run-head-button primary");
     if (!this.recons.length) {
-      box.append(el("p", "muted", "No reconstructions yet: Run pipeline… makes one."));
+      const empty = el("div", "overview-empty");
+      empty.append(el("p", "", "No reconstructions yet. A pipeline run on this dataset's runs makes one."));
+      if (run) empty.append(run);
+      box.append(head, empty);
       return box;
     }
+    if (run) head.append(run);
+    box.append(head);
     const table = el("table", "dataset-table overview-table");
     const hr = table.createTHead().insertRow();
     for (const c of ["Reconstruction", "Pipeline", "Runs", "Last run", "Time", "Settings", ""]) hr.append(el("th", "", c));
@@ -199,7 +249,9 @@ export class OverviewPanel {
         popupMenu(more, this.host.menu(r, more), e);
       });
     }
-    box.append(table);
+    const scroll = el("div", "overview-table-scroll");
+    scroll.append(table);
+    box.append(scroll);
     return box;
   }
 }

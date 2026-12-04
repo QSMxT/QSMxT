@@ -10,6 +10,7 @@ import { toast } from "../../app/ui.ts";
 import type { Page } from "../wiring/page.ts";
 import { readHeaders } from "./dicomfiles.ts";
 import { runCheck, reportHtml } from "./engine.ts";
+import { countOf, dicompareTally, inlineReport } from "./inline.ts";
 import { htmlPath, qsmAcquisitions, readHtml, readReport, reportDir, savedReport, writeReport, type SavedReport } from "./report.ts";
 import { convertDialog } from "./ui.ts";
 import "./dicompare.css";
@@ -26,6 +27,8 @@ export function createDicompare(page: Page) {
   const waiting = new Map<string, string[]>();
   /** Reports being made: the dataset, and what it is doing. */
   const making = new Map<string, string>();
+  /** Datasets whose full report is open in the Overview (kept across redraws). */
+  const expanded = new Set<string>();
   /** The last failure, by dataset. */
   const failed = new Map<string, string>();
   /** Overview cards on screen, redrawn when a report's state changes. */
@@ -108,11 +111,10 @@ export function createDicompare(page: Page) {
     if (answer.report && code === 0) void make(target, [dir]);
   }
 
-  /** The Overview's card: the saved report, the offer to make one, or nothing. */
+  /** The Overview's card: the saved report drawn inline, the offer to make one, or nothing. */
   function section(bids: string, writable = canWrite()): HTMLElement {
     const card = el("section", "overview-card dicompare-card");
     card.hidden = true;
-    let frame: HTMLIFrameElement | undefined;
     const entry = { bids, draw: () => void draw() };
     cards.add(entry);
     const button = (label: string, title: string, run: () => void, primary = false) => {
@@ -122,73 +124,66 @@ export function createDicompare(page: Page) {
       b.addEventListener("click", run);
       return b;
     };
+    const heading = (...extra: (HTMLElement | string)[]) => {
+      const head = el("div", "overview-card-head");
+      head.append(el("h3", "overview-h", "Acquisition check"), el("span", "dicompare-by", "dicompare"), ...extra);
+      return head;
+    };
     async function draw(): Promise<void> {
       if (!card.isConnected && card.dataset.drawn) return void cards.delete(entry);
       card.dataset.drawn = "1";
-      const head = el("h3", "overview-h", "Acquisition check · dicompare");
       const doing = making.get(bids);
       if (doing) {
         card.hidden = false;
-        card.replaceChildren(head, el("p", "dicompare-busy", doing), el("p", "muted", "Checking against the QSM Consensus Guidelines in this browser (dicompare, Python via Pyodide)."));
+        card.replaceChildren(heading(), el("p", "dicompare-busy", doing), el("p", "muted", "Checking against the QSM Consensus Guidelines in this browser (dicompare, Python via Pyodide)."));
         return;
       }
       const report = await readReport(vfs, bids);
       const dirs = sourcesOf(bids, report);
-      const parts: HTMLElement[] = [head];
+      const parts: HTMLElement[] = [];
       const error = failed.get(bids);
-      if (error) parts.push(el("p", "bad", `Not made: ${error}`));
       if (report) {
-        const s = report.summary;
+        // Collapsed by default: one calm line; the full report (expected vs found) when opened.
+        const total = countOf((report.compliance ?? []).flatMap((c) => c.results ?? []));
+        const schema = `${report.schema.name ?? "QSM Consensus Guidelines"}${report.schema.version ? ` v${report.schema.version}` : ""}`;
+        const fold = el("details", "dicompare-fold");
+        fold.open = expanded.has(bids);
+        fold.addEventListener("toggle", () => { if (fold.open) expanded.add(bids); else expanded.delete(bids); });
+        const line = el("summary", "dicompare-line");
+        const title = el("span", "dicompare-line-title");
+        title.append(el("span", "overview-h", "Acquisition check"), el("span", "dicompare-by", `(${report.schema.name ?? "QSM Consensus Guidelines"})`));
+        line.append(title, dicompareTally(total), el("span", "dicompare-toggle", ""));
+        fold.append(line);
+        if (error) fold.append(el("p", "dicompare-note", `Not made again: ${error}`));
         const when = new Date(report.made);
-        const top = el("p", "dicompare-summary");
-        top.append(el("span", "dicompare-pass", `${s.pass} passed`), " · ", el("span", s.fail ? "dicompare-fail" : "", `${s.fail} failed`), " · ",
-          el("span", s.warning ? "dicompare-warn" : "", `${s.warning} warning${s.warning === 1 ? "" : "s"}`));
-        parts.push(top, el("p", "muted", `${report.schema.name ?? "QSM Consensus Guidelines"}${report.schema.version ? ` v${report.schema.version}` : ""} · dicompare ${report.made_by.dicompare ?? ""} · ${when.toLocaleString()} · ${report.source.files} DICOM files from ${report.source.dicom.map(shown).join(", ")}`));
-        const list = el("ul", "dicompare-list");
-        for (const a of s.acquisitions) {
-          const li = el("li", "");
-          li.append(el("strong", "", a.name), ` ${a.pass} passed · ${a.fail} failed · ${a.warning} warning${a.warning === 1 ? "" : "s"}`);
-          if (a.error) li.append(el("div", "bad", a.error));
-          for (const f of a.failed) li.append(el("div", "dicompare-fail", `✗ ${f}`));
-          for (const w of a.warnings) li.append(el("div", "dicompare-warn", `! ${w}`));
-          list.append(li);
-        }
-        for (const n of report.not_checked) list.append(el("li", "muted", `${n.name}: not checked (${n.reason})`));
-        parts.push(list);
-        const actions = el("div", "overview-actions");
-        const view = button(frame ? "Hide full report" : "View full report", "dicompare's report, as saved in the dataset", () => void toggle(view));
-        actions.append(view, button("Open in a new tab", `${shown(htmlPath(bids))}`, () => void openTab()));
+        const meta = el("div", "dicompare-meta");
+        meta.append(el("span", "", schema),
+          el("span", "", `${when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}, ${when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`),
+          el("span", "", `${report.source.files} DICOM files`),
+          el("span", "", `dicompare ${report.made_by.dicompare ?? ""}`));
+        meta.title = `From ${report.source.dicom.map(shown).join(", ")}`;
+        const actions = el("span", "dicompare-actions");
+        actions.append(button("Open in a new tab", `dicompare's printable report (${shown(htmlPath(bids))})`, () => void openTab()));
         if (dirs && writable) actions.append(button("Make again", `Check ${dirs.map(shown).join(", ")} again`, () => void make(bids, dirs)));
-        parts.push(actions);
-        if (frame) parts.push(frame);
+        meta.append(actions);
+        fold.append(meta, inlineReport(report));
+        parts.push(fold);
       } else if (dirs && writable) {
-        parts.push(el("p", "muted", `No dicompare report yet. The DICOMs this dataset came from (${dirs.map(shown).join(", ")}) can be checked against the QSM Consensus Guidelines; the report is saved in ${shown(reportDir(bids))}.`));
-        const actions = el("div", "overview-actions");
-        actions.append(button("Make a dicompare report", "Reads the DICOM headers and checks them in this browser (downloads Python the first time)", () => void make(bids, dirs), true));
-        parts.push(actions);
-      } else if (!error) {
+        parts.push(heading());
+        if (error) parts.push(el("p", "bad", `Not made: ${error}`));
+        const offer = el("div", "overview-empty");
+        offer.append(el("p", "", `No dicompare report yet. The DICOMs this dataset came from (${dirs.map(shown).join(", ")}) can be checked against the QSM Consensus Guidelines; the report is saved in ${shown(reportDir(bids))}.`),
+          button("Make a dicompare report", "Reads the DICOM headers and checks them in this browser (downloads Python the first time)", () => void make(bids, dirs), true));
+        parts.push(offer);
+      } else if (error) {
+        parts.push(heading(), el("p", "bad", `Not made: ${error}`));
+      } else {
         card.hidden = true;
         card.replaceChildren();
         return;
       }
       card.hidden = false;
       card.replaceChildren(...parts);
-    }
-    async function toggle(b: HTMLButtonElement): Promise<void> {
-      if (frame) {
-        frame.remove();
-        frame = undefined;
-        b.textContent = "View full report";
-        return;
-      }
-      const html = await readHtml(vfs, bids);
-      if (!html) return toast("The report's HTML could not be read.");
-      frame = el("iframe", "dicompare-frame");
-      frame.setAttribute("sandbox", "");
-      frame.title = "dicompare report";
-      frame.srcdoc = html;
-      card.append(frame);
-      b.textContent = "Hide full report";
     }
     async function openTab(): Promise<void> {
       const html = await readHtml(vfs, bids);
