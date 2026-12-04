@@ -382,36 +382,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// Why this scan cannot give `item`, for the items a step requires that the scan may not
-    /// give: R2 and R2′ (and the maps supplied for them) and a supplied QSM. The reason is the
-    /// requirements check's, so the graph and the warning before a run agree.
-    fn missing(&self, item: Item) -> Option<String> {
-        use crate::requirements as r;
-        let (f, c) = (self.facts, self.config);
-        match item {
-            Item::R2 => r::r2_problem(f, c),
-            Item::SuppliedR2 if !f.custom_r2 => r::r2_problem(f, c),
-            Item::R2prime => r::r2prime_problem(f, c),
-            Item::SuppliedR2prime if !f.custom_r2prime => r::r2prime_problem(f, c),
-            Item::SuppliedChi if !f.custom_qsm => r::chisep_problem(f, c),
-            _ => None,
-        }
-    }
-
-    /// [`Self::io`], with what `stage` writes split into what this scan gives and what it cannot
-    /// give, with why ([`Self::missing`]). `missing` is what earlier steps could not give.
-    fn io_on_scan(&self, stage: Stage, written: &[Item], missing: &[Item]) -> (Vec<Item>, Vec<Item>, Vec<(Item, String)>) {
-        let (reads, writes) = self.io(stage, written, missing);
-        let (mut gives, mut lost) = (Vec::new(), Vec::new());
-        for item in writes {
-            match self.missing(item) {
-                Some(why) => lost.push((item, why)),
-                None => gives.push(item),
-            }
-        }
-        (reads, gives, lost)
-    }
-
     fn mese(&self) -> Vec<Item> {
         let k = self.facts.mese_echo_times.as_ref().map_or(0, Vec::len);
         (1..=k).map(Item::MeseMagnitude).collect()
@@ -534,58 +504,6 @@ pub(crate) fn as_decided<'d>(facts: &ScanFacts, decisions: impl Iterator<Item = 
         seen.push(d.topic);
     }
     ran
-}
-
-/// A dataset's graph as its runs took it: the graphs after its runs ([`pipeline_graph_after`]),
-/// merged ([`PipelineGraph::merged`]), each box carrying what the runs did in it
-/// ([`Node::dataset`]), from their merged record ([`crate::record::merge`]). `None` for no runs.
-///
-/// Where the runs set a step up differently, its box lists each way with how many runs took it
-/// ([`NodeDataset::alternatives`]) in place of its settings, and leaves out the decisions about
-/// where its input came from, which those lines already say.
-pub fn pipeline_graph_dataset(after: &[PipelineGraph], record: &DatasetRecord) -> Option<PipelineGraph> {
-    let bare: Vec<PipelineGraph> = after.iter().map(PipelineGraph::without_runs).collect();
-    let mut graph = PipelineGraph::merged(&bare)?;
-    for node in &mut graph.nodes {
-        // Each way the runs set the step up, in the order first seen.
-        let mut ways: Vec<(Vec<String>, usize)> = Vec::new();
-        for g in &bare {
-            let Some(n) = g.node(&node.id) else { continue };
-            match ways.iter_mut().find(|(s, _)| *s == n.settings) {
-                Some((_, k)) => *k += 1,
-                None => ways.push((n.settings.clone(), 1)),
-            }
-        }
-        let alternatives: Vec<Alternative> = if ways.len() > 1 {
-            ways.into_iter().map(|(settings, runs)| Alternative { runs, text: setup_text(&settings, node) }).collect()
-        } else {
-            Vec::new()
-        };
-        if !alternatives.is_empty() {
-            node.settings.clear();
-        }
-        node.dataset = record.step(&node.id).map(|s| NodeDataset {
-            of: record.runs, runs: s.runs, computed: s.computed, cached: s.cached, skipped: s.skipped,
-            decisions: s.decisions.iter()
-                .filter(|d| alternatives.is_empty() || !matches!(d.topic,
-                    Topic::MaskSource | Topic::SegmentationSource | Topic::R2Source | Topic::R2primeSource | Topic::QsmSource))
-                .cloned().collect(),
-            alternatives,
-        });
-    }
-    Some(graph)
-}
-
-/// A step's settings on one line: "phase quality: Otsu threshold, erosion" as "phase quality
-/// (Otsu threshold, erosion)", several joined by "; ". With none, its algorithm, else "computed".
-fn setup_text(settings: &[String], node: &Node) -> String {
-    if settings.is_empty() {
-        return node.algorithm_label.clone().unwrap_or_else(|| "computed".into());
-    }
-    settings.iter().map(|s| match s.split_once(": ") {
-        Some((what, how)) => format!("{what} ({how})"),
-        None => s.clone(),
-    }).collect::<Vec<_>>().join("; ")
 }
 
 /// [`pipeline_graph`], knowing only whether the run is `resampled` (when it is known) rather than
@@ -829,11 +747,14 @@ impl PipelineGraph {
 }
 
 mod algorithm;
+mod dataset;
 mod io;
 pub mod layout;
 mod mermaid;
 mod svg;
 pub mod text;
+
+pub use dataset::pipeline_graph_dataset;
 
 #[cfg(test)]
 mod tests;

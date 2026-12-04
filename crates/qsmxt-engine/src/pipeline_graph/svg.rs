@@ -46,6 +46,18 @@ fn esc(text: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// A key entry's sample of `style`, at (`x`, `y`).
+fn key_sample(style: KeyStyle, x: f64, y: f64) -> String {
+    match style {
+        KeyStyle::Optional => format!("<g class=\"g-node optional\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
+        KeyStyle::Conditional => format!("<g class=\"g-node conditional\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
+        KeyStyle::Skipped => format!("<g class=\"g-node run-skipped\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
+        KeyStyle::Model => format!("<g class=\"g-node\"><g class=\"model\" transform=\"translate({},{})\"><rect width=\"38\" height=\"14\" rx=\"7\"/><text x=\"19\" y=\"10.5\" text-anchor=\"middle\">model</text></g></g>", num(x - 6.0), num(y)),
+        KeyStyle::Missing => format!("<g class=\"g-node missing\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
+        KeyStyle::Collapsed => format!("<g class=\"g-edge collapsed\"><path d=\"M{},{} L{},{}\" marker-end=\"url(#g-arrow)\"/></g>", num(x), num(y + 7.0), num(x + KEY_SAMPLE_W), num(y + 7.0)),
+    }
+}
+
 impl PipelineGraph {
     /// The graph laid out for drawing ([`super::layout::layout`]).
     pub fn layout(&self) -> Layout {
@@ -160,14 +172,7 @@ impl PipelineGraph {
         }
         for k in &l.key {
             let (x, y) = (k.x, k.y);
-            let sample = match k.style {
-                KeyStyle::Optional => format!("<g class=\"g-node optional\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
-                KeyStyle::Conditional => format!("<g class=\"g-node conditional\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
-                KeyStyle::Skipped => format!("<g class=\"g-node run-skipped\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
-                KeyStyle::Model => format!("<g class=\"g-node\"><g class=\"model\" transform=\"translate({},{})\"><rect width=\"38\" height=\"14\" rx=\"7\"/><text x=\"19\" y=\"10.5\" text-anchor=\"middle\">model</text></g></g>", num(x - 6.0), num(y)),
-                KeyStyle::Missing => format!("<g class=\"g-node missing\"><rect class=\"box\" x=\"{}\" y=\"{}\" width=\"{KEY_SAMPLE_W}\" height=\"14\" rx=\"3\"/></g>", num(x), num(y)),
-                KeyStyle::Collapsed => format!("<g class=\"g-edge collapsed\"><path d=\"M{},{} L{},{}\" marker-end=\"url(#g-arrow)\"/></g>", num(x), num(y + 7.0), num(x + KEY_SAMPLE_W), num(y + 7.0)),
-            };
+            let sample = key_sample(k.style, x, y);
             out.push_str(&format!(
                 "<g class=\"g-key\">{sample}<text x=\"{}\" y=\"{}\">{}</text></g>\n",
                 num(x + KEY_SAMPLE_W + 10.0),

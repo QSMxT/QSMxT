@@ -8,6 +8,36 @@ use crate::requirements;
 use crate::store::{Contrast, Item};
 
 impl Ctx<'_> {
+    /// Why this scan cannot give `item`, for the items a step requires that the scan may not
+    /// give: R2 and R2′ (and the maps supplied for them) and a supplied QSM. The reason is the
+    /// requirements check's, so the graph and the warning before a run agree.
+    fn missing(&self, item: Item) -> Option<String> {
+        use crate::requirements as r;
+        let (f, c) = (self.facts, self.config);
+        match item {
+            Item::R2 => r::r2_problem(f, c),
+            Item::SuppliedR2 if !f.custom_r2 => r::r2_problem(f, c),
+            Item::R2prime => r::r2prime_problem(f, c),
+            Item::SuppliedR2prime if !f.custom_r2prime => r::r2prime_problem(f, c),
+            Item::SuppliedChi if !f.custom_qsm => r::chisep_problem(f, c),
+            _ => None,
+        }
+    }
+
+    /// [`Self::io`], with what `stage` writes split into what this scan gives and what it cannot
+    /// give, with why ([`Self::missing`]). `missing` is what earlier steps could not give.
+    pub(super) fn io_on_scan(&self, stage: Stage, written: &[Item], missing: &[Item]) -> (Vec<Item>, Vec<Item>, Vec<(Item, String)>) {
+        let (reads, writes) = self.io(stage, written, missing);
+        let (mut gives, mut lost) = (Vec::new(), Vec::new());
+        for item in writes {
+            match self.missing(item) {
+                Some(why) => lost.push((item, why)),
+                None => gives.push(item),
+            }
+        }
+        (reads, gives, lost)
+    }
+
     /// The items a per-echo QSM's `stage` reads and writes, for the stages that run per echo.
     fn io_per_echo(&self, stage: Stage) -> Option<(Vec<Item>, Vec<Item>)> {
         let c = self.config;
