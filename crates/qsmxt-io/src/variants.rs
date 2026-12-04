@@ -414,12 +414,16 @@ pub fn gc(base: &Path, dry: bool) -> crate::Result<Vec<PathBuf>> {
 }
 
 /// `qsmxt variants rm`: remove a variant's folder and its line in the index, then the step-store
-/// folders only it referred to ([`gc`]). With `dry`, only say what would go.
+/// folders only it referred to ([`gc`]). Refused while a run holds it ([`in_use`]). With `dry`,
+/// only say what would go.
 pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     let variant = Variant::new(slug)?;
     let dir = variant.dir(base);
     if read(&dir).is_none() {
         return Err(err(format!("No variant '{slug}' in {} (`qsmxt variants list`)", container(base).display())));
+    }
+    if in_use(&dir) {
+        return Err(err(format!("Variant '{slug}' is being run: remove it once the run has finished")));
     }
     if !dry {
         fs_err::remove_dir_all(&dir)?;
@@ -429,7 +433,9 @@ pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
     Ok(dir)
 }
 
+mod remove_runs;
 mod rename;
+pub use remove_runs::{remove_runs, running, RunsRemoved};
 pub use rename::{rename, Renamed};
 
 #[cfg(test)]

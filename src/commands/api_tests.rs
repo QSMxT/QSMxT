@@ -138,3 +138,17 @@ fn processes_are_not_queries() {
     assert!(!is_query(&Request::ProcessList));
     assert_eq!(ask(root.path(), Request::ProcessList).unwrap_err().code(), "unsupported");
 }
+
+/// `results.remove`: a run the folder holds goes (its workflow folder, as a data path), one it
+/// does not is refused, and none at all is not a request.
+#[test]
+fn results_remove_takes_runs_out_of_a_folder() {
+    let root = tree();
+    let folder = d("ds/derivatives/qsmxt");
+    let remove = |runs: &[&str]| ask(root.path(), Request::ResultsRemove { folder: folder.clone(), runs: runs.iter().map(|r| r.to_string()).collect() });
+    assert_eq!(remove(&[]).unwrap_err().code(), "invalid_params");
+    assert_eq!(remove(&["sub-2_MEGRE"]).unwrap_err().code(), "invalid_params");
+    let Reply::ResultsRemove(r) = remove(&["sub-1_MEGRE"]).unwrap() else { panic!() };
+    assert_eq!((r.runs.as_slice(), r.removed.iter().map(DataPath::as_str).collect::<Vec<_>>()), (&["sub-1_MEGRE".to_string()][..], vec!["ds/derivatives/qsmxt/workflow/sub-1"]));
+    assert!(!root.path().join("ds/derivatives/qsmxt/workflow/sub-1").exists());
+}

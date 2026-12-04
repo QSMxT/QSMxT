@@ -694,6 +694,7 @@ List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <
 | [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
 | [`rename`](#qsmxt-variants-rename) | Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew |
 | [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
+| [`rm-run`](#qsmxt-variants-rm-run) | Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used |
 | [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
 <!-- generated:cli-variants end -->
@@ -755,6 +756,21 @@ qsmxt variants gc [OPTIONS] <DIR>
 | Argument | Description |
 | --- | --- |
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--dry` | Say what would be removed, and remove nothing. |
+
+### `qsmxt variants rm-run`
+
+Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used
+
+```sh
+qsmxt variants rm-run [OPTIONS] <DIR> <NAME> <RUNS>...
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `<NAME>` | The variant's name. Required. |
+| `<RUNS>` | The keys of the runs to remove, such as sub-1_acq-gre_MEGRE. Required. |
 | `--dry` | Say what would be removed, and remove nothing. |
 
 ### `qsmxt variants rm`

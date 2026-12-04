@@ -186,6 +186,18 @@ pub struct VariantInfo {
     pub status: FolderStatus,
 }
 
+/// What `results.remove` removed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct RunsRemoved {
+    /// The runs, by key.
+    pub runs: Vec<String>,
+    /// The files and folders removed.
+    pub removed: Vec<DataPath>,
+    /// How many step-store folders went with them.
+    pub steps_freed: u32,
+}
+
 /// What `variants.rename` did (or, dry, would do).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]

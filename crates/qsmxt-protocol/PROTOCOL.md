@@ -69,6 +69,7 @@ Every path in params and results is a **`DataPath`** (§5) unless named otherwis
 | `status.get` | `folder` | `FolderStatus` | `folderRunning`, `writingNow`, `setRunningProbe` |
 | `results.list` | `dataset` | `ResultsList` | `resultsSources`, `variantName`, `PIPELINE_NAMES`, `reconProgress`, `runResults`, `reconsOf`' kind and counts, `whenRan` |
 | `results.get` | `folder`, `runs?` | `ResultsDetail` | `resultsFromDisk`, `datasetFromDisk`, `cachedStep`, `describe()`, `readResources`, `workflowDir`, `SHORT` |
+| `results.remove` | `folder`, `runs` | `RunsRemoved` | deleting a run's outputs and `workflow_dir` (records, `variants.tsv` and the step store were left behind); refused with `variant_running` while a run writes the folder |
 | `variants.list` | `dataset` | `VariantInfo[]` | reading `variant.json`, `variants.tsv` |
 | `variants.rename` | `dataset`, `variant`, `name`, `dry`, `force` | `Renamed` | `qsmxt variants rename --json` |
 | `variants.keep` | `dataset`, `name` | `VariantInfo` | `qsmxt variants keep` |

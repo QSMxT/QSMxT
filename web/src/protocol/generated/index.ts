@@ -66,6 +66,7 @@ export type * from "./RunStarted.ts";
 export type * from "./RunState.ts";
 export type * from "./RunStatus.ts";
 export type * from "./RunStatusFile.ts";
+export type * from "./RunsRemoved.ts";
 export type * from "./Saved.ts";
 export type * from "./SavedPipeline.ts";
 export type * from "./ServerKind.ts";

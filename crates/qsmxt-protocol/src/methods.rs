@@ -11,8 +11,8 @@ use crate::tui::PageMessage;
 use crate::{ApiError, DataPath, ServerKind, SettingDiff};
 
 /// Every method, by name (each is a capability).
-pub const METHODS: [&str; 28] = [
-    "hello", "status.get", "results.list", "results.get", "variants.list", "variants.rename", "variants.keep", "variants.check",
+pub const METHODS: [&str; 29] = [
+    "hello", "status.get", "results.list", "results.get", "results.remove", "variants.list", "variants.rename", "variants.keep", "variants.check",
     "pipelines.list", "pipelines.show", "pipelines.diff", "dataset.inspect", "convert.plan", "convert.save_mapping",
     "process.spawn", "process.stdin", "process.resize", "process.kill", "process.page", "process.list",
     "files.list", "files.stat", "files.mkdir", "files.rename", "files.remove", "root.list_dirs", "root.set", "root.get",
@@ -84,6 +84,10 @@ pub enum Request {
         #[serde(default)]
         runs: Option<Vec<String>>,
     },
+    /// Remove runs from a results folder: their outputs, workflow folders and records, and the
+    /// step-store folders only they used. Refused (`variant_running`) while a run writes it.
+    #[serde(rename = "results.remove")]
+    ResultsRemove { folder: DataPath, runs: Vec<String> },
     #[serde(rename = "variants.list")]
     VariantsList { dataset: DataPath },
     #[serde(rename = "variants.rename")]
@@ -244,6 +248,8 @@ pub enum Reply {
     ResultsList(ResultsList),
     #[serde(rename = "results.get")]
     ResultsGet(ResultsDetail),
+    #[serde(rename = "results.remove")]
+    ResultsRemove(RunsRemoved),
     #[serde(rename = "variants.list")]
     VariantsList(Vec<VariantInfo>),
     #[serde(rename = "variants.rename")]

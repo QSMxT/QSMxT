@@ -72,7 +72,7 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 pub fn is_query(request: &Request) -> bool {
     use Request as R;
     matches!(request,
-        R::StatusGet { .. } | R::ResultsList { .. } | R::ResultsGet { .. } | R::VariantsList { .. } | R::VariantsRename { .. }
+        R::StatusGet { .. } | R::ResultsList { .. } | R::ResultsGet { .. } | R::ResultsRemove { .. } | R::VariantsList { .. } | R::VariantsRename { .. }
         | R::VariantsKeep { .. } | R::VariantsCheck { .. } | R::PipelinesList { .. } | R::PipelinesShow { .. } | R::PipelinesDiff { .. }
         | R::DatasetInspect { .. } | R::ConvertPlan { .. } | R::ConvertSaveMapping { .. })
 }
@@ -94,6 +94,7 @@ pub fn query(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
             let d = qsmxt_io::results::detail(&ctx.root, &folder, runs.as_deref(), ctx.also_alive).ok_or_else(|| ApiError::not_found(&folder))?;
             Reply::ResultsGet(d)
         }
+        R::ResultsRemove { folder, runs } => Reply::ResultsRemove(remove_runs(ctx, &folder, &runs)?),
         R::VariantsList { dataset } => {
             ctx.existing(&dataset)?;
             Reply::VariantsList(qsmxt_io::results::variants(&ctx.root, &dataset, ctx.also_alive))
@@ -131,6 +132,25 @@ pub fn query(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
             Reply::ConvertSaveMapping(qsmxt_protocol::methods::Saved { path: ctx.root.data(&file).unwrap_or_default() })
         }
         other => return Err(ApiError::new(ErrorKind::Unsupported { method: other.method() }, format!("{} is not answered here", other.method()))),
+    })
+}
+
+/// `results.remove`: refused by code while a run writes the folder.
+fn remove_runs(ctx: &Ctx<'_>, folder: &DataPath, runs: &[String]) -> Result<qsmxt_protocol::results::RunsRemoved> {
+    use qsmxt_io::variants as v;
+    let dir = ctx.existing(folder)?;
+    if runs.is_empty() {
+        return Err(ApiError::invalid_params("runs: name at least one run"));
+    }
+    if v::running(&dir, runs) {
+        let slug = dir.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+        let name = v::read(&dir).map_or_else(|| slug.clone(), |r| r.name);
+        return Err(ApiError::new(ErrorKind::VariantRunning { slug, name },
+            "A run is writing these results: remove its runs once it has finished"));
+    }
+    let r = v::remove_runs(&dir, runs, false).map_err(|e| ApiError::invalid_params(e.to_string()))?;
+    Ok(qsmxt_protocol::results::RunsRemoved {
+        runs: r.runs, removed: r.removed.iter().filter_map(|p| ctx.root.data(p)).collect(), steps_freed: r.steps_freed.len() as u32,
     })
 }
 

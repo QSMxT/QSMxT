@@ -17,7 +17,7 @@ export type Request = { "method": "hello", "params": HelloParams } | { "method":
 /**
  * Only these runs (all when absent).
  */
-runs: Array<string> | null, } } | { "method": "variants.list", "params": { dataset: DataPath, } } | { "method": "variants.rename", "params": { dataset: DataPath, 
+runs: Array<string> | null, } } | { "method": "results.remove", "params": { folder: DataPath, runs: Array<string>, } } | { "method": "variants.list", "params": { dataset: DataPath, } } | { "method": "variants.rename", "params": { dataset: DataPath, 
 /**
  * Its slug or name.
  */
