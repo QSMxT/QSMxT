@@ -95,20 +95,11 @@ export function createDicompare(page: Page) {
    */
   async function createBids(inputs: string[], target: string, go: () => void): Promise<void> {
     if (!canWrite()) return go();
-    const answer = await convertDialog(inputs.map(shown), shown(target), true);
+    const answer = await convertDialog(inputs.map(shown), shown(target));
     if (!answer) return;
     sources.set(target, inputs);
     if (answer.report) waiting.set(target, inputs);
     go();
-  }
-
-  /** "Convert to BIDS (as QSMxT classifies it)": the option, the conversion, then the report. */
-  async function convert(dir: string, target: string, run: () => Promise<number | undefined>): Promise<void> {
-    const answer = canWrite() ? await convertDialog([shown(dir)], shown(target), false) : { report: false };
-    if (!answer) return;
-    sources.set(target, [dir]);
-    const code = await run();
-    if (answer.report && code === 0) void make(target, [dir]);
   }
 
   /** The Overview's card: the saved report drawn inline, the offer to make one, or nothing. */
@@ -201,5 +192,5 @@ export function createDicompare(page: Page) {
     return card;
   }
 
-  return { createBids, convert, section, make };
+  return { createBids, section, make };
 }

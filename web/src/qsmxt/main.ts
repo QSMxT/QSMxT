@@ -204,7 +204,6 @@ const guide = new Guide({
   buildBids: (files, target) => tasks.convert("nifti", files, target),
   // The Convert task in a tab of its own; from DICOM, the dicompare report offered first (dicompare/).
   createBids: (from, inputs, target) => from === "dicom" ? void dicompare.createBids(inputs, target, () => tasks.convert(from, inputs, target)) : tasks.convert(from, inputs, target),
-  convertDicom: (dir, target) => void dicompare.createBids([dir], target, () => tasks.convert("dicom", [dir], target)),
   viewResults: (deriv) => views.viewResults(deriv),
   tui: tui.tui,
   runPipeline: (bids, anchor) => {

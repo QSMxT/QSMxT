@@ -22,14 +22,14 @@ function remember(on: boolean): void {
 }
 
 /**
- * Asks how to convert `inputs` into `target`. `tui`: the conversion goes on in the TUI (the
- * output can still be changed there). Undefined when cancelled.
+ * Asks how to convert `inputs` into `target`: the conversion goes on in the TUI (the output can
+ * still be changed there). Undefined when cancelled.
  */
-export function convertDialog(inputs: string[], target: string, tui: boolean): Promise<{ report: boolean } | undefined> {
+export function convertDialog(inputs: string[], target: string): Promise<{ report: boolean } | undefined> {
   return new Promise((resolve) => {
     const dialog = el("dialog", "ask dicompare-ask");
     const title = el("p", "dicompare-ask-title", `Create a BIDS dataset from ${inputs.length === 1 ? inputs[0] : `${inputs.length} DICOM folders`}`);
-    const where = el("p", "muted", tui ? `Into ${target} (the TUI opens on the conversion: check the series there, then convert).` : `Into ${target}, as QSMxT classifies the series.`);
+    const where = el("p", "muted", `Into ${target} (the TUI opens on the conversion: check the series there, then convert).`);
     const label = el("label", "dicompare-ask-option");
     const box = el("input");
     box.type = "checkbox";
@@ -39,7 +39,7 @@ export function convertDialog(inputs: string[], target: string, tui: boolean): P
     const buttons = el("div", "ask-buttons");
     const cancel = el("button", "", "Cancel");
     cancel.type = "button";
-    const ok = el("button", "primary", tui ? "Continue in the TUI" : "Convert");
+    const ok = el("button", "primary", "Continue in the TUI");
     ok.type = "button";
     buttons.append(cancel, ok);
     dialog.append(title, where, label, help, buttons);

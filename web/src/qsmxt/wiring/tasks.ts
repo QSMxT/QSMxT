@@ -1,7 +1,7 @@
 /**
  * TUI tasks in tabs of their own: `qsmxt pipelines new|edit --tui` (New pipeline…, a pipeline's
  * Edit) and `qsmxt dicom-convert --tui` / `qsmxt nifti-convert --tui` (Create BIDS dataset…,
- * Convert to BIDS, Build BIDS). Each is a top-level tab holding its own TUI (datasettui.ts, with
+ * Build BIDS). Each is a top-level tab holding its own TUI (datasettui.ts, with
  * the task's arguments), not the main terminal's. When its process ends, its exit status says how:
  *
  * - 0, saved: the Pipelines sidebar is refreshed and a toast says so; the tab closes.
