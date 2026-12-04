@@ -69,6 +69,7 @@ group, toggle multi_orientation.magnitude_weighting
 toggle motion_correction.enabled, select motion_correction.reference 2
 toggle pipeline.do_qsm, toggle pipeline.do_smwi
 toggle pipeline.do_qsm, toggle pipeline.do_analysis
+toggle pipeline.do_qsm, toggle export_dicom
 select field_mapping.unwrapping_algorithm 1, select field_mapping.laplacian_solver 1
 select field_mapping.b0_estimation 3, select field_mapping.qsmart_fit_threshold_mode 0
 select bg_removal.algorithm 8, toggle inversion.tile_size
@@ -116,7 +117,9 @@ toggle pipeline.do_smwi, toggle export_dicom
 toggle pipeline.do_swi, toggle export_dicom
 toggle pipeline.do_r2map, toggle export_dicom
 toggle pipeline.do_r2primemap, toggle export_dicom
+toggle export_dicom, toggle pipeline.do_magnitude
 toggle export_dicom, toggle pipeline.do_t2starmap
+toggle pipeline.do_qsm, toggle export_dicom, toggle pipeline.do_segmentation
 select bg_removal.algorithm 9, select inversion.algorithm 21, toggle pipeline.do_r2primemap
 select bg_removal.algorithm 9, select inversion.algorithm 22, toggle pipeline.do_r2primemap
 select bg_removal.algorithm 9, select inversion.algorithm 23, toggle pipeline.do_r2primemap
