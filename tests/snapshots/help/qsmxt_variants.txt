@@ -7,6 +7,7 @@ Commands:
   keep    Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/<name>/
   rename  Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew
   gc      Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more
+  rm-run  Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used
   rm      Remove a variant and its results, and the shared steps only it used
   help    Print this message or the help of the given subcommand(s)
 

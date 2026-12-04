@@ -243,6 +243,7 @@ fn served_text_maps_whole_root_names_only() {
 /// A run's record keeps its process's start time; a pid with another start time (reused) is not
 /// the run, and is never stopped.
 #[test]
+#[allow(clippy::disallowed_methods)] // tests run natively
 fn the_jobs_registry_knows_its_runs_by_pid_and_start_time() {
     let me = std::process::id();
     let job = jobs::Job { pid: me, args: vec!["run".into()], log: "a.log".into(), events: "a.events".into(), started: 1, start: sys::start_time(me) };

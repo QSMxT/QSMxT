@@ -36,6 +36,7 @@ pub use error::Result;
 
 /// This process's id, or 0 where there are no process ids (the WebAssembly build, whose
 /// `std::process::id` panics): status files then go by their heartbeat ([`status::alive`]).
+#[allow(clippy::disallowed_methods)] // its one call is guarded: not on WASI
 pub fn process_id() -> u32 {
     #[cfg(target_os = "wasi")]
     return 0;
@@ -45,6 +46,7 @@ pub fn process_id() -> u32 {
 
 /// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
 /// build, whose `std::process::id` panics) the clock's nanoseconds when it first asks.
+#[allow(clippy::disallowed_methods)] // its one call is guarded: not on WASI
 pub fn process_tag() -> String {
     #[cfg(target_os = "wasi")]
     {
@@ -88,6 +90,7 @@ pub fn write_atomic(path: &std::path::Path, contents: impl AsRef<[u8]>) -> std::
 mod process_tag_tests {
     /// The tag names this process's files: the same every time it is asked for.
     #[test]
+    #[allow(clippy::disallowed_methods)] // tests run natively
     fn the_process_tag_is_the_same_for_the_whole_process() {
         assert!(!super::process_tag().is_empty());
         assert_eq!(super::process_tag(), super::process_tag());
