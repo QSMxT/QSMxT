@@ -202,6 +202,9 @@ export function createActivity(page: Page): ActivityIndicator {
       if (followed && /^QSM run/.test(j.title)) continue;
       tasks.push({ label: j.title, detail: j.queued ? "queued" : undefined, open: () => page.jobs.reveal(j.id) });
     }
+    for (const t of page.tui.datasetTuis) {
+      tasks.push({ label: `TUI on ${t.bids.replace(/^\/data\/?/, "")}`, detail: "its Dataset tab", open: () => page.tui.onDataset(t.bids) });
+    }
     if (page.shell.busy && !page.shell.tuiRunning && !(followed && /^run\b/.test(page.shell.current))) {
       tasks.push({ label: `qsmxt ${page.shell.current}`.trim(), open: () => { dock.reopen("terminal"); page.terminal.focus(); } });
     }

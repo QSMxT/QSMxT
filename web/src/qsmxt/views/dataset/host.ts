@@ -33,7 +33,7 @@ export interface RunViewHost {
   /** Edits the run's mask in the TUI (its configuration loaded) with the Mask preview on the run. */
   tuneMask?(state: RunState, run: string): void;
   /** Opens the TUI on a Reconstruction section (by its name in the TUI's sidebar). */
-  tuiSection?(section: string): void;
+  tuiSection?(section: string, bids?: string): void;
   /** A short note for the user. */
   note?(text: string): void;
   /** Runs `runs` of these results again, with the same settings, a process per run. */

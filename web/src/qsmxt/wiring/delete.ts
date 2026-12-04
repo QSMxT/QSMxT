@@ -113,6 +113,8 @@ export function createDelete(page: Page) {
       const rest = id.replace(/^(results|run|grid|dataset):/, "");
       if (rest === path || rest.startsWith(`${path}/`) || (id === MASK_PANEL && inside(page.tui.state?.bids_dir))) dock.close(id);
     }
+    // A dataset's own TUI on it ends too.
+    page.tui.endUnder(path);
     try {
       vfs.remove(path);
     } catch (error) {

@@ -8,8 +8,11 @@ import { quote } from "../guide.ts";
 import { saveTuiAsPipeline } from "../pipelines.ts";
 import { niftiOf } from "../recognise.ts";
 import { lineOf } from "../split.ts";
-import { tokens } from "../termstyle.ts";
-import { chooseIn, type TuiMask, type TuiMessage, type TuiState } from "../tuilink.ts";
+import { chooseIn, type TuiMessage, type TuiState } from "../tuilink.ts";
+import { TuiLink } from "../tuisession.ts";
+import { DatasetTui } from "../datasettui.ts";
+import type { ExtraView } from "../views/dataset/extras.ts";
+import type { RunView } from "../views/dataset/view.ts";
 import { TuiPreviewView, type TuiPreview } from "../tuipreview.ts";
 import { $, button, type Page } from "./page.ts";
 
@@ -17,91 +20,76 @@ export type TuiWiring = ReturnType<typeof createTui>;
 
 export function createTui(page: Page) {
   const { vfs, dock, backend } = page;
-  // Messages for a TUI that is starting: sent with the page's hello once it says what it has chosen.
-  let pendingTui: TuiMessage | undefined;
-  let tuiLinked = false;
 
-  /** The TUI with `message` (a section to open): the running one, or a new one started with it. */
+  // The main terminal's TUI (tuilink.ts, tuisession.ts): what it has chosen, shown in the terminal's header.
+  const tuiStateElement = $("#tui-state");
+  const main = new TuiLink({
+    send: (message) => page.shell.sendToTui(message),
+    state: (state, before) => {
+      // The Pipelines tab shows the TUI's draft and the pipeline it has open.
+      if (JSON.stringify([state?.draft, state?.pipeline_open]) !== JSON.stringify([before?.draft, before?.pipeline_open])) setTimeout(() => page.pipelinesPanel.render(), 0);
+      tuiStateElement.hidden = !state;
+      if (state) {
+        const dir = state.input_mode === "bids" ? (state.bids_dir ? state.bids_dir.replace(/^\/data\//, "") : "no BIDS directory yet") : `${state.input_mode} input`;
+        tuiStateElement.textContent = `TUI: ${dir} · ${state.tab}`;
+        tuiStateElement.title = `The TUI has: input ${state.input_mode}, BIDS directory ${state.bids_dir || "(none)"}, output ${state.output_dir || "(beside it)"}${state.config_file ? `, config ${state.config_file}` : ""}`;
+      }
+      page.guide.tuiChanged(state);
+    },
+    // A conversion asked for from the files: the keyboard is the TUI's.
+    linked: (pending) => { if (pending?.convert) setTimeout(() => page.terminal.focus(), 100); },
+    gone: () => {
+      delete page.terminalElement.dataset.cursor;
+      page.mask.tuiGone();
+    },
+    mask: (event) => page.mask.followTuiMask(event),
+    preview: (event) => showTuiPreview(event),
+    pipelines: () => page.datasetsSoon(),
+    cursor: (cursor) => { page.terminalElement.dataset.cursor = cursor; },
+    handedOver: (args) => void page.commands.command(lineOf(args)),
+  });
+
+  /**
+   * The TUI with `message` (a section to open): a dataset's (`set.bids_dir` one QSMxT has checked)
+   * its own TUI in its Dataset tab; else the main terminal's, running or started with it.
+   */
   function tuiOn(message: TuiMessage): void {
-    // A new pipeline gets the TUI as a tab of its own in the main area (not split off beside it).
-    if ((message as Record<string, unknown>).new_pipeline === true) dock.reopenAsTab("terminal");
-    else dock.reopen("terminal");
+    const bids = message.set?.bids_dir ? datasetTuiFor(message.set.bids_dir) : undefined;
+    if (bids) return onDataset(bids, message);
+    dock.reopen("terminal");
     if (page.shell.sendToTui(message)) {
       page.terminal.focus();
       return;
     }
     if (page.shell.busy) return toast("The TUI cannot start while a command runs in the terminal.", "info");
-    pendingTui = message;
+    main.pending = message;
     page.shell.execute("qsmxt tui");
   }
 
-  // The running TUI (tuilink.ts): what it has chosen, shown in the terminal's header.
-  let tuiState: TuiState | undefined;
-  const tuiStateElement = $("#tui-state");
+  /** What the main TUI says it has chosen (undefined: it has gone). */
   function showTuiState(state: TuiState | undefined): void {
-    // The Pipelines tab shows the TUI's draft and the pipeline it has open.
-    const pipelinesChanged = JSON.stringify([state?.draft, state?.pipeline_open]) !== JSON.stringify([tuiState?.draft, tuiState?.pipeline_open]);
-    tuiState = state;
-    if (pipelinesChanged) setTimeout(() => page.pipelinesPanel.render(), 0);
-    if (state && !tuiLinked) {
-      // The TUI is up: say the page has a mask viewer, with what was waiting for it.
-      tuiLinked = true;
-      const pending = pendingTui;
-      pendingTui = undefined;
-      // And its colours, so the TUI is drawn in the page's (termstyle.ts). Only what this TUI says it
-      // takes is sent, so an older or newer qsmxt.wasm and the page still get on.
-      const can = new Set(state.capabilities ?? ["set", "input_mode", "load_config", "flags", "set_mask", "tab", "run"]);
-      // The page runs what the TUI starts (a process per run, each with its own memory).
-      const hello: TuiMessage = Object.fromEntries(Object.entries({ ...pending, theme: tokens(), page_runs: true, previews: true, viewer: pending?.viewer ?? true })
-        .filter(([key]) => can.has(key)));
-      if (Object.keys(hello).length) page.shell.sendToTui(hello);
-      // A conversion asked for from the files: the keyboard is the TUI's.
-      if (pending?.convert) setTimeout(() => page.terminal.focus(), 100);
-    } else if (!state && tuiLinked) {
-      tuiLinked = false;
-      delete page.terminalElement.dataset.cursor;
-      page.mask.tuiGone();
-    }
-    tuiStateElement.hidden = !state;
-    if (state) {
-      const dir = state.input_mode === "bids" ? (state.bids_dir ? state.bids_dir.replace(/^\/data\//, "") : "no BIDS directory yet") : `${state.input_mode} input`;
-      tuiStateElement.textContent = `TUI: ${dir} · ${state.tab}`;
-      tuiStateElement.title = `The TUI has: input ${state.input_mode}, BIDS directory ${state.bids_dir || "(none)"}, output ${state.output_dir || "(beside it)"}${state.config_file ? `, config ${state.config_file}` : ""}`;
-    }
-    page.guide.tuiChanged(state);
-  }
-  function followTui(json: string): void {
-    let event: { event?: string };
-    try {
-      event = JSON.parse(json);
-    } catch {
-      return;
-    }
-    if (event.event === "tui_state") showTuiState(event as TuiState);
-    else if (event.event === "tui_mask") page.mask.followTuiMask(event as TuiMask);
-    else if (event.event === "tui_preview") showTuiPreview(event as TuiPreview);
-    else if (event.event === "tui_pipelines") page.datasetsSoon();
-    else if (event.event === "tui_cursor") page.terminalElement.dataset.cursor = (event as { cursor?: string }).cursor ?? "default";
-    else if (event.event === "tui_run_started") {
-      showTuiState(undefined);
-      // Handed over: the page runs it, the TUI has left.
-      const started = event as { in_page?: boolean; args?: string[] };
-      if (started.in_page && started.args?.length) {
-        const args = started.args[0] === "qsmxt" ? started.args.slice(1) : started.args;
-        void page.commands.command(lineOf(args));
-      }
-    }
+    main.setState(state);
   }
 
-  /** Hands the running TUI `message` and shows it; false when the TUI is not running. */
+  /** One of the main TUI's events. */
+  function followTui(json: string): void {
+    main.follow(json);
+  }
+
+  /** Hands the main TUI `message` and shows it; false when it is not running. */
   function sendTui(message: TuiMessage): boolean {
     if (!page.shell.sendToTui(message)) return false;
     dock.reopen("terminal");
     return true;
   }
 
-  /** Settings for `dir` in the TUI: the running one takes them at once, else a new one starts on it. */
+  /**
+   * Settings for `dir` in a TUI: a dataset's own TUI in its Dataset tab (its TUI view); another
+   * folder in the main terminal's, the running one taking them at once, else a new one started on it.
+   */
   function tui(dir: string): void {
+    const bids = datasetTuiFor(dir);
+    if (bids) return onDataset(bids, chooseIn(bids));
     if (sendTui(chooseIn(dir))) return;
     const line = `qsmxt tui ${quote(dir)}`;
     if (!page.module) return toast("QSMxT is still loading.", "info");
@@ -111,13 +99,118 @@ export function createTui(page: Page) {
     page.shell.execute(line);
   }
 
+  // Each dataset's own TUI (datasettui.ts), shown in its Dataset tab's TUI view.
+  const datasetTuis = new Map<string, DatasetTui>();
+  const STORE_KEY = "qsmxt-dataset-tuis";
+
+  /** The dataset `path` is, when it gets a TUI of its own (one QSMxT has checked, with runs). */
+  function datasetTuiFor(path: string): string | undefined {
+    const bids = page.views.viewableDataset(path.replace(/\/+$/, ""));
+    return bids === path.replace(/\/+$/, "") ? bids : undefined;
+  }
+
+  /** The TUIs to find again after a reload (natively): each dataset's process. */
+  function remember(): void {
+    const list = [...datasetTuis.values()].filter((t) => t.running && t.proc !== undefined).map((t) => ({ bids: t.bids, proc: t.proc }));
+    try {
+      sessionStorage.setItem(STORE_KEY, JSON.stringify(list));
+    } catch {}
+  }
+
+  /** The dataset TUI's view in its Dataset tab (if that is open). */
+  function extraOf(t: DatasetTui): ExtraView {
+    return {
+      label: "TUI", tooltip: `The TUI on ${t.bids.replace(/^\/data\/?/, "")} (its own; ✕ ends it)`, element: t.element,
+      shown: () => t.shown(), focus: () => t.focus(), close: () => t.stop(),
+    };
+  }
+
+  function makeDatasetTui(bids: string, adopt?: number): DatasetTui {
+    const t = new DatasetTui({
+      start: (args, output, size, event) => page.runs.startProcess(args, "/data", (_fd, data) => output(data), size, event),
+      adopt: backend.adopt ? (proc, output, size, event) => backend.adopt!(proc, (_fd, data) => output(data), size, event, true) : undefined,
+      decorate: (term) => page.linkPaths(term, () => "/data"),
+      link: { pipelines: () => page.datasetsSoon() },
+      handedOver: (args) => void page.commands.command(lineOf(args)),
+      mask: (tui, event) => page.mask.followDatasetMask(tui, event),
+      remember: () => remember(),
+      ended: (tui, handedOver) => {
+        if (datasetTuis.get(tui.bids) !== tui) return;
+        datasetTuis.delete(tui.bids);
+        remember();
+        const view = page.views.openDatasets.get(tui.bids);
+        view?.setExtra("tui", undefined);
+        // Its run handed to the page: the Data view follows it.
+        if (handedOver && view) view.showTab("images");
+        tui.dispose();
+        page.activity.update();
+      },
+    }, bids, adopt);
+    datasetTuis.set(bids, t);
+    page.activity.update();
+    return t;
+  }
+
+  /**
+   * Dataset `bids`'s own TUI with `message`: started if need be, shown in its Dataset tab's TUI
+   * view (the tab opened first), then `then` (the Mask preview beside it).
+   */
+  function onDataset(bids: string, message?: TuiMessage, then?: (t: DatasetTui) => void): void {
+    if (!page.module) return toast("QSMxT is still loading.", "info");
+    let t = datasetTuis.get(bids);
+    if (!t) {
+      t = makeDatasetTui(bids);
+      // Its own TUI starts on the dataset: the rest of the message with its hello.
+      if (message) t.link.pending = message;
+    } else if (message) t.send(message);
+    const tui = t;
+    page.views.withView(bids, (view) => {
+      view.setExtra("tui", extraOf(tui));
+      then?.(tui);
+    });
+  }
+
+  /** The dataset TUI of `bids`, if one runs. */
+  function datasetTui(bids: string): DatasetTui | undefined {
+    return datasetTuis.get(bids);
+  }
+
+  /** A Dataset tab is made: its TUI (one running) in its header, not shown until chosen. */
+  function attach(view: RunView): void {
+    const t = datasetTuis.get(view.state.bidsDir);
+    if (t) view.setExtra("tui", extraOf(t), false);
+  }
+
+  /** The dataset TUIs of `path` (a folder deleted) end. */
+  function endUnder(path: string): void {
+    for (const t of [...datasetTuis.values()]) if (t.bids === path || t.bids.startsWith(`${path}/`)) t.stop();
+  }
+
+  /** After a reload (natively): the dataset TUIs this page had, found running on the server, followed again. */
+  async function findDatasetTuis(): Promise<void> {
+    let saved: { bids: string; proc: number }[] = [];
+    try {
+      saved = JSON.parse(sessionStorage.getItem(STORE_KEY) ?? "[]");
+    } catch {}
+    if (!saved.length || !backend.adopt) return;
+    const list = await backend.call("process.list").catch(() => undefined);
+    for (const { bids, proc } of saved) {
+      const info = list?.info?.find((i) => i.proc === proc);
+      // The same TUI (a server restarted since numbers its processes again).
+      if (!info || info.args[0] !== "tui" || info.args[1]?.replace(/\/+$/, "") !== bids || datasetTuis.has(bids)) continue;
+      makeDatasetTui(bids, proc);
+      page.views.openDatasets.get(bids)?.setExtra("tui", extraOf(datasetTuis.get(bids)!), false);
+    }
+    remember();
+  }
+
   /**
    * Creating a BIDS dataset happens in the TUI: its NIfTI or DICOM mode with these inputs and the
    * output, scanned at once. A TUI that cannot take it (an older qsmxt.wasm) gets the BIDS builder
    * for NIfTI, and the one-step conversion for DICOM.
    */
   function createBids(from: "nifti" | "dicom", inputs: string[], target: string): void {
-    const can = tuiState?.capabilities;
+    const can = main.state?.capabilities;
     if (page.shell.tuiRunning && can && !can.includes("convert")) {
       if (from === "nifti") return page.views.openBidsBuilder(inputs.flatMap((p) => /\.nii(\.gz)?$/i.test(p) ? [p] : niftiOf(vfs, p)), target);
       void page.commands.command(["qsmxt", "dicom-convert", quote(inputs[0]), quote(target)].join(" "));
@@ -223,10 +316,13 @@ export function createTui(page: Page) {
   });
   return {
     tuiOn, followTui, sendTui, tui, showTuiState, createBids, openTui, openShell, importSettingsFile, saveTuiSettings, exportSettings,
-    /** What the running TUI has chosen (none when it is not running). */
-    get state(): TuiState | undefined { return tuiState; },
-    /** Messages for a TUI that is starting. */
-    get pending(): TuiMessage | undefined { return pendingTui; },
-    set pending(message: TuiMessage | undefined) { pendingTui = message; },
+    datasetTuiFor, onDataset, datasetTui, attach, endUnder, findDatasetTuis,
+    /** The dataset TUIs running (the activity indicator). */
+    get datasetTuis(): DatasetTui[] { return [...datasetTuis.values()]; },
+    /** What the main TUI has chosen (none when it is not running). */
+    get state(): TuiState | undefined { return main.state; },
+    /** Messages for a main TUI that is starting. */
+    get pending(): TuiMessage | undefined { return main.pending; },
+    set pending(message: TuiMessage | undefined) { main.pending = message; },
   };
 }

@@ -149,6 +149,8 @@ export function createStartup(page: Page) {
     };
     await link.connect();
     void link.findJobs();
+    // The datasets' own TUIs this page had before a reload, still running there.
+    void page.tui.findDatasetTuis();
     // Not WebAssembly: no module to compile (the page's "loaded" checks see one).
     module = {} as WebAssembly.Module;
     moduleSettled(module);

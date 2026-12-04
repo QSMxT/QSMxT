@@ -181,7 +181,7 @@ export function renderDetails(v: RunView): void {
     const go = el("button", "run-hint-link", section);
     go.type = "button";
     go.title = `Open the TUI on its ${section} section`;
-    go.addEventListener("click", () => v.host.tuiSection?.(section));
+    go.addEventListener("click", () => v.host.tuiSection?.(section, v.state.bidsDir));
     text.append(" Set in ", go, ".");
   }
   v.details.replaceChildren(el("strong", "", o.label), text);

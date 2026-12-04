@@ -60,7 +60,7 @@ export function leaveAnalysis(v: RunView): void {
 export function renderAnalysis(v: RunView): void {
   const sources = v.statsRecons().map((r) => ({ state: r.state, name: r.name, colour: r.colour }));
   v.analysis = new AnalysisPanel({
-    vfs: v.host.vfs, tuiSection: v.host.tuiSection,
+    vfs: v.host.vfs, tuiSection: v.host.tuiSection && ((section: string) => v.host.tuiSection?.(section, v.state.bidsDir)),
     openRun: (run) => (v.table ? v.table.choose(run, "only") : undefined),
     save: (bytes, name, type) => v.host.save?.(bytes, name, type),
   }, sources);

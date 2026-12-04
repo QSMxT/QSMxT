@@ -568,6 +568,9 @@ export class NativeProcess {
   readonly started = Date.now();
   private resolveExit!: (code: number) => void;
   private proc: number | undefined;
+  /** Its number on the server, once known (undefined: it never started). */
+  readonly procReady: Promise<number | undefined>;
+  private resolveProc!: (proc: number | undefined) => void;
   private done = false;
   private memory = 0;
   private readonly early: (() => void)[] = [];
@@ -576,16 +579,27 @@ export class NativeProcess {
 
   constructor(private readonly link: NativeLink, private readonly options: NativeProcessOptions) {
     this.exited = new Promise((resolve) => { this.resolveExit = resolve; });
+    this.procReady = new Promise((resolve) => { this.resolveProc = resolve; });
     const [cols, rows] = options.size();
     this.lastSize = `${cols}x${rows}`;
     if (options.adopt !== undefined) {
       this.proc = options.adopt;
+      this.resolveProc(this.proc);
       link.listen(this.proc, (m) => this.message(m));
+      if (options.pty) {
+        // A terminal found again (a TUI after a reload): sized as here, and drawn again by a resize
+        // (its screen so far is not replayed).
+        this.lastSize = "";
+        void link.call("process.resize", { proc: this.proc, size: { cols: Math.max(2, cols - 1), rows } }).catch(() => {})
+          .then(() => this.resize());
+        this.sizer = setInterval(() => this.resize(), 400);
+      }
       return;
     }
     void link.flush().then(() => link.call("process.spawn", { spawn: spawnOf(options), terminal: options.pty ? { cols, rows } : null, link: false }) as Promise<Spawned>)
       .then((r) => {
         this.proc = Number(r.proc);
+        this.resolveProc(this.proc);
         link.listen(this.proc, (m) => this.message(m));
         link.argsOf.set(this.proc, options.args);
         link.moved.set(this.proc, (proc) => { this.proc = proc; });
@@ -593,6 +607,7 @@ export class NativeProcess {
         if (options.pty) this.sizer = setInterval(() => this.resize(), 400);
       })
       .catch((error: Error) => {
+        this.resolveProc(undefined);
         options.output(2, new TextEncoder().encode(`\r\nqsmxt web: ${error.message}\r\n`));
         this.finish(127);
       });

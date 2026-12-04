@@ -8,3 +8,11 @@
 .run-extra-panel > .panel { display: grid; grid-template-rows: auto minmax(0, 1fr); }
 .run-extra-panel > pre.view-text { overflow: auto; margin: 0; padding: 12px 16px; }
 .run-saved-pipeline-bar { display: flex; align-items: center; gap: 10px; justify-content: space-between; margin-bottom: 10px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+/* A dataset's own TUI (datasettui.ts), with the Mask preview beside it when open. */
+.dataset-tui { display: grid; grid-template-columns: minmax(0, 1fr); height: 100%; min-height: 0; background: var(--bg); }
+.dataset-tui.with-side { grid-template-columns: minmax(0, 1fr) minmax(320px, 42%); }
+.dataset-tui-screen { min-height: 0; min-width: 0; overflow: hidden; }
+.dataset-tui-screen > .xterm { height: 100%; padding: 8px 6px 4px 12px; }
+.dataset-tui-screen[data-cursor="pointer"] .xterm-screen { cursor: pointer; }
+.dataset-tui-side { min-height: 0; min-width: 0; overflow: hidden; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.dataset-tui-side > * { flex: 1 1 auto; min-height: 0; }

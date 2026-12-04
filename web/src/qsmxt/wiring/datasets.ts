@@ -33,7 +33,8 @@ export function createDatasetViews(page: Page) {
         const config = `${state.outputDir}/pipeline_config.toml`;
         page.mask.designMask(state.bidsDir, { run, config: vfs.exists(config) ? config : undefined });
       },
-      tuiSection: (section) => page.tui.tuiOn({ tab: "reconstruction", section }),
+      tuiSection: (section, bids) => page.tui.tuiOn({ ...(bids ? { set: { bids_dir: bids } } : {}), tab: "reconstruction", section }),
+      attachExtras: (view) => page.tui.attach(view),
       note: (text) => toast(text, "info"),
       reveal: (path) => {
         const rel = dataPath(path);
@@ -273,7 +274,11 @@ export function createDatasetViews(page: Page) {
   function customMaskHost(): CustomMaskHost {
     return {
       vfs, openFile: (path) => page.files.openFile(path),
-      stopUsing: () => page.shell.sendToTui({ flags: ["--use-custom-masks="] }),
+      stopUsing: () => {
+        const sent = page.shell.sendToTui({ flags: ["--use-custom-masks="] });
+        for (const t of page.tui.datasetTuis) t.send({ flags: ["--use-custom-masks="] });
+        return sent || page.tui.datasetTuis.length > 0;
+      },
       note: (text) => toast(text, "info"),
       changed: () => { void page.files.explorer.refresh(); page.datasets.soon(); },
     };
@@ -351,7 +356,7 @@ export function createDatasetViews(page: Page) {
     page.openPanel({ id: "bids:", title: "Build BIDS", tooltip: "BIDS builder: qsmxt nifti-convert", view: bidsWizard, onClose: () => { bidsWizard = undefined; } });
   }
   return {
-    resultsHost, inputsOf, showLog, datasetFor, withView, openInDataset, showInDataset, overlayInDataset, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
+    resultsHost, inputsOf, showLog, datasetFor, viewableDataset, withView, openInDataset, showInDataset, overlayInDataset, viewModel, openDatasets, refreshIfChanged, viewDataset, rerunRuns, customMaskHost, viewResults, viewProblems,
     showPipeline, openBidsBuilder,
     /** The results view opened last, while it is open (for tests). */
     get lastResults(): WeakRef<RunView> | undefined { return lastResults; },

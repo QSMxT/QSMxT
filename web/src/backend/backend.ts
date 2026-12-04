@@ -59,7 +59,7 @@ export interface Backend {
   /** How many background `qsmxt` checks may run at once (each natively its own process). */
   readonly parallelChecks: number;
   /** A run going on the server, found again after the page or server restarted. */
-  adopt?(proc: number, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void): QsmxtProcess;
+  adopt?(proc: number, output: (fd: number, data: Uint8Array) => void, size: () => [number, number], event: (json: string) => void, pty?: boolean): QsmxtProcess;
   /** A login shell on the server (`--shell full`). */
   loginShell?(output: (fd: number, data: Uint8Array) => void, size: () => [number, number]): QsmxtProcess;
   /** A tile's slice, cut where the files are (natively): the page reads no volumes. */
