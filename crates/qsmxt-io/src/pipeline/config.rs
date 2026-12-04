@@ -172,13 +172,16 @@ pub fn check_settings(config: &PipelineConfig) -> crate::Result<()> {
 /// level in plain words ("Segmentation turned on: Reference = ventricles needs it (...)") and
 /// recorded in [`PipelineConfig::required_changes`] for the methods Note. These are QSMxT's own
 /// required changes, which the run makes itself; QSM.rs's `required` rules are refused at plan
-/// time instead ([`qsmxt_engine::requirements`]).
+/// time instead ([`qsmxt_engine::requirements`]). Every setting the pipeline does not use is put
+/// back to its default ([`PipelineConfig::used_only`]): it changes nothing the run computes, and
+/// the run's `pipeline_config.toml`, which leaves such settings out, then reads back as exactly
+/// this config, with the same step keys.
 pub fn normalise_logged(config: &mut PipelineConfig) {
     let (normalised, adjustments) = config.normalised();
     for a in &adjustments {
         log::info!(target: LOG_TARGET, "{}", a.message);
     }
-    *config = normalised;
+    *config = normalised.used_only();
 }
 
 /// Run `f(fractional_intensity, voxel_scale)` on every BET step in a masking recipe — the

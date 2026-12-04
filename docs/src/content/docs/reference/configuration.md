@@ -177,6 +177,26 @@ chosen = "first"            # the setting's value it was dismissed for
 On the command line this is `--dismiss-recommendation fansi.te-spacing=first`. A file without
 `dismissed_recommendations` has none.
 
+## What QSMxT writes
+
+The settings files QSMxT writes (a run's `pipeline_config.toml`, a saved pipeline, the TUI's
+last session) hold only the settings the pipeline uses, each at the value it ran with: the
+general settings and output switches, each step's chosen method with that method's own section
+(`[inversion] algorithm = "rts"` and `[inversion.rts]`, but no `[inversion.tv]`), and a shared
+section (`[bet]`, `[n4]`, HEIDI, χ-separation, …) only where something in the pipeline uses it.
+The file starts with a comment naming the QSMxT that wrote it:
+
+```toml
+# QSMxT settings, written by QSMxT 10.2.0.
+# Only the settings this pipeline uses are listed; anything not listed takes QSMxT's defaults.
+```
+
+A setting a file does not list takes QSMxT's default when the file is read, as in any file you
+write yourself. Loading a written file runs the same pipeline it was written from. If you then
+change a method (for example `--config pipeline_config.toml --qsm-algorithm tv`), the new
+method's settings are the defaults of the QSMxT you are running, since the file did not list
+them. `qsmxt init` still writes every setting, as a starting point to edit.
+
 ## Files from earlier versions
 
 A config file QSMxT writes starts with `schema_version`, the layout it was written in.

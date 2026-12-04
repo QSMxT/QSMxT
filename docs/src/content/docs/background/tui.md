@@ -250,5 +250,5 @@ display, QSMxT does not try to open it and shows where it was written instead, s
 it to your own computer. A run writes the same drawing next to its results (`pipeline.svg`).
 
 The TUI shows the `qsmxt run` command for the current settings as you change them, and every
-run saves its settings to `derivatives/qsmxt/pipeline_config.toml`, which `--config` (or the
-Input tab's *Config file*) loads back.
+run saves the settings its pipeline uses to `derivatives/qsmxt/pipeline_config.toml`, which
+`--config` (or the Input tab's *Config file*) loads back.

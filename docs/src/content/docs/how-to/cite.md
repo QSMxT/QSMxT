@@ -38,6 +38,6 @@ Mention those in the paper too.
 
 - `pipeline.svg`, beside `methods.md`, draws the pipeline step by step, for a figure or a
   supplement.
-- `pipeline_config.toml` holds every setting, so others can rerun exactly what you ran with
-  `--config`.
+- `pipeline_config.toml` holds every setting your pipeline used, at the value it ran with, so
+  others can rerun exactly what you ran with `--config`.
 - `qsmxt run --dry` prints the methods text before you run anything.

@@ -94,7 +94,7 @@ pub const TIPS: &[Tip] = &[
         None,
     ),
     tip(
-        "Every run saves its settings to `derivatives/qsmxt/pipeline_config.toml`. Load it with `--config`, or the Config file field on the Input tab, to repeat a run exactly.",
+        "Every run saves the settings its pipeline uses to `derivatives/qsmxt/pipeline_config.toml`. Load it with `--config`, or the Config file field on the Input tab, to repeat a run exactly.",
         None,
     ),
     tip("`qsmxt validate` checks a BIDS dataset before you run anything on it.", None),

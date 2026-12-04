@@ -126,5 +126,5 @@ Rather than writing flags or TOML by hand, configure interactively in the
 [TUI](/QSMxT/background/tui/) — it shows the equivalent `qsmxt run`
 command live. Set things up once, then reuse the command on the CLI and on the
 cluster; the `pipeline_config.toml` every run writes to `derivatives/qsmxt/` is a
-config file you can pass back with `--config`.
+config file you can pass back with `--config`, holding the settings that run's pipeline used.
 :::

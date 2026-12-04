@@ -14,9 +14,10 @@ pub const RELIABLE_SUFFIX: &str = "-reliable";
 /// Compute a hash of the pipeline config for change detection.
 pub fn config_hash(config: &PipelineConfig) -> String {
     // Dismissed recommendations, the pipeline label and the record of required changes change
-    // nothing a run computes.
+    // nothing a run computes, nor do the settings the pipeline does not use: a config and its
+    // settings file, which leaves them out, hash the same.
     let config = PipelineConfig {
-        dismissed_recommendations: Vec::new(), reference_pipeline: None, required_changes: Vec::new(), ..config.clone()
+        dismissed_recommendations: Vec::new(), reference_pipeline: None, required_changes: Vec::new(), ..config.used_only()
     };
     let toml = config.to_toml().unwrap_or_default();
     format!("{:x}", md5_simple(&toml))
