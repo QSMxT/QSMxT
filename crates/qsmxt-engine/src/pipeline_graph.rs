@@ -66,12 +66,35 @@ pub struct Node {
     /// leaves. The return to the acquired grid only moves them, so its box has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub publishes: Vec<String>,
+    /// What the step would write that this scan cannot give, where a later step requires it:
+    /// drawn as missing, with the requirements check's reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<Missing>,
     /// What the step did in the run, on the graph after a run ([`pipeline_graph_after`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<NodeRun>,
     /// What a dataset's runs did in the step, on a dataset's graph ([`pipeline_graph_dataset`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dataset: Option<NodeDataset>,
+}
+
+/// An item a step would write that this scan cannot give ([`Node::missing`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Missing {
+    /// [`item_key`].
+    pub item: String,
+    /// Why, as the requirements check gives it (the warning before a run says the same).
+    pub reason: String,
+}
+
+impl Missing {
+    /// "Missing R2′: <reason>", the reason in full, or (`short`) only its cause: what follows
+    /// its first "; " says what to do instead, which the warning and the tooltip say.
+    pub fn text(&self, short: bool) -> String {
+        let label = Item::from_key(&self.item).map_or_else(|| self.item.clone(), |i| i.meta().label);
+        let reason = if short { self.reason.split("; ").next().unwrap_or_default() } else { &self.reason };
+        format!("Missing {label}: {reason}")
+    }
 }
 
 /// A published output as a graph's leaf says it: "→ Combined magnitude (part-mag_T2starw)".
@@ -97,6 +120,7 @@ impl Node {
             lines.push(format!("Models: {}", self.models.join(", ")));
         }
         lines.extend(self.publishes.iter().map(|k| output_text(k)));
+        lines.extend(self.missing.iter().map(|m| m.text(false)));
         if let Some(run) = &self.run {
             lines.push(layout::run_state_text(run.state).to_string());
             lines.extend(run.decisions.iter().map(Decision::note));
@@ -191,6 +215,10 @@ pub struct Edge {
     pub to: String,
     /// What flows along it, by [`item_key`].
     pub items: Vec<String>,
+    /// Those of `items` this scan cannot give ([`Node::missing`]): the arrow says what the step
+    /// requires, drawn as missing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub missing: Vec<String>,
 }
 
 /// An item of the graph, and what it is ([`Item::meta`]).
@@ -478,58 +506,6 @@ pub(crate) fn as_decided<'d>(facts: &ScanFacts, decisions: impl Iterator<Item = 
     ran
 }
 
-/// A dataset's graph as its runs took it: the graphs after its runs ([`pipeline_graph_after`]),
-/// merged ([`PipelineGraph::merged`]), each box carrying what the runs did in it
-/// ([`Node::dataset`]), from their merged record ([`crate::record::merge`]). `None` for no runs.
-///
-/// Where the runs set a step up differently, its box lists each way with how many runs took it
-/// ([`NodeDataset::alternatives`]) in place of its settings, and leaves out the decisions about
-/// where its input came from, which those lines already say.
-pub fn pipeline_graph_dataset(after: &[PipelineGraph], record: &DatasetRecord) -> Option<PipelineGraph> {
-    let bare: Vec<PipelineGraph> = after.iter().map(PipelineGraph::without_runs).collect();
-    let mut graph = PipelineGraph::merged(&bare)?;
-    for node in &mut graph.nodes {
-        // Each way the runs set the step up, in the order first seen.
-        let mut ways: Vec<(Vec<String>, usize)> = Vec::new();
-        for g in &bare {
-            let Some(n) = g.node(&node.id) else { continue };
-            match ways.iter_mut().find(|(s, _)| *s == n.settings) {
-                Some((_, k)) => *k += 1,
-                None => ways.push((n.settings.clone(), 1)),
-            }
-        }
-        let alternatives: Vec<Alternative> = if ways.len() > 1 {
-            ways.into_iter().map(|(settings, runs)| Alternative { runs, text: setup_text(&settings, node) }).collect()
-        } else {
-            Vec::new()
-        };
-        if !alternatives.is_empty() {
-            node.settings.clear();
-        }
-        node.dataset = record.step(&node.id).map(|s| NodeDataset {
-            of: record.runs, runs: s.runs, computed: s.computed, cached: s.cached, skipped: s.skipped,
-            decisions: s.decisions.iter()
-                .filter(|d| alternatives.is_empty() || !matches!(d.topic,
-                    Topic::MaskSource | Topic::SegmentationSource | Topic::R2Source | Topic::R2primeSource | Topic::QsmSource))
-                .cloned().collect(),
-            alternatives,
-        });
-    }
-    Some(graph)
-}
-
-/// A step's settings on one line: "phase quality: Otsu threshold, erosion" as "phase quality
-/// (Otsu threshold, erosion)", several joined by "; ". With none, its algorithm, else "computed".
-fn setup_text(settings: &[String], node: &Node) -> String {
-    if settings.is_empty() {
-        return node.algorithm_label.clone().unwrap_or_else(|| "computed".into());
-    }
-    settings.iter().map(|s| match s.split_once(": ") {
-        Some((what, how)) => format!("{what} ({how})"),
-        None => s.clone(),
-    }).collect::<Vec<_>>().join("; ")
-}
-
 /// [`pipeline_graph`], knowing only whether the run is `resampled` (when it is known) rather than
 /// its whole grid: the planned graph a run's graph after it ([`pipeline_graph_after`]) is compared
 /// with.
@@ -541,6 +517,8 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
     let mut items: Vec<Item> = Vec::new();
     // Every item written so far, with the step that last wrote it.
     let mut writer: Vec<(Item, String)> = Vec::new();
+    // What a step would have written that this scan cannot give: the item, the step, and why.
+    let mut lost: Vec<(Item, String, String)> = Vec::new();
     for step in &plan.steps {
         let stage = step.stage;
         // Phase scaling of phase known to be in radians does nothing: the run skips it.
@@ -555,14 +533,28 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
             None
         };
         let written: Vec<Item> = writer.iter().map(|(i, _)| *i).collect();
-        let (reads, writes) = ctx.io(stage, &written);
+        let unwritten: Vec<Item> = lost.iter().map(|(i, ..)| *i).filter(|i| !written.contains(i)).collect();
+        let (reads, writes, cannot) = ctx.io_on_scan(stage, &written, &unwritten);
         let id = stage.name();
         let mut incoming: Vec<Edge> = Vec::new();
         for item in &reads {
-            let Some((_, from)) = writer.iter().find(|(i, _)| i == item) else { continue };
-            match incoming.iter_mut().find(|e| &e.from == from) {
-                Some(e) => e.items.push(item_key(item)),
-                None => incoming.push(Edge { from: from.clone(), to: id.clone(), items: vec![item_key(item)] }),
+            let (from, missing) = match writer.iter().find(|(i, _)| i == item) {
+                Some((_, from)) => (from, false),
+                None => match lost.iter().find(|(i, ..)| i == item) {
+                    Some((_, from, _)) => (from, true),
+                    None => continue,
+                },
+            };
+            let e = match incoming.iter_mut().position(|e| &e.from == from) {
+                Some(k) => &mut incoming[k],
+                None => {
+                    incoming.push(Edge { from: from.clone(), to: id.clone(), items: Vec::new(), missing: Vec::new() });
+                    incoming.last_mut().expect("pushed")
+                }
+            };
+            e.items.push(item_key(item));
+            if missing {
+                e.missing.push(item_key(item));
             }
         }
         edges.extend(incoming);
@@ -575,6 +567,11 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
             match writer.iter_mut().find(|(i, _)| i == item) {
                 Some(slot) => slot.1 = id.clone(),
                 None => writer.push((*item, id.clone())),
+            }
+        }
+        for (item, why) in cannot {
+            if !lost.iter().any(|(i, ..)| *i == item) {
+                lost.push((item, id.clone(), why));
             }
         }
         let (algorithm, algorithm_label, settings) = ctx.algorithm(stage);
@@ -590,10 +587,25 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
                 writes.iter().filter(|i| i.published_in(config)).map(item_key).collect()
             },
             writes: writes.iter().map(item_key).collect(),
+            missing: Vec::new(),
             id,
             run: None,
             dataset: None,
         });
+    }
+    // What a step cannot give is drawn where a later step requires it. An output nothing requires
+    // is skipped with a warning and the run goes on, so it stays out of the graph.
+    for (item, step, reason) in lost {
+        let key = item_key(&item);
+        if !edges.iter().any(|e| e.from == step && e.missing.contains(&key)) {
+            continue;
+        }
+        if let Some(n) = nodes.iter_mut().find(|n| n.id == step) {
+            n.missing.push(Missing { item: key, reason });
+        }
+        if !items.contains(&item) {
+            items.push(item);
+        }
     }
     let items = items.iter().map(|item| {
         let m = item.meta();
@@ -624,10 +636,13 @@ pub(crate) fn step_details(plan: &Plan, config: &PipelineConfig, facts: &ScanFac
     let mut written: Vec<Item> = Vec::new();
     plan.steps.iter().map(|step| {
         let (algorithm, algorithm_label, _) = ctx.algorithm(step.stage);
+        // What runs reads and writes: what the scan gives (a run with a required input the scan
+        // cannot give is refused before it starts).
         let (reads, writes) = if step.stage == Stage::Motion && !plan.motion_corrected {
             (Vec::new(), Vec::new())
         } else {
-            ctx.io(step.stage, &written)
+            let (reads, writes, _) = ctx.io_on_scan(step.stage, &written, &[]);
+            (reads, writes)
         };
         written.extend(writes.iter().copied().filter(|i| !written.contains(i)).collect::<Vec<_>>());
         StepDetails { algorithm, algorithm_label, reads, writes }
@@ -731,11 +746,14 @@ impl PipelineGraph {
 }
 
 mod algorithm;
+mod dataset;
 mod io;
 pub mod layout;
 mod mermaid;
 mod svg;
 pub mod text;
+
+pub use dataset::pipeline_graph_dataset;
 
 #[cfg(test)]
 mod tests;

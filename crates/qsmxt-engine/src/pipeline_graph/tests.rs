@@ -174,6 +174,51 @@ fn the_chi_separation_graph() {
     assert_consistent(&g);
 }
 
+/// A required input this scan cannot give is drawn, as missing, with the requirements check's
+/// reason: χ-sep MEDI with R2′ measured from a MESE the scan lacks. An optional one is left out.
+#[test]
+fn a_required_input_the_scan_cannot_give_is_drawn_missing() {
+    let mut config = PipelineConfig::default();
+    config.pipeline.do_r2primemap = true;
+    config.pipeline.do_chi_separation = true;
+    config.separation.algorithm = SeparationAlgorithm::ChiSepMedi;
+    config.separation.r2prime_strategy = crate::enums::R2PrimeStrategy::Mese;
+    let f = facts();
+    assert!(f.mese_echo_times.is_none());
+    let g = graph(&config, &f);
+    let r2prime = item_key(&Item::R2prime);
+    let e = g.edges.iter().find(|e| e.from == "r2_r2prime" && e.to == "chi_separation").expect("the R2′ arrow");
+    assert_eq!((&e.items, &e.missing), (&vec![r2prime.clone()], &vec![r2prime.clone()]));
+    let n = g.node("r2_r2prime").unwrap();
+    assert!(!n.writes.contains(&r2prime) && !n.publishes.contains(&r2prime), "{n:?}");
+    let m = n.missing.iter().find(|m| m.item == r2prime).expect("R2′ missing");
+    assert_eq!(Some(m.reason.clone()), crate::requirements::r2prime_problem(&f, &config));
+    // R2 itself is required by nothing here (R2′ stands in for it), so it is not drawn missing.
+    assert!(n.missing.iter().all(|m| m.item != item_key(&Item::R2)), "{:?}", n.missing);
+    let l = g.layout();
+    assert!(l.nodes.iter().any(|n| n.id == "r2_r2prime" && n.missing));
+    assert!(l.edges.iter().any(|e| e.to == "chi_separation" && e.missing));
+    assert!(l.key.iter().any(|k| k.style == layout::KeyStyle::Missing));
+    assert!(g.to_svg().contains("g-node optional missing"));
+    assert!(g.to_mermaid().contains("r2_r2prime -.->|\"R2′ (missing)\"| chi_separation"));
+    assert!(g.to_text().contains("R2′ (missing)"));
+    // A run records only what it can read and write.
+    let details = step_details(&crate::plan::plan(&config, &f), &config, &f, None);
+    assert!(details.iter().all(|d| !d.reads.contains(&Item::R2prime) && !d.writes.contains(&Item::R2prime)));
+
+    // With a usable MESE nothing is missing.
+    let mut with = f.clone();
+    with.mese_echo_times = Some(vec![0.01, 0.02, 0.03, 0.04]);
+    let g = graph(&config, &with);
+    assert!(g.nodes.iter().all(|n| n.missing.is_empty()) && g.edges.iter().all(|e| e.missing.is_empty()));
+    assert!(g.has_edge("r2_r2prime", "chi_separation"));
+
+    // DECOMPOSE reads R2′ only where there is one: no arrow, and nothing that needs it is missing.
+    config.separation.algorithm = SeparationAlgorithm::Decompose;
+    let g = graph(&config, &f);
+    assert!(!g.has_edge("r2_r2prime", "chi_separation"), "{:?}", g.edges);
+}
+
 #[test]
 fn qsmart_graphs() {
     // QSMART, its inputs prepared as its own (set here; nothing sets them for it): the total field and the echo fit's reliability map

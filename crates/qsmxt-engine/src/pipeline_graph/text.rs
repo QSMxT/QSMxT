@@ -34,6 +34,8 @@ pub enum Part {
     Run,
     /// What it decided, and why.
     Note,
+    /// What the step cannot give on this scan, and why; or an arrow's items that are missing.
+    Missing,
 }
 
 /// One line of the graph as text: its indent and its pieces, each with what it says.
@@ -97,21 +99,31 @@ impl PipelineGraph {
                 push(DETAIL, vec![s]);
             }
             // The arrows into the step, one per step it reads from, in the order it reads them.
-            let mut from: Vec<(&str, Vec<String>)> = Vec::new();
+            let mut from: Vec<(&str, Vec<String>, Vec<String>)> = Vec::new();
             for e in self.edges.iter().filter(|e| e.to == n.id) {
-                match from.iter_mut().find(|(f, _)| *f == e.from) {
-                    Some((_, items)) => items.extend(e.items.iter().cloned()),
-                    None => from.push((&e.from, e.items.clone())),
+                match from.iter_mut().find(|(f, ..)| *f == e.from) {
+                    Some((_, items, missing)) => {
+                        items.extend(e.items.iter().cloned());
+                        missing.extend(e.missing.iter().cloned());
+                    }
+                    None => from.push((&e.from, e.items.clone(), e.missing.clone())),
                 }
             }
-            for (f, items) in from {
+            for (f, items, missing) in from {
                 let Some(src) = self.node(f) else { continue };
                 let num = number(f).map_or(String::new(), |k| format!("{k} "));
-                let labels = layout::item_labels(self, &items);
-                push(DETAIL, vec![
-                    (Part::From, format!("← {num}{}:", src.label)),
-                    (Part::Items, format!(" {}", labels.join(", "))),
-                ]);
+                let given: Vec<String> = items.iter().filter(|i| !missing.contains(i)).cloned().collect();
+                let mut parts = vec![(Part::From, format!("← {num}{}:", src.label))];
+                let labels = layout::item_labels(self, &given);
+                if !labels.is_empty() {
+                    parts.push((Part::Items, format!(" {}", labels.join(", "))));
+                }
+                let lost = layout::item_labels(self, &missing);
+                if !lost.is_empty() {
+                    let sep = if labels.is_empty() { " " } else { ", " };
+                    parts.push((Part::Missing, format!("{sep}{} (missing)", lost.join(", "))));
+                }
+                push(DETAIL, parts);
             }
             // Its published outputs, the graph's leaves, after what it reads.
             for k in &n.publishes {
@@ -143,6 +155,7 @@ fn detail_lines(n: &Node) -> Vec<(Part, String)> {
     if let Some(when) = &n.only_when {
         out.push((Part::When, format!("only when {when}")));
     }
+    out.extend(n.missing.iter().map(|m| (Part::Missing, m.text(true))));
     if !n.models.is_empty() {
         let names: Vec<&str> = n.models.iter().map(|m| model_name(m)).collect();
         let what = if names.len() == 1 { "model" } else { "models" };

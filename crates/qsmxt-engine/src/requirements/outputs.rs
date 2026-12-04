@@ -144,6 +144,12 @@ fn segmentation_problem_in(f: &ScanFacts, w: &Words) -> Option<String> {
     Some(format!("needs magnitude images to segment (or {supplied}), and this run has no magnitude"))
 }
 
+/// Whether χ-separation by `config`'s algorithm cannot run without R2′: every algorithm whose
+/// requirement in [`chisep_problem`] includes R2′'s.
+pub fn chisep_needs_r2prime(config: &PipelineConfig) -> bool {
+    !matches!(config.separation.algorithm, SeparationAlgorithm::R2starQsm | SeparationAlgorithm::Decompose)
+}
+
 /// Why chi-separation cannot run on this run, if it cannot.
 pub fn chisep_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
     chisep_problem_in(f, config, &Words::flags())
