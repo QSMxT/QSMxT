@@ -51,8 +51,8 @@ impl App {
             self.review_recommendations();
             return;
         }
-        // v: sweep the focused setting (the Variants tab lists what that runs).
-        if key.code == KeyCode::Char('v') && !self.is_typing() && self.active_tab == TAB_RECONSTRUCTION && !self.tab_focus && !self.on_subtabs() {
+        // v: sweep the focused setting (the Variants tab lists what that runs), where the task has it.
+        if key.code == KeyCode::Char('v') && !self.is_typing() && self.task.has(TAB_VARIANTS) && self.active_tab == TAB_RECONSTRUCTION && !self.tab_focus && !self.on_subtabs() {
             self.sweep_focused_row();
             return;
         }
