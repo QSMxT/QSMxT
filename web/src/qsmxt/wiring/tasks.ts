@@ -117,7 +117,9 @@ export function createTasks(page: Page) {
       return close(tab);
     }
     if (kind === "convert") {
-      const target = /BIDS written to (\S.*)$/m.exec(text)?.[1]?.trim() ?? convertTarget(tab.args);
+      // The output the page gave; else where QSMxT says it wrote (a /data path, as the page sees it).
+      const said = /BIDS written to (\S.*)$/m.exec(text)?.[1]?.trim();
+      const target = convertTarget(tab.args) ?? (said?.startsWith("/data/") ? said.replace(/\/+$/, "") : undefined);
       close(tab);
       if (target) converted(tab, target, text);
     }

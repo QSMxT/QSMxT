@@ -266,7 +266,7 @@ fn series(app: &App) -> Drawn {
             Span::styled(if focused { "▸ " } else { "  " }, text),
             Span::styled(format!("{:13}", role), if focused { role_style.add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { role_style }),
             Span::styled(format!("{name:30}"), text),
-            Span::styled(format!("{:7}", s.echoes), text),
+            Span::styled(format!("{:<7}", s.echoes), text),
             Span::styled(format!("{tes:18}"), text),
             Span::styled(format!("{:7}", s.field_strength_t.map_or("?".to_string(), |b| format!("{b} T"))), text),
             Span::styled(if s.skipped() { "(not converted)".to_string() } else { s.bids_name.clone().unwrap_or_default() },
