@@ -326,7 +326,7 @@ impl App {
         }
 
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
 
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
             _ if self.switch_tab(key) => {}
@@ -400,7 +400,7 @@ impl App {
             // Enter: start editing text fields or add files
             KeyCode::Enter | KeyCode::Char(' ') => self.activate_nifti_focus(),
 
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
 
             _ => {}
         }

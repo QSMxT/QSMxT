@@ -1,0 +1,100 @@
+  QSMxT   1 Pipeline   2 Reconstruction   3 Methods
+─────────━━━━━━━━━━━━── Pipeline: New pipeline (from QSMxT defaults) ──
+╭ Pipeline ─────────────────────────────┬──────────────────────────────────────────────────────────────────────────────╮
+│   About                               │ QSMxT defaults                                                               │
+│                                       │                                                                              │
+│ DEFAULTS                              │ Your settings already follow it.                                             │
+│ ▸ QSMxT defaults                     ●│                                                                              │
+│                                       │                                                                              │
+│ TOOLBOX PIPELINES                     │                                                                              │
+│   MEDI toolbox                        │                                                                              │
+│   STI Suite · iLSQR                   │                                                                              │
+│   STI Suite · STAR-QSM                │                                                                              │
+│   QSMART                              │                                                                              │
+│   HEIDI package                       │                                                                              │
+│   χ-separation toolbox · iLSQR        │                                                                              │
+│   χ-separation toolbox · MEDI         │                                                                              │
+│   χ-separation toolbox · χ-sepnet     │                                                                              │
+│   DECOMPOSE                           │                                                                              │
+│   UK Biobank                          │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                           ┌ Save and exit ───────────────────────────────────────────────┐                           │
+│                           │                                                              │                           │
+│                           │  Name the new pipeline. It is saved to your library.         │                           │
+│                           │                                                              │                           │
+│                           │  Name: My pipeline▏                                          │                           │
+│                           │                                                              │                           │
+│                           │                   Save and exit     Cancel                   │                           │
+│                           │                                                              │                           │
+│                           │            Type a name   ←→ choose   Enter select            │                           │
+│                           └──────────────────────────────────────────────────────────────┘                           │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+│                                       │                                                                              │
+╰───────────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────╯
+┌ Saving ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│F5 names the new pipeline, saves it to /library and exits; q discards it                                              │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ 1-3:Tabs  ↑↓:Choose a pipeline  Enter:Preview and apply  F5:Save and exit  ?:Tip  q:Discard

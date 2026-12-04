@@ -172,8 +172,11 @@ impl App {
     pub fn pipeline_list_lines(&self) -> Vec<Option<usize>> {
         let n = pipelines::pipelines().len();
         let mut lines = vec![Some(n), None, None, Some(0), None, None];
-        lines.extend((0..self.custom_entries().len()).map(|k| Some(n + 1 + k)));
-        lines.extend([None, None]);
+        // A Design task lists no custom pipelines ([`App::custom_entries`]), nor their heading.
+        if self.design.is_none() {
+            lines.extend((0..self.custom_entries().len()).map(|k| Some(n + 1 + k)));
+            lines.extend([None, None]);
+        }
         lines.extend((1..n).map(Some));
         lines
     }
@@ -238,16 +241,16 @@ impl App {
             }
         }
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
             _ if self.switch_tab(key) => {}
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
             KeyCode::Up | KeyCode::Char('k') if at == 0 => self.tab_focus = true,
             KeyCode::Up | KeyCode::Char('k') => self.pipelines.cursor = order[at - 1],
             KeyCode::Down | KeyCode::Char('j') => self.pipelines.cursor = order[(at + 1).min(order.len() - 1)],
             KeyCode::Home => self.pipelines.cursor = order[0],
             KeyCode::End => self.pipelines.cursor = order[order.len() - 1],
             // Import works anywhere in the list.
-            KeyCode::Char('i') => { self.pipelines.library.editor = Some(super::custom_pipelines::NameEditor {
+            KeyCode::Char('i') if self.design.is_none() => { self.pipelines.library.editor = Some(super::custom_pipelines::NameEditor {
                 naming: super::custom_pipelines::Naming::Import, text: String::new() }); }
             // About: Enter copies its link (it may wrap where the pane is narrow).
             KeyCode::Enter if self.about_highlighted() => {
@@ -470,7 +473,7 @@ pub fn draw(f: &mut Frame, app: &mut App, area: Rect) {
         let pad = room.saturating_sub(text.chars().count() + mark.chars().count());
         Line::from(vec![Span::styled(text, st), Span::styled(" ".repeat(pad), st), Span::styled(mark.to_string(), st)])
     };
-    let headings = ["DEFAULTS", "CUSTOM PIPELINES", "TOOLBOX PIPELINES"];
+    let headings = if app.design.is_some() { ["DEFAULTS", "TOOLBOX PIPELINES", ""] } else { ["DEFAULTS", "CUSTOM PIPELINES", "TOOLBOX PIPELINES"] };
     let (mut list, mut blank, mut heading_at) = (Vec::new(), true, 0);
     for entry in app.pipeline_list_lines() {
         let Some(c) = entry else {

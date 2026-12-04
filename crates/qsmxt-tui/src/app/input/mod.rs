@@ -70,7 +70,7 @@ impl App {
                 return;
             }
             match key.code {
-                KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+                KeyCode::Char('q') | KeyCode::Esc => self.quit(),
                 // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
                 _ if self.switch_tab(key) => {}
                 KeyCode::Up | KeyCode::Char('k') if self.active_field > 0 => {
@@ -95,7 +95,7 @@ impl App {
                 KeyCode::Enter | KeyCode::Char(' ') => self.interact_io_field(),
                 KeyCode::Char('r') => self.reset_current_field(),
                 KeyCode::Char('R') => self.reset_current_tab(),
-                KeyCode::F(5) => self.try_run(),
+                KeyCode::F(5) => self.finish(),
                 _ => {}
             }
             // Trigger rescan

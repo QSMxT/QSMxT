@@ -10,19 +10,22 @@ pub use variants::{SweepRun, VRow};
 
 impl App {
     /// Main-tab switching, the same in every tab's key handler: the digits `1`..=`N` (one per
-    /// entry of [`TAB_NAMES`]), Tab and Shift-Tab. Returns whether `key` switched tabs.
+    /// tab of the task), Tab and Shift-Tab. Returns whether `key` switched tabs.
     pub fn switch_tab(&mut self, key: KeyEvent) -> bool {
-        let n = TAB_NAMES.len();
+        // The task's tabs only, numbered in its order ([`crate::task::Task`]).
+        let tabs = self.task.tabs;
+        let n = tabs.len();
+        let at = self.task.position(self.active_tab).unwrap_or(0);
         let target = match key.code {
             KeyCode::Char(c) => match c.to_digit(10) {
                 Some(d) if (1..=n as u32).contains(&d) => d as usize - 1,
                 _ => return false,
             },
-            KeyCode::Tab => (self.active_tab + 1) % n,
-            KeyCode::BackTab => (self.active_tab + n - 1) % n,
+            KeyCode::Tab => (at + 1) % n,
+            KeyCode::BackTab => (at + n - 1) % n,
             _ => return false,
         };
-        self.active_tab = target;
+        self.active_tab = tabs[target];
         self.reset_view();
         self.sync_pipeline_mode();
         // A stage with sub-tabs opens on its sub-tab strip: ←/→ choose one, ↓ enters it.
@@ -186,8 +189,8 @@ impl App {
                 self.switch_tab(KeyEvent::from(KeyCode::Tab));
             }
             KeyCode::Down | KeyCode::Char('j') | KeyCode::Enter => self.tab_focus = false,
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
+            KeyCode::F(5) => self.finish(),
             KeyCode::Char('n') => self.open_news_history(),
             KeyCode::Char('u') => self.open_update_window(None),
             _ => {

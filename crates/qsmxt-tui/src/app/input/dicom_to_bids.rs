@@ -257,7 +257,7 @@ impl App {
 
     pub(super) fn handle_dicom_tab_key(&mut self, key: KeyEvent) {
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
 
             // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
             _ if self.switch_tab(key) => {}
@@ -285,7 +285,7 @@ impl App {
                 }
             }
 
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
 
             _ => {}
         }

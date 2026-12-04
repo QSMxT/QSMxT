@@ -120,13 +120,14 @@ fn put(buf: &mut Buffer, area: Rect, x: u16, y: u16, s: &str, style: Style) -> u
 
 /// The main tabs' labels at the least compression that fits: full names, then short names for
 /// the inactive tabs, then their digits alone. The active tab always keeps its full name.
-fn fit_labels(active: usize, avail: usize, total: impl Fn(&[String]) -> usize) -> Vec<String> {
+/// `tabs` are the task's, by index into [`TAB_NAMES`]; each is numbered by its place among them.
+fn fit_labels(tabs: &[usize], active: usize, avail: usize, total: impl Fn(&[String]) -> usize) -> Vec<String> {
     let mut last = Vec::new();
     for level in 0..3 {
-        last = (0..TAB_NAMES.len())
-            .map(|i| match (i == active, level) {
-                (true, _) | (_, 0) => format!("{} {}", i + 1, TAB_NAMES[i]),
-                (_, 1) => format!("{} {}", i + 1, SHORT[i]),
+        last = tabs.iter().enumerate()
+            .map(|(i, &t)| match (t == active, level) {
+                (true, _) | (_, 0) => format!("{} {}", i + 1, TAB_NAMES[t]),
+                (_, 1) => format!("{} {}", i + 1, SHORT[t]),
                 _ => format!("{}", i + 1),
             })
             .collect();
@@ -195,10 +196,11 @@ pub fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     // Three columns between labels, two when that keeps the inactive tabs' (short) names.
     let total = |gap: usize| move |l: &[String]| lead + l.iter().map(|s| w(s)).sum::<usize>() + gap * (l.len() - 1) + 1;
     let mut gap = 3;
-    let mut labels = fit_labels(active, width, total(3));
+    let tabs = app.task.tabs;
+    let mut labels = fit_labels(tabs, active, width, total(3));
     if labels.iter().any(|l| w(l) == 1) {
         gap = 2;
-        labels = fit_labels(active, width, total(2));
+        labels = fit_labels(tabs, active, width, total(2));
     }
 
     put(buf, area, area.x, y1, &"─".repeat(width), Style::default().fg(pal.faint));
@@ -212,7 +214,7 @@ pub fn draw_header(f: &mut Frame, app: &App, area: Rect) {
         }
         let (digit, name) = l.split_at(1);
         app.hits.add(Rect { x, y: y0, width: w(l) as u16, height: 1 }, super::mouse::Hit::Tab(i));
-        if i == active {
+        if tabs[i] == active {
             underline = (x.saturating_sub(1), x + w(l) as u16 + 1);
             // Yellow while the tab bar has focus, as the sub-tab strip does.
             let name_fg = if app.tab_focus { Color::Yellow } else { Color::White };
@@ -232,8 +234,9 @@ pub fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     // stays and the versions go; neither crosses the underline.
     // The open custom pipeline's name ("Untitled pipeline" for the draft), else the built-in the
     // settings follow.
-    let status = app.open_pipeline_name().or_else(|| app.pipeline_status_text()).map(|s| {
-        let color = if s.contains("departure") || s == "Untitled pipeline" { Color::Yellow } else { Color::Green };
+    // A Design task names the pipeline it makes or changes.
+    let status = app.design_header().or_else(|| app.open_pipeline_name()).or_else(|| app.pipeline_status_text()).map(|s| {
+        let color = if s.contains("departure") || s == "Untitled pipeline" || app.design.is_some() { Color::Yellow } else { Color::Green };
         (format!(" Pipeline: {s} "), Style::default().fg(color).add_modifier(Modifier::BOLD))
     });
     let ver = (format!(" {} ", version()), Style::default().fg(pal.muted));

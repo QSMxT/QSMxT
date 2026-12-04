@@ -18,7 +18,7 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
         return;
     }
 
-    let tabs = format!("1-{}", TAB_NAMES.len());
+    let tabs = format!("1-{}", app.task.tabs.len());
     let typing = app.variants.editing.is_some() || app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
         || (app.active_tab == TAB_PIPELINE && app.pipelines.library.editor.is_some());
     let keys: Vec<(&str, &str)> = if typing {
@@ -117,15 +117,23 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
             keys.push(("P", "Pipeline"));
         }
         keys.extend([("r", "Reset"), ("R", if recon { "Reset section" } else { "Reset page" }), ("F5", "Run"), ("?", "Tip"), ("q", "Quit")]);
-        draw_keys(f, keys, area);
+        draw_keys(f, keys, app.task.finish, area);
         return;
     };
-    draw_keys(f, keys, area);
+    draw_keys(f, keys, app.task.finish, area);
 }
 
 /// The help bar's key hints: each key, then what it does. Hints that every screen has (the tip,
 /// moving up and down, resets) give way first on a narrow terminal, so the row's own keys stay.
-fn draw_keys(f: &mut Frame, mut keys: Vec<(&str, &str)>, area: ratatui::layout::Rect) {
+/// F5 and `q` are named for the task's finish action ([`crate::task::Finish`]).
+fn draw_keys(f: &mut Frame, mut keys: Vec<(&str, &str)>, finish: crate::task::Finish, area: ratatui::layout::Rect) {
+    for (k, what) in keys.iter_mut() {
+        match *k {
+            "F5" => *what = finish.label(),
+            "q" => *what = finish.quit_label(),
+            _ => {}
+        }
+    }
     let width = |keys: &[(&str, &str)]| 1 + keys.iter().map(|(k, w)| k.chars().count() + 1 + w.chars().count()).sum::<usize>()
         + 2 * keys.len().saturating_sub(1);
     for key in ["?", "\u{2191}\u{2193}", "r", "R", "P", "[ ]"] {
