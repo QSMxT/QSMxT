@@ -37,7 +37,7 @@ fn answer_v1(line: &str, root: &std::path::Path) -> String {
                 format!("{method} is the page's own in the browser"))))
         }
         Ok(RequestEnvelope { id, request }) => {
-            let ctx = crate::commands::api::Ctx { root: qsmxt_io::results::Root(root.to_path_buf()), guard: None, also_alive: &|_| false };
+            let ctx = crate::commands::api::Ctx { root: qsmxt_io::results::Root(root.to_path_buf()), guard: None, also_alive: &|_| false, library: None };
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::commands::api::query(&ctx, request)));
             Response::of(id, outcome.unwrap_or_else(|_| Err(qsmxt_protocol::ApiError::internal("QSMxT failed answering it (a bug): see its log"))))
         }

@@ -60,7 +60,7 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
             let root = s2.roots().root;
             let inside = |p: &Path| paths::contained(&root, p);
             let alive = |id: &str| jobs::alive_run_ids().iter().any(|r| r == id);
-            let ctx = crate::commands::api::Ctx { root: Root(root.clone()), guard: Some(&inside), also_alive: &alive };
+            let ctx = crate::commands::api::Ctx { root: Root(root.clone()), guard: Some(&inside), also_alive: &alive, library: Some(root_library(&root)) };
             crate::commands::api::query(&ctx, request)
         }).await.map_err(|e| err(e.to_string()))?;
     }
@@ -193,6 +193,12 @@ async fn spawn_typed(s: &Shared, spawn: Spawn, terminal: Option<qsmxt_protocol::
     Ok(Spawned { proc, pid })
 }
 
+/// The saved-pipelines library in a root: the one the server's processes get ([`spawn_env`]) and
+/// its own queries answer from.
+pub(super) fn root_library(root: &Path) -> PathBuf {
+    root.join(".qsmxt").join("pipelines")
+}
+
 /// The environment the server gives every process (the page sends none): the saved-pipelines
 /// library in the root (`/data/.qsmxt/pipelines`, made the current root's when it starts), and
 /// no colour on pipes (a terminal keeps its colours).
@@ -213,7 +219,7 @@ async fn keep_both(s: &Shared, mut run: qsmxt_protocol::spawn::RunArgs) -> Resul
     let reply = tokio::task::spawn_blocking(move || {
         let root = s2.roots().root;
         let inside = |p: &Path| paths::contained(&root, p);
-        let ctx = crate::commands::api::Ctx { root: Root(root.clone()), guard: Some(&inside), also_alive: &|_| false };
+        let ctx = crate::commands::api::Ctx { root: Root(root.clone()), guard: Some(&inside), also_alive: &|_| false, library: Some(root_library(&root)) };
         crate::commands::api::query(&ctx, check)
     }).await.map_err(|e| err(e.to_string()))??;
     if let Reply::VariantsCheck(c) = reply {

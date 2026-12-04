@@ -21,7 +21,7 @@ fn tree() -> tempfile::TempDir {
 
 fn ask(root: &Path, request: Request) -> Result<Reply> {
     let inside = |p: &Path| inside(root, p);
-    let ctx = Ctx { root: Root(root.to_path_buf()), guard: Some(&inside), also_alive: &|_| false };
+    let ctx = Ctx { root: Root(root.to_path_buf()), guard: Some(&inside), also_alive: &|_| false, library: Some(root.join(".qsmxt/pipelines")) };
     query(&ctx, request)
 }
 
@@ -71,6 +71,21 @@ fn pipelines_are_listed_shown_and_compared() {
     let Reply::PipelinesDiff(diff) = ask(root.path(), Request::PipelinesDiff { a: name("qsmxt-defaults"), b: name("sti-suite-star"), dataset: None }).unwrap() else { panic!() };
     assert_eq!(diff, p.settings_differing_from_defaults);
     assert_eq!(ask(root.path(), Request::PipelinesShow { pipeline: name("no-such"), dataset: None, run: None }).unwrap_err().code(), "invalid_params");
+}
+
+/// The library a query answers from is the Ctx's (the root's), not the process's own: a pipeline
+/// saved there is listed and found by name.
+#[test]
+fn the_ctx_library_is_listed_and_found() {
+    let root = tree();
+    let lib = root.path().join(".qsmxt/pipelines");
+    qsmxt_io::library::save_in(&lib, "Mine", "", &qsmxt_engine::PipelineConfig::default(), false).unwrap();
+    let Reply::PipelinesList(list) = ask(root.path(), Request::PipelinesList { dataset: None }).unwrap() else { panic!() };
+    let mine = list.iter().find(|p| p.id == "mine").expect("the root's library is listed");
+    assert_eq!((mine.kind, mine.place, mine.path.as_ref().map(|p| p.as_str())),
+        (PipelineKind::Saved, Some(PipelinePlace::Library), Some(".qsmxt/pipelines/mine.toml")));
+    let Reply::PipelinesShow(p) = ask(root.path(), Request::PipelinesShow { pipeline: PipelineRef::Name { name: "mine".into() }, dataset: None, run: None }).unwrap() else { panic!() };
+    assert_eq!(p.kind, PipelineKind::Saved);
 }
 
 #[test]

@@ -20,6 +20,9 @@ pub struct Ctx<'a> {
     pub guard: Option<&'a dyn Fn(&Path) -> bool>,
     /// Invocations the caller knows are going (the server's jobs), by run id.
     pub also_alive: &'a dyn Fn(&str) -> bool,
+    /// The saved-pipelines library to answer from (`qsmxt web`: the root's, the one its
+    /// processes get); `None`: the process's own (`$QSMXT_PIPELINES_DIR`, else `~/.qsmxt/pipelines`).
+    pub library: Option<PathBuf>,
 }
 
 type Result<T> = std::result::Result<T, ApiError>;
@@ -77,8 +80,13 @@ pub fn is_query(request: &Request) -> bool {
         | R::DatasetInspect { .. } | R::ConvertPlan { .. } | R::ConvertSaveMapping { .. })
 }
 
-/// Answer a query method.
+/// Answer a query method. Every lookup of the saved-pipelines library inside it (listing,
+/// `--pipeline` names, a run's settings) uses the [`Ctx`]'s library.
 pub fn query(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
+    library::with_library_dir(ctx.library.as_deref(), || answer(ctx, request))
+}
+
+fn answer(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
     use Request as R;
     Ok(match request {
         R::StatusGet { folder } => {
