@@ -130,6 +130,9 @@ pub fn reconstruct_group(
     state.mark_completed_with_metadata(
         desc, written.clone(), Some(hash),
         Some(serde_json::json!({ "settings": settings_hash })));
+    // The group's one step is done, so is its record: a results folder's status reads every
+    // `.pipeline_state.json`, and one left pending says the group was interrupted.
+    state.mark_run_complete(config);
     state.save(&state_path)?;
     Ok(written)
 }

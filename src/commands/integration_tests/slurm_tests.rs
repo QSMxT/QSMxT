@@ -112,6 +112,9 @@ fn run_job(script: &Path) {
     match cli.command {
         Command::Run(mut args) => {
             args.local.no_mem_limit = true;
+            // Each job is a process of its own, so its own invocation (and status file); here
+            // they share this one's pid and may start in the same second.
+            args.run_id = Some(script.file_stem().unwrap().to_string_lossy().into_owned());
             super::run::execute(args).unwrap_or_else(|e| panic!("{argv:?}: {e}"));
         }
         Command::Aggregate(args) => super::aggregate::execute(args).unwrap_or_else(|e| panic!("{argv:?}: {e}")),
@@ -120,13 +123,14 @@ fn run_job(script: &Path) {
 }
 
 /// Every file under `root`, relative to it, outside the directories that are not the
-/// dataset's results.
+/// dataset's results (`.qsmxt` holds one status file per invocation: one for a local run, one
+/// per job under SLURM; their parity is checked through [`run_states`]).
 fn derivative_files(root: &Path) -> std::collections::BTreeSet<PathBuf> {
     fn walk(root: &Path, dir: &Path, out: &mut std::collections::BTreeSet<PathBuf>) {
         for e in fs_err::read_dir(dir).unwrap().flatten() {
             let p = e.path();
             let rel = p.strip_prefix(root).unwrap().to_path_buf();
-            if ["workflow", "logs", "slurm", "qsmxt.log"].iter().any(|x| rel == Path::new(x)) {
+            if ["workflow", "logs", "slurm", "qsmxt.log", ".qsmxt"].iter().any(|x| rel == Path::new(x)) {
                 continue;
             }
             if p.is_dir() { walk(root, &p, out) } else { out.insert(rel); }
@@ -135,6 +139,13 @@ fn derivative_files(root: &Path) -> std::collections::BTreeSet<PathBuf> {
     let mut out = Default::default();
     walk(root, root, &mut out);
     out
+}
+
+/// Each run's state in the results folder `root`, as its status files say (what a front end
+/// shows).
+fn run_states(root: &Path) -> Vec<(String, qsmxt_protocol::status::RunState)> {
+    let name = qsmxt_protocol::DataPath::new("ds/derivatives/qsmxt").unwrap();
+    qsmxt_io::status::folder_status(root, name, &|_| false).runs.into_iter().map(|r| (r.key, r.entry.state)).collect()
 }
 
 /// JSON with what legitimately differs between two executions masked: wall-clock times and
@@ -232,6 +243,14 @@ fn slurm_jobs_produce_what_a_local_run_does() {
     let local_deriv = local.join("derivatives/qsmxt");
     let (want, got) = (derivative_files(&local_deriv), derivative_files(&deriv));
     assert_eq!(want, got, "the two runs produced different files");
+    // One status file for the local invocation, one per job, and the same state for every run.
+    let status_files = |d: &Path| fs_err::read_dir(d.join(qsmxt_io::status::DIR)).unwrap().count();
+    assert_eq!((status_files(&local_deriv), status_files(&deriv)), (1, 2));
+    // The two runs and their orientation group (the COSMOS map's record).
+    let states = run_states(&local_deriv);
+    assert_eq!(states.len(), 3, "{states:?}");
+    assert!(states.iter().all(|(_, s)| *s == qsmxt_protocol::status::RunState::Done), "{states:?}");
+    assert_eq!(states, run_states(&deriv), "the two runs' statuses differ");
     for must in ["desc-reference_summary.tsv", "desc-segmentation_stats.tsv", "dataset_description.json",
                  "pipeline_config.toml", "methods.md", ".bidsignore", "README",
                  "sub-1/ses-1/anat/sub-1_ses-1_desc-cosmos_Chimap.nii"] {
