@@ -8,8 +8,7 @@ import type { ViewerState } from "./ViewerState.ts";
 
 /**
  * What the page asks of the running TUI: any of these keys, applied in the TUI's fixed order.
- * Send only keys `tui_state.capabilities` lists. Paths: the page's (`/data/…`) through the
- * legacy op; data paths through v1's `process.page`.
+ * Send only keys `tui_state.capabilities` lists. Paths: data paths, through `process.page`.
  */
 export type PageMessage = { theme?: Theme, page_runs?: boolean, viewer?: ViewerState, set?: SetFields, input_mode?: string, load_config?: string, save_config?: string, load_pipeline?: string, 
 /**

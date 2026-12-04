@@ -48,8 +48,8 @@ fn main() {
     }
 }
 
-/// Runs a command, as `main` does for the command line and `qsmxt serve` for each request.
-pub(crate) fn dispatch(command: Command) -> qsmxt_io::Result<()> {
+/// Runs a command.
+fn dispatch(command: Command) -> qsmxt_io::Result<()> {
     match command {
         Command::Run(args) => commands::run::execute(args),
         Command::Init(args) => commands::init::execute(args),

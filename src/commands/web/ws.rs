@@ -1,4 +1,5 @@
-//! `qsmxt web`'s WebSocket: one per page, its requests (`op`) and what the server tells it.
+//! `qsmxt web`'s WebSocket: one per page, its v1 requests ([`super::v1`]) and what the server
+//! tells it, and the process and file operations those requests make.
 
 use std::collections::VecDeque;
 
@@ -18,7 +19,8 @@ const OUTPUT_BACKLOG: usize = 32 << 20;
 pub(super) struct Outbox {
     queue: Mutex<(VecDeque<(String, bool)>, usize)>,
     ready: tokio::sync::Notify,
-    /// The page said `hello` with protocol 1 or later: it gets v1 notices ([`super::v1`]).
+    /// The page said `hello` with protocol 1 or later: it gets notices ([`super::v1`]); before
+    /// that, none.
     pub(super) v1: std::sync::atomic::AtomicBool,
     /// What its `changed` notices carry of each file (v1's `hello`).
     pub(super) inline: Mutex<qsmxt_protocol::notice::Inline>,
@@ -67,7 +69,7 @@ pub(super) async fn hello_http(State(s): State<Shared>) -> Response {
     }
 }
 
-pub(super) fn hello(s: &Server) -> Value {
+fn hello(s: &Server) -> Value {
     let r = s.roots();
     json!({
         "qsmxt": "web", "version": env!("CARGO_PKG_VERSION"), "host": sys::hostname(), "root": r.root_text, "home": std::env::var("HOME").ok(),
@@ -122,37 +124,13 @@ async fn session(s: Shared, socket: WebSocket) {
         let Ok(req) = serde_json::from_str::<Value>(&text) else { continue };
         // What a terminal and the TUI are sent stays in order and goes at once; everything else
         // (listings, spawning, …) runs beside it, so a slow request never holds up a keystroke.
-        if v1::is_v1(&req) {
-            let quick = v1::quick(&req);
-            let (s2, outbox) = (s.clone(), outbox.clone());
-            let work = async move {
-                let reply = v1::answer(&s2, &outbox, &text).await;
-                outbox.push(reply, false);
-            };
-            if quick { work.await } else { drop(tokio::spawn(work)) }
-            continue;
-        }
-        let quick = matches!(req.get("op").and_then(Value::as_str), Some("stdin" | "resize" | "page" | "kill"));
+        let quick = v1::quick(&req);
         let (s2, outbox) = (s.clone(), outbox.clone());
         let work = async move {
-            let id = req.get("id").cloned().unwrap_or(Value::Null);
-            let reply = match handle(&s2, &req).await {
-                Ok(mut v) => {
-                    if let Value::Object(o) = &mut v {
-                        o.insert("id".into(), id);
-                        o.insert("ok".into(), true.into());
-                    }
-                    v
-                }
-                Err(e) => json!({ "id": id, "error": e }),
-            };
-            outbox.push(reply.to_string(), false);
+            let reply = v1::answer(&s2, &outbox, &text).await;
+            outbox.push(reply, false);
         };
-        if quick {
-            work.await;
-        } else {
-            tokio::spawn(work);
-        }
+        if quick { work.await } else { drop(tokio::spawn(work)) }
     }
     sender.abort();
     s.outboxes.lock().unwrap_or_else(|e| e.into_inner()).remove(&me);
@@ -175,106 +153,89 @@ async fn session(s: Shared, socket: WebSocket) {
     }
 }
 
-fn str_of<'a>(req: &'a Value, key: &str) -> Result<&'a str, String> {
-    req.get(key).and_then(Value::as_str).ok_or_else(|| format!("{key}: missing"))
+/// A process the page names that is not running.
+pub(super) const NO_SUCH_PROCESS: &str = "no such process";
+
+/// `process.stdin`: `data` (base64) to process `proc`.
+pub(super) fn stdin(s: &Server, proc: u64, data: &str) -> Result<(), String> {
+    let data = base64::engine::general_purpose::STANDARD.decode(data).map_err(|e| e.to_string())?;
+    let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+    let p = procs.get_mut(&proc).ok_or(NO_SUCH_PROCESS)?;
+    // A process on pipes talks JSON lines (`qsmxt mask preview`): its paths, as here.
+    let data = if p.master.is_none() { s.lines_to_native(data) } else { data };
+    if let Some(w) = p.stdin.as_mut() {
+        let _ = w.write_all(&data);
+        let _ = w.flush();
+    }
+    Ok(())
 }
 
-fn proc_of(req: &Value) -> Result<u64, String> {
-    req.get("proc").and_then(Value::as_u64).ok_or_else(|| "proc: missing".into())
+/// `process.resize`: process `proc`'s terminal, if it has one.
+pub(super) fn resize(s: &Server, proc: u64, cols: u16, rows: u16) -> Result<(), String> {
+    let procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+    let p = procs.get(&proc).ok_or(NO_SUCH_PROCESS)?;
+    if let Some(m) = &p.master {
+        let _ = m.resize(procs::pty_size(cols, rows));
+    }
+    Ok(())
 }
 
-/// A legacy (`op`) request. Deprecated: the page protocol v1 ([`super::v1`]) replaces these, and
-/// they go once the page no longer sends them. v1's process, file and root methods call them.
-pub(super) async fn handle(s: &Shared, req: &Value) -> Result<Value, String> {
-    match str_of(req, "op")? {
-        "hello" => {
-            let s2 = s.clone();
-            tokio::task::spawn_blocking(move || hello(&s2)).await.map_err(|e| e.to_string())
+/// `process.kill`: process `proc`, if it is running.
+pub(super) fn kill(s: &Server, proc: u64) {
+    let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(p) = procs.get_mut(&proc) {
+        if let Some(k) = p.kill.as_mut() {
+            let _ = k.kill();
         }
-        "list_dirs" => {
-            s.policy.record("page", "list folders", str_of(req, "path")?, "");
-            browse::list_dirs(s, str_of(req, "path")?)
+        if let Some(k) = &p.tokio_kill {
+            let _ = k.send(());
         }
-        "set_root" => browse::set_root(s, str_of(req, "path")?),
-        // The processes still running (a page that reconnected keeps their tabs).
-        "procs" => Ok(json!({ "procs": s.procs.lock().unwrap_or_else(|e| e.into_inner()).keys().copied().collect::<Vec<u64>>() })),
-        "jobs" => Ok(json!({ "jobs": jobs::list(s) })),
-        "spawn" => {
-            let args: Vec<&str> = req.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-            s.policy.record("page", "spawn", &args.join(" "), "");
-            procs::spawn(s, req).await
-        }
-        "stdin" => {
-            let data = base64::engine::general_purpose::STANDARD.decode(str_of(req, "data")?).map_err(|e| e.to_string())?;
-            let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
-            let p = procs.get_mut(&proc_of(req)?).ok_or("no such process")?;
-            // A process on pipes talks JSON lines (`qsmxt mask preview`): its paths, as here.
-            let data = if p.master.is_none() { s.lines_to_native(data) } else { data };
-            if let Some(w) = p.stdin.as_mut() {
-                let _ = w.write_all(&data);
-                let _ = w.flush();
-            }
-            Ok(json!({}))
-        }
-        "resize" => {
-            let procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
-            let p = procs.get(&proc_of(req)?).ok_or("no such process")?;
-            if let Some(m) = &p.master {
-                let _ = m.resize(procs::pty_size(req));
-            }
-            Ok(json!({}))
-        }
-        "kill" => {
-            let mut procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
-            if let Some(p) = procs.get_mut(&proc_of(req)?) {
-                if let Some(k) = p.kill.as_mut() {
-                    let _ = k.kill();
-                }
-                if let Some(k) = &p.tokio_kill {
-                    let _ = k.send(());
-                }
-            }
-            Ok(json!({}))
-        }
-        "page" => {
-            let message = s.to_native(req.get("message").cloned().ok_or("message: missing")?);
-            let procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
-            let p = procs.get(&proc_of(req)?).ok_or("no such process")?;
-            let link = p.page.as_ref().ok_or("that process has no page link")?;
-            link.send(message.to_string()).map_err(|_| "its page link is closed".to_string())?;
-            Ok(json!({}))
-        }
-        "list" => {
-            let deep = req.get("deep").and_then(Value::as_bool).unwrap_or(false);
-            s.policy.record("page", "list", str_of(req, "path")?, if deep { "deep" } else { "" });
-            let path = s.native(str_of(req, "path")?)?;
-            let s2 = s.clone();
-            let entries = tokio::task::spawn_blocking(move || list(&s2, &path, deep)).await.map_err(|e| e.to_string())??;
-            Ok(json!({ "entries": entries }))
-        }
-        "stat" => {
-            let page = str_of(req, "path")?;
-            s.policy.record("page", "stat", page, "");
-            let path = s.native(page)?;
-            if s.policy.readable(page, false).is_err() || s.policy.is_log(&path) {
-                return Ok(json!({ "entry": Value::Null }));
-            }
-            let s2 = s.clone();
-            Ok(json!({ "entry": tokio::task::spawn_blocking(move || stat(&s2, &path)).await.map_err(|e| e.to_string())? }))
-        }
-        "mkdir" | "rename" | "remove" => change(s, req),
-        op => Err(format!("unknown op {op}")),
     }
 }
 
-/// `mkdir`, `rename` (both its ends) and `remove`: each path inside the root, writable under the
-/// policy, never the access log.
-fn change(s: &Shared, req: &Value) -> Result<Value, String> {
-    let op = str_of(req, "op")?;
-    let mut pages = vec![str_of(req, "path")?];
-    if op == "rename" {
-        pages.push(str_of(req, "to")?);
+/// `process.page`: `message` (its paths the page's) down process `proc`'s page link.
+pub(super) fn page_message(s: &Server, proc: u64, message: Value) -> Result<(), String> {
+    let message = s.to_native(message);
+    let procs = s.procs.lock().unwrap_or_else(|e| e.into_inner());
+    let p = procs.get(&proc).ok_or(NO_SUCH_PROCESS)?;
+    let link = p.page.as_ref().ok_or("that process has no page link")?;
+    link.send(message.to_string()).map_err(|_| "its page link is closed".to_string())
+}
+
+/// `files.list`: the entries under `page` (a folder; everything under it when `deep`).
+pub(super) async fn list_entries(s: &Shared, page: &str, deep: bool) -> Result<Vec<Value>, String> {
+    s.policy.record("page", "list", page, if deep { "deep" } else { "" });
+    let path = s.native(page)?;
+    let s2 = s.clone();
+    tokio::task::spawn_blocking(move || list(&s2, &path, deep)).await.map_err(|e| e.to_string())?
+}
+
+/// `files.stat`: `page`'s entry (null when it is not shown).
+pub(super) async fn stat_entry(s: &Shared, page: &str) -> Result<Value, String> {
+    s.policy.record("page", "stat", page, "");
+    let path = s.native(page)?;
+    if s.policy.readable(page, false).is_err() || s.policy.is_log(&path) {
+        return Ok(Value::Null);
     }
+    let s2 = s.clone();
+    tokio::task::spawn_blocking(move || stat(&s2, &path)).await.map_err(|e| e.to_string())
+}
+
+/// A change to the files.
+pub(super) enum Change<'a> {
+    Mkdir(&'a str),
+    Rename(&'a str, &'a str),
+    Remove(&'a str),
+}
+
+/// `files.mkdir`, `files.rename` (both its ends) and `files.remove`: each path inside the root,
+/// writable under the policy, never the access log.
+pub(super) fn change(s: &Shared, change: Change) -> Result<(), String> {
+    let (op, pages) = match change {
+        Change::Mkdir(p) => ("mkdir", vec![p]),
+        Change::Rename(from, to) => ("rename", vec![from, to]),
+        Change::Remove(p) => ("remove", vec![p]),
+    };
     let mut paths = Vec::new();
     for page in &pages {
         let path = s.native(page)?;
@@ -299,5 +260,5 @@ fn change(s: &Shared, req: &Value) -> Result<Value, String> {
             r.map_err(|e| e.to_string())?;
         }
     }
-    Ok(json!({}))
+    Ok(())
 }

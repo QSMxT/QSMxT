@@ -70,7 +70,7 @@ fn changed(s: &Server, paths: &[PathBuf]) -> Vec<Value> {
             // A link out of the root is not shown (nor its contents inlined).
             paths::shown(&root, p).map(|(m, _)| {
                 let mut e = entry(s, p, &m);
-                // A v1 page that asked for NIfTI headers gets them (legacy pages ignore it).
+                // When a page asked for NIfTI headers in its changes.
                 if heads && m.is_file() {
                     if let Some(h) = files::nifti_head(p) {
                         e["nifti_head"] = h.into();

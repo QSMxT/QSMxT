@@ -1,74 +1,14 @@
-//! `qsmxt serve`: quick, read-only commands answered by one long-lived process, for a front end
-//! that asks often (the browser page's checks of what is in its files) and would otherwise start
-//! a process each time.
+//! `qsmxt serve`: the page protocol v1's query methods answered by one long-lived process, for
+//! the browser page (WASI), which would otherwise start a process for each question
+//! (`crates/qsmxt-protocol/PROTOCOL.md`).
 //!
-//! Each request is a line on standard input, a JSON object: `{"id": 7, "args": ["validate",
-//! "/data/x", "--json"]}`. The command runs as `qsmxt <args>` would, writing its output as it
-//! always does; then a line `\u{1e}qsmxt-serve {"id": 7, "code": 0}` goes to standard output and
-//! to standard error, so a reader knows that request's output is complete on both. `code` is 0
-//! for success, 1 for an error (said on standard error), 2 for a request that is not one of the
-//! commands served. The process ends when standard input does.
-//!
-//! Served: `validate`, `dicom-convert --dry-run`, `nifti-convert --dry-run`, `pipelines list` and
-//! `pipelines show`: they read files and write nothing. These `args` requests are deprecated:
-//!
-//! **The page protocol v1** (`crates/qsmxt-protocol/PROTOCOL.md`). A line `{"id", "method",
-//! "params"}` is answered with one line, the reply (`{"id", "ok": true, "method", "result"}` or
-//! `{"id", "ok": false, "error"}`), on standard output, and no mark. The query methods are
-//! answered ([`crate::commands::api`]), against the root `QSMXT_DATA_ROOT` (default `/data`, the
-//! browser's), and `hello`; processes and files are the page's own in the browser
-//! (`unsupported`).
+//! Each request is a line on standard input, `{"id", "method", "params"}`, answered with one
+//! line, the reply (`{"id", "ok": true, "method", "result"}` or `{"id", "ok": false, "error"}`),
+//! on standard output. The query methods are answered ([`crate::commands::api`]), against the
+//! root `QSMXT_DATA_ROOT` (default `/data`, the browser's), and `hello`; processes and files are
+//! the page's own in the browser (`unsupported`). The process ends when standard input does.
 
 use std::io::{BufRead, Write};
-
-use clap::Parser;
-use serde::Deserialize;
-
-use crate::cli::{Cli, Command, PipelinesCommand};
-
-/// The start of the line that ends a request's output.
-pub const MARK: &str = "\u{1e}qsmxt-serve ";
-
-#[derive(Deserialize)]
-struct Request {
-    id: serde_json::Value,
-    args: Vec<String>,
-}
-
-/// Whether `command` is one `serve` runs: read-only and quick.
-fn served(command: &Command) -> bool {
-    match command {
-        Command::Validate(_) => true,
-        Command::DicomConvert(a) => a.dry_run,
-        Command::NiftiConvert(a) => a.dry_run,
-        Command::Pipelines { command } => matches!(command, PipelinesCommand::List { .. } | PipelinesCommand::Show { .. }),
-        _ => false,
-    }
-}
-
-/// Runs one request's command; its exit code.
-fn answer(args: &[String]) -> i32 {
-    let cli = match Cli::try_parse_from(std::iter::once("qsmxt".to_string()).chain(args.iter().cloned())) {
-        Ok(cli) => cli,
-        Err(e) => {
-            eprintln!("{e}");
-            return 2;
-        }
-    };
-    if !served(&cli.command) {
-        eprintln!("qsmxt serve runs validate, dicom-convert --dry-run, nifti-convert --dry-run and pipelines list/show, not {}", args.join(" "));
-        return 2;
-    }
-    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::dispatch(cli.command)));
-    match outcome {
-        Ok(Ok(())) => 0,
-        Ok(Err(e)) => {
-            log::error!("{e}");
-            1
-        }
-        Err(_) => 101,
-    }
-}
 
 /// The root v1 requests' data paths are in.
 fn data_root() -> std::path::PathBuf {
@@ -112,27 +52,10 @@ pub fn execute() -> qsmxt_io::Result<()> {
         if line.trim().is_empty() {
             continue;
         }
-        if line.contains("\"method\"") {
-            let reply = answer_v1(&line, &data_root());
-            let mut out = std::io::stdout().lock();
-            writeln!(out, "{reply}")?;
-            out.flush()?;
-            continue;
-        }
-        let (id, code) = match serde_json::from_str::<Request>(&line) {
-            Ok(request) => (request.id.clone(), answer(&request.args)),
-            Err(e) => {
-                eprintln!("qsmxt serve: not a request ({e}): give {{\"id\": …, \"args\": [\"validate\", …]}}");
-                (serde_json::Value::Null, 2)
-            }
-        };
-        let mark = format!("{MARK}{}", serde_json::json!({ "id": id, "code": code }));
+        let reply = answer_v1(&line, &data_root());
         let mut out = std::io::stdout().lock();
-        writeln!(out, "{mark}")?;
+        writeln!(out, "{reply}")?;
         out.flush()?;
-        let mut err = std::io::stderr().lock();
-        writeln!(err, "{mark}")?;
-        err.flush()?;
     }
     Ok(())
 }
@@ -140,18 +63,6 @@ pub fn execute() -> qsmxt_io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn only_the_quick_read_only_commands_are_served() {
-        let parse = |args: &[&str]| Cli::try_parse_from(std::iter::once("qsmxt").chain(args.iter().copied())).unwrap().command;
-        assert!(served(&parse(&["validate", "/x", "--json"])));
-        assert!(served(&parse(&["dicom-convert", "/x", "/y", "--dry-run"])));
-        assert!(!served(&parse(&["dicom-convert", "/x", "/y"])));
-        assert!(served(&parse(&["pipelines", "list"])));
-        assert!(!served(&parse(&["run", "/x"])));
-        assert_eq!(answer(&["run".into(), "/x".into()]), 2);
-        assert_eq!(answer(&["no-such-command".into()]), 2);
-    }
 
     /// v1 requests are answered in a line each, against the data root, with errors by code.
     #[test]
@@ -168,5 +79,8 @@ mod tests {
         assert_eq!(refused["error"]["code"], "unsupported");
         let bad: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 4, "method": "results.list", "params": {"dataset": "/etc"}}"#)).unwrap();
         assert_eq!((bad["id"].as_u64(), bad["error"]["code"].as_str()), (Some(4), Some("invalid_params")));
+        // A line that is not a v1 request (the old `args` form) is refused, not run.
+        let args: serde_json::Value = serde_json::from_str(&answer_v1(r#"{"id": 5, "args": ["validate", "/data"]}"#)).unwrap();
+        assert_eq!((args["id"].as_u64(), args["error"]["code"].as_str()), (Some(5), Some("invalid_params")));
     }
 }

@@ -237,28 +237,24 @@ impl Server {
         self.roots.read().unwrap_or_else(|e| e.into_inner()).clone()
     }
 
-    /// Tells every connected page `v`. Output and memory samples are dropped for a page that
-    /// falls far behind; exits, events, file changes and replies never are.
+    /// Tells every page that said `hello` `v` (`op`, its paths the page's), as its v1 notice
+    /// ([`v1::notice`]). Output and memory samples are dropped for a page that falls far behind;
+    /// exits, events, file changes and replies never are.
     fn tell(&self, v: Value) {
         let droppable = matches!(v.get("op").and_then(Value::as_str), Some("output" | "memory"));
-        let text = v.to_string();
-        // A v1 page's form of it, made once for each inlining asked for.
+        // Made once for each inlining asked for.
         let mut typed: Vec<(qsmxt_protocol::notice::Inline, Option<String>)> = Vec::new();
-        for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values() {
-            if o.v1.load(Ordering::Relaxed) {
-                let inline = *o.inline.lock().unwrap_or_else(|e| e.into_inner());
-                let i = match typed.iter().position(|(k, _)| *k == inline) {
-                    Some(i) => i,
-                    None => {
-                        typed.push((inline, v1::notice(&v, &inline).and_then(|n| serde_json::to_string(&n).ok())));
-                        typed.len() - 1
-                    }
-                };
-                if let Some(t) = &typed[i].1 {
-                    o.push(t.clone(), droppable);
+        for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|o| o.v1.load(Ordering::Relaxed)) {
+            let inline = *o.inline.lock().unwrap_or_else(|e| e.into_inner());
+            let i = match typed.iter().position(|(k, _)| *k == inline) {
+                Some(i) => i,
+                None => {
+                    typed.push((inline, v1::notice(&v, &inline).and_then(|n| serde_json::to_string(&n).ok())));
+                    typed.len() - 1
                 }
-            } else {
-                o.push(text.clone(), droppable);
+            };
+            if let Some(t) = &typed[i].1 {
+                o.push(t.clone(), droppable);
             }
         }
     }
@@ -269,7 +265,7 @@ impl Server {
             .any(|o| o.v1.load(Ordering::Relaxed) && o.inline.lock().unwrap_or_else(|e| e.into_inner()).nifti_head)
     }
 
-    /// Tells the v1 pages `notice` (one the legacy pages have no form of).
+    /// Tells every page that said `hello` `notice`.
     fn tell_v1(&self, notice: &qsmxt_protocol::notice::Notice) {
         let Ok(text) = serde_json::to_string(notice) else { return };
         for o in self.outboxes.lock().unwrap_or_else(|e| e.into_inner()).values().filter(|o| o.v1.load(Ordering::Relaxed)) {
@@ -285,7 +281,8 @@ fn app(server: Shared, ui: Option<&Path>) -> Result<Router, String> {
         .route("/api/file", get(read_file).put(write_file))
         .route("/api/slice", get(slices::slice))
         .route("/api/hello", get(ws::hello_http))
-        .route("/api/login", axum::routing::post(login));
+        .route("/api/login", axum::routing::post(login))
+        .route("/api/token", axum::routing::post(pages::token_login));
     let api = match ui {
         Some(dir) => {
             let dir = std::fs::canonicalize(dir).map_err(|e| format!("--ui {}: {e}", dir.display()))?;

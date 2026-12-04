@@ -1,6 +1,5 @@
 //! The page protocol v1 on `qsmxt web`'s WebSocket (`crates/qsmxt-protocol/PROTOCOL.md`):
-//! `{"id", "method", "params"}` requests beside the legacy `op` ones, the query methods answered
-//! in-process ([`crate::commands::api`]), and v1 notices for a page that said `hello` with
+//! `{"id", "method", "params"}` requests, the query methods answered in-process ([`crate::commands::api`]), and v1 notices for a page that said `hello` with
 //! `protocol >= 1` ([`notice`] converts what the server tells every page).
 
 use qsmxt_io::results::Root;
@@ -16,12 +15,7 @@ fn id_of(text: &str) -> u64 {
     serde_json::from_str::<Value>(text).ok().and_then(|v| v.get("id").and_then(Value::as_u64)).unwrap_or(0)
 }
 
-/// Whether a request is v1's (it names a `method`).
-pub(super) fn is_v1(req: &Value) -> bool {
-    req.get("method").is_some_and(Value::is_string)
-}
-
-/// Whether a v1 request is terminal traffic, handled in order and at once.
+/// Whether a request is terminal traffic, handled in order and at once.
 pub(super) fn quick(req: &Value) -> bool {
     matches!(req.get("method").and_then(Value::as_str), Some("process.stdin" | "process.resize" | "process.page" | "process.kill"))
 }
@@ -42,17 +36,20 @@ fn err(e: String) -> ApiError {
     ApiError::internal(e)
 }
 
-/// A data path as the legacy functions take it (`/data/…`).
+/// A data path as the server's file functions take it (`/data/…`).
 fn page(p: &DataPath) -> String {
     p.to_page()
 }
 
-/// What the legacy op `req` answers, or its error.
-async fn legacy(s: &Shared, req: Value) -> Result<Value, ApiError> {
-    ws::handle(s, &req).await.map_err(|e| {
-        let kind = if e == "no such process" { ErrorKind::NoSuchProcess { proc: req.get("proc").and_then(Value::as_u64).unwrap_or(0) } } else { ErrorKind::Internal };
+/// An operation's error on process `proc` (or none) as v1's.
+fn failed(proc: Option<u64>) -> impl Fn(String) -> ApiError {
+    move |e| {
+        let kind = match proc {
+            Some(proc) if e == ws::NO_SUCH_PROCESS => ErrorKind::NoSuchProcess { proc },
+            _ => ErrorKind::Internal,
+        };
         ApiError::new(kind, e)
-    })
+    }
 }
 
 async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply, ApiError> {
@@ -76,21 +73,22 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
         }
         R::ProcessSpawn { spawn, terminal, link } => Reply::ProcessSpawn(spawn_typed(s, spawn, terminal, link).await?),
         R::ProcessStdin { proc, data } => {
-            legacy(s, json!({ "op": "stdin", "proc": proc, "data": data })).await?;
+            ws::stdin(s, proc, &data).map_err(failed(Some(proc)))?;
             Reply::ProcessStdin
         }
         R::ProcessResize { proc, size } => {
-            legacy(s, json!({ "op": "resize", "proc": proc, "cols": size.cols, "rows": size.rows })).await?;
+            ws::resize(s, proc, size.cols, size.rows).map_err(failed(Some(proc)))?;
             Reply::ProcessResize
         }
         R::ProcessKill { proc } => {
-            legacy(s, json!({ "op": "kill", "proc": proc })).await?;
+            ws::kill(s, proc);
             Reply::ProcessKill
         }
         R::ProcessPage { proc, mut message } => {
-            // Its data paths as the page's, which the legacy op makes the paths here.
+            // Its data paths as the page's, which become the paths here.
             message.map_paths(&|p| DataPath::new(p).map_or_else(|_| p.to_string(), |d| page(&d)));
-            legacy(s, json!({ "op": "page", "proc": proc, "message": message })).await?;
+            let message = serde_json::to_value(message).map_err(|e| err(e.to_string()))?;
+            ws::page_message(s, proc, message).map_err(failed(Some(proc)))?;
             Reply::ProcessPage
         }
         R::ProcessList => {
@@ -107,10 +105,10 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
         }
         R::FilesList { dir, depth, inline } => {
             let inline = inline.unwrap_or_default();
-            let v = legacy(s, json!({ "op": "list", "path": page(&dir), "deep": depth > 1 })).await?;
+            let listed = ws::list_entries(s, &page(&dir), depth > 1).await.map_err(failed(None))?;
             let s2 = s.clone();
             let entries = tokio::task::spawn_blocking(move || {
-                let mut list = v.get("entries").cloned().unwrap_or_default();
+                let mut list = Value::Array(listed);
                 // NIfTI headers, when asked: read here (a listing has none).
                 if inline.nifti_head {
                     for e in list.as_array_mut().into_iter().flatten() {
@@ -125,23 +123,26 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
             Reply::FilesList(qsmxt_protocol::methods::Listing { entries })
         }
         R::FilesStat { path } => {
-            let v = legacy(s, json!({ "op": "stat", "path": page(&path) })).await?;
-            Reply::FilesStat(v.get("entry").and_then(|e| entry(e, &Inline::default())))
+            let v = ws::stat_entry(s, &page(&path)).await.map_err(failed(None))?;
+            Reply::FilesStat(entry(&v, &Inline::default()))
         }
         R::FilesMkdir { path } => {
-            legacy(s, json!({ "op": "mkdir", "path": page(&path) })).await?;
+            ws::change(s, ws::Change::Mkdir(&page(&path))).map_err(failed(None))?;
             Reply::FilesMkdir
         }
         R::FilesRename { from, to } => {
-            legacy(s, json!({ "op": "rename", "path": page(&from), "to": page(&to) })).await?;
+            ws::change(s, ws::Change::Rename(&page(&from), &page(&to))).map_err(failed(None))?;
             Reply::FilesRename
         }
         R::FilesRemove { path } => {
-            legacy(s, json!({ "op": "remove", "path": page(&path) })).await?;
+            ws::change(s, ws::Change::Remove(&page(&path))).map_err(failed(None))?;
             Reply::FilesRemove
         }
-        R::RootListDirs { path } => Reply::RootListDirs(legacy(s, json!({ "op": "list_dirs", "path": path })).await?),
-        R::RootSet { path } => Reply::RootSet(legacy(s, json!({ "op": "set_root", "path": path })).await?),
+        R::RootListDirs { path } => {
+            s.policy.record("page", "list folders", &path, "");
+            Reply::RootListDirs(browse::list_dirs(s, &path).map_err(failed(None))?)
+        }
+        R::RootSet { path } => Reply::RootSet(browse::set_root(s, &path).map_err(failed(None))?),
         R::RootGet => Reply::RootGet(json!({ "root_label": s.roots().root_text, "browse": s.browse.as_ref().map(|b| b.display().to_string()) })),
         other => return Err(ApiError::new(ErrorKind::Unsupported { method: other.method() }, format!("{} is not answered here", other.method()))),
     })
@@ -159,7 +160,7 @@ fn hello(s: &Server) -> Hello {
     }
 }
 
-/// `process.spawn`: the typed command as the legacy spawn's arguments.
+/// `process.spawn`: the typed command as `qsmxt`'s arguments (paths the page's), or a shell.
 async fn spawn_typed(s: &Shared, spawn: Spawn, terminal: Option<qsmxt_protocol::spawn::TerminalSize>, link: bool) -> Result<Spawned, ApiError> {
     let refused = |what: &str| ApiError::new(ErrorKind::PolicyRefused { what: what.into() }, format!("{what} is not offered on this server"));
     let (args, shell): (Vec<String>, bool) = match spawn {
@@ -184,23 +185,21 @@ async fn spawn_typed(s: &Shared, spawn: Spawn, terminal: Option<qsmxt_protocol::
             (Vec::new(), true)
         }
     };
-    let mut req = json!({ "op": "spawn", "args": args, "shell": shell, "link": link, "env": spawn_env(terminal.is_some()) });
-    if let Some(t) = terminal {
-        req["pty"] = true.into();
-        req["cols"] = t.cols.into();
-        req["rows"] = t.rows.into();
-    }
-    let v = legacy(s, req).await?;
-    Ok(Spawned { proc: v.get("proc").and_then(Value::as_u64).unwrap_or(0), pid: v.get("pid").and_then(Value::as_u64).map(|p| p as u32) })
+    s.policy.record("page", "spawn", &args.join(" "), "");
+    let launch = procs::Launch {
+        args, shell, link, pty: terminal.map(|t| procs::pty_size(t.cols, t.rows)), env: spawn_env(terminal.is_some()),
+    };
+    let (proc, pid) = procs::spawn(s, &launch).await.map_err(failed(None))?;
+    Ok(Spawned { proc, pid })
 }
 
-/// The environment the server gives every v1 process (the page sends none): the saved-pipelines
+/// The environment the server gives every process (the page sends none): the saved-pipelines
 /// library in the root (`/data/.qsmxt/pipelines`, made the current root's when it starts), and
 /// no colour on pipes (a terminal keeps its colours).
-pub(super) fn spawn_env(terminal: bool) -> Value {
-    let mut env = json!({ "QSMXT_PIPELINES_DIR": "/data/.qsmxt/pipelines" });
+pub(super) fn spawn_env(terminal: bool) -> Vec<(String, String)> {
+    let mut env = vec![("QSMXT_PIPELINES_DIR".to_string(), "/data/.qsmxt/pipelines".to_string())];
     if !terminal {
-        env["NO_COLOR"] = "1".into();
+        env.push(("NO_COLOR".into(), "1".into()));
     }
     env
 }
@@ -225,7 +224,7 @@ async fn keep_both(s: &Shared, mut run: qsmxt_protocol::spawn::RunArgs) -> Resul
     Ok(run)
 }
 
-/// A legacy entry (`path` the page's; its inline `data` and DICOM `head`, and a `nifti_head` when
+/// An entry as the server lists it (`path` the page's; its inline `data` and DICOM `head`, and a `nifti_head` when
 /// one was read) as v1's, carrying what `inline` asks for.
 fn entry(v: &Value, inline: &Inline) -> Option<Entry> {
     let path = DataPath::from_page(v.get("path")?.as_str()?).ok()?;
@@ -249,14 +248,15 @@ fn data_text(p: &str) -> String {
     DataPath::from_page(p).ok().filter(|_| p.starts_with("/data")).map_or_else(|| p.to_string(), |d| d.to_string())
 }
 
-/// A legacy run event (paths the page's) as v1's, if it is one.
+/// A run event as a process wrote it (paths the page's) as v1's, if it is one.
 fn run_event(e: &Value) -> Option<RunEventEnvelope> {
     let mut e: RunEventEnvelope = serde_json::from_value(e.clone()).ok()?;
     e.map_paths(&data_text);
     Some(e)
 }
 
-/// What the server tells every page (`op`), as v1's notice; `None` when v1 has none for it.
+/// What the server tells every page (`op`, its paths the page's), as v1's notice; `None` when v1
+/// has none for it.
 pub(super) fn notice(v: &Value, inline: &Inline) -> Option<Notice> {
     let proc = v.get("proc").and_then(Value::as_u64);
     Some(match v.get("op")?.as_str()? {

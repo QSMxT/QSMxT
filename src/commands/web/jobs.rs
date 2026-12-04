@@ -43,7 +43,7 @@ fn record_path(job: &Job) -> PathBuf {
 }
 
 /// Starts `qsmxt <args>` detached: its own process group, output to a log, events to a file.
-pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<Value, String> {
+pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String, String)]) -> Result<Option<u32>, String> {
     use std::os::unix::process::CommandExt;
     let jobs = dir(s);
     std::fs::create_dir_all(&jobs).map_err(|e| format!("{}: {e}", jobs.display()))?;
@@ -91,7 +91,7 @@ pub(super) fn spawn(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(St
         });
     }
     follow(s, id, job.clone(), Some(done));
-    Ok(json!({ "proc": id, "pid": job.pid }))
+    Ok(Some(job.pid))
 }
 
 /// Whether `job`'s process is still the run: alive, and started when the record says (not a

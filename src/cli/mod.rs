@@ -141,10 +141,9 @@ pub enum Command {
     Update(UpdateArgs),
     /// Show the announcements from the QSMxT team, newest first
     News,
-    /// Answer quick, read-only commands (validate, dicom-convert --dry-run, nifti-convert
-    /// --dry-run, pipelines list/show) given one per line on standard input as JSON
-    /// ({"id": …, "args": […]}), each followed by a line saying it is done: for a front end that
-    /// asks often, without starting a process each time
+    /// Answer the web page's questions about its files (the page protocol's query methods), one
+    /// JSON request per line on standard input and one reply per line on standard output: for the
+    /// browser QSMxT, without starting a process each time
     Serve,
     /// Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and
     /// files (under --root), in a browser on this computer or, through an SSH tunnel, another

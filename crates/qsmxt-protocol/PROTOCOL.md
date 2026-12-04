@@ -33,11 +33,8 @@ Three carriers, one message set.
 - A **notice** (server push, no `id`) is `{"notice": "<kind>", …}` (§4).
 - Requests are independent: the server may answer them out of order. Quick terminal traffic
   (`process.stdin`, `process.resize`, `process.page`, `process.kill`) is handled in order.
-- **Legacy ops.** Until B2 has switched, the WebSocket also takes the old `{"id", "op", …}`
-  requests and sends the old `{"op": …}` pushes to a session that has not said `hello` with
-  `protocol >= 1`. A message with `method` is v1; one with `op` is legacy. The legacy ops and
-  `qsmxt serve`'s `{"id", "args"}` requests are **deprecated** and removed once the page no
-  longer sends them.
+- Anything else on the WebSocket or `qsmxt serve`'s stdin (no `method`) is answered with an
+  `invalid_params` error.
 - HTTP endpoints take `path=` as a page path (`/data/…`) today; they will also take a `DataPath`
   (`?p=` root-relative) — additive, announced by the capability `http_data_path`.
 
@@ -58,7 +55,7 @@ the user knows it: its real path natively, `/data` in the browser), `cpus`, `mem
   capability. The page checks `protocol` and uses a feature only when its capability is listed
   (the TUI's own pattern). The page and server ship together (embedded page; `/app/` with its
   wasm), so skew is rare: no negotiation beyond this.
-- From that `hello` on, the session gets v1 notices (§4) instead of the legacy pushes.
+- From that `hello` on, the session gets notices (§4); before it, none.
 - Capabilities in v1: each method name (`results.list`, …), plus `run_id` (every run event has a
   `run_id`), `status_file` (§6), `typed_spawn`, `data_path_events` (event paths are `DataPath`s).
 
@@ -68,7 +65,7 @@ Every path in params and results is a **`DataPath`** (§5) unless named otherwis
 
 | Method | Params | Result | Replaces in the page |
 |---|---|---|---|
-| `hello` | `protocol`, `client` | `Hello` | `/api/hello`, legacy `hello` |
+| `hello` | `protocol`, `client` | `Hello` | `/api/hello` |
 | `status.get` | `folder` | `FolderStatus` | `folderRunning`, `writingNow`, `setRunningProbe` |
 | `results.list` | `dataset` | `ResultsList` | `resultsSources`, `variantName`, `PIPELINE_NAMES`, `reconProgress`, `runResults`, `reconsOf`' kind and counts, `whenRan` |
 | `results.get` | `folder`, `runs?` | `ResultsDetail` | `resultsFromDisk`, `datasetFromDisk`, `cachedStep`, `describe()`, `readResources`, `workflowDir`, `SHORT` |
@@ -82,11 +79,11 @@ Every path in params and results is a **`DataPath`** (§5) unless named otherwis
 | `dataset.inspect` | `dataset` | `DatasetReport` | `qsmxt validate --json` |
 | `convert.plan` | `from`, `inputs`, `target`, `mapping?` | `ConvertPlan` | `nifti-convert`/`dicom-convert --dry-run --json` |
 | `convert.save_mapping` | `target`, `mapping` | `{path}` | PUT of `<target>.mapping.json` with `/data` paths (audit B11) |
-| `process.spawn` | `command: Spawn`, `terminal?`, `link?` | `{proc, pid?}` | legacy `spawn` with argv |
-| `process.stdin` / `resize` / `kill` / `page` | `proc`, … | `{}` | legacy ops of the same names |
-| `process.list` | | `{procs, jobs}` | legacy `procs`, `jobs` |
-| `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s; `files.list`: `dir`, `depth`, `inline?` | entries | legacy ops (`depth`; bytes only when `inline` asks, §4.5) |
-| `root.list_dirs` / `root.set` | native paths (the folder picker) | | legacy `list_dirs`, `set_root` |
+| `process.spawn` | `command: Spawn`, `terminal?`, `link?` | `{proc, pid?}` | spawning with an argv |
+| `process.stdin` / `resize` / `kill` / `page` | `proc`, … | `{}` | |
+| `process.list` | | `{procs, jobs}` | |
+| `files.list` / `stat` / `mkdir` / `rename` / `remove` | `DataPath`s; `files.list`: `dir`, `depth`, `inline?` | entries | (bytes only when `inline` asks, §4.5) |
+| `root.list_dirs` / `root.set` | native paths (the folder picker) | | |
 
 Natively every method is answered in-process. On WASI, `qsmxt serve` answers the query methods
 (`status.get`, `results.*`, `variants.*`, `pipelines.*`, `dataset.inspect`, `convert.*`) and
@@ -333,14 +330,12 @@ page sends no environment: the server gives every process `QSMXT_PIPELINES_DIR=<
   paths made data paths). Typing them is additive (same protocol number).
 - **HTTP with data paths** (`?p=`, capability `http_data_path`): not yet; `/api/file` and
   `/api/slice` still take `path=/data/…` (`toPage()`).
-- **`files.list`**: `depth: 1` lists a folder, more lists everything under it (as legacy `deep`).
+- **`files.list`**: `depth: 1` lists a folder, more lists everything under it.
   Prefer `dataset.inspect` for a runs table's facts; use `inline` (§4.5) for what else the page
   reads synchronously (README, `dataset_description.json`).
 - **Terminal output** (`output` notices) keeps the server's `/data/…` rewriting.
 - **WASI page**: start each `qsmxt` process with `QSMXT_DATA_ROOT=/data` (its events then carry
   data paths) and, for a run, `--run-id <page's id>`; run one `qsmxt serve` and send it v1 lines
-  (each reply is one line, no mark).
+  (each reply is one line).
 - **Status**: a v1 page gets `status` notices natively; on WASI ask `status.get` / `results.list`
   after a run's events (a status file is written at each step start and run end).
-- **Legacy ops** stay until the page has switched; then they and `qsmxt serve`'s `args` requests
-  are removed.

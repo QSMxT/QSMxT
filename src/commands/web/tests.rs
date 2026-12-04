@@ -88,6 +88,34 @@ async fn the_token_opens_the_page_and_its_cookie_is_this_servers() {
     assert_eq!(hello["root"], f.root.display().to_string());
 }
 
+/// Without the token a browser gets the token page; a token pasted there is checked as the
+/// address's is: a wrong one is refused (no cookie), the right one sets this server's cookie,
+/// which then opens the page.
+#[tokio::test]
+async fn the_token_page_takes_the_token() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    let page = send(&s, request(Method::GET, "/", None, "")).await;
+    assert_eq!(page.status(), StatusCode::FORBIDDEN);
+    let html = text(page).await;
+    assert!(html.contains("This QSMxT web needs its access token") && html.contains("Paste the access token") && !html.contains("id=pw"), "{html}");
+    let give = |t: &str| request(Method::POST, "/api/token", None, &json!({ "token": t }).to_string());
+    let wrong = send(&s, give("not-the-token-at-all")).await;
+    assert_eq!(wrong.status(), StatusCode::UNAUTHORIZED);
+    assert!(wrong.headers().get(header::SET_COOKIE).is_none());
+    let right = send(&s, give(TOKEN)).await;
+    assert_eq!(right.status(), StatusCode::NO_CONTENT);
+    let set = right.headers().get(header::SET_COOKIE).unwrap().to_str().unwrap().split(';').next().unwrap().to_string();
+    assert_eq!(set, token_cookie(&s));
+    assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&set), "")).await.status(), StatusCode::OK);
+    // With a password, the token page asks for both.
+    let hash_file = f.outside.join("hash");
+    std::fs::write(&hash_file, policy::hash_with(b"0123456789abcdef", "secret").unwrap()).unwrap();
+    let p = server(&f, |a| a.password_file = Some(hash_file.clone()));
+    let html = text(send(&p, request(Method::GET, "/", None, "")).await).await;
+    assert!(html.contains("id=tk") && html.contains("id=pw"), "{html}");
+}
+
 /// With a password, the token and a signed-in session are both needed; a wrong password is
 /// refused.
 #[tokio::test]
@@ -98,8 +126,8 @@ async fn a_password_adds_to_the_token() {
     let s = server(&f, |a| a.password_file = Some(hash_file.clone()));
     let token = token_cookie(&s);
     assert_eq!(send(&s, request(Method::GET, "/api/hello", Some(&token), "")).await.status(), StatusCode::UNAUTHORIZED);
-    let page = send(&s, request(Method::GET, "/", Some(&token), "")).await;
-    assert!(text(page).await.contains("sign in"), "the sign-in page");
+    let page = text(send(&s, request(Method::GET, "/", Some(&token), "")).await).await;
+    assert!(page.contains("sign in") && page.contains("id=pw") && !page.contains("id=tk"), "the sign-in page");
     let login = |cookie: Option<String>, pw: &str| request(Method::POST, "/api/login", cookie.as_deref(), &json!({ "password": pw }).to_string());
     assert_eq!(send(&s, login(None, "secret")).await.status(), StatusCode::FORBIDDEN, "no token, no sign-in");
     assert_eq!(send(&s, login(Some(token.clone()), "guess")).await.status(), StatusCode::UNAUTHORIZED);
@@ -181,24 +209,24 @@ async fn writes_stay_inside_and_get_native_paths() {
 async fn listing_and_changes_stay_inside() {
     let f = fixture();
     let s = server(&f, |_| {});
-    let listed = ws::handle(&s, &json!({ "op": "list", "path": "/data", "deep": true })).await.unwrap();
-    let paths: Vec<&str> = listed["entries"].as_array().unwrap().iter().filter_map(|e| e["path"].as_str()).collect();
+    let listed = Value::Array(ws::list_entries(&s, "/data", true).await.unwrap());
+    let paths: Vec<&str> = listed.as_array().unwrap().iter().filter_map(|e| e["path"].as_str()).collect();
     for hidden in ["/data/ln", "/data/x.json", "/data/broken", "/data/inner/in.json"] {
         assert!(!paths.contains(&hidden), "{hidden} in {paths:?}");
     }
     assert!(paths.contains(&"/data/inner") && paths.contains(&"/data/sub/in.json"), "{paths:?}");
     assert!(!listed.to_string().contains(&base64::engine::general_purpose::STANDARD.encode(r#"{"secret": "outside"}"#)));
-    for op in [
-        json!({ "op": "stat", "path": "/data/x.json" }),
-        json!({ "op": "mkdir", "path": "/data/ln/d" }),
-        json!({ "op": "rename", "path": "/data/sub/in.json", "to": "/data/ln/moved.json" }),
-        json!({ "op": "rename", "path": "/data/ln", "to": "/data/sub/got" }),
-        json!({ "op": "remove", "path": "/data/ln" }),
-    ] {
-        assert!(ws::handle(&s, &op).await.is_err(), "{op}");
+    assert!(ws::stat_entry(&s, "/data/x.json").await.is_err());
+    for (i, change) in [
+        ws::Change::Mkdir("/data/ln/d"),
+        ws::Change::Rename("/data/sub/in.json", "/data/ln/moved.json"),
+        ws::Change::Rename("/data/ln", "/data/sub/got"),
+        ws::Change::Remove("/data/ln"),
+    ].into_iter().enumerate() {
+        assert!(ws::change(&s, change).is_err(), "change {i}");
     }
     assert!(f.root.join("sub/in.json").exists() && f.outside.join("secret.json").exists());
-    assert!(ws::handle(&s, &json!({ "op": "remove", "path": "/data/inner" })).await.is_ok(), "a link inside goes");
+    assert!(ws::change(&s, ws::Change::Remove("/data/inner")).is_ok(), "a link inside goes");
     assert!(f.root.join("sub/in.json").exists(), "not what it pointed to");
 }
 
@@ -233,12 +261,12 @@ fn the_jobs_registry_knows_its_runs_by_pid_and_start_time() {
 async fn only_terminals_and_the_tui_get_a_page_link() {
     let f = fixture();
     let s = server(&f, |_| {});
-    let quiet = ws::handle(&s, &json!({ "op": "spawn", "args": ["--help"] })).await.unwrap();
-    let id = quiet["proc"].as_u64().unwrap();
+    let launch = |pty: bool| procs::Launch {
+        args: vec!["--help".into()], shell: false, link: false, pty: pty.then(|| procs::pty_size(80, 24)), env: Vec::new(),
+    };
+    let (id, _) = procs::spawn(&s, &launch(false)).await.unwrap();
     assert!(!s.sockets.path().join(format!("p{id}.sock")).exists(), "no socket for a quiet check");
-    let linked = |args: Value, pty: bool| json!({ "op": "spawn", "args": args, "pty": pty });
-    let tui = ws::handle(&s, &linked(json!(["--help"]), true)).await.unwrap();
-    let id = tui["proc"].as_u64().unwrap();
+    let (id, _) = procs::spawn(&s, &launch(true)).await.unwrap();
     assert!(s.sockets.path().join(format!("p{id}.sock")).exists(), "a terminal has its link");
     assert!(s.procs.lock().unwrap().get(&id).is_some_and(|p| p.link.is_some()));
     for _ in 0..100 {
@@ -284,12 +312,17 @@ async fn v1_requests_are_answered_in_process_and_paths_kept_inside() {
     assert_eq!((bad["id"].as_u64(), bad["error"]["code"].as_str()), (Some(4), Some("invalid_params")));
     let stat: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 5, "method": "files.stat", "params": {"path": "sub/in.json"}}"#).await).unwrap();
     assert_eq!(stat["result"]["path"], "sub/in.json");
+    // The old `op` requests are not answered.
+    let old: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 6, "op": "list", "path": "/data"}"#).await).unwrap();
+    assert_eq!((old["id"].as_u64(), old["error"]["code"].as_str()), (Some(6), Some("invalid_params")));
+    let unknown: Value = serde_json::from_str(&v1::answer(&s, &outbox, r#"{"id": 7, "method": "process.stdin", "params": {"proc": 999, "data": ""}}"#).await).unwrap();
+    assert_eq!(unknown["error"]["code"], "no_such_process");
 }
 
-/// What the server tells every page reaches a v1 page as a typed notice (data paths), and a
-/// legacy page as it was; a status file's change only the v1 page.
+/// What the server tells every page reaches a page that said `hello` as a typed notice (data
+/// paths), and a page that has not, nothing; likewise a status file's change.
 #[test]
-fn v1_pages_get_typed_notices_and_legacy_pages_the_old_ones() {
+fn pages_that_said_hello_get_typed_notices_and_others_nothing() {
     let f = fixture();
     let s = server(&f, |_| {});
     let (old, new) = (Arc::new(Outbox::default()), Arc::new(Outbox::default()));
@@ -301,8 +334,7 @@ fn v1_pages_get_typed_notices_and_legacy_pages_the_old_ones() {
         "output_dir": "/data/sub/derivatives/qsmxt", "path": "/data/sub/derivatives/qsmxt/x_Chimap.nii", "step": "invert",
         "kind": "chi", "label": "Susceptibility", "units": "ppm", "published": true, "echo": null,
     }}));
-    let legacy: Value = serde_json::from_str(&old.try_pop().unwrap()).unwrap();
-    assert_eq!((legacy["op"].as_str(), legacy["event"]["path"].as_str()), (Some("event"), Some("/data/sub/derivatives/qsmxt/x_Chimap.nii")));
+    assert!(old.try_pop().is_none());
     let typed: Value = serde_json::from_str(&new.try_pop().unwrap()).unwrap();
     assert_eq!((typed["notice"].as_str(), typed["proc"].as_u64()), (Some("run_event"), Some(7)));
     assert_eq!((typed["event"]["path"].as_str(), typed["event"]["run_id"].as_str()), (Some("sub/derivatives/qsmxt/x_Chimap.nii"), Some("r1")));
@@ -355,7 +387,7 @@ async fn v1_entries_carry_bytes_only_when_asked() {
 fn v1_processes_get_the_library_in_the_current_root() {
     let f = fixture();
     let s = server(&f, |_| {});
-    let env = |terminal| procs::env_of(&s, &json!({ "env": v1::spawn_env(terminal) }));
+    let env = |terminal| procs::env_of(&s, &v1::spawn_env(terminal));
     let lib = |e: &[(String, String)]| e.iter().find(|(k, _)| k == "QSMXT_PIPELINES_DIR").map(|(_, v)| PathBuf::from(v));
     assert_eq!(lib(&env(false)), Some(f.root.join(".qsmxt/pipelines")));
     assert!(env(false).iter().any(|(k, v)| k == "NO_COLOR" && v == "1"));

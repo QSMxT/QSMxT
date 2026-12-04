@@ -271,8 +271,7 @@ pub struct Theme {
 }
 
 /// What the page asks of the running TUI: any of these keys, applied in the TUI's fixed order.
-/// Send only keys `tui_state.capabilities` lists. Paths: the page's (`/data/…`) through the
-/// legacy op; data paths through v1's `process.page`.
+/// Send only keys `tui_state.capabilities` lists. Paths: data paths, through `process.page`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[cfg_attr(feature = "ts", ts(optional_fields))]

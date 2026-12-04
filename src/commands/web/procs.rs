@@ -5,68 +5,64 @@ use tokio::io::AsyncBufReadExt;
 
 use super::*;
 
-pub(super) fn pty_size(req: &Value) -> portable_pty::PtySize {
-    let n = |k: &str, d: u64| req.get(k).and_then(Value::as_u64).unwrap_or(d) as u16;
-    portable_pty::PtySize { rows: n("rows", 24), cols: n("cols", 80), pixel_width: 0, pixel_height: 0 }
+pub(super) fn pty_size(cols: u16, rows: u16) -> portable_pty::PtySize {
+    portable_pty::PtySize { rows, cols, pixel_width: 0, pixel_height: 0 }
+}
+
+/// A process to start ([`spawn`]): `qsmxt <args>` (paths the page's, `/data/…`), or a login shell
+/// (`shell`, only with `--shell full`); in a terminal of size `pty` or with pipes; with a page
+/// link when `link` asks; with the variables `env` (only those [`env_of`] lets through).
+pub(super) struct Launch {
+    pub args: Vec<String>,
+    pub shell: bool,
+    pub link: bool,
+    pub pty: Option<portable_pty::PtySize>,
+    pub env: Vec<(String, String)>,
 }
 
 /// Whether a process gets a page link: the TUI and what runs in a terminal (a run's events, a
 /// TUI started there), or when the page asks (`link`). Quiet checks on pipes have none.
-fn wants_link(req: &Value, args: &[String]) -> bool {
-    req.get("pty").and_then(Value::as_bool).unwrap_or(false)
-        || req.get("link").and_then(Value::as_bool).unwrap_or(false)
-        || args.first().is_some_and(|a| a == "tui")
+fn wants_link(l: &Launch, args: &[String]) -> bool {
+    l.pty.is_some() || l.link || args.first().is_some_and(|a| a == "tui")
 }
 
 /// Starts `qsmxt <args>` (this executable), in a pty or with pipes, with its page link if it
-/// has one.
-pub(super) async fn spawn(s: &Shared, req: &Value) -> Result<Value, String> {
-    let args: Vec<String> = req.get("args").and_then(Value::as_array).ok_or("args: missing")?
-        .iter().filter_map(Value::as_str).map(|a| s.native_arg(a)).collect();
+/// has one: its id and pid.
+pub(super) async fn spawn(s: &Shared, l: &Launch) -> Result<(u64, Option<u32>), String> {
+    let args: Vec<String> = l.args.iter().map(|a| s.native_arg(a)).collect();
     if args.first().is_some_and(|a| a == "web") {
         return Err("qsmxt web does not start itself".into());
     }
-    let cwd = req.get("cwd").and_then(Value::as_str).map(|c| s.native(c)).transpose()?.unwrap_or_else(|| s.roots().root);
+    let cwd = s.roots().root;
     let id = s.next.fetch_add(1, Ordering::Relaxed);
-    // The environment: the page's allowed variables, the page link, a terminal type.
-    let mut env = env_of(s, req);
-    let pty = req.get("pty").and_then(Value::as_bool).unwrap_or(false);
+    // The environment: the allowed variables, the page link, a terminal type.
+    let mut env = env_of(s, &l.env);
     // A real login shell: only with --shell full.
-    let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
-    if shell && s.policy.shell != policy::Shell::Full {
+    if l.shell && s.policy.shell != policy::Shell::Full {
         return Err("a shell is not offered on this server (qsmxt web --shell full)".into());
     }
     // A run goes on without the server (jobs.rs): its files, not a page link, carry it.
     if jobs::is_run(&args) {
-        return jobs::spawn(s, id, &args, &cwd, &env);
+        return Ok((id, jobs::spawn(s, id, &args, &cwd, &env)?));
     }
-    let link = if wants_link(req, &args) {
+    let link = if wants_link(l, &args) {
         let (sock, page_tx, task) = page_link(s, id)?;
         env.push(("QSMXT_PAGE".into(), sock.display().to_string()));
         Some((page_tx, task))
     } else {
         None
     };
-    if pty {
-        spawn_pty(s, req, id, &args, &cwd, &env, link)
-    } else {
-        spawn_pipes(s, id, &args, &cwd, &env, link)
-    }
+    let pid = match l.pty {
+        Some(size) => spawn_pty(s, l.shell, size, id, &args, &cwd, &env, link)?,
+        None => spawn_pipes(s, id, &args, &cwd, &env, link)?,
+    };
+    Ok((id, pid))
 }
 
-/// The variables a spawn request may set (`env`), its paths as here (the root now).
-pub(super) fn env_of(s: &Server, req: &Value) -> Vec<(String, String)> {
-    let mut env = Vec::new();
-    if let Some(o) = req.get("env").and_then(Value::as_object) {
-        for (k, v) in o {
-            if matches!(k.as_str(), "QSMXT_PIPELINES_DIR" | "RAYON_NUM_THREADS" | "NO_COLOR") {
-                if let Some(v) = v.as_str() {
-                    env.push((k.clone(), s.native_arg(v)));
-                }
-            }
-        }
-    }
-    env
+/// The variables a process may be given, their paths as here (the root now).
+pub(super) fn env_of(s: &Server, given: &[(String, String)]) -> Vec<(String, String)> {
+    given.iter().filter(|(k, _)| matches!(k.as_str(), "QSMXT_PIPELINES_DIR" | "RAYON_NUM_THREADS" | "NO_COLOR"))
+        .map(|(k, v)| (k.clone(), s.native_arg(v))).collect()
 }
 
 type Link = Option<(mpsc::UnboundedSender<String>, tokio::task::JoinHandle<()>)>;
@@ -112,10 +108,11 @@ fn page_link(s: &Shared, id: u64) -> Result<(PathBuf, mpsc::UnboundedSender<Stri
 }
 
 /// `spawn` in a terminal (a pty): a real shell with `--shell full`, else `qsmxt <args>`.
-fn spawn_pty(s: &Shared, req: &Value, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], link: Link) -> Result<Value, String> {
-    let shell = req.get("shell").and_then(Value::as_bool).unwrap_or(false);
+#[allow(clippy::too_many_arguments)]
+fn spawn_pty(s: &Shared, shell: bool, size: portable_pty::PtySize, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], link: Link)
+    -> Result<Option<u32>, String> {
     let system = portable_pty::native_pty_system();
-    let pair = system.openpty(pty_size(req)).map_err(|e| e.to_string())?;
+    let pair = system.openpty(size).map_err(|e| e.to_string())?;
     let mut cmd = if shell {
         let mut c = portable_pty::CommandBuilder::new(std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".into()));
         c.arg("-l");
@@ -169,11 +166,11 @@ fn spawn_pty(s: &Shared, req: &Value, id: u64, args: &[String], cwd: &Path, env:
         std::thread::sleep(Duration::from_millis(300));
         finished(&s3, id, code);
     });
-    Ok(json!({ "proc": id, "pid": pid }))
+    Ok(pid)
 }
 
 /// `spawn` with pipes (quiet checks, servers the page talks to line by line).
-fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], link: Link) -> Result<Value, String> {
+fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String, String)], link: Link) -> Result<Option<u32>, String> {
     let mut cmd = tokio::process::Command::new(&s.exe);
     cmd.args(args).current_dir(cwd).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped());
     for (k, v) in env {
@@ -215,7 +212,7 @@ fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String,
         tokio::time::sleep(Duration::from_millis(300)).await;
         finished(&s3, id, code);
     });
-    Ok(json!({ "proc": id, "pid": pid }))
+    Ok(pid)
 }
 
 /// A pipe's output to the pages: whole lines, their paths as the page sees them (a line split
