@@ -32,6 +32,10 @@ svg { max-width: 100%; height: auto; font-family: var(--font-ui, system-ui), san
 .g-node text.run { fill: var(--brand-light); }
 .g-node .model rect { fill: rgb(var(--brand-rgb) / 0.12); stroke: var(--brand); }
 .g-node .model text { fill: var(--brand-pale); }
+.g-node.missing rect.box { fill: rgb(239 68 68 / 0.10); stroke: #ef4444; }
+.g-node text.missing, .g-label.missing text { fill: #f87171; }
+.g-edge.missing path { stroke: #ef4444; }
+#g-arrow-missing path { fill: #ef4444; }
 `;
 
 /** The pipeline graph QSMxT wrote for `run` (its own, as it ran), else the dataset's. */
