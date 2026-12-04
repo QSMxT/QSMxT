@@ -302,9 +302,7 @@ export function createDatasetViews(page: Page) {
     const found = page.recogniser.found.get(bids);
     const report = found?.kind === "bids" ? found.report : undefined;
     if (!report?.runs.length) return toast(report?.problems.join(" · ") || (found?.kind === "bids" && found.error) || "No problems recorded.", "info");
-    viewDataset(bids);
-    if (report.runs.length < 2) return toast(report.problems.join(" · ") || "No problems recorded.", "info");
-    openDatasets.get(bids)?.showProblems();
+    withView(bids, (view) => view.showProblems());
   }
 
   /**

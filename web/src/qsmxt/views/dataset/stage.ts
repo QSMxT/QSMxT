@@ -223,9 +223,9 @@ export function finish(v: RunView): void {
   }
   if (!s.saved && s.finished?.ok) v.captionText.textContent = `Finished: ${v.captionText.textContent}`;
   if (v.tab !== "images") v.showTab(v.tab);
-  // Results of several runs open on their tiles (a dataset's: its runs, whichever reconstruction
-  // has the most results); one run (or a run that just ran) on its images.
-  if (s.saved && (v.state.sources ? v.state.runs : s.runs).length > 1) {
+  // A dataset opens on its tiles, one run or many (whichever reconstruction has the most results);
+  // a run's own tab of one run on its images.
+  if (s.saved && (v.state.sources ? v.state.runs.length > 0 : s.runs.length > 1)) {
     // On what the Showing list shows (modes.ts gridColumn).
     v.showGrid();
   }

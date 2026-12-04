@@ -49,7 +49,7 @@ export function renderSteps(v: RunView): void {
     const steps = s.steps.filter((x) => v.srcOf(x) === src.deriv);
     // A run going: the steps still to come too (planned), dimmed.
     const part = s.sources?.find((x) => x.deriv === src.deriv)?.state ?? s;
-    if (grid && s.runs.length > 1) {
+    if (grid && (s.sources || s.runs.length > 1)) {
       items.push(...v.gridItems(byStep, src.deriv, mark, compared));
       if (!part.saved) {
         const taken = new Set(steps.map((x) => x.step));

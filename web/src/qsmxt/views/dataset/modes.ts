@@ -103,7 +103,7 @@ export function openDetail(v: RunView, run?: string): void {
   v.gridPane.dataset.mode = "single";
   v.gridArea.hidden = true;
   v.mainEl.hidden = false;
-  v.detailBack.hidden = v.state.runs.length < 2;
+  v.detailBack.hidden = !v.state.sources && v.state.runs.length < 2;
   v.body.hidden = false;
   if (v.tab !== "images") v.showTab("images");
   if (run && run !== v.selected) v.select(run);

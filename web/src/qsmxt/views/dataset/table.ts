@@ -106,7 +106,8 @@ export function renderTable(v: RunView): void {
   }
   v.tableSig = sig;
   v.tableContent = content;
-  if (!report || s.runs.length < 2) {
+  // A dataset's table even with one run (its Metadata, Processing and Log as with many).
+  if (!report || !s.runs.length || (!s.sources && s.runs.length < 2)) {
     v.table = undefined;
     v.tablePane.replaceChildren();
     v.dataBox.classList.add("no-table");
