@@ -8,7 +8,7 @@ use qsmxt_tui::{Outcome, RunOptions, SlurmOptions, SweepOptions};
 pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller), bids_dir)? {
         // Only a Design task (`qsmxt pipelines new|edit --tui`) saves or discards a pipeline.
-        Outcome::Quit | Outcome::PipelineSaved { .. } | Outcome::PipelineDiscarded => Ok(()),
+        Outcome::Quit | Outcome::PipelineSaved { .. } | Outcome::PipelineDiscarded | Outcome::Converted { .. } | Outcome::ConvertQuit { .. } => Ok(()),
         // Confirmed in the TUI's update window, so not asked again.
         Outcome::BuildMain => {
             let result = super::update::execute(UpdateArgs { yes: true, force: false, main: true, version: None, list: false, allow_unverified: false });
@@ -19,6 +19,27 @@ pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
         }
         Outcome::Run(options) => super::run::execute(run_args(options)),
         Outcome::Slurm(options) => super::slurm::execute(slurm_args(options)),
+    }
+}
+
+/// `qsmxt dicom-convert --tui` and `qsmxt nifti-convert --tui`: the TUI's Convert task.
+/// Converted: say where (status 0), then open the dataset in `qsmxt tui` if asked. Quit without
+/// converting: say so, with status 3 ([`qsmxt_tui::EXIT_DISCARDED`]); quit after a failed
+/// conversion: that error (status 1).
+pub fn convert_task(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
+    match qsmxt_tui::run_task(std::sync::Arc::new(super::update::TuiInstaller), spec)? {
+        Outcome::Converted { bids_dir, open_tui } => {
+            println!("Converted: BIDS written to {}", bids_dir.display());
+            if open_tui {
+                return execute(Some(bids_dir));
+            }
+            Ok(())
+        }
+        Outcome::ConvertQuit { failed: Some(e) } => Err(qsmxt_io::error::QsmxtError::Dicom(e)),
+        _ => {
+            println!("Quit: nothing was converted");
+            std::process::exit(qsmxt_tui::EXIT_DISCARDED);
+        }
     }
 }
 

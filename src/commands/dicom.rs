@@ -12,7 +12,7 @@ pub(crate) fn plan_json(dicom_dir: &std::path::Path) -> serde_json::Value {
     match scanned {
         Ok(session) => match session.unique_series() {
             unique if unique.is_empty() => serde_json::json!({ "series": [], "warnings": [format!("no DICOM series found in {}", dicom_dir.display())] }),
-            unique => classification_json(&session, &unique, &qsmxt_engine::dicom::plan_session(&session)),
+            _ => classification_json(&session),
         },
         Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
     }
@@ -22,6 +22,16 @@ pub(crate) fn plan_json(dicom_dir: &std::path::Path) -> serde_json::Value {
 /// every series (best guess — same logic the TUI uses), prints the result, and
 /// converts. Use `--dry-run` to preview the classification without converting.
 pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
+    if args.tui {
+        let subject_map = match &args.subject_map {
+            Some(path) => Some(std::fs::read_to_string(path).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?),
+            None => None,
+        };
+        return super::tui::convert_task(qsmxt_tui::TaskSpec::ConvertDicom {
+            dir: args.dicom_dir, output: args.output_dir, subjects: args.subjects, subject_map, keep_uids: args.keep_dicom_uids,
+        });
+    }
+    let output_dir = args.output_dir.clone().expect("clap requires the output without --tui");
     if !args.json {
         println!("Scanning {} for DICOM series...", args.dicom_dir.display());
     }
@@ -41,7 +51,7 @@ pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
         });
     if args.json {
         let json = match &scanned {
-            Ok((session, unique)) => classification_json(session, unique, &qsmxt_engine::dicom::plan_session(session)),
+            Ok((session, _)) => classification_json(session),
             Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
         };
         println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
@@ -67,9 +77,9 @@ pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
         return Ok(());
     }
 
-    println!("\nConverting to BIDS at {}...", args.output_dir.display());
+    println!("\nConverting to BIDS at {}...", output_dir.display());
     let (tx, rx) = mpsc::channel();
-    let out = args.output_dir.clone();
+    let out = output_dir;
     let options = dicom::convert::ConvertOptions { keep_dicom_uids: args.keep_dicom_uids };
     let handle = std::thread::spawn(move || {
         dicom::convert::convert_session_streaming(&session, &out, options, &tx);
@@ -137,34 +147,10 @@ pub fn classification_lines(session: &qsmxt_engine::dicom::DicomSession, unique:
         .collect()
 }
 
-/// `--dry-run --json`: [`classification_lines`] and [`report_lines`] as data.
-fn classification_json(session: &qsmxt_engine::dicom::DicomSession, unique: &[qsmxt_engine::dicom::UniqueSeries], plans: &[qsmxt_engine::dicom::SeriesPlan]) -> serde_json::Value {
-    let series: Vec<serde_json::Value> = unique.iter().map(|g| {
-        let s = session.series_ref(&g.refs[0]);
-        let target = plans.iter().find(|p| p.r == g.refs[0]).map(|p| unique_target_label(g, &p.target));
-        serde_json::json!({
-            "acquisition": g.acq_name,
-            "description": s.description,
-            "type": s.series_type.label(),
-            "echoes": g.echo_times.len(),
-            "echo_times_ms": g.echo_times,
-            "field_strength_t": s.magnetic_field_strength,
-            "manufacturer": s.manufacturer,
-            "uncombined_coils": (s.coil_type == qsmxt_engine::dicom::CoilType::Uncombined).then_some(s.coil_groups.len()),
-            "subjects": g.subject_count(),
-            "images": s.num_images,
-            "bids_name": target,
-            "note": s.note,
-        })
-    }).collect();
-    let r = &session.report;
-    // Each patient and the subject label it gets (`--subject` changes it).
-    let subjects: Vec<serde_json::Value> = session.subjects.iter()
-        .map(|sub| serde_json::json!({ "patient": sub.patient_id, "label": sub.label() }))
-        .collect();
-    serde_json::json!({
-        "series": series, "subjects": subjects, "warnings": r.warnings, "notes": r.notes, "skipped": r.skipped, "not_dicom": r.not_dicom,
-    })
+/// `--dry-run --json`: [`classification_lines`] and [`report_lines`] as data
+/// ([`dicom::classification`], which the TUI's Series table draws too).
+fn classification_json(session: &qsmxt_engine::dicom::DicomSession) -> serde_json::Value {
+    serde_json::to_value(dicom::classification::classify(session)).unwrap_or_default()
 }
 
 /// The scan's warnings, notes and skipped series.

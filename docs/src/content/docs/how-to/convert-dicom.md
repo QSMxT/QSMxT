@@ -38,9 +38,34 @@ dataset, which is what QSMxT runs on. This is the same for every scanner.
    qsmxt validate study/bids
    ```
 
-In the TUI, choose **Input mode → DICOM -> BIDS**, fill in the DICOM directory and the output
-directory, check the series list (you can relabel a series there), and press
-**Convert to BIDS**.
+## Check and change it in the TUI
+
+To check the classification and change it before converting:
+
+```sh
+qsmxt dicom-convert --tui /path/to/dicoms
+qsmxt dicom-convert --tui /path/to/dicoms study/bids
+```
+
+The TUI opens on three tabs:
+
+- **Source**: the folder, and what QSMxT found there (patients, studies, series).
+- **Series**: one row per series, as `--dry-run --json` classifies it: its role (Magnitude,
+  Phase, Real, Imaginary, T1w, …), echoes, echo times, field strength and BIDS name, with any
+  warning under it. `Enter` changes a series' role; `d` leaves it out of the conversion (or
+  brings it back).
+- **Subjects & output**: the subject label each patient's scans get (as `--subject`; `n`
+  numbers them 01, 02, …), the output directory (if not given: `bids_output` next to the DICOM
+  folder) and *Keep DICOM UIDs*.
+
+**F5 is Convert and exit.** The conversion's progress is on Subjects & output. Once it is done,
+choose **Open in the QSMxT TUI** to go on with the new dataset, or **Quit**. `q` quits without
+converting. The command exits with status 0 once converted, 3 when you quit without converting,
+and 1 on an error. `--subject`, `--subject-map` and `--keep-dicom-uids` work with `--tui` too, as
+starting values.
+
+In the full TUI (`qsmxt tui`), choose **Input mode → DICOM -> BIDS** instead: the same series
+list and subjects, under the DICOM directory and output fields, and **Convert to BIDS**.
 
 ## Check it worked
 

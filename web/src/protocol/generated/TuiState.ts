@@ -6,4 +6,13 @@ export type TuiState = {
 /**
  * The [`PageMessage`] keys this TUI takes.
  */
-capabilities?: Array<string> | null, tab: string, input_mode: string, bids_dir: string, output_dir: string, config_file: string, pipeline_open?: OpenPipeline | null, draft?: Draft | null, };
+capabilities?: Array<string> | null, 
+/**
+ * Which TUI this is (`Task::id`): `run` (`qsmxt tui`), `design`, `convert-dicom` or
+ * `convert-nifti`. Additive: absent from an older TUI, which is `run`.
+ */
+task?: string | null, 
+/**
+ * The task's tabs, in order, as `tab` names them. Additive: absent means every tab.
+ */
+tabs?: Array<string> | null, tab: string, input_mode: string, bids_dir: string, output_dir: string, config_file: string, pipeline_open?: OpenPipeline | null, draft?: Draft | null, };

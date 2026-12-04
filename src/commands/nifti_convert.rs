@@ -12,6 +12,15 @@ use qsmxt_io::nifti::propose::propose;
 const MISSING: [&str; 3] = ["echo", "echo_time", "field_strength"];
 
 pub fn execute(args: NiftiConvertArgs) -> qsmxt_io::Result<()> {
+    if args.tui {
+        // One path: the input, written next to it; more: the inputs, then the BIDS directory.
+        let (inputs, output) = match args.paths.as_slice() {
+            [one] => (vec![one.clone()], None),
+            [inputs @ .., out] => (inputs.to_vec(), Some(out.clone())),
+            [] => unreachable!("clap requires one path"),
+        };
+        return super::tui::convert_task(qsmxt_tui::TaskSpec::ConvertNifti { inputs, output });
+    }
     let (bids_dir, inputs) = args.paths.split_last().expect("clap requires one path");
     let (mut mapping, ambiguous) = match (&args.mapping, inputs.is_empty()) {
         (Some(_), false) => return Err(QsmxtError::Config("Give either the input images or --mapping, not both.".into())),
@@ -147,7 +156,7 @@ mod tests {
     use std::path::PathBuf;
 
     fn args(paths: &[PathBuf]) -> NiftiConvertArgs {
-        NiftiConvertArgs { paths: paths.to_vec(), dry_run: false, json: false, mapping: None, echo_times: vec![], field_strength: None, b0_direction: None }
+        NiftiConvertArgs { paths: paths.to_vec(), tui: false, dry_run: false, json: false, mapping: None, echo_times: vec![], field_strength: None, b0_direction: None }
     }
 
     fn loose(dir: &Path) -> PathBuf {

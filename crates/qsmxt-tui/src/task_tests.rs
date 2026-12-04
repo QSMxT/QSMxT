@@ -33,7 +33,7 @@ fn change_something(app: &mut App) {
 fn the_run_task_has_every_tab_and_runs() {
     let app = App::new_for_trial();
     assert_eq!(app.task, Task::RUN);
-    assert_eq!(app.task.names(), crate::app::TAB_NAMES.to_vec());
+    assert_eq!(app.task.names(), crate::app::TAB_NAMES[..6].to_vec());
     assert_eq!(app.task.finish.label(), "Run");
 }
 

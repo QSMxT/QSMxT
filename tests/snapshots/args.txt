@@ -999,7 +999,8 @@
 
 ## qsmxt dicom-convert
 <dicom_dir> value=DICOM_DIR num_args=1 action=Set required
-<output_dir> value=OUTPUT_DIR num_args=1 action=Set required
+<output_dir> value=OUTPUT_DIR num_args=1 action=Set
+--tui value=TUI num_args=0 action=SetTrue default=false
 --dry-run value=DRY_RUN num_args=0 action=SetTrue default=false
 --json value=JSON num_args=0 action=SetTrue default=false
 --keep-dicom-uids value=KEEP_DICOM_UIDS num_args=0 action=SetTrue default=false
@@ -1009,6 +1010,7 @@
 
 ## qsmxt nifti-convert
 <paths> value=INPUTS... BIDS_DIR num_args=1.. action=Append required
+--tui value=TUI num_args=0 action=SetTrue default=false
 --dry-run value=DRY_RUN num_args=0 action=SetTrue default=false
 --json value=JSON num_args=0 action=SetTrue default=false
 --mapping value=MAPPING num_args=1 action=Set

@@ -48,6 +48,19 @@ those columns works too. Nothing is written while anything is missing or contrad
 duplicate name, echo times that don't rise with the echo number). Then run
 `qsmxt validate study/bids`.
 
+To check and change the guesses on a table instead, open them in the TUI:
+
+```
+qsmxt nifti-convert --tui study/nifti
+qsmxt nifti-convert --tui study/nifti study/bids
+```
+
+Its Source tab says what QSMxT found, Images is the table of every image (role, subject,
+session, run, echo) with the echo times, field strength and B0 direction, and Subjects & output
+has the subject labels and the output directory (if not given: `bids_output` next to the
+images). F5 writes the dataset once nothing is missing, then offers to open it in the QSMxT TUI;
+`q` quits without writing (exit status 3).
+
 The result is laid out as:
 
 ```

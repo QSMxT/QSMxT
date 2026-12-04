@@ -59,7 +59,8 @@ pub fn execute(command: PipelinesCommand) -> qsmxt_io::Result<()> {
 }
 
 /// `qsmxt pipelines new|edit --tui`: the TUI's Design task. Saved: say where (status 0).
-/// Discarded: say so, and leave with status 1.
+/// Discarded: say so, and leave with status 3 ([`qsmxt_tui::EXIT_DISCARDED`]), so a script or the
+/// page can tell it from an error (1).
 fn design(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
     match qsmxt_tui::run_task(std::sync::Arc::new(super::update::TuiInstaller), spec)? {
         qsmxt_tui::Outcome::PipelineSaved { name, path } => {
@@ -68,7 +69,7 @@ fn design(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
         }
         _ => {
             println!("Discarded: nothing was saved");
-            std::process::exit(1);
+            std::process::exit(qsmxt_tui::EXIT_DISCARDED);
         }
     }
 }

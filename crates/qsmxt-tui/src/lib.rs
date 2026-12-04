@@ -7,6 +7,7 @@ mod app;
 mod browser;
 mod clipboard;
 mod command;
+mod convert_task;
 mod custom_pipelines;
 mod form_from_config;
 mod look;
@@ -90,11 +91,15 @@ pub enum Outcome {
     PipelineSaved { name: String, path: std::path::PathBuf },
     /// A Design task's Discard: nothing was written.
     PipelineDiscarded,
+    /// A Convert task's Convert and exit: the dataset, and whether to open it in `qsmxt tui` next.
+    Converted { bids_dir: std::path::PathBuf, open_tui: bool },
+    /// A Convert task quit without converting; `failed`: why the last try failed, if one was made.
+    ConvertQuit { failed: Option<String> },
 }
 
 pub use command::{RunOptions, SlurmOptions, SweepOptions};
 pub use app::Installer;
-pub use task::TaskSpec;
+pub use task::{TaskSpec, EXIT_DISCARDED};
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
 /// installs releases with `installer`.
@@ -152,6 +157,13 @@ pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsm
         return Ok(match d.done.clone() {
             Some(task::Done::Saved { name, path }) => Outcome::PipelineSaved { name, path },
             _ => Outcome::PipelineDiscarded,
+        });
+    }
+    if let Some(c) = &app.convert {
+        return Ok(match c.ended.clone() {
+            Some(convert_task::Ended::Converted { bids_dir, open_tui }) => Outcome::Converted { bids_dir, open_tui },
+            Some(convert_task::Ended::Quit { failed }) => Outcome::ConvertQuit { failed },
+            None => Outcome::ConvertQuit { failed: c.failed.clone() },
         });
     }
     if left == Left::Quit {
@@ -288,7 +300,11 @@ fn poll_background(app: &mut App) {
         app.form_scroll_offset = 0;
         app.filter_state.scanned_bids_dir = None;
     }
-    if let Some(bids_dir) = app.dicom_state.poll_convert() {
+    let converted = app.dicom_state.poll_convert();
+    // A Convert task's own: the `--subject` labels once scanned, and its end once converted.
+    if app.convert.is_some() {
+        app.poll_convert_task(converted);
+    } else if let Some(bids_dir) = converted {
         if app.dicom_state.convert_status == app::ConvertStatus::Done {
             app.form.bids_dir = bids_dir.to_string_lossy().to_string();
             app.input_mode = app::InputMode::Bids;

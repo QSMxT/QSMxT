@@ -5,6 +5,7 @@
 //! classification and naming are qsmxt-engine's ([`qsmxt_engine::dicom`]), so every front end
 //! decides the same way; [`convert`] runs dcm2niix and moves its outputs into BIDS.
 
+pub mod classification;
 pub mod convert;
 pub mod export;
 #[cfg(any(test, feature = "testutils"))]

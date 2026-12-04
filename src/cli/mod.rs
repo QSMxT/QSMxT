@@ -283,8 +283,15 @@ pub struct DicomConvertArgs {
     /// Input DICOM directory (searched recursively)
     pub dicom_dir: PathBuf,
 
-    /// Output BIDS directory
-    pub output_dir: PathBuf,
+    /// Output BIDS directory. Optional with --tui (then bids_output next to the DICOM directory)
+    #[arg(required_unless_present = "tui")]
+    pub output_dir: Option<PathBuf>,
+
+    /// Check and change the classification in the TUI first: its Source, Series and Subjects &
+    /// output tabs. Convert and exit (F5) converts, then offers to open the dataset in the QSMxT
+    /// TUI; q quits without converting. Exits with status 0 once converted, 3 when quit
+    #[arg(long, conflicts_with_all = ["dry_run", "json"])]
+    pub tui: bool,
 
     /// Print the auto-detected series classification and exit without converting
     #[arg(long)]
@@ -323,9 +330,16 @@ pub struct DicomConvertArgs {
 #[derive(Parser, Debug)]
 pub struct NiftiConvertArgs {
     /// NIfTI images or folders of them (searched recursively), then the BIDS directory to write.
-    /// With --mapping, only the BIDS directory
+    /// With --mapping, only the BIDS directory. With --tui and a single path, that path is the
+    /// input and the BIDS directory is bids_output next to it
     #[arg(required = true, num_args = 1.., value_name = "INPUTS... BIDS_DIR")]
     pub paths: Vec<PathBuf>,
+
+    /// Check and change the mapping in the TUI first: its Source, Images and Subjects & output
+    /// tabs. Convert and exit (F5) writes the dataset, then offers to open it in the QSMxT TUI;
+    /// q quits without converting. Exits with status 0 once converted, 3 when quit
+    #[arg(long, conflicts_with_all = ["dry_run", "json", "mapping", "echo_times", "field_strength", "b0_direction"])]
+    pub tui: bool,
 
     /// Print where each image would go, and what is missing, without writing anything
     #[arg(long)]

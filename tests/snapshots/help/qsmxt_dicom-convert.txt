@@ -1,15 +1,18 @@
 Convert a DICOM directory to BIDS using automatic series classification
 
-Usage: qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
+Usage: qsmxt dicom-convert [OPTIONS] <DICOM_DIR> [OUTPUT_DIR]
 
 Arguments:
   <DICOM_DIR>
           Input DICOM directory (searched recursively)
 
-  <OUTPUT_DIR>
-          Output BIDS directory
+  [OUTPUT_DIR]
+          Output BIDS directory. Optional with --tui (then bids_output next to the DICOM directory)
 
 Options:
+      --tui
+          Check and change the classification in the TUI first: its Source, Series and Subjects & output tabs. Convert and exit (F5) converts, then offers to open the dataset in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit
+
       --dry-run
           Print the auto-detected series classification and exit without converting
 

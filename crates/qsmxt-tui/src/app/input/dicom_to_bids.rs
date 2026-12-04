@@ -350,7 +350,7 @@ impl App {
 
     /// Typing a patient's subject label: Enter gives it (refused, with why, when it cannot be
     /// used), Esc leaves it as it was.
-    fn handle_label_editing(&mut self, key: KeyEvent) {
+    pub(crate) fn handle_label_editing(&mut self, key: KeyEvent) {
         let ds = &mut self.dicom_state;
         match key.code {
             KeyCode::Esc => ds.label_editing = false,
@@ -368,7 +368,7 @@ impl App {
     }
 
     /// The focused unique series' type: a pop-up listing every type, the current one highlighted.
-    fn open_series_type_modal(&mut self) {
+    pub(crate) fn open_series_type_modal(&mut self) {
         let DicomFocus::Series(i) = self.dicom_state.focus else { return };
         let Some(session) = self.dicom_state.session.as_ref() else { return };
         let Some(g) = session.unique_series().into_iter().nth(i) else { return };
@@ -395,7 +395,7 @@ impl App {
     }
 
     /// Launch the DICOM → BIDS conversion in a background thread.
-    fn run_dicom_conversion(&mut self) {
+    pub(crate) fn run_dicom_conversion(&mut self) {
         if self.dicom_state.session.is_none() {
             self.error_message = Some("No DICOM session loaded".to_string());
             return;

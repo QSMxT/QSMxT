@@ -85,7 +85,7 @@ pub(super) fn draw_dicom_series_section(
 }
 
 /// Each patient and the subject label its scans get (Enter changes it), and what will be written.
-fn subject_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dicom::DicomSession, in_io: bool, lines: &mut Vec<Line<'_>>) -> Vec<usize> {
+pub(in crate::ui) fn subject_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dicom::DicomSession, in_io: bool, lines: &mut Vec<Line<'_>>) -> Vec<usize> {
     lines.push(Line::from(""));
     lines.push(Line::from(Span::styled("  -- Subjects --", Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD))));
     let mut at = Vec::new();
@@ -212,7 +212,7 @@ fn series_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dico
 
 /// dcm2niix's availability, the keep-UIDs toggle, the Convert button and the conversion log.
 /// Returns the lines of the toggle and the button.
-fn conversion_lines(ds: &crate::app::DicomConvertState, in_io: bool, lines: &mut Vec<Line<'_>>) -> (usize, usize) {
+pub(in crate::ui) fn conversion_lines(ds: &crate::app::DicomConvertState, in_io: bool, lines: &mut Vec<Line<'_>>) -> (usize, usize) {
     // dcm2niix availability indicator (uses the cached resolution)
     lines.push(Line::from(""));
     match ds.dcm2niix_path() {

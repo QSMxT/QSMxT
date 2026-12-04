@@ -2,29 +2,36 @@
 
 use super::*;
 
-pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rect) {
-    // Show error message if present
-    if let Some(ref err) = app.error_message {
-        let error_line = Line::from(vec![
+/// The error, or else the status, in place of the keys: whether there was one.
+fn draw_message(f: &mut Frame, app: &App, area: ratatui::layout::Rect) -> bool {
+    let line = if let Some(ref err) = app.error_message {
+        Line::from(vec![
             Span::styled(" Error: ", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
             Span::styled(err.as_str(), Style::default().fg(Color::Red)),
-        ]);
-        f.render_widget(Paragraph::new(error_line), area);
-        return;
-    }
-    if let Some(ref msg) = app.status_message {
-        let line = Line::from(Span::styled(format!(" ✓ {msg}"), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)));
-        f.render_widget(Paragraph::new(line), area);
+        ])
+    } else if let Some(ref msg) = app.status_message {
+        Line::from(Span::styled(format!(" ✓ {msg}"), Style::default().fg(Color::Green).add_modifier(Modifier::BOLD)))
+    } else {
+        return false;
+    };
+    f.render_widget(Paragraph::new(line), area);
+    true
+}
+
+pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rect) {
+    if draw_message(f, app, area) {
         return;
     }
 
     let tabs = format!("1-{}", app.task.tabs.len());
-    let typing = app.variants.editing.is_some() || app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
+    let typing = app.variants.editing.is_some() || app.convert_typing() || app.editing || app.pipeline_state.editing || app.pipeline_state.mask_value_editing
         || (app.active_tab == TAB_PIPELINE && app.pipelines.library.editor.is_some());
     let keys: Vec<(&str, &str)> = if typing {
         vec![("Esc", "Cancel"), ("Enter", "Confirm")]
     } else if app.tab_focus {
         vec![("\u{2190}\u{2192}", "Tabs"), ("\u{2193}/Enter", "Open tab"), ("F5", "Run"), ("?", "Tip"), ("n", "News"), ("q", "Quit")]
+    } else if app.convert.is_some() && super::convert::is_convert_tab(app.active_tab) {
+        convert_keys(app, &tabs)
     } else if app.active_tab == TAB_PIPELINE {
         pipeline_keys(app, &tabs)
     } else if app.active_tab == crate::app::TAB_VARIANTS {
@@ -126,6 +133,29 @@ pub(super) fn draw_help_bar(f: &mut Frame, app: &App, area: ratatui::layout::Rec
 /// The help bar's key hints: each key, then what it does. Hints that every screen has (the tip,
 /// moving up and down, resets) give way first on a narrow terminal, so the row's own keys stay.
 /// F5 and `q` are named for the task's finish action ([`crate::task::Finish`]).
+/// A Convert task's tabs ([`crate::convert_task`]): the Images tab has the Input tab's NIfTI keys.
+fn convert_keys<'a>(app: &App, tabs: &'a str) -> Vec<(&'a str, &'a str)> {
+    use crate::app::{TAB_IMAGES, TAB_SERIES, TAB_SOURCE};
+    use crate::convert_task::OutputRow;
+    if app.nifti_state.editing || app.dicom_state.label_editing {
+        return vec![("Esc", "Cancel"), ("Enter", "Confirm")];
+    }
+    let mut keys = vec![(tabs, "Tabs"), ("\u{2191}\u{2193}", "Navigate")];
+    match app.active_tab {
+        TAB_SOURCE => keys.extend([("Enter", "Change"), ("r", "Scan again")]),
+        TAB_SERIES => keys.extend([("Enter", "Choose role"), ("d", "Leave out / back")]),
+        TAB_IMAGES => keys.extend([("\u{2190}\u{2192}", "Column"), ("Enter", "Change"), ("Space", "Mark"), ("d", "Leave out")]),
+        _ => match app.output_row() {
+            Some(OutputRow::Subject(_)) => keys.extend([("Enter", "Label"), ("n", "Number all")]),
+            Some(OutputRow::KeepUids) => keys.push(("Space", "Toggle")),
+            Some(OutputRow::Output) => keys.push(("Enter", "Edit")),
+            _ => keys.push(("Enter", "Convert")),
+        },
+    }
+    keys.extend([("F5", "Run"), ("q", "Quit")]);
+    keys
+}
+
 fn draw_keys(f: &mut Frame, mut keys: Vec<(&str, &str)>, finish: crate::task::Finish, area: ratatui::layout::Rect) {
     for (k, what) in keys.iter_mut() {
         match *k {

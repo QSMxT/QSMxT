@@ -1,0 +1,100 @@
+  QSMxT   1 Source   2 Images   3 Subjects & output
+─────────━━━━━━━━━━─────────── NIfTI → BIDS: /tmp/qsmxt-snap/loose ─ QSMxT <version> · QSM.rs <version> ──
+╭ Source ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  NIfTI images:         /tmp/qsmxt-snap/loose                                                                         │
+│                                                                                                                      │
+│  -- Found --                                                                                                         │
+│  4 of 4 images used · 1 subject                                                                                      │
+│    sub-01: 4 images                                                                                                  │
+│                                                                                                                      │
+│  4 images → 1 subject, 1 scan · ? T · B0 from orientation → /tmp/qsmxt-snap/bids_output                              │
+│                                                                                                                      │
+│  ✗ 4 files have no echo time: there is no JSON sidecar with EchoTime, and none in the header or name. Give the echo t│
+│  ✗ The field strength (T) is not known: no sidecar has MagneticFieldStrength. Give it in tesla.                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Enter: change the NIfTI images, or folders of them, separated by ; · r: ask QSMxT again (your changes are dropped)  │
+│                                                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+┌ Converting ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│F5 converts to /tmp/qsmxt-snap/bids_output and exits; q quits without converting                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ 1-3:Tabs  ↑↓:Navigate  Enter:Change  r:Scan again  F5:Convert and exit  q:Quit

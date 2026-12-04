@@ -7,7 +7,7 @@ mod field_paths;
 mod fields;
 mod form;
 mod input;
-mod line_edit;
+pub(crate) mod line_edit;
 mod mask;
 mod modals;
 mod page;
@@ -186,6 +186,8 @@ pub struct App {
     pub task: super::task::Task,
     /// A Design task's pipeline ([`super::task::Design`]).
     pub design: Option<super::task::Design>,
+    /// A Convert task's state ([`crate::convert_task`]).
+    pub convert: Option<crate::convert_task::Conversion>,
 }
 
 impl App {
@@ -257,6 +259,7 @@ impl App {
             page_previews: false,
             task: Default::default(),
             design: None,
+            convert: None,
         }
     }
 

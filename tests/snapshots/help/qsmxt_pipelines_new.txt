@@ -1,4 +1,4 @@
-Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded
+Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 Usage: qsmxt pipelines new [OPTIONS] --tui
 

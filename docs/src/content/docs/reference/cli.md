@@ -540,8 +540,8 @@ List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
 | --- | --- |
 | [`list`](#qsmxt-pipelines-list) | List the built-in pipelines, the dataset's (with --bids) and your library's |
 | [`show`](#qsmxt-pipelines-show) | Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its methods text and pipeline graph, planned on a typical scan (or on a run with --run) |
-| [`new`](#qsmxt-pipelines-new) | Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded |
-| [`edit`](#qsmxt-pipelines-edit) | Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 1 when discarded |
+| [`new`](#qsmxt-pipelines-new) | Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 3 when discarded (1 is an error) |
+| [`edit`](#qsmxt-pipelines-edit) | Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error) |
 | [`save`](#qsmxt-pipelines-save) | Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out |
 | [`rename`](#qsmxt-pipelines-rename) | Rename a pipeline in your library |
 | [`copy`](#qsmxt-pipelines-copy) | Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name |
@@ -588,7 +588,7 @@ qsmxt pipelines show [OPTIONS] <NAME>
 
 ### `qsmxt pipelines new`
 
-Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded
+Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 ```sh
 qsmxt pipelines new [OPTIONS] --tui
@@ -602,7 +602,7 @@ qsmxt pipelines new [OPTIONS] --tui
 
 ### `qsmxt pipelines edit`
 
-Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 1 when discarded
+Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 ```sh
 qsmxt pipelines edit [OPTIONS] --tui <NAME>
@@ -893,13 +893,14 @@ qsmxt validate [OPTIONS] <BIDS_DIR>
 Convert a DICOM directory to BIDS using automatic series classification
 
 ```sh
-qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
+qsmxt dicom-convert [OPTIONS] <DICOM_DIR> [OUTPUT_DIR]
 ```
 
 | Argument | Description |
 | --- | --- |
 | `<DICOM_DIR>` | Input DICOM directory (searched recursively) Required. |
-| `<OUTPUT_DIR>` | Output BIDS directory. Required. |
+| `<OUTPUT_DIR>` | Output BIDS directory. Optional with --tui (then bids_output next to the DICOM directory) |
+| `--tui` | Check and change the classification in the TUI first: its Source, Series and Subjects & output tabs. Convert and exit (F5) converts, then offers to open the dataset in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit. |
 | `--dry-run` | Print the auto-detected series classification and exit without converting. |
 | `--json` | With --dry-run: print the classification as one JSON object (each series' type, echoes, echo times, field strength and BIDS name, and the scan's warnings), for scripts and front ends. |
 | `--keep-dicom-uids` | Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to the original study: don't share such a dataset outside your site. |
@@ -922,7 +923,8 @@ qsmxt nifti-convert [OPTIONS] <INPUTS... BIDS_DIR>...
 
 | Argument | Description |
 | --- | --- |
-| `<INPUTS... BIDS_DIR>` | NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory. Required. |
+| `<INPUTS... BIDS_DIR>` | NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory. With --tui and a single path, that path is the input and the BIDS directory is bids_output next to it. Required. |
+| `--tui` | Check and change the mapping in the TUI first: its Source, Images and Subjects & output tabs. Convert and exit (F5) writes the dataset, then offers to open it in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit. |
 | `--dry-run` | Print where each image would go, and what is missing, without writing anything. |
 | `--json` | With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities, target, echo time, and where each came from; the field strength and B0 direction; what is missing or ambiguous). Edited, it is what --mapping reads. |
 | `--mapping <MAPPING>` | Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir) |

@@ -578,7 +578,7 @@ fn arrows_walk_the_main_tabs_from_the_tab_bar() {
     for _ in 0..TAB_EXECUTION + 1 {
         app.handle_key(key(KeyCode::Left));
     }
-    assert_eq!(app.active_tab, TAB_NAMES.len() - 1, "← from the first tab wraps to the last");
+    assert_eq!(app.active_tab, crate::task::Task::RUN.tabs.len() - 1, "← from the first tab wraps to the last");
     // Digits still work and keep the bar focused.
     app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(app.active_tab, TAB_RECONSTRUCTION);

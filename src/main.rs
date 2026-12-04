@@ -32,7 +32,9 @@ fn main() {
 
     // Run, aggregate and TUI init their own loggers (to write to log files).
     // All other commands use a simple stderr logger.
-    let tui = matches!(&cli.command, Command::Pipelines { command } if command.opens_tui());
+    let tui = matches!(&cli.command, Command::Pipelines { command } if command.opens_tui())
+        || matches!(&cli.command, Command::DicomConvert(a) if a.tui)
+        || matches!(&cli.command, Command::NiftiConvert(a) if a.tui);
     if !tui && !matches!(cli.command, Command::Run(_) | Command::Aggregate(_) | Command::Tui { .. }) {
         env_logger::Builder::new()
             .filter_level(log::LevelFilter::Info)
@@ -44,7 +46,12 @@ fn main() {
     let result = dispatch(cli.command);
 
     if let Err(e) = result {
-        log::error!("{}", e);
+        // A TUI task has no logger (it would write over the screen): its error is printed.
+        if tui {
+            eprintln!("Error: {e}");
+        } else {
+            log::error!("{}", e);
+        }
         std::process::exit(1);
     }
 }

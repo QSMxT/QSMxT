@@ -17,7 +17,7 @@ const TABLE_X: usize = 6;
 
 /// Where each focusable thing of the section is: its line (from the section's first), and the
 /// column its text starts at when it is edited.
-pub(super) type NiftiLines = Vec<(NiftiFocus, usize, usize)>;
+pub(in crate::ui) type NiftiLines = Vec<(NiftiFocus, usize, usize)>;
 
 fn heading(text: String) -> Line<'static> {
     Line::from(Span::styled(text, Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD)))
@@ -37,7 +37,7 @@ fn label_style(focused: bool) -> Style {
 
 /// Draws the section into `lines`, and says where each focusable thing went (relative to the
 /// first line it adds).
-pub(super) fn draw_nifti_section(ns: &NiftiState, in_io: bool, lines: &mut Vec<Line<'_>>) -> NiftiLines {
+pub(in crate::ui) fn draw_nifti_section(ns: &NiftiState, in_io: bool, lines: &mut Vec<Line<'_>>) -> NiftiLines {
     let start = lines.len();
     let mut at = Vec::new();
     let focused = |f: NiftiFocus| !in_io && ns.focus == f;
@@ -225,7 +225,7 @@ fn b0_lines(ns: &NiftiState, focused: &impl Fn(NiftiFocus) -> bool, start: usize
 
 /// What stops the conversion (red), and the guesses to check (yellow), each said once with how
 /// many scans it is about.
-fn issue_lines(ns: &NiftiState, lines: &mut Vec<Line<'_>>) {
+pub(in crate::ui) fn issue_lines(ns: &NiftiState, lines: &mut Vec<Line<'_>>) {
     for text in batch::grouped_issues(&ns.issues) {
         lines.push(Line::from(Span::styled(format!("  ✗ {text}"), Style::default().fg(Color::Red))));
     }

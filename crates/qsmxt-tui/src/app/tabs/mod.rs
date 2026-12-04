@@ -87,6 +87,11 @@ impl App {
             return;
         }
 
+        // A Convert task's own tabs (crate::convert_task).
+        if self.convert.is_some() && matches!(self.active_tab, TAB_SOURCE | TAB_SERIES | TAB_IMAGES | TAB_SUBJECTS) {
+            self.handle_convert_key(key);
+            return;
+        }
         // Route tab 0 (Input) to its combined IO + filter handler
         if self.active_tab == TAB_INPUT {
             self.handle_input_tab_key(key);
@@ -173,6 +178,7 @@ impl App {
             || self.nifti_state.editing
             || self.dicom_state.label_editing
             || self.variants.editing.is_some()
+            || self.convert_typing()
     }
 
     /// Keys while the main tab bar has focus: ←/→ switch tabs (wrapping), ↓ or Enter go into

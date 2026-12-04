@@ -182,7 +182,18 @@ stays the TUI's internal form). The protocol crate types the wire:
   `load_pipeline`, `include`, `flags`, `set_mask`, `tab`, `section`, `run`, `new_pipeline`,
   `save_draft`, `discard_draft`, `convert`, `theme`, `page_runs`, `viewer`, `mask_stats`,
   `mask_error`, `previews`). Paths in it are `DataPath`s for a v1 page; the server resolves them.
-- `tui_state.capabilities` stays the list of `PageMessage` keys the TUI takes.
+- `tui_state.capabilities` stays the list of `PageMessage` keys the TUI takes. A TUI started
+  for a task takes fewer: a Design task (`qsmxt pipelines new|edit --tui`) none of `input_mode`,
+  `convert`, `include`, `run`, `page_runs`, `new_pipeline`, `save_draft`, `discard_draft`; a
+  Convert task (`qsmxt dicom-convert --tui`, `qsmxt nifti-convert --tui`) only `theme`, `tab`
+  and `previews`.
+- `tui_state.task` (additive): which TUI it is, `run` (`qsmxt tui`), `design`,
+  `convert-dicom` or `convert-nifti`; `tui_state.tabs` (additive): its tabs in order, as `tab`
+  names them (`source`, `series`, `images`, `subjects & output` for the Convert tasks). Absent
+  from an older TUI: `run`, every tab. A `tab` the task lacks is refused.
+- `run` is F5, the task's finish (Run, Save and exit, Convert and exit).
+- A task's process exits with status 0 once it has done its job (saved, converted), 3 when it
+  was left without (discarded, quit), and 1 on an error.
 - A Rust test checks that every `PageMessage` the type can express is parsed by the TUI without
   unknown keys, and that every event the TUI sends parses as a `TuiEvent`.
 

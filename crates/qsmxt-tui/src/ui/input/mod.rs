@@ -3,9 +3,9 @@
 use super::*;
 
 mod bids;
-mod dicom_to_bids;
+pub(super) mod dicom_to_bids;
 mod example;
-mod nifti_to_bids;
+pub(super) mod nifti_to_bids;
 mod orientation;
 
 use bids::*;

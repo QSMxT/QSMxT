@@ -4,9 +4,12 @@ Usage: qsmxt nifti-convert [OPTIONS] <INPUTS... BIDS_DIR>...
 
 Arguments:
   <INPUTS... BIDS_DIR>...
-          NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory
+          NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory. With --tui and a single path, that path is the input and the BIDS directory is bids_output next to it
 
 Options:
+      --tui
+          Check and change the mapping in the TUI first: its Source, Images and Subjects & output tabs. Convert and exit (F5) writes the dataset, then offers to open it in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit
+
       --dry-run
           Print where each image would go, and what is missing, without writing anything
 

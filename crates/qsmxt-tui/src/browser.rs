@@ -24,10 +24,14 @@
 //! - `"set_mask": "<section>"`, a list of sections, or `{"sections": [...], "combine": "or" |
 //!   "and", "refine": [...]}`: the mask recipe, in `--mask`, `--mask-combine` and `--mask-refine`'s
 //!   grammar (`phase-quality,threshold:otsu,erode:1`).
-//! - `"tab": "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods"`.
+//! - `"tab": "input" | "pipeline" | "reconstruction" | "variants" | "execution" | "methods"`, or a
+//!   Convert task's `"source" | "series" | "images" | "subjects & output"`: one of the task's
+//!   tabs (`tui_state.tabs`); another is an error.
 //! - `"section": "masking"`: a Reconstruction section (its name in the sidebar), opened with focus
 //!   on its settings.
-//! - `"run": true`: start the run, as the TUI's own Run (F5) would, refused for the same reasons.
+//! - `"run": true`: F5, the task's finish: start the run, as the TUI's own Run would, refused for
+//!   the same reasons (`qsmxt tui`); Save and exit (a Design task); Convert and exit (a Convert
+//!   task). Only `qsmxt tui` lists it in `capabilities`.
 //! - `"new_pipeline": true`: the Pipeline tab's New pipeline… (its starting points, then a name).
 //! - `"save_draft": "<name>"`: the untitled draft saved to the library under that name.
 //! - `"discard_draft": true`: the untitled draft discarded (the page asks first).
@@ -63,8 +67,12 @@
 //!   form has open: `{"kind": "builtin", "id"}`, `{"kind": "draft"}` or `{"kind": "saved", "slug",
 //!   "name", "place"}`); `draft` (the untitled draft, `{"from", "from_name"}`, or null); and
 //!   `capabilities`: the
-//!   messages this TUI takes ([`CAPABILITIES`]), so a page sends a newer one only to a TUI that
-//!   knows it.
+//!   messages this TUI takes ([`CAPABILITIES`], less what its task cannot do: [`state::capabilities`]),
+//!   so a page sends a newer one only to a TUI that knows it; `task`, which TUI this is
+//!   ([`crate::task::Task::id`]: `"run"` for `qsmxt tui`, `"design"` for `qsmxt pipelines
+//!   new|edit --tui`, `"convert-dicom"` and `"convert-nifti"` for `qsmxt dicom-convert --tui` and
+//!   `qsmxt nifti-convert --tui`); and `tabs`, its tabs in order (names as `tab` takes them).
+//!   Both are additive: a TUI without them is `"run"` with every tab.
 //! - `tui_run_started`, when the TUI hands over to the run: `bids_dir`, `output_dir`, `command`.
 //! - `tui_cursor`, once the page has sent its look, when the pointer over the TUI should change:
 //!   `cursor` is `pointer` (a click acts there), `text` (a field to type in) or `default`.
@@ -190,7 +198,7 @@ pub(crate) struct Message {
 const INPUT_MODES: [(&str, InputMode); 4] =
     [("bids", InputMode::Bids), ("nifti", InputMode::NIfTI), ("dicom", InputMode::DicomToBids), ("example", InputMode::Example)];
 
-fn mode_name(mode: InputMode) -> &'static str {
+pub(crate) fn mode_name(mode: InputMode) -> &'static str {
     INPUT_MODES.iter().find(|(_, m)| *m == mode).map_or("bids", |(n, _)| n)
 }
 
@@ -455,6 +463,9 @@ impl App {
                 Ok(patterns.map_or_else(|| "every run".to_string(), |p| format!("{} run(s)", p.len())))
             }
             Change::Tab(i) => {
+                if !self.task.has(i) {
+                    return Err(format!("this TUI ({}) has no {} tab", self.task.id, TAB_NAMES[i]));
+                }
                 self.active_tab = i;
                 self.tab_focus = false;
                 self.reset_view();
@@ -493,8 +504,9 @@ impl App {
                 self.answer_custom(0);
                 Ok("untitled pipeline discarded".into())
             }
+            // F5: the task's finish (Run, Save and exit, Convert and exit).
             Change::Run => {
-                self.try_run();
+                self.finish();
                 match self.error_message.take() {
                     Some(e) => Err(e),
                     None => Ok("run".into()),
@@ -607,63 +619,8 @@ fn flags_given(words: &[String]) -> Result<Vec<qsmxt_engine::schema::cli_apply::
     Ok(given)
 }
 
-/// The page's messages this TUI takes, said in `tui_state`.
-pub(crate) const CAPABILITIES: [&str; 21] = [
-    "set", "input_mode", "load_config", "save_config", "flags", "set_mask", "tab", "section", "run", "theme", "viewer", "mask_stats",
-    "mask_error", "page_runs", "previews", "convert", "load_pipeline", "new_pipeline", "save_draft", "discard_draft", "include",
-];
-
-/// The saved pipelines, as `tui_pipelines` gives them: the library's, then the BIDS directory's.
-pub(crate) fn pipelines(app: &App) -> Value {
-    use qsmxt_io::library::{self, Place};
-    let bids = Some(app.form.bids_dir.trim()).filter(|b| !b.is_empty()).map(std::path::PathBuf::from);
-    let dir = library::library_dir().ok();
-    let mut saved = dir.as_deref().map(|d| library::list(d, Place::Library)).unwrap_or_default();
-    if let Some(b) = &bids {
-        saved.extend(library::list(&library::dataset_dir(b), Place::Dataset));
-    }
-    let list: Vec<Value> = saved.iter().map(|s| json!({
-        "slug": s.slug, "name": s.name(), "description": s.header.description, "modified": s.header.modified,
-        "place": if s.place == Place::Dataset { "dataset" } else { "library" },
-    })).collect();
-    json!({ "event": "tui_pipelines", "library": dir, "pipelines": list })
-}
-
-/// The pipeline the form has open, for `tui_state`: `builtin:<id>`, `draft`, `saved:<slug>`
-/// (`place` saying whose), or null.
-fn open_pipeline(app: &App) -> Value {
-    use crate::custom_pipelines::Opened;
-    let lib = &app.pipelines.library;
-    match &lib.open {
-        Some(Opened::BuiltIn(id)) => json!({ "kind": "builtin", "id": id }),
-        Some(Opened::Draft) => json!({ "kind": "draft" }),
-        Some(Opened::Saved(path)) => match lib.saved.iter().find(|s| s.path == *path) {
-            Some(s) => json!({ "kind": "saved", "slug": s.slug, "name": s.name(),
-                "place": if s.place == qsmxt_io::library::Place::Dataset { "dataset" } else { "library" } }),
-            None => Value::Null,
-        },
-        None => Value::Null,
-    }
-}
-
-/// What the page is told the TUI has chosen (`tui_state`).
-pub(crate) fn state(app: &App) -> Value {
-    let draft = app.pipelines.library.draft.as_ref().map(|d| json!({
-        "from": d.from,
-        "from_name": qsmxt_engine::pipelines::pipeline(d.from).map_or(d.from, |p| p.name),
-    }));
-    json!({
-        "pipeline_open": open_pipeline(app),
-        "draft": draft,
-        "event": "tui_state",
-        "capabilities": CAPABILITIES,
-        "tab": TAB_NAMES[app.active_tab].to_lowercase(),
-        "input_mode": mode_name(app.input_mode),
-        "bids_dir": app.form.bids_dir,
-        "output_dir": app.form.output_dir,
-        "config_file": app.form.config_file,
-    })
-}
+mod state;
+pub(crate) use state::{pipelines, state, CAPABILITIES};
 
 /// What a `tui_mask` is made from besides the configuration: focus, live, request, BIDS dir,
 /// config file, and the run selection.
@@ -751,7 +708,7 @@ impl PageLink {
             }
         }
         // The NIfTI image in focus, for the page's viewer.
-        if app.page_previews && app.input_mode == InputMode::NIfTI && app.active_tab == 0 {
+        if app.page_previews && app.input_mode == InputMode::NIfTI && matches!(app.active_tab, 0 | crate::app::TAB_IMAGES) {
             if let Some((magnitude, phase, label)) = app.nifti_state.preview() {
                 let preview = json!({ "event": "tui_preview", "magnitude": magnitude, "phase": phase, "label": label });
                 if self.sent_preview.as_ref() != Some(&preview) {

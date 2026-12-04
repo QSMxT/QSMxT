@@ -61,7 +61,8 @@ pipeline on that dataset's runs, and `edit` and `--from` look in its pipelines f
 library's, the dataset's copy, or the file you named. The box above the keys says where. Nothing
 is written before then. `q` discards your changes, asking first if you made any.
 
-The command exits with status 0 once the pipeline is saved, and 1 when it was discarded.
+The command exits with status 0 once the pipeline is saved, and 3 when it was discarded (1 is an
+error, such as a pipeline that cannot be opened).
 
 ## What a saved pipeline holds
 

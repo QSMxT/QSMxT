@@ -1,0 +1,100 @@
+  QSMxT   1 Source   2 Images   3 Subjects & output
+───────────────────────────────━━━━━━━━━━━━━━━━━━━━━───────────────────────────── NIfTI → BIDS: /tmp/qsmxt-snap/loose ──
+╭ Subjects & output ───────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  -- Subjects --                                                                                                      │
+│  4 images              sub-01                                                                                        │
+│                                                                                                                      │
+│  Output BIDS dir:      /tmp/qsmxt-snap/bids_output (default)                                                         │
+│                                                                                                                      │
+│  4 images → 1 subject, 1 scan · 3 T · B0 from orientation → /tmp/qsmxt-snap/bids_output                              │
+│  [ Done! ]                                                                                                           │
+│  Done: 4 images written to /tmp/qsmxt-snap/bids_output                                                               │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                           ┌ Converted ───────────────────────────────────────────────────┐                           │
+│                           │                                                              │                           │
+│                           │  The BIDS dataset is in /tmp/qsmxt-snap/bids_output.         │                           │
+│                           │                                                              │                           │
+│                           │                Open in the QSMxT TUI     Quit                │                           │
+│                           │                                                              │                           │
+│                           │                   ←→ choose   Enter select                   │                           │
+│                           └──────────────────────────────────────────────────────────────┘                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Enter: this subject's label (letters and digits) · n: number them 01, 02, … · f: from folders · x: from file names  │
+│  · s: take off the start they share                                                                                  │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+┌ Converting ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│F5 converts to /tmp/qsmxt-snap/bids_output and exits; q quits without converting                                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
+ 1-3:Tabs  ↑↓:Navigate  Enter:Label  n:Number all  F5:Convert and exit  q:Quit

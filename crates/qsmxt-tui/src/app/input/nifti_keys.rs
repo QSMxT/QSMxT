@@ -14,7 +14,7 @@ use qsmxt_io::nifti::mapping::Role;
 const FIELD_PRESETS: [&str; 3] = ["1.5", "3", "7"];
 
 impl App {
-    pub(super) fn handle_nifti_tab_key(&mut self, key: KeyEvent) {
+    pub(crate) fn handle_nifti_tab_key(&mut self, key: KeyEvent) {
         if self.nifti_state.editing {
             self.handle_nifti_editing(key);
             return;
@@ -46,7 +46,7 @@ impl App {
     }
 
     /// The keys that change many images at once, and moving around.
-    fn nifti_batch_key(&mut self, code: KeyCode) -> Result<(), String> {
+    pub(crate) fn nifti_batch_key(&mut self, code: KeyCode) -> Result<(), String> {
         let ns = &mut self.nifti_state;
         let in_table = matches!(ns.focus, NiftiFocus::File(_) | NiftiFocus::Subject(_) | NiftiFocus::Filter);
         match code {
@@ -214,7 +214,7 @@ impl App {
     }
 
     /// Write the dataset (fast: file copies, and 4D images split), then switch to it in BIDS mode.
-    pub(super) fn run_nifti_conversion(&mut self) {
+    pub(crate) fn run_nifti_conversion(&mut self) {
         self.nifti_state.refresh();
         let Some(m) = self.nifti_state.mapping.clone() else {
             self.error_message = Some("Give the NIfTI images (files or folders) first".to_string());

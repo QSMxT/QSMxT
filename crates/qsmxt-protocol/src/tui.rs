@@ -31,6 +31,13 @@ pub struct TuiState {
     /// The [`PageMessage`] keys this TUI takes.
     #[serde(default)]
     pub capabilities: Option<Vec<String>>,
+    /// Which TUI this is (`Task::id`): `run` (`qsmxt tui`), `design`, `convert-dicom` or
+    /// `convert-nifti`. Additive: absent from an older TUI, which is `run`.
+    #[serde(default)]
+    pub task: Option<String>,
+    /// The task's tabs, in order, as `tab` names them. Additive: absent means every tab.
+    #[serde(default)]
+    pub tabs: Option<Vec<String>>,
     pub tab: String,
     pub input_mode: String,
     pub bids_dir: String,

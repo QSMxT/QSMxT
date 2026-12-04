@@ -1,6 +1,7 @@
 //! Drawing: a frame of the [`App`], by part: the tabs (Input, the row-based tabs, Methods), the
 //! footer, and the pop-ups.
 
+mod convert;
 mod help_bar;
 mod input;
 mod mask_viewer;
@@ -60,9 +61,11 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
     app.sidebar_layout.set(f.area().width >= super::tabs::SIDEBAR_MIN_WIDTH);
     // Compute command preview height dynamically
     // A Design task says where Save and exit writes, in place of the command it does not run.
-    let (title, cmd) = match app.design {
-        Some(_) => ("Saving", app.design_footer()),
-        None => ("Command preview", command::build_command_string(app)),
+    // A Convert task says where it writes.
+    let (title, cmd) = match (&app.design, &app.convert) {
+        (Some(_), _) => ("Saving", app.design_footer()),
+        (_, Some(_)) => ("Converting", app.convert_footer()),
+        _ => ("Command preview", command::build_command_string(app)),
     };
     let available_width = f.area().width.saturating_sub(4) as usize; // borders + padding
     let cmd_lines = cmd.len()
@@ -107,6 +110,10 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 }
 
 fn draw_form(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    if app.convert.is_some() && convert::is_convert_tab(app.active_tab) {
+        convert::draw(f, app, area);
+        return;
+    }
     if app.active_tab == TAB_INPUT {
         draw_input_tab(f, app, area);
         return;

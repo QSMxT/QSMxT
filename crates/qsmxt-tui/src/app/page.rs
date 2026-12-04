@@ -27,6 +27,15 @@ pub const TAB_RECONSTRUCTION: usize = 2;
 pub const TAB_VARIANTS: usize = 3;
 pub const TAB_EXECUTION: usize = 4;
 pub const TAB_METHODS: usize = 5;
+// The Convert tasks' tabs ([`crate::convert_task`]); `qsmxt tui` has none of them.
+/// What a conversion starts from: the folder or images, and what QSMxT found there.
+pub const TAB_SOURCE: usize = 6;
+/// A DICOM conversion's series, as `dicom-convert --dry-run --json` classifies them.
+pub const TAB_SERIES: usize = 7;
+/// A NIfTI conversion's images, as `nifti-convert --dry-run --json` maps them.
+pub const TAB_IMAGES: usize = 8;
+/// A conversion's subjects, output directory, and the conversion itself.
+pub const TAB_SUBJECTS: usize = 9;
 
 /// A page of a tab: a section of the Reconstruction tab's sidebar, or a sub-tab, switched with
 /// `[` and `]`. A tab with a single page (Execution) shows neither. The Methods tab's two pages
@@ -125,13 +134,17 @@ impl Page {
     ];
 }
 
-pub const TAB_NAMES: [&str; 6] = [
+pub const TAB_NAMES: [&str; 10] = [
     "Input",
     "Pipeline",
     "Reconstruction",
     "Variants",
     "Execution",
     "Methods",
+    "Source",
+    "Series",
+    "Images",
+    "Subjects & output",
 ];
 
 impl App {
