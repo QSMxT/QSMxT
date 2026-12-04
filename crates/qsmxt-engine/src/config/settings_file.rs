@@ -12,8 +12,9 @@
 //!
 //! A setting left out reads back as QSMxT's default, as any absent setting does, so a file reads
 //! back as [`PipelineConfig::used_only`]: the config with every setting it does not use at its
-//! default. A run takes its config in that form (`qsmxt_io`'s `normalise_logged`), so the file it
-//! writes reads back as exactly the config it ran with.
+//! default. What a run's identity is made from reads the config in that form (the step keys,
+//! [`crate::cache::config_hash`], the command and whether it follows the defaults), so a job
+//! reading back the file a run wrote plans the same steps under the same keys.
 
 use std::collections::HashSet;
 

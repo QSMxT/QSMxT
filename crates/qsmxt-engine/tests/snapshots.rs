@@ -110,8 +110,8 @@ fn every_pipeline() {
 /// The settings file a run writes holds only the settings its pipeline uses, and a job reading it
 /// back (`qsmxt run --config`, as Slurm's jobs do) gets the config the run took: the same steps,
 /// the same cache keys, the same config hash and methods text. For the defaults, every pipeline,
-/// the maximal config and the released config files. (A released full file can hold another
-/// method's settings changed; the run leaves them out, so its keys are those of the run without them.)
+/// the maximal config and the released config files (which hold other methods' settings changed:
+/// unused, so left out of the file, the keys and the hash).
 #[test]
 fn a_settings_file_reads_back_as_the_run_that_wrote_it() {
     let mut configs: Vec<(String, PipelineConfig)> = vec![
@@ -135,7 +135,7 @@ fn a_settings_file_reads_back_as_the_run_that_wrote_it() {
     (swi.pipeline.do_qsm, swi.pipeline.do_swi) = (false, true);
     configs.extend([("tgv".into(), tgv), ("rts-laplacian".into(), fast), ("swi".into(), swi)]);
     for (name, given) in configs {
-        // As the run takes it: required outputs on, unused settings at their defaults.
+        // The run takes it with the required outputs on; its file holds what that uses.
         let ran = given.normalised().0.used_only();
         let text = ran.to_settings_file("test").unwrap();
         assert!(text.starts_with("# QSMxT settings, written by QSMxT test."), "{name}");
@@ -143,11 +143,7 @@ fn a_settings_file_reads_back_as_the_run_that_wrote_it() {
         assert!(m.warnings.is_empty() && m.notes.is_empty(), "{name}: {m:?}");
         assert_eq!(read, ran, "{name}: the file reads back as the config the run took");
         assert_eq!(read.normalised().0.used_only(), read, "{name}: a run of the file takes it as it is");
-        assert_eq!(render(&read), render(&ran), "{name}: same steps, keys, hash and methods as the run");
-        if !name.starts_with('v') {
-            // Nothing unused was set, so the run is the one the config always gave.
-            assert_eq!(render(&ran), render(&given.normalised().0), "{name}: the run as before");
-        }
+        assert_eq!(render(&read), render(&given.normalised().0), "{name}: same steps, keys, hash and methods as the run");
     }
 }
 
@@ -164,9 +160,7 @@ fn a_settings_file_leaves_out_what_the_pipeline_does_not_use() {
     let d = PipelineConfig::default();
     assert_eq!(c.to_settings_file("x").unwrap(), d.to_settings_file("x").unwrap());
     assert_eq!(c.used_only(), d);
-    // The run takes it so ([`PipelineConfig::used_only`] in `normalise_logged`): the same steps
-    // and keys as the defaults'.
-    assert_eq!(render(&c.normalised().0.used_only()), render(&d));
+    assert_eq!(render(&c), render(&d), "the same command, steps, keys and methods as the defaults'");
     let text = d.to_settings_file("x").unwrap();
     for absent in ["[inversion.medi]", "[inversion.rts]", "[bg_removal.pdf]", "[bet]", "[n4]", "[separation]", "[registration]"] {
         assert!(!text.contains(absent), "{absent} in\n{text}");
