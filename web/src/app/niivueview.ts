@@ -128,6 +128,9 @@ export class NiivueView implements NiivueSource {
   /** On screen now: never parked. */
   onScreen(): boolean {
     if (!this.element.isConnected || this.element.offsetParent === null) return false;
+    // A tab behind another (the dock keeps it in place, hidden): not on screen.
+    const e = this.element as HTMLElement & { checkVisibility?(o?: Record<string, boolean>): boolean };
+    if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true, opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true })) return false;
     if (this.observer) return this.visible;
     const r = this.element.getBoundingClientRect();
     return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth && r.width > 0;
