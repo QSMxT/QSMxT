@@ -337,7 +337,7 @@ const storage = createStorage(page);
 const title = createTitle(page);
 
 // For automated tests: the file system and the shell.
-Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => views.lastResults?.deref(), store: storage.store, vfs, shell, terminal, openFile: files.openFile, dock, openPanel, designMask: mask.designMask, maskPreview: () => mask.preview, VfsError, recogniser, guide, command: commands.command, quiet: checks.quiet, run: () => runs.lastRun && liveState(runs.lastRun.run), app, backend, jobs, tui: tui.tui, tuiState: () => tui.state, sendTui: tui.sendTui, showWelcome, explorer: files.explorer, buildBids: views.openBidsBuilder, bidsWizard: () => views.bidsWizard, linked: storage.linked, exportSettings: tui.exportSettings, importSettingsFile: tui.importSettingsFile, native: nativeLink } });
+Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: () => views.lastResults?.deref(), store: storage.store, vfs, shell, terminal, openFile: files.openFile, dock, openPanel, designMask: mask.designMask, maskPreview: () => mask.preview, VfsError, recogniser, guide, command: commands.command, quiet: checks.quiet, run: () => runs.lastRun && liveState(runs.lastRun.run), app, backend, jobs, tui: tui.tui, tuiState: () => tui.state, sendTui: tui.sendTui, showWelcome, explorer: files.explorer, buildBids: views.openBidsBuilder, bidsWizard: () => views.bidsWizard, linked: storage.linked, exportSettings: tui.exportSettings, importSettingsFile: tui.importSettingsFile, native: nativeLink, tasks } });
 
 // QSMbly's splash (splash.ts): the front door of the in-browser page only, never with `qsmxt web`
 // (no native back end answered api/hello, or ?backend=wasm). The header's logo brings it back.
