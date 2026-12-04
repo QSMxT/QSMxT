@@ -58,6 +58,11 @@ PDF, 7T`).
   inversion: RTS → TV).*): **Replace results** runs it over them (`--replace`), **Keep both** runs
   it as a new variant, *My pipeline (2)* (the next free number), and **Cancel** runs nothing.
 
+To design or change one pipeline without the rest of the TUI, use
+`qsmxt pipelines new --tui` or `qsmxt pipelines edit <name> --tui`: the same Pipeline,
+Reconstruction and Methods tabs, finished by Save and exit (F5) rather than Run (see
+[Save and reuse pipelines](/QSMxT/how-to/save-pipelines/#design-a-pipeline-in-the-tui)).
+
 ## Sweeps and variants
 
 The Variants tab runs the Reconstruction settings with some of them varied, each combination

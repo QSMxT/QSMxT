@@ -183,6 +183,10 @@ impl App {
 
     /// The custom pipeline entries, in the list's order.
     pub fn custom_entries(&self) -> Vec<CustomEntry> {
+        // A Design task makes or changes one pipeline: the others are not listed to open.
+        if self.design.is_some() {
+            return vec![];
+        }
         let lib = &self.pipelines.library;
         let mut e = vec![CustomEntry::New];
         if lib.draft.is_some() {
@@ -214,6 +218,10 @@ impl App {
     /// After each key: the draft when a built-in was edited, and an open saved pipeline saved a
     /// second after the form stopped changing (at once with `now`, on the way out).
     pub fn track_pipeline(&mut self, now: bool) {
+        // A Design task writes its pipeline once, on Save and exit ([`crate::task`]).
+        if self.design.is_some() {
+            return;
+        }
         if self.pipelines.library.pending.is_some() || self.pipelines.library.replace_after.is_some() {
             return;
         }

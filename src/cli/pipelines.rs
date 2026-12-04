@@ -39,6 +39,36 @@ pub enum PipelinesCommand {
         #[arg(long)]
         json: bool,
     },
+    /// Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name
+    /// it and save it to your library with Save and exit (F5). q discards it. Exits with status 0
+    /// once saved, 1 when discarded
+    New {
+        /// Open the TUI. Required: the pipeline is designed there
+        #[arg(long, required = true)]
+        tui: bool,
+        /// Start from this pipeline: a built-in id, a saved pipeline's name, or a file. If
+        /// omitted: QSMxT's defaults
+        #[arg(long, value_name = "PIPELINE")]
+        from: Option<String>,
+        /// A BIDS dataset whose runs the Methods tab plans the pipeline on, and whose pipelines
+        /// --from also looks in. If omitted: a typical scan
+        #[arg(long)]
+        bids: Option<PathBuf>,
+    },
+    /// Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save
+    /// and exit (F5) writes it back to its own file (your library's, the dataset's or the file
+    /// named); q discards the changes. Exits with status 0 once saved, 1 when discarded
+    Edit {
+        /// The saved pipeline: its name, or a file
+        name: String,
+        /// Open the TUI. Required: the pipeline is changed there
+        #[arg(long, required = true)]
+        tui: bool,
+        /// A BIDS dataset: its pipelines are looked in first, and the Methods tab plans the
+        /// pipeline on its runs. If omitted: your library, and a typical scan
+        #[arg(long)]
+        bids: Option<PathBuf>,
+    },
     /// Save settings to your library under a name: a configuration file, or the settings that
     /// `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used
     /// belong to a dataset, and are left out
@@ -134,4 +164,11 @@ pub enum GraphFormat {
     Json,
     /// Text, as the TUI's Methods tab shows it
     Text,
+}
+
+impl PipelinesCommand {
+    /// Whether the command opens the TUI (its log must not write over the screen).
+    pub fn opens_tui(&self) -> bool {
+        matches!(self, PipelinesCommand::New { .. } | PipelinesCommand::Edit { .. })
+    }
 }

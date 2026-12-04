@@ -138,3 +138,18 @@ fn the_variants_tab_with_a_sweep() {
     app.variants.exclude.push([("inversion.algorithm".to_string(), serde_json::json!("tv")), ("bg_removal.algorithm".to_string(), serde_json::json!("pdf"))].into());
     snapshot::check(DIR, "variants_sweep.txt", &screen(&mut app));
 }
+
+/// A Design task (`qsmxt pipelines new --tui`): its first screen (the Pipeline tab, its three
+/// tabs, Save and exit in the footer) and Save and exit's name question.
+#[test]
+fn the_design_task_and_its_finish() {
+    let mut app = App::new_for_trial();
+    app.pipelines.library.dir = Some("/library".into());
+    app.start_task(&super::task::TaskSpec::NewPipeline { bids: None, from: None }).unwrap();
+    snapshot::check(DIR, "task_design.txt", &screen(&mut app));
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::F(5)));
+    for c in "My pipeline".chars() {
+        app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char(c)));
+    }
+    snapshot::check(DIR, "task_design_save.txt", &screen(&mut app));
+}

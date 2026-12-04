@@ -41,6 +41,28 @@ A saved pipeline is a name and a settings file. QSMxT keeps your saved pipelines
    `--config`. A saved pipeline holds the whole configuration, so it takes the place of
    `--config`: give one or the other. Results go to `derivatives/qsmxt/`, as for any run.
 
+## Design a pipeline in the TUI
+
+To choose the settings on the TUI's forms rather than with flags:
+
+```sh
+qsmxt pipelines new --tui
+qsmxt pipelines new --tui --from medi-toolbox --bids study/bids
+qsmxt pipelines edit "RTS, PDF, 7T" --tui
+```
+
+The TUI opens with three tabs: Pipeline (start from QSMxT's defaults or a toolbox pipeline),
+Reconstruction (every setting) and Methods (the methods text and pipeline graph). `--from`
+starts from a pipeline, built in or saved. `--bids` is optional: the Methods tab then plans the
+pipeline on that dataset's runs, and `edit` and `--from` look in its pipelines first.
+
+**F5 is Save and exit.** A new pipeline asks for its name and is saved to your library, as
+`qsmxt pipelines save` saves it. An edited pipeline is written back to its own file: your
+library's, the dataset's copy, or the file you named. The box above the keys says where. Nothing
+is written before then. `q` discards your changes, asking first if you made any.
+
+The command exits with status 0 once the pipeline is saved, and 1 when it was discarded.
+
 ## What a saved pipeline holds
 
 Every reconstruction and output setting, written out in full, so a saved pipeline does not

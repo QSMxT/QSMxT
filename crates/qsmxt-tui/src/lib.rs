@@ -15,6 +15,7 @@ mod pipelines_tab;
 mod recommend;
 mod settings_rows;
 mod tabs;
+mod task;
 mod variants;
 pub(crate) mod tips;
 mod prefs;
@@ -72,21 +73,38 @@ fn restore_terminal(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>) {
 }
 
 /// What the TUI was left to do: nothing, build main, or start the run the form built. The binary
-/// does it, as the `qsmxt update --main`, `qsmxt run` or `qsmxt slurm` it stands for.
+/// does it, as the `qsmxt update --main`, `qsmxt run` or `qsmxt slurm` it stands for. A Design
+/// task ends with its pipeline saved (where) or discarded.
 #[derive(Debug)]
 pub enum Outcome {
     Quit,
     BuildMain,
     Run(command::RunOptions),
     Slurm(command::SlurmOptions),
+    /// A Design task's Save and exit: the pipeline's name and file.
+    PipelineSaved { name: String, path: std::path::PathBuf },
+    /// A Design task's Discard: nothing was written.
+    PipelineDiscarded,
 }
 
 pub use command::{RunOptions, SlurmOptions, SweepOptions};
 pub use app::Installer;
+pub use task::TaskSpec;
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
 /// installs releases with `installer`.
 pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Outcome> {
+    run_task(installer, TaskSpec::Run)
+}
+
+/// Run the TUI for a task ([`TaskSpec`]): `qsmxt tui`'s, or a subset of its tabs with its own
+/// finish action ([`task`]). A pipeline the task cannot open is an error before the TUI starts.
+pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsmxt_io::Result<Outcome> {
+    // A task other than Run has no launch checks, pop-ups or last session: it is started for
+    // one job, often by another program.
+    let run = spec == TaskSpec::Run;
+    let mut app = if run { App::new() } else { App::new_for_trial() };
+    app.start_task(&spec).map_err(qsmxt_io::error::QsmxtError::Config)?;
     // Install panic hook to restore terminal on panic
     let original_hook = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |panic| {
@@ -106,19 +124,26 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Out
     }
     let mut terminal = new_terminal(CrosstermBackend::new(stdout))?;
 
-    let mut app = App::new();
     app.update.installer = Some(app::InstallerHandle(installer));
     app.advanced = prefs::advanced();
-    app.tip_modal = prefs::basic_tip()
-        .map(|tip| app::TipModal::new(tip, tips::enabled()))
-        .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
-    app.offer_last_session();
+    if run {
+        app.tip_modal = prefs::basic_tip()
+            .map(|tip| app::TipModal::new(tip, tips::enabled()))
+            .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+        app.offer_last_session();
+    }
 
     // The terminal is given back however the loop ends, an error included, before anything
     // else is printed: the run's log is written to the ordinary screen, not in raw mode.
     let left = event_loop(&mut terminal, &mut app);
     restore_terminal(&mut terminal);
     let left = left?;
+    if let Some(d) = &app.design {
+        return Ok(match d.done.clone() {
+            Some(task::Done::Saved { name, path }) => Outcome::PipelineSaved { name, path },
+            _ => Outcome::PipelineDiscarded,
+        });
+    }
     if left == Left::Quit {
         return Ok(Outcome::Quit);
     }
@@ -232,7 +257,8 @@ fn poll_background(app: &mut App) {
 
     // Rescan when on Input tab (BIDS mode auto-rescans; DICOM mode
     // only scans when explicitly triggered to avoid scanning partial paths)
-    if app.active_tab == 0 && app.input_mode == app::InputMode::Bids {
+    // A Design task's dataset (`--bids`) plans the Methods tab's graph on its runs.
+    if (app.active_tab == 0 && app.input_mode == app::InputMode::Bids) || app.design.is_some() {
         let bids_dir = app.form.bids_dir.clone();
         app.filter_state.maybe_rescan(&bids_dir);
     }

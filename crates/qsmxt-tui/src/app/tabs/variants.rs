@@ -55,9 +55,9 @@ impl App {
         self.variants.focus = self.variants.focus.min(n.saturating_sub(1));
         let row = rows[self.variants.focus];
         match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
             _ if self.switch_tab(key) => {}
-            KeyCode::F(5) => self.try_run(),
+            KeyCode::F(5) => self.finish(),
             KeyCode::Up | KeyCode::Char('k') if self.variants.focus == 0 => self.tab_focus = true,
             KeyCode::Up | KeyCode::Char('k') => self.variants.focus -= 1,
             KeyCode::Down | KeyCode::Char('j') => self.variants.focus = (self.variants.focus + 1).min(n - 1),

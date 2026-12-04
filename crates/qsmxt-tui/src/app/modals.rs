@@ -94,6 +94,10 @@ pub enum Choice {
     RunSweep,
     /// The variant named on the Variants tab holds results made with other settings.
     NamedVariant,
+    /// A Design task's Save and exit: the new pipeline's name ([`crate::task`]).
+    SaveDesign,
+    /// A Design task's Discard, when anything changed.
+    DiscardDesign,
 }
 
 /// The values of a setting to sweep (`v` on a Reconstruction row, or an axis of the Variants
@@ -121,11 +125,19 @@ pub struct ChoiceModal {
     pub buttons: Vec<&'static str>,
     /// The selected answer.
     pub cursor: usize,
+    /// A line typed above the answers (a name), when the question asks for one.
+    pub input: Option<String>,
 }
 
 impl ChoiceModal {
     pub fn new(choice: Choice, title: &'static str, text: String, buttons: &[&'static str]) -> Self {
-        ChoiceModal { choice, title, text, buttons: buttons.to_vec(), cursor: 0 }
+        ChoiceModal { choice, title, text, buttons: buttons.to_vec(), cursor: 0, input: None }
+    }
+
+    /// The question with a line to type, starting as `text`.
+    pub fn with_input(mut self, text: &str) -> Self {
+        self.input = Some(text.to_string());
+        self
     }
 }
 
@@ -289,6 +301,14 @@ impl App {
     pub fn handle_choice_modal_key(&mut self, key: KeyEvent) {
         let Some(m) = self.choice_modal.as_mut() else { return };
         let last = m.buttons.len().saturating_sub(1);
+        // A line to type takes the characters; ←/→ and Tab still choose the answer.
+        if let Some(text) = m.input.as_mut() {
+            match key.code {
+                KeyCode::Char(c) => return text.push(c),
+                KeyCode::Backspace => { text.pop(); return; }
+                _ => {}
+            }
+        }
         let answer = match key.code {
             KeyCode::Left | KeyCode::Char('h') => { m.cursor = m.cursor.saturating_sub(1); None }
             KeyCode::Right | KeyCode::Char('l') => { m.cursor = (m.cursor + 1).min(last); None }
@@ -305,6 +325,8 @@ impl App {
                 Choice::CustomPipeline => self.answer_custom(i),
                 Choice::RunSweep => self.answer_sweep(i),
                 Choice::NamedVariant => self.answer_named_variant(i),
+                Choice::SaveDesign => self.answer_save(i, m.input.unwrap_or_default()),
+                Choice::DiscardDesign => self.answer_discard(i),
             }
         }
     }

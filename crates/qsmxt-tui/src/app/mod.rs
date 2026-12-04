@@ -175,6 +175,10 @@ pub struct App {
     /// changes the form then. At any other time the form may have changed since, so the config
     /// is built afresh.
     pub in_frame: bool,
+    /// The task the TUI was started for: its tabs and finish action ([`super::task`]).
+    pub task: super::task::Task,
+    /// A Design task's pipeline ([`super::task::Design`]).
+    pub design: Option<super::task::Design>,
 }
 
 impl App {
@@ -240,6 +244,8 @@ impl App {
             visible_cache: Default::default(),
             config: None,
             in_frame: false,
+            task: Default::default(),
+            design: None,
         }
     }
 

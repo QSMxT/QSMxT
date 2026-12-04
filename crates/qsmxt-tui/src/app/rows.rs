@@ -455,6 +455,9 @@ impl App {
         let found = self.all_pages().into_iter()
             .find(|(_, _, rows)| rows.iter().any(|r| row_field(r) == Some(field)));
         let Some((tab, page, _)) = found else { return false };
+        if !self.task.has(tab) {
+            return false;
+        }
         self.active_tab = tab;
         self.sub_page[tab] = Some(page);
         self.reset_view();
