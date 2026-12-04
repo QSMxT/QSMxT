@@ -4,13 +4,12 @@ qsmxt run <bids_dir> --pipeline chi-sep-ilsqr
 
 ## Config hash
 
-73afd3e21ec66bca
+bf24f17c45b10cb3
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
 load                     will_run   9408af275e0523d4
 scale_phase              skipped    -
-magnitude                will_run   d82b40a650fa4990
 mask                     will_run   be81155c6b6e0d6f
 motion                   skipped    -
 t2star_r2star            will_run   71883b65a3d0ba9d

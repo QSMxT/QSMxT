@@ -20,7 +20,7 @@ Below, `<run>` is the run's BIDS basename: its `sub-`, `ses-`, `acq-`, `rec-`,
 | `<run>_mask.nii` | Brain mask | default |
 | `<run>_desc-qsm_mask.nii` | The voxels the `Chimap` is defined on | default |
 | `<run>_desc-echo<n>_Chimap.nii` | Each echo's susceptibility map (ppm), referenced; the `Chimap` is their mean | `--qsm-per-echo true` |
-| `<run>_part-mag_T2starw.nii` | Combined magnitude: the root sum of squares of the echoes' magnitudes, each corrected for inhomogeneity when that is on | default, with magnitude input; `--no-magnitude` leaves it out |
+| `<run>_part-mag_T2starw.nii` | Combined magnitude: the root sum of squares of the echoes' magnitudes, each corrected for inhomogeneity when that is on | `--do-magnitude` (and orientation grouping), with magnitude input |
 | `<run>_desc-singlepass_Chimap.nii` | The conventional single-pass map of a two-pass run | `--two-pass` |
 | `<run>_desc-reliable_mask.nii` | The reliable-phase mask of a two-pass run | `--two-pass` |
 | `<run>_desc-motioncoverage_mask.nii` | The mask every motion-corrected echo still covers | `--motion-correction` |
@@ -71,9 +71,10 @@ A run resampled to an axial grid (an oblique acquisition with
 `--axial-resampling`, or a deep-learning method) is returned to the acquired
 grid by default, under the names above. With `--output-space working` its
 outputs stay on the axial grid and say so: every name carries `space-axial`
-(`<run>_space-axial_Chimap.nii`, `<run>_part-mag_space-axial_T2starw.nii`) and
-every sidecar a `SpatialReference` naming that run's
-`part-mag_space-axial_T2starw` image. A run that was never resampled keeps its
+(`<run>_space-axial_Chimap.nii`, `<run>_space-axial_mask.nii`) and every
+sidecar a `SpatialReference` naming that run's `part-mag_space-axial_T2starw`
+image when it publishes the magnitude (`--do-magnitude`), else its
+`space-axial_mask`. A run that was never resampled keeps its
 plain names either way.
 
 ## Runs that differ only by suffix

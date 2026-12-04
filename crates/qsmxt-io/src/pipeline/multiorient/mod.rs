@@ -302,11 +302,14 @@ pub fn eigenvector_sidecar() -> serde_json::Value {
     })
 }
 
-/// `SpatialReference` for outputs left on a run's working grid: the run's combined magnitude in
-/// that space, which every run publishes, relative to the derivatives dataset.
-pub fn spatial_reference(output: &DerivativeOutputs, key: &AcquisitionKey, space: &str) -> String {
-    let reference = output.in_space(Some(space)).magnitude_path(key);
-    reference.strip_prefix(&output.output_dir).unwrap_or(&reference).display().to_string()
+/// `SpatialReference` for outputs left on a run's working grid, relative to the derivatives
+/// dataset: the run's combined magnitude in that space when it is published
+/// (`pipeline.do_magnitude`), else its brain mask there. `None` when the run published neither
+/// in that space.
+pub fn spatial_reference(output: &DerivativeOutputs, key: &AcquisitionKey, space: &str) -> Option<String> {
+    let there = output.in_space(Some(space));
+    [there.magnitude_path(key), there.mask_path(key)].into_iter().find(|p| p.exists())
+        .map(|p| p.strip_prefix(&output.output_dir).unwrap_or(&p).display().to_string())
 }
 
 fn member_paths(output: &DerivativeOutputs, run: &QsmRun) -> MemberPaths {

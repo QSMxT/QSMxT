@@ -15,7 +15,7 @@ description: "Where the susceptibility maps are, and how to check them."
    │   ├── sub-01_…_Chimap.nii            ← the susceptibility map, in ppm
    │   ├── sub-01_…_mask.nii              ← the brain mask
    │   ├── sub-01_…_desc-qsm_mask.nii     ← where the map has values
-   │   └── sub-01_…_part-mag_T2starw.nii  ← the combined magnitude
+   │   └── sub-01_…_part-mag_T2starw.nii  ← the combined magnitude, with --do-magnitude
    ├── methods.md                         ← what was done, with citations
    └── qsmxt.log
    ```

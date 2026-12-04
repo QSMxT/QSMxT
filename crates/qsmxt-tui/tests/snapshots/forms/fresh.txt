@@ -9,7 +9,7 @@ config:
   "pipeline": {
     "do_qsm": true,
     "do_swi": false,
-    "do_magnitude": true,
+    "do_magnitude": false,
     "do_smwi": false,
     "do_segmentation": false,
     "do_analysis": false,

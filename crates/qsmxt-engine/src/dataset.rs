@@ -345,6 +345,8 @@ mod tests {
         let mut config = PipelineConfig::default();
         config.multi_orientation.group_by = "acq".into();
         config.multi_orientation.reference = "*acq-Neutral*".into();
+        // As a front end leaves it: the grouping's required output on, so no note about it.
+        config.pipeline.do_magnitude = true;
         let f = facts();
         let plan = crate::plan::plan(&config, &f);
         let alone = record(&plan, &[]);

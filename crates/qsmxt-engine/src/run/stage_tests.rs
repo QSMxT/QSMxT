@@ -210,8 +210,8 @@ fn two_pass_runs_both_passes_in_memory() {
         refinements: vec![],
     }]);
     let events = run_once(&config, &facts, &mut store);
-    // load, magnitude, mask, then the rest (the phantom's phase is in radians: no phase scaling).
-    assert_eq!(events.computed[3..], ["unwrap", "bgremove", "invert", "mask-reliable", "bgremove-reliable",
+    // load, mask, then the rest (the phantom's phase is in radians: no phase scaling).
+    assert_eq!(events.computed[2..], ["unwrap", "bgremove", "invert", "mask-reliable", "bgremove-reliable",
                                       "invert-reliable", "twopass", "reference-singlepass", "reference"]);
     for item in [Item::CombinedRawChi, Item::SinglePassChi, Item::Chi, Item::RawChi(Pass::Reliable)] {
         assert!(store.get(&item).is_some(), "{item:?}");
@@ -568,7 +568,7 @@ fn motion_correction_runs_in_memory() {
     let mut config = config();
     config.motion_correction.enabled = true;
     let events = run_once(&config, &facts, &mut store);
-    assert_eq!(events.computed[..4], ["load", "magnitude", "mask", "motion"], "the phantom's phase is in radians");
+    assert_eq!(events.computed[..4], ["load", "mask", "motion", "unwrap"], "the phantom's phase is in radians");
     assert!(store.get(&Item::CoverageMask).is_some() && store.get(&Item::CorrectedPhase(3)).is_some());
     let report = store.report(&Item::MotionReport).unwrap();
     assert_eq!(report["echoes"].as_array().map(Vec::len), Some(3));
@@ -577,7 +577,7 @@ fn motion_correction_runs_in_memory() {
     config.motion_correction.enabled = false;
     let off = run_once(&config, &facts, &mut store);
     assert!(store.get(&Item::CoverageMask).is_none(), "the coverage mask is not this run's");
-    assert_eq!(off.computed, ["load", "magnitude", "mask", "unwrap", "bgremove", "invert", "reference"]);
+    assert_eq!(off.computed, ["load", "mask", "unwrap", "bgremove", "invert", "reference"]);
 }
 
 /// QSMART's vessel magnitude is the mean over every echo: a run missing one echo's magnitude
@@ -631,6 +631,7 @@ fn a_resampled_run_returns_to_the_acquired_grid_in_memory() {
     config.pipeline.axial_resampling = true;
     config.pipeline.obliquity_threshold = 5.0;
     config.pipeline.do_swi = true;
+    config.pipeline.do_magnitude = true;
     config.swi.mip_window = 4;
     let events = run_once(&config, &facts, &mut store);
     assert_eq!(events.computed.last().map(String::as_str), Some("output_space"), "{:?}", events.computed);

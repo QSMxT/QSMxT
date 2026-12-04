@@ -22,6 +22,10 @@
   [
    "separation.chi_sepnet.route",
    "native"
+  ],
+  [
+   "pipeline.do_magnitude",
+   true
   ]
  ],
  "records": [
@@ -6977,7 +6981,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 1,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     1.0,
     1.0,
@@ -7028,7 +7037,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 2,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     1.0,
     1.0,
@@ -7079,7 +7093,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 4,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     1.0,
     1.0,
@@ -7130,7 +7149,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 8,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     1.0,
     1.0,
@@ -7181,7 +7205,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 1,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     0.7937,
     0.7937,
@@ -7237,7 +7266,12 @@
    "source": "native peak RSS per step, sampled every 10 ms (qsmxt run on QSMxT 465f0f2 with QSM.rs e508455), example data",
    "threads": 4,
    "echoes": 5,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "voxel_size": [
     0.7937,
     0.7937,
@@ -7294,6 +7328,10 @@
    "threads": 1,
    "echoes": 5,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "masking.sections",
      [
@@ -7359,6 +7397,10 @@
    "echoes": 5,
    "settings": [
     [
+     "pipeline.do_magnitude",
+     true
+    ],
+    [
      "masking.sections",
      [
       {
@@ -7422,6 +7464,10 @@
    "threads": 8,
    "echoes": 5,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "masking.sections",
      [
@@ -7487,6 +7533,10 @@
    "echoes": 5,
    "settings": [
     [
+     "pipeline.do_magnitude",
+     true
+    ],
+    [
      "inversion.algorithm",
      "rts"
     ]
@@ -7543,6 +7593,10 @@
    "echoes": 5,
    "settings": [
     [
+     "pipeline.do_magnitude",
+     true
+    ],
+    [
      "inversion.algorithm",
      "rts"
     ]
@@ -7598,6 +7652,10 @@
    "threads": 4,
    "echoes": 5,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "inversion.algorithm",
      "rts"
@@ -7660,6 +7718,10 @@
    "echoes": 5,
    "settings": [
     [
+     "pipeline.do_magnitude",
+     true
+    ],
+    [
      "inversion.algorithm",
      "tgv"
     ]
@@ -7711,6 +7773,10 @@
    "threads": 4,
    "echoes": 5,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "inversion.algorithm",
      "tkd"
@@ -7765,7 +7831,12 @@
    "name": "defaults-t1",
    "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
    "threads": 1,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "peak": 1371537408
   },
   {
@@ -7773,7 +7844,12 @@
    "name": "defaults-t4",
    "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
    "threads": 4,
-   "settings": [],
+   "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ]
+   ],
    "peak": 1377828864
   },
   {
@@ -7782,6 +7858,10 @@
    "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
    "threads": 4,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "inversion.algorithm",
      "rts"
@@ -7795,6 +7875,10 @@
    "source": "the browser's qsmxt run (QSMxT browser-tui-bridge 750e87a, WASI threads), headless Chrome 156, example data",
    "threads": 4,
    "settings": [
+    [
+     "pipeline.do_magnitude",
+     true
+    ],
     [
      "inversion.algorithm",
      "tgv"

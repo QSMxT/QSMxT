@@ -674,10 +674,13 @@ pub(crate) mod tests {
     fn the_correction_is_planned_for_what_reads_it() {
         use crate::stages::magnitude::Targets;
         let f = facts();
-        let qsmart = crate::pipelines::target(&PipelineConfig::default(), "qsmart",
+        let mut published = PipelineConfig::default();
+        published.pipeline.do_magnitude = true;
+        let qsmart = crate::pipelines::target(&published, "qsmart",
                                               &crate::schema::ViewFacts::of_example(&f)).unwrap();
-        // QSMART: N4 on echo 1 for its first-echo mask, every echo for the published magnitude,
-        // and the echo mean for vessel detection, all in one step before the mask.
+        // QSMART with the magnitude published: N4 on echo 1 for its first-echo mask, every echo
+        // for the published magnitude, and the echo mean for vessel detection, all in one step
+        // before the mask.
         let p = plan(&qsmart, &f);
         assert_eq!(p.homogeneity, Targets { echoes: vec![1, 2, 3, 4, 5], vessel: true });
         assert_eq!(names(&p)[..5], ["load", "scale_phase", "inhomog", "magnitude", "mask"]);
@@ -698,7 +701,6 @@ pub(crate) mod tests {
         assert_eq!(plan(&c, &f).homogeneity.echoes, vec![1, 2, 3, 4, 5]);
         // Nothing corrected and nothing published: neither step.
         c.masking.inhomogeneity_correction = false;
-        c.pipeline.do_magnitude = false;
         let p = plan(&c, &f);
         assert!(!p.has(Stage::InhomogeneityCorrection) && !p.has(Stage::Magnitude), "{:?}", names(&p));
         // SMWI reads the combined magnitude: made, but not published.
@@ -709,7 +711,7 @@ pub(crate) mod tests {
         // A scan without magnitude: neither.
         let mut phase_only = facts();
         phase_only.has_magnitude = false;
-        let p = plan(&PipelineConfig::default(), &phase_only);
+        let p = plan(&published, &phase_only);
         assert!(!p.has(Stage::InhomogeneityCorrection) && !p.has(Stage::Magnitude));
     }
 
@@ -720,7 +722,9 @@ pub(crate) mod tests {
     #[test]
     fn the_combined_magnitude_is_planned_only_when_read_or_published() {
         let f = facts();
-        let medi = crate::pipelines::target(&PipelineConfig::default(), "medi-toolbox",
+        let mut published = PipelineConfig::default();
+        published.pipeline.do_magnitude = true;
+        let medi = crate::pipelines::target(&published, "medi-toolbox",
                                             &crate::schema::ViewFacts::of_example(&f)).unwrap();
         // The return to the acquired grid reads what is published, not what is made of it.
         let reads_it = |p: &Plan| p.steps.iter()
@@ -729,15 +733,16 @@ pub(crate) mod tests {
         let graph_has_it = |p: &Plan| crate::pipeline_graph::pipeline_graph(p, &p.config, &f, None)
             .node("magnitude").is_some();
 
-        // Published by default: planned, and drawn as an output although nothing reads it.
+        // Published: planned, and drawn as an output although nothing reads it.
         let p = plan(&medi, &f);
         assert!(p.has(Stage::Magnitude) && reads_it(&p).is_empty(), "{:?}", reads_it(&p));
         let g = crate::pipeline_graph::pipeline_graph(&p, &p.config, &f, None);
         assert_eq!(g.node("magnitude").unwrap().publishes, ["CombinedMagnitude"]);
 
-        // Not published and not read: no step, in the plan or its graph.
-        let mut unpublished = medi.clone();
-        unpublished.pipeline.do_magnitude = false;
+        // Not published (the default) and not read: no step, in the plan or its graph.
+        let unpublished = crate::pipelines::target(&PipelineConfig::default(), "medi-toolbox",
+                                                   &crate::schema::ViewFacts::of_example(&f)).unwrap();
+        assert!(!unpublished.pipeline.do_magnitude);
         let published = names(&plan(&medi, &f));
         let p = plan(&unpublished, &f);
         assert_eq!(names(&p), published.iter().filter(|n| *n != "magnitude").cloned().collect::<Vec<_>>());
@@ -766,7 +771,7 @@ pub(crate) mod tests {
     #[test]
     fn the_default_run_maps_the_field_removes_the_background_and_inverts() {
         let plan = plan(&PipelineConfig::default(), &facts());
-        assert_eq!(names(&plan), ["load", "scale_phase", "inhomog", "magnitude", "mask", "motion", "unwrap",
+        assert_eq!(names(&plan), ["load", "scale_phase", "inhomog", "mask", "motion", "unwrap",
                                   "bgremove", "invert", "reference", "output_space"]);
         assert!(plan.models.is_empty(), "the defaults are classical: {:?}", plan.models);
         assert!(plan.check.errors.is_empty() && plan.check.warnings.is_empty());
@@ -829,8 +834,8 @@ pub(crate) mod tests {
         config.masking.two_pass = true;
         config.inversion.algorithm = QsmAlgorithm::Tgv;
         let p = plan(&config, &facts());
-        assert_eq!(p.steps[9].stage.label(), "TGV-QSM (reliable pass)");
-        assert_eq!(names(&p)[6..], ["unwrap", "tgv", "mask-reliable", "tgv-reliable", "twopass",
+        assert_eq!(p.steps[8].stage.label(), "TGV-QSM (reliable pass)");
+        assert_eq!(names(&p)[5..], ["unwrap", "tgv", "mask-reliable", "tgv-reliable", "twopass",
                                     "reference-singlepass", "reference", "output_space"]);
         // Every step name is one the invalidation table knows.
         for step in &p.steps {

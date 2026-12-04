@@ -503,9 +503,8 @@ fn write_group_sidecar(
         if kind == MultiOrientKind::Sti {
             obj.extend(tensor_sidecar_fields());
         }
-        if let Some(space) = f.space {
-            obj.insert("SpatialReference".into(), serde_json::json!(
-                spatial_reference(r.output, &members[0].key, space)));
+        if let Some(reference) = f.space.and_then(|space| spatial_reference(r.output, &members[0].key, space)) {
+            obj.insert("SpatialReference".into(), serde_json::json!(reference));
         }
     }
 

@@ -21,3 +21,23 @@ command:
   + --do-analysis
 methods: 29554eb88a45f371 (21 lines)
 
+## toggle pipeline.do_qsm, toggle export_dicom
+config:
+  /pipeline/do_qsm: true -> false
+  /pipeline/export_dicom: false -> true
+command:
+  + --no-qsm
+  + --export-dicom
+methods: fc4a5f9c46810178 (10 lines)
+
+## toggle pipeline.do_qsm, toggle export_dicom, toggle pipeline.do_segmentation
+config:
+  /pipeline/do_qsm: true -> false
+  /pipeline/do_segmentation: false -> true
+  /pipeline/export_dicom: false -> true
+command:
+  + --no-qsm
+  + --do-segmentation
+  + --export-dicom
+methods: f93eaa83fac100d2 (11 lines)
+
