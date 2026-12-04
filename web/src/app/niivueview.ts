@@ -16,7 +16,9 @@ import { MULTIPLANAR_TYPE, Niivue, SHOW_RENDER } from "@niivue/niivue";
 
 /** Every view's options: the three planes in a row, no 3D render tile (a mesh still renders). */
 export const NIIVUE_OPTIONS = {
-  backColor: [0.08, 0.09, 0.11, 1] as [number, number, number, number], show3Dcrosshair: true, dragAndDropEnabled: false,
+  backColor: [0.08, 0.09, 0.11, 1] as [number, number, number, number], show3Dcrosshair: true,
+  // QSMbly blue (--brand, #3b82f6).
+  crosshairColor: [0.231, 0.510, 0.965, 1] as [number, number, number, number], dragAndDropEnabled: false,
   multiplanarShowRender: SHOW_RENDER.NEVER, multiplanarLayout: MULTIPLANAR_TYPE.ROW,
 };
 
