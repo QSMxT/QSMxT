@@ -7,6 +7,7 @@ import { Terminal, type ILink } from "@xterm/xterm";
 import { stopAndClose } from "../jobs.ts";
 import { fitWhole, terminalOptions, useWebgl, whenFontReady } from "../termstyle.ts";
 import { resolvePath } from "../vfs.ts";
+import { welcomeOnStart } from "../welcome.ts";
 import { $, dataPath, type Page } from "./page.ts";
 
 export type TerminalWiring = ReturnType<typeof createTerminal>;
@@ -35,7 +36,8 @@ export function createTerminal(page: Page) {
       return stopAndClose("the Terminal", page.shell.current, () => page.shell.stop(), (line) => void page.commands.command(line));
     },
   });
-  dock.restore(() => dock.reopen("terminal"));
+  // No saved layout: Welcome alone (main.ts), the Terminal on demand; with Welcome turned off, the Terminal.
+  dock.restore(() => { if (!welcomeOnStart()) dock.reopen("terminal"); });
   terminal.open(terminalElement);
   const webgl = useWebgl(terminal, refit);
   terminalElement.dataset.renderer = webgl ? "webgl" : "dom";

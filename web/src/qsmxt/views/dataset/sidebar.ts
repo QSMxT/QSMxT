@@ -163,7 +163,7 @@ export function renderDetails(v: RunView): void {
     });
     const text = el("p", "", `The run's ${o.label.replace(" (input)", "").toLowerCase()} image as acquired: ${o.path.split("/").pop()}.`);
     if (v.host.viewInputs) {
-      const go = el("button", "run-hint-link", "View dataset");
+      const go = el("button", "run-hint-link", "Open dataset");
       go.type = "button";
       go.title = "This run in View dataset: its echoes, sidecar and the other runs";
       go.addEventListener("click", () => v.host.viewInputs?.(v.state.bidsDir, o.run));

@@ -105,7 +105,8 @@ export function createStartup(page: Page) {
     await page.storage.restoreData();
     await page.files.explorer.refresh();
     page.recogniser.scan();
-    if (!dock.has("welcome")) dock.reopen("terminal");
+    // Nothing open (no saved tabs, Welcome turned off): Welcome. The Terminal opens on demand.
+    if (!dock.api.totalPanels) page.showWelcome();
     if (page.params.get("start") === "shell") page.shell.showPrompt();
     else page.shell.execute("qsmxt tui");
   }
@@ -185,7 +186,8 @@ export function createStartup(page: Page) {
     page.terminal.writeln("\x1b[2mType \x1b[0;1mhelp\x1b[0;2m for commands; the TUI starts now (press q to leave it).\x1b[0m\r\n");
     await page.files.explorer.refresh();
     page.recogniser.scan();
-    if (!dock.has("welcome")) dock.reopen("terminal");
+    // Nothing open (no saved tabs, Welcome turned off): Welcome. The Terminal opens on demand.
+    if (!dock.api.totalPanels) page.showWelcome();
     if (page.params.get("start") === "shell") page.shell.showPrompt();
     else page.shell.execute("qsmxt tui");
   }

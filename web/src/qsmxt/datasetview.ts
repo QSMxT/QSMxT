@@ -498,20 +498,26 @@ export class DatasetView implements View {
       headTick.checked = n > 0 && n === this.shownKeys.length;
       headTick.indeterminate = n > 0 && n < this.shownKeys.length;
       for (const box of this.tbody?.querySelectorAll<HTMLInputElement>("input.dataset-tick") ?? []) box.checked = this.picked.has(box.dataset.run ?? "");
-      selBar.hidden = n === 0;
-      if (!n) return selBar.replaceChildren();
-      const parts: (HTMLElement | string)[] = [el("span", "", `${n} selected`)];
+      // Nothing ticked: Run pipeline… on every run shown (all, or the filters' rows).
+      const shown = this.shownKeys.length;
+      const every = !n && shown === this.rows.length;
+      selBar.hidden = !n && (!ticks || !shown);
+      if (selBar.hidden) return selBar.replaceChildren();
+      const parts: (HTMLElement | string)[] = n ? [el("span", "", `${n} selected`)] : [];
       if (ticks) {
-        const go = el("button", "run-head-button primary", `Run pipeline… on ${n} run${n === 1 ? "" : "s"}`);
+        const label = n ? `${n} run${n === 1 ? "" : "s"}` : every ? `all ${shown} run${shown === 1 ? "" : "s"}` : `the ${shown} run${shown === 1 ? "" : "s"} shown`;
+        const go = el("button", "run-head-button primary", `Run pipeline… on ${label}`);
         go.type = "button";
-        go.title = `Choose a pipeline to run on the ${n} selected run${n === 1 ? "" : "s"} (--include)`;
-        go.addEventListener("click", () => this.host.runOn?.(this.selection, go));
+        go.title = n ? `Choose a pipeline to run on the ${label} selected (--include)` : every ? "Choose a pipeline to run on every run of the dataset" : `Choose a pipeline to run on ${label} (the filters' rows, --include)`;
+        go.addEventListener("click", () => this.host.runOn?.(n ? this.selection : every ? [] : [...this.shownKeys], go));
         parts.push(go);
       }
-      const clear = el("button", "run-copy", "Clear");
-      clear.type = "button";
-      clear.addEventListener("click", () => this.clearSelection());
-      parts.push(clear);
+      if (n) {
+        const clear = el("button", "run-copy", "Clear");
+        clear.type = "button";
+        clear.addEventListener("click", () => this.clearSelection());
+        parts.push(clear);
+      }
       selBar.replaceChildren(...parts);
     };
     headTick.addEventListener("change", () => {
@@ -520,7 +526,6 @@ export class DatasetView implements View {
       this.marks();
       this.host.onSelect?.(this.selection);
     });
-    selBar.hidden = true;
     const search = el("input", "dataset-filter");
     search.type = "search";
     search.placeholder = "Search runs (any column)";
