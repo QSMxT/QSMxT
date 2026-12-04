@@ -36,6 +36,8 @@ export interface GuideHost {
    * folders) and `target` as the output, scanned and ready to check and convert.
    */
   createBids(from: "nifti" | "dicom", inputs: string[], target: string): void;
+  /** The one-step DICOM conversion (`line`), with the dicompare report offered first. */
+  convertDicom?(dicomDir: string, target: string, line: string): void;
   /** Run pipeline…: the pipelines menu for `bids`, at `anchor` (pipelines.ts). */
   runPipeline?(bids: string, anchor?: HTMLElement): void;
   /** A dataset's problems: the Dataset view, its table on the runs with problems. */
@@ -190,7 +192,7 @@ export class Guide {
       const target = bidsTarget(h.vfs, abs);
       return [
         ["Create BIDS dataset…", "", () => h.createBids("dicom", [abs], target)],
-        ["Convert to BIDS (as QSMxT classifies it)", "", () => void h.command(convert(abs, target))],
+        ["Convert to BIDS (as QSMxT classifies it)", "", () => h.convertDicom ? h.convertDicom(abs, target, convert(abs, target)) : void h.command(convert(abs, target))],
       ];
     }
     return [

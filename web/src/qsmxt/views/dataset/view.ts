@@ -680,6 +680,7 @@ export class RunView implements View {
       showProblems: () => this.showProblems(),
       ...(h.runOn ? { runPipeline: (anchor: HTMLElement) => h.runOn?.(s.bidsDir, [], anchor) } : {}),
       menu: (r, anchor) => this.reconMenu(r, anchor),
+      ...(h.dicompare ? { dicompare: h.dicompare } : {}),
     }, s.bidsDir, h.report?.(s.bidsDir), this.recons());
     this.panels.overview.replaceChildren(this.overview.element);
   }

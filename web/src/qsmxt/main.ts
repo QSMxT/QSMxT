@@ -16,6 +16,7 @@ import { datasetState as resultsState, folderState } from "../model/results.ts";
 import { AppStore } from "../store/app.ts";
 import { blobUrl } from "../app/viewers.ts";
 import { DatasetsView } from "./datasets.ts";
+import { createDicompare } from "./dicompare/index.ts";
 import { Dock, type PanelHandle, type PanelSpec } from "./dock.ts";
 import { Guide } from "./guide.ts";
 import { Jobs } from "./jobs.ts";
@@ -98,6 +99,7 @@ const page: Page = {
   get pipelinesPanel() { return pipelinesPanel; },
   get welcome() { return welcome; },
   get activity() { return activity; },
+  get dicompare() { return dicompare; },
   openPanel: (spec) => openPanel(spec),
   datasetsSoon: () => datasetsSoon(),
   showWelcome: (activate) => showWelcome(activate),
@@ -196,7 +198,9 @@ const guide = new Guide({
   metadata: files.showMetadata, download: files.downloadZip,
   showRun: () => { const lastRun = runs.lastRun; if (lastRun && dock.has(lastRun.key)) dock.focus(lastRun.key); },
   buildBids: (files, target) => views.openBidsBuilder(files, target),
-  createBids: (from, inputs, target) => tui.createBids(from, inputs, target),
+  // From DICOM: the dicompare report offered first (dicompare/).
+  createBids: (from, inputs, target) => from === "dicom" ? void dicompare.createBids(inputs, target, () => tui.createBids(from, inputs, target)) : tui.createBids(from, inputs, target),
+  convertDicom: (dir, target, line) => void dicompare.convert(dir, target, () => commands.command(line)),
   viewResults: (deriv) => views.viewResults(deriv),
   tui: tui.tui,
   runPipeline: (bids, anchor) => {
@@ -208,6 +212,9 @@ const guide = new Guide({
   viewDataset: (bids, run) => views.viewDataset(bids, run),
   viewProblems: (bids) => views.viewProblems(bids),
 });
+
+// dicompare reports for DICOM → BIDS conversions (dicompare/).
+const dicompare = createDicompare(page);
 
 // Deleting data (wiring/delete.ts).
 const deleting = createDelete(page);

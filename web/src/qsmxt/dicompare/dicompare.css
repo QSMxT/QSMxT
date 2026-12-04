@@ -1,0 +1,15 @@
+/* dicompare reports (dicompare/index.ts, ui.ts): the Overview card and the conversion option. */
+.dicompare-summary { font-size: 15px; font-weight: 600; }
+.dicompare-pass { color: var(--ok); }
+.dicompare-fail { color: var(--bad); }
+.dicompare-warn { color: var(--warn, #e0b341); }
+.dicompare-busy { color: var(--accent); }
+.dicompare-list { margin: 6px 0; padding-left: 18px; font-size: 13px; }
+.dicompare-list li { margin: 4px 0; }
+.dicompare-list li > div { margin-left: 4px; font-size: 12.5px; }
+.dicompare-frame { display: block; width: 100%; height: 70vh; margin-top: 10px; border: 1px solid var(--line); border-radius: 6px; background: #fff; }
+dialog.dicompare-ask { max-width: 520px; }
+dialog.dicompare-ask p { margin: 0 0 10px; }
+dialog.dicompare-ask .dicompare-ask-title { font-weight: 600; }
+.dicompare-ask-option { display: flex; gap: 8px; align-items: center; margin: 6px 0 4px; cursor: pointer; }
+dialog.dicompare-ask .dicompare-ask-help { margin: 0 0 16px 24px; font-size: 12.5px; }

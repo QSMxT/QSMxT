@@ -42,6 +42,8 @@ export interface OverviewHost {
   runPipeline?(anchor: HTMLElement): void;
   /** A reconstruction's ⋯ menu (Re-run, Re-run failed, Download, Rename, Delete; Name this…). */
   menu(recon: Recon, anchor: HTMLElement): MenuEntry[];
+  /** The dataset's dicompare report card (dicompare/), shown after the inputs. */
+  dicompare?(bids: string): HTMLElement;
 }
 
 export class OverviewPanel {
@@ -59,6 +61,8 @@ export class OverviewPanel {
   private render(): void {
     const readmeBox = el("section", "overview-readme");
     const parts: HTMLElement[] = [this.inputs(readmeBox)];
+    const dicompare = this.host.dicompare?.(this.bids);
+    if (dicompare) parts.push(dicompare);
     if (this.recons.length) parts.push(this.timeline());
     parts.push(this.table());
     this.readme = new ReadmePanel({ vfs: this.host.vfs, canWrite: this.host.canWrite, report: undefined, note: (t) => this.host.note(t) }, this.bids);

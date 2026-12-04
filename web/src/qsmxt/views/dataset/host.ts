@@ -73,6 +73,8 @@ export interface RunViewHost {
   tuiOn?(bids: string, runs: string[]): void;
   /** Deletes run `run`'s results in `deriv`, asking first. */
   deleteRunResults?(deriv: string, run: string): Promise<void>;
+  /** The dataset's dicompare report card (the Overview). */
+  dicompare?(bids: string): HTMLElement;
   /** Whether files may be written (the server's policy): the README tab's Edit. */
   canWrite?: boolean;
   /** A run's own tab: stops the run (its job), asked first. */

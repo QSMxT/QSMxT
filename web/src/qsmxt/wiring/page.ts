@@ -22,6 +22,7 @@ import type { StatusLine, Title } from "./chrome.ts";
 import type { Conversions } from "./convert.ts";
 import type { DatasetViews } from "./datasets.ts";
 import type { Deleting } from "./delete.ts";
+import type { Dicompare } from "../dicompare/index.ts";
 import type { Files } from "./files.ts";
 import type { Commands } from "./jobs.ts";
 import type { Mask } from "./mask.ts";
@@ -86,6 +87,8 @@ export interface Page {
   readonly pipelinesPanel: PipelinesPanel;
   readonly welcome: Welcome;
   readonly activity: ActivityIndicator;
+  /** dicompare reports for DICOM conversions (dicompare/). */
+  readonly dicompare: Dicompare;
   openPanel(spec: PanelSpec): PanelHandle;
   datasetsSoon(): void;
   showWelcome(activate?: boolean): void;

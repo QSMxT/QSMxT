@@ -44,6 +44,7 @@ export function createDatasetViews(page: Page) {
       masks: customMaskHost(),
       viewInputs: (bids, run) => viewDataset(bids, run, ""),
       canWrite: !page.uploadsOff,
+      dicompare: (bids) => page.dicompare.section(bids),
       show: (pipeline, dataset, run, urgent) => page.checks.pipelineShow(pipeline, dataset, run, urgent),
       diff: (a, b, dataset) => backend.call("pipelines.diff", { a, b, dataset: dataset ? fromPage(dataset) : null }),
       pipelines: (bids) => backend.call("pipelines.list", { dataset: fromPage(bids) }),
