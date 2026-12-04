@@ -149,6 +149,7 @@ mod tests {
     /// This process is alive with a start time, memory and a file system; a pid that cannot be
     /// is not alive.
     #[test]
+    #[allow(clippy::disallowed_methods)] // native only (qsmxt web is Unix-only)
     fn this_process_is_alive_with_a_start_time() {
         let me = std::process::id();
         assert!(alive(me));

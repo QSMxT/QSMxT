@@ -36,6 +36,7 @@ pub use error::Result;
 
 /// This process's id, or 0 where there are no process ids (the WebAssembly build, whose
 /// `std::process::id` panics): status files then go by their heartbeat ([`status::alive`]).
+#[allow(clippy::disallowed_methods)] // its one call is guarded: not on WASI
 pub fn process_id() -> u32 {
     #[cfg(target_os = "wasi")]
     return 0;

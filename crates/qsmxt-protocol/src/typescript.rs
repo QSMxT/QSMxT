@@ -57,6 +57,7 @@ fn read_tree(dir: &Path) -> BTreeMap<String, String> {
     files
 }
 
+#[allow(clippy::disallowed_methods)] // tests run natively
 fn tempfile_dir() -> PathBuf {
     let dir = std::env::temp_dir().join(format!("qsmxt-protocol-ts-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

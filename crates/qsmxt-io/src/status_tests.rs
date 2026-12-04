@@ -53,6 +53,7 @@ fn the_status_file_follows_the_run_and_its_process() {
 /// A running invocation on this machine whose process is gone (another start time) left its runs
 /// interrupted; on another machine the heartbeat decides; the server's own knowledge counts too.
 #[test]
+#[allow(clippy::disallowed_methods)] // tests run natively
 fn a_run_is_running_only_while_its_invocation_is_alive() {
     let here = host();
     let pid = std::process::id();
