@@ -153,7 +153,7 @@ pub struct LaidNode {
     pub optional: bool,
     /// It may do nothing ([`Node::only_when`]).
     pub conditional: bool,
-    /// It cannot give on this scan what a later step requires or the run publishes ([`Node::missing`]).
+    /// It cannot give on this scan what a later step requires ([`Node::missing`]).
     pub missing: bool,
 }
 

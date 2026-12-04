@@ -181,6 +181,8 @@ fn a_required_input_the_scan_cannot_give_is_drawn_missing() {
     assert!(!n.writes.contains(&r2prime) && !n.publishes.contains(&r2prime), "{n:?}");
     let m = n.missing.iter().find(|m| m.item == r2prime).expect("R2′ missing");
     assert_eq!(Some(m.reason.clone()), crate::requirements::r2prime_problem(&f, &config));
+    // R2 itself is required by nothing here (R2′ stands in for it), so it is not drawn missing.
+    assert!(n.missing.iter().all(|m| m.item != item_key(&Item::R2)), "{:?}", n.missing);
     let l = g.layout();
     assert!(l.nodes.iter().any(|n| n.id == "r2_r2prime" && n.missing));
     assert!(l.edges.iter().any(|e| e.to == "chi_separation" && e.missing));

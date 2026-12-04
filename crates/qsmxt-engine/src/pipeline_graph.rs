@@ -66,8 +66,8 @@ pub struct Node {
     /// leaves. The return to the acquired grid only moves them, so its box has none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub publishes: Vec<String>,
-    /// What the step would write that this scan cannot give, where a later step requires it or
-    /// the run publishes it: drawn as missing, with the requirements check's reason.
+    /// What the step would write that this scan cannot give, where a later step requires it:
+    /// drawn as missing, with the requirements check's reason.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub missing: Vec<Missing>,
     /// What the step did in the run, on the graph after a run ([`pipeline_graph_after`]).
@@ -593,12 +593,11 @@ pub fn pipeline_graph_on(plan: &Plan, config: &PipelineConfig, facts: &ScanFacts
             dataset: None,
         });
     }
-    // What a step cannot give is drawn where a later step requires it or the run publishes it;
-    // what nothing needs stays out of the graph.
+    // What a step cannot give is drawn where a later step requires it. An output nothing requires
+    // is skipped with a warning and the run goes on, so it stays out of the graph.
     for (item, step, reason) in lost {
         let key = item_key(&item);
-        let needed = edges.iter().any(|e| e.from == step && e.missing.contains(&key));
-        if !(needed || item.published_in(config)) {
+        if !edges.iter().any(|e| e.from == step && e.missing.contains(&key)) {
             continue;
         }
         if let Some(n) = nodes.iter_mut().find(|n| n.id == step) {
