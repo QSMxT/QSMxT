@@ -14,6 +14,7 @@ import { popupMenu, type MenuEntry } from "./runhead.ts";
 import { seconds } from "./runtabs.ts";
 import type { Vfs } from "./vfs.ts";
 import { el } from "../app/dom.ts";
+import { sourcePills } from "./compose.ts";
 
 
 function button(label: string, title: string, run: (b: HTMLButtonElement) => void, className = "run-head-button"): HTMLButtonElement {
@@ -45,6 +46,8 @@ export interface OverviewHost {
   runPipeline?(anchor: HTMLElement): void;
   /** A reconstruction's ⋯ menu (Re-run, Re-run failed, Download, Rename, Delete; Name this…). */
   menu(recon: Recon, anchor: HTMLElement): MenuEntry[];
+  /** That menu shown (with its "Run on this…" entries), at `anchor` or a right-click's cursor. */
+  popup?(recon: Recon, anchor: HTMLElement, at?: MouseEvent): void;
   /** The dataset's dicompare report card (dicompare/), shown after the reconstructions. */
   dicompare?(bids: string): HTMLElement;
 }
@@ -183,6 +186,23 @@ export class OverviewPanel {
     return box;
   }
 
+  /** The sets a reconstruction builds on, as chips (click: show it), and whether they changed. */
+  private buildsOn(r: Recon): HTMLElement {
+    const td = el("td", "overview-sources");
+    for (const src of r.info?.sources ?? []) {
+      const of = this.recons.find((x) => x.info?.slug === src.slug);
+      const chip = el(of ? "button" : "span", "source-chip", src.name ?? src.slug);
+      chip.title = `${src.need}: ${src.name ?? src.slug}${src.detail ? `\n${src.detail}` : ""}`;
+      if (of && chip instanceof HTMLButtonElement) {
+        chip.type = "button";
+        chip.addEventListener("click", () => this.host.view(of.deriv));
+      }
+      td.append(chip);
+    }
+    td.append(...sourcePills(r.info));
+    return td;
+  }
+
   /** The reconstructions, a row each: what, how many runs, when, how long, what differs. */
   private table(): HTMLElement {
     const box = el("section", "overview-card overview-recons");
@@ -201,7 +221,9 @@ export class OverviewPanel {
     box.append(head);
     const table = el("table", "dataset-table overview-table");
     const hr = table.createTHead().insertRow();
-    for (const c of ["Reconstruction", "Pipeline", "Runs", "Last run", "Time", "Settings", ""]) hr.append(el("th", "", c));
+    // Builds on: only when a set builds on another.
+    const chained = this.recons.some((r) => r.info?.sources.length);
+    for (const c of ["Reconstruction", "Pipeline", ...(chained ? ["Builds on"] : []), "Runs", "Last run", "Time", "Settings", ""]) hr.append(el("th", "", c));
     const body = table.createTBody();
     for (const r of this.recons) {
       const tr = body.insertRow();
@@ -238,15 +260,16 @@ export class OverviewPanel {
       const actions = el("td", "overview-row-actions");
       const compare = button(this.host.compared(r.deriv) ? "Comparing ✓" : "Compare", "Put it beside the others in the Data tab (⇄)", () => this.host.toggleCompare(r.deriv), "run-head-button");
       if (this.host.compared(r.deriv)) compare.classList.add("on");
-      const more = button("⋯", "Re-run, download, rename, delete", (b) => popupMenu(b, this.host.menu(r, b)), "datasets-more");
+      const popup = (anchor: HTMLElement, at?: MouseEvent) => (this.host.popup ? this.host.popup(r, anchor, at) : popupMenu(anchor, this.host.menu(r, anchor), at));
+      const more = button("⋯", "Re-run, download, rename, delete", (b) => popup(b), "datasets-more");
       actions.append(button("View", "Its images in the Data tab", () => this.host.view(r.deriv)), compare, button("Details", "Its pipeline, settings and methods text", () => this.host.details(r.deriv)), more);
       const kind = el("td", "");
       kind.append(el("span", "run-badge", r.kind));
-      tr.append(name, kind, runs, last, el("td", "muted", r.seconds ? seconds(r.seconds) : ""), differs, actions);
+      tr.append(name, kind, ...(chained ? [this.buildsOn(r)] : []), runs, last, el("td", "muted", r.seconds ? seconds(r.seconds) : ""), differs, actions);
       tr.addEventListener("dblclick", () => this.host.view(r.deriv));
       tr.addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        popupMenu(more, this.host.menu(r, more), e);
+        popup(more, e);
       });
     }
     const scroll = el("div", "overview-table-scroll");

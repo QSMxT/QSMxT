@@ -1065,3 +1065,23 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
   .timeline-track { grid-column: 1 / -1; grid-row: 2; }
   .timeline-axis { margin: 0; }
 }
+
+/* Results sets that build on others: their sources, the pills, the sheet that runs one. */
+.overview-sources { white-space: nowrap; }
+.source-chip { display: inline-block; margin: 1px 4px 1px 0; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; font-size: 11px; line-height: 17px; }
+button.source-chip { cursor: pointer; }
+button.source-chip:hover { border-color: var(--brand-line); background: var(--brand-fill); }
+.source-pill { flex: none; display: inline-block; margin: 0 4px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; line-height: 16px; font-weight: 600; }
+.source-pill.stale { background: color-mix(in srgb, #f5a524 25%, transparent); color: #f5c46b; border: 1px solid color-mix(in srgb, #f5a524 55%, transparent); }
+.source-pill.orphaned { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
+dialog.compose-sheet { min-width: 380px; max-width: 520px; }
+.compose-title { margin: 0 0 12px; font-size: 15px; }
+.compose-form { display: grid; gap: 10px; margin-bottom: 12px; }
+.compose-field { display: grid; grid-template-columns: 110px 1fr; align-items: start; gap: 10px; }
+.compose-label { color: var(--muted); line-height: 30px; }
+dialog.ask .compose-field .ask-input { margin: 0; }
+.compose-select { height: 30px; width: 100%; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.compose-text { line-height: 30px; }
+.compose-checks { display: grid; gap: 4px; padding-top: 6px; max-height: 180px; overflow: auto; }
+.compose-check { display: flex; align-items: center; gap: 6px; }
+.compose-command { display: block; margin: 0 0 14px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
