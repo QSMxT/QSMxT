@@ -15,3 +15,8 @@ export function shownPaths(text: string): string {
   if (!realRoot) return text;
   return text.replace(/(^|[\s'"`(=:,])\/data(?=\/|$|[\s'"`),:.;])/g, (_, before: string) => `${before}${realRoot}`);
 }
+
+/** The real folder /data stands for (qsmxt web), or undefined in the browser. */
+export function realRootOf(): string | undefined {
+  return realRoot;
+}

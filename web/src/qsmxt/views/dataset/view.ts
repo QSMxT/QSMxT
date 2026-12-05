@@ -26,6 +26,7 @@ import { groupKeys, keyLabel, type Output, type PlannedStep, type RunState, type
 import { echoOf, nearestEcho } from "../../../model/bids.ts";
 import type { Change } from "../../../store/app.ts";
 import type { DatasetTab, DatasetUiState, TableTab } from "../../../store/ui.ts";
+import { lastReport, rememberReport } from "../../../store/reports.ts";
 import { el } from "../../../app/dom.ts";
 import { NIFTI, type OutputGroup } from "./shared.ts";
 import type { RunViewHost, ViewModel } from "./host.ts";
@@ -53,8 +54,6 @@ export { chiMap, runStatus } from "../../../model/types.ts";
 
 type Tab = DatasetTab;
 
-/** Each dataset's last check this page had (RunView.report), by its page path: it outlives the tab. */
-const lastReports = new Map<string, import("../../recognise.ts").ValidateReport>();
 
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
@@ -502,13 +501,14 @@ export class RunView implements View {
   /**
    * The dataset's check (its runs' acquisitions). While a run writes into the dataset QSMxT checks
    * it again, and until that is done there is no report: the last one known stands in (a run does
-   * not change the acquisitions), so the table, Processing and Log stay through the run.
+   * not change the acquisitions), so the table, Processing and Log stay through the run, and
+   * after a reload during it (the last one is kept across reloads: store/reports.ts).
    */
   report(): import("../../recognise.ts").ValidateReport | undefined {
     const bids = this.state.bidsDir;
     const now = this.host.report?.(bids);
-    if (now) lastReports.set(bids, now);
-    return now ?? lastReports.get(bids);
+    if (now) rememberReport(bids, now);
+    return now ?? lastReport(bids);
   }
 
   /** The steps, each with the outputs it made (per-echo ones as one row with echo chips). */
