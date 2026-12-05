@@ -425,6 +425,22 @@ impl Draft {
         self.sentences.push((text.into(), steps.to_vec(), std::mem::take(&mut self.cited)));
     }
 
+    /// Only the sentences about steps that were planned (`planned`), and those about no step,
+    /// with the works only the others cited left out of the reference list: the text describes what
+    /// ran, not what the configuration would run (a segmentation-only run has no brain mask).
+    fn planned(mut self, planned: impl Fn(&Stage) -> bool) -> Self {
+        self.sentences.retain(|(_, stages, _)| stages.is_empty() || stages.iter().any(&planned));
+        // Listed in the order the remaining sentences first cite them.
+        let mut references: Vec<Citation> = Vec::new();
+        for key in self.sentences.iter().flat_map(|(_, _, cites)| cites.iter()) {
+            if !references.iter().any(|c| c.key == *key) {
+                references.extend(self.references.iter().find(|c| c.key == *key).cloned());
+            }
+        }
+        self.references = references;
+        self
+    }
+
     /// The steps each sentence names: those `plan` has and its graph draws, or none without a
     /// plan.
     fn finish(self, config: &PipelineConfig, plan: Option<&Plan>) -> Methods {
@@ -494,7 +510,7 @@ pub fn generate_methods_for(config: &PipelineConfig, tool: &str) -> String {
 /// describes. Its [`Methods::to_markdown`] is [`generate_methods_for`]'s text.
 pub fn methods_structured(config: &PipelineConfig, plan: &Plan, tool: &str) -> Methods {
     let config = &config.normalised_as_planned(plan);
-    let mut methods = draft(config, tool, Ran::default()).finish(config, Some(plan));
+    let mut methods = draft(config, tool, Ran::default()).planned(|s| plan.has(*s)).finish(config, Some(plan));
     methods.note = crate::recommendations::config_note(config).with_required(config);
     methods
 }
@@ -508,7 +524,7 @@ pub fn methods_structured(config: &PipelineConfig, plan: &Plan, tool: &str) -> M
 pub fn methods_for_run(config: &PipelineConfig, plan: &Plan, record: &RunRecord, tool: &str) -> Methods {
     let config = &config.normalised_as_planned(plan);
     let merged = DatasetRecord::from(record);
-    let mut methods = draft(config, tool, Ran(Some(&merged))).finish_drawn(|stage| {
+    let mut methods = draft(config, tool, Ran(Some(&merged))).planned(|s| plan.has(*s)).finish_drawn(|stage| {
         plan.has(*stage) && !crate::pipeline_graph::left_out(plan, config, *stage, record.resampled)
     });
     methods.note = crate::recommendations::note(&merged.recommendations, 1).with_required(config);
@@ -527,6 +543,7 @@ pub fn methods_for_dataset(config: &PipelineConfig, record: &DatasetRecord, tool
     }
     let config = &config;
     let mut methods = draft(config, tool, Ran(Some(record)))
+        .planned(|s| record.step(&s.name()).is_some())
         .finish_drawn(|stage| record.step(&stage.name()).is_some_and(|s| s.ran() > 0));
     methods.note = crate::recommendations::note(&record.recommendations, record.runs).with_required(config);
     methods

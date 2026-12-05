@@ -49,7 +49,7 @@ pub const MAPS: [(Item, &str, &str); 9] = [
     (Item::R2prime, "R2primemap", "s-1"),
 ];
 
-/// The `analysis` step's parameters: which maps were summarised (by `identity`, what names each
+/// The `analysis` step's parameters: which maps were summarised (by `fingerprint`, what names each
 /// in the store) against which segmentation, so computing R2* on a re-run adds its rows rather
 /// than leaving the table as it was.
 pub fn params(

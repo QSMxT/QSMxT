@@ -1,7 +1,7 @@
 //! The run record ([`crate::record`]) of runs in memory: what each step did, what was decided
 //! and why, kept for a run that reuses the steps; the graph after the run, and the methods text.
 
-use super::tests::{phantom, with_mese};
+use super::tests::{phantom, with_mese, N};
 
 /// The run tests' quick configuration, deciding nothing on the phantom: no phase offsets removed
 /// (on the phantom some voxels' offsets cannot be estimated, which a run records), so a linear
@@ -390,4 +390,40 @@ fn a_scan_without_imaging_frequency_records_the_nominal_fallback() {
     let text = methods_for_run(&config, &plan, &record, "qsmxt").to_markdown();
     assert!(text.contains("converted to ppm with the nominal field strength, as the data gave no centre frequency"), "{text}");
     assert!(generate_methods_for(&config, "qsmxt").contains("converted to ppm with the scanner's centre frequency (ImagingFrequency)."));
+}
+
+/// The methods text says only what the plan runs, and where the maps it read came from: an
+/// analysis-only run over a supplied susceptibility map and segmentation names both and
+/// describes no brain mask, and a segmentation-only run describes no brain mask either.
+#[test]
+fn the_methods_text_describes_only_planned_steps_and_names_supplied_maps() {
+    let mut affine = [0.0; 16];
+    for i in 0..4 { affine[5 * i] = 1.0; }
+    let grid = crate::store::Geometry { dims: (N, N, N), voxel_size: (1.0, 1.0, 1.0), affine, orientation: None };
+    let (mut facts, mut store) = phantom();
+    let mut c = config();
+    c.pipeline.do_qsm = false;
+    c.pipeline.do_analysis = true;
+    c.separation.custom_qsm_tool = Some("qsmxt-variants/tkd".into());
+    c.segmentation.custom_dseg_tool = Some("qsmxt-variants/seg".into());
+    (facts.custom_qsm, facts.custom_dseg) = (true, true);
+    for (item, value) in [(Item::SuppliedChi, 0.01), (Item::SuppliedSegmentation, 10.0)] {
+        store.insert(item, VolumeData::Real(vec![value; N * N * N]));
+        store.supply(item, grid.clone(), format!("{item:?}"));
+    }
+    let (plan, record) = run_recorded(&c, &facts, &mut store);
+    assert!(!plan.has(Stage::Mask(crate::plan::Pass::Main)) && record.step("analysis").is_some());
+    let text = methods_for_run(&c, &plan, &record, "qsmxt").to_markdown();
+    assert!(text.contains("Susceptibility maps were sourced from the 'qsmxt-variants/tkd' BIDS derivatives.")
+        && text.contains("Segmentations were sourced from the 'qsmxt-variants/seg' BIDS derivatives."), "{text}");
+    assert!(!text.contains("mask"), "{text}");
+    assert_eq!(text, methods_structured(&c, &plan, "qsmxt").to_markdown());
+
+    let (facts, _) = phantom();
+    let mut c = config();
+    c.pipeline.do_qsm = false;
+    c.pipeline.do_segmentation = true;
+    let plan = crate::plan::plan(&c, &facts);
+    let text = methods_structured(&c, &plan, "qsmxt").to_markdown();
+    assert!(text.contains("SynthSeg") && !text.contains("brain mask") && !text.contains("Otsu"), "{text}");
 }
