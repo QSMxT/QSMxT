@@ -155,6 +155,7 @@ export default defineConfig({
 						{ label: 'Sweep settings', slug: 'how-to/sweep' },
 						{ label: 'Export results as DICOM', slug: 'how-to/export-dicom' },
 						{ label: 'Run on a cluster', slug: 'how-to/slurm' },
+						{ label: 'Use QSMxT in your browser', slug: 'how-to/browser' },
 						{ label: 'Run QSMxT web as a service', slug: 'how-to/web' },
 						{ label: 'Update QSMxT', slug: 'how-to/update' },
 						{ label: 'Cite QSMxT and write the methods', slug: 'how-to/cite' },
