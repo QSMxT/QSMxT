@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use qsmxt_engine::compose::{Block, Need};
+use qsmxt_engine::compose::Block;
 use qsmxt_engine::requirements::Output;
 use qsmxt_engine::PipelineConfig;
 use qsmxt_protocol::compose::{MethodChoice, NeedChoice, Offer, SourceCandidate};
@@ -44,36 +44,28 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
     let mut config = PipelineConfig::default();
     block.apply(&mut config);
     let mut reason = None;
-    let mut needs = Vec::new();
-    let mut gives_any = false;
-    for (need, required) in block.needs() {
-        let candidates = crate::sources::candidates(base, need);
-        let from_selection: Vec<String> = candidates.iter().filter(|c| selected.contains(&c.slug)).map(|c| c.slug.clone()).collect();
-        gives_any |= !from_selection.is_empty();
-        let chosen: Vec<String> = if !from_selection.is_empty() {
-            if need.many() { from_selection } else { from_selection.into_iter().take(1).collect() }
-        } else if candidates.len() == 1 && required {
-            vec![candidates[0].slug.clone()]
-        } else {
-            Vec::new()
-        };
-        if required && candidates.is_empty() && reason.is_none() {
-            reason = Some(format!("{} needs {}, and no results set here has one yet", block.label(), need.label()));
+    let choices = runs.first().map(|run| crate::sources::choices(base, run, &config, selected)).unwrap_or_default();
+    for ch in &choices {
+        if ch.required && ch.candidates.is_empty() && reason.is_none() {
+            reason = Some(format!("{} needs {}, and no results set here has one yet", block.label(), ch.need.label()));
         }
-        if !chosen.is_empty() {
-            config.sources.insert(need.id().into(), chosen.clone());
+        if !ch.chosen.is_empty() {
+            config.sources.insert(ch.need.id().into(), ch.chosen.clone());
         }
-        needs.push(NeedChoice {
-            need: need.id().into(), label: need.short().into(), required, many: need.many(),
-            candidates: candidates.into_iter().map(|c| SourceCandidate { slug: c.slug, name: c.name }).collect(),
-            chosen,
-        });
     }
-    // On selected sets, a block that needs sets is offered only where a selected set gives one.
-    if reason.is_none() && !selected.is_empty() && block.needs().iter().any(|(_, r)| *r) && !gives_any {
-        let need = block.needs().into_iter().find(|(_, r)| *r).map(|(n, _)| n).unwrap_or(Need::Chi);
-        reason = Some(format!("{} needs {}, which the selected results don't have", block.label(), need.label()));
+    // On selected sets, a block that must take something from a set is offered only where a
+    // selected set gives one.
+    let gives_any = choices.iter().any(|ch| ch.candidates.iter().any(|c| selected.contains(&c.slug)));
+    if reason.is_none() && !selected.is_empty() && !gives_any {
+        if let Some(ch) = choices.iter().find(|ch| ch.required) {
+            reason = Some(format!("{} needs {}, which the selected results don't have", block.label(), ch.need.label()));
+        }
     }
+    let needs: Vec<NeedChoice> = choices.into_iter().map(|ch| NeedChoice {
+        need: ch.need.id().into(), label: ch.need.short().into(), required: ch.required, computable: ch.computable,
+        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { slug: c.slug, name: c.name }).collect(),
+        chosen: ch.chosen,
+    }).collect();
     let first = runs.first();
     if reason.is_none() {
         reason = match first {

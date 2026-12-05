@@ -115,7 +115,7 @@ pub fn resolve(run: &QsmRun, config: &PipelineConfig) -> Result<Sourced, String>
         return Ok(all);
     }
     let Some(base) = bids_root(run) else { return Err(format!("{}: cannot tell which dataset it belongs to", run.key)) };
-    for need in [Need::Chi, Need::Segmentation, Need::R2star, Need::Mask] {
+    for need in Need::ALL {
         let Some(slug) = compose::sources(config, need).first() else { continue };
         let one = resolve_one(&base, slug, need, &run.key)?;
         if let (Some(a), Some(b)) = (&all.load_key, &one.load_key) {
@@ -331,34 +331,105 @@ pub struct Candidate {
     pub name: String,
 }
 
-/// The finished sets under `base` whose settings make `need`, in slug order.
-pub fn candidates(base: &Path, need: Need) -> Vec<Candidate> {
-    crate::variants::list(base).into_iter().filter(|r| r.status == "done" || r.runs_ok > 0).filter(|r| {
-        crate::pipeline::config::load_config(&crate::variants::container(base).join(&r.slug).join("pipeline_config.toml"))
-            // Made by the set itself, not taken from another (a χ source brings its mask).
-            .is_ok_and(|c| need.made_by(&c) && !compose::sourced(&c, need)
-                && !(need == Need::Mask && compose::sourced(&c, Need::Chi)))
-    }).map(|r| Candidate { slug: r.slug, name: r.name }).collect()
+/// The sets under `base` whose own steps made `need` for `run` (found through the step store, so a
+/// set that took it from another is not one), in slug order.
+pub fn candidates(base: &Path, need: Need, run: &QsmRun) -> Vec<Candidate> {
+    crate::variants::list(base).into_iter()
+        .filter(|r| resolve_one(base, &r.slug, need, &run.key).is_ok())
+        .map(|r| Candidate { slug: r.slug, name: r.name }).collect()
 }
 
-/// Each need `config` must take from another set and was given none: the only set that has it,
-/// said in the log; refused when no set or several have it.
-pub fn autopick(base: &Path, config: &mut PipelineConfig) -> Result<(), String> {
-    for (need, required) in compose::needs(config) {
-        if !required || compose::sourced(config, need) {
+/// How one need of a pipeline is to be had ([`choices`]).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Choice {
+    pub need: Need,
+    /// It must come from a set: the pipeline cannot make it.
+    pub required: bool,
+    /// The pipeline can make it itself ("compute in this set").
+    pub computable: bool,
+    pub candidates: Vec<Candidate>,
+    /// The sets chosen, or [`compose::COMPUTE`]; empty when a required need has no single set.
+    pub chosen: Vec<String>,
+    /// Chosen by the configuration (`--from`), not by the default rule.
+    pub given: bool,
+}
+
+/// Every need of `config` on `run`, each with its options and what is chosen, in [`Need::ALL`]'s
+/// order. A need is what the plan's steps read that another set's steps can make (plus what the
+/// configuration must read and cannot make: [`compose::needs`]), unless an earlier choice already
+/// brings it. Not given by the configuration, it takes the sets in `prefer` that have it, else
+/// its only candidate set, else (when the pipeline can make it) is computed. One rule for every
+/// need: the page's sheet, `compose.offers` and `qsmxt run`'s defaults all come from here.
+pub fn choices(base: &Path, run: &QsmRun, config: &PipelineConfig, prefer: &[String]) -> Vec<Choice> {
+    let mut c = config.clone();
+    let mut out = Vec::new();
+    for need in Need::ALL {
+        let facts = crate::pipeline::requirements::scan_facts(run, &c);
+        let plan = qsmxt_engine::plan::plan(&c, &facts);
+        let steps = plan.steps.iter().filter(|s| s.stage != qsmxt_engine::plan::Stage::Load);
+        let (reads, writes): (Vec<Item>, Vec<Item>) = steps.fold((Vec::new(), Vec::new()), |(mut r, mut w), s| {
+            r.extend(s.reads.iter().copied());
+            w.extend(s.outputs.iter().copied());
+            (r, w)
+        });
+        let read: Vec<Item> = need.items().into_iter().filter(|i| reads.contains(i)).collect();
+        let must = compose::needs(&c).iter().any(|(n, required)| *n == need && *required);
+        let given = compose::decided(&c, need);
+        let brought = !read.is_empty() && read.iter().all(|i| facts.sourced.contains(i));
+        if !given && (brought || (read.is_empty() && !must)) {
             continue;
         }
-        let found = candidates(base, need);
-        match found.as_slice() {
-            [one] => {
-                log::info!("{} from results set '{}', the only one that has it", need.short(), one.name);
-                config.sources.insert(need.id().into(), vec![one.slug.clone()]);
-            }
-            [] => return Err(format!("This pipeline needs {}, and no results set in this dataset has one yet: run a \
-                pipeline that makes it first, or name a set with --from {}=SET", need.label(), need.id())),
-            many => return Err(format!("This pipeline needs {}, and {} results sets have one: {}. Choose with --from {}=<set>",
-                need.label(), many.len(), many.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>().join(", "), need.id())),
+        let computable = !read.is_empty() && read.iter().all(|i| writes.contains(i));
+        let candidates = candidates(base, need, run);
+        let preferred: Vec<String> = candidates.iter().filter(|x| prefer.contains(&x.slug)).map(|x| x.slug.clone())
+            .take(if need.many() { usize::MAX } else { 1 }).collect();
+        let chosen = if given {
+            c.sources.get(need.id()).cloned().unwrap_or_default()
+        } else if !preferred.is_empty() {
+            preferred
+        } else if candidates.len() == 1 {
+            vec![candidates[0].slug.clone()]
+        } else if computable {
+            vec![compose::COMPUTE.to_string()]
+        } else {
+            Vec::new()
+        };
+        if !chosen.is_empty() {
+            c.sources.insert(need.id().into(), chosen.clone());
         }
+        out.push(Choice { need, required: !computable, computable, candidates, chosen, given });
+    }
+    out
+}
+
+/// What [`choices`] decides for `config` on the dataset at `base` (on its first run), set in
+/// `config`'s sources and said in the log; refused for a need the pipeline must take from a set
+/// when no set, or several, have it.
+pub fn autopick(base: &Path, config: &mut PipelineConfig) -> Result<(), String> {
+    let runs = crate::bids::discovery::discover_runs(base, &Default::default()).unwrap_or_default();
+    let Some(run) = runs.first() else { return Ok(()) };
+    for ch in choices(base, run, config, &[]) {
+        let (need, n) = (ch.need, ch.candidates.len());
+        if ch.chosen.is_empty() {
+            return Err(if n == 0 {
+                format!("This pipeline needs {}, and no results set in this dataset has one yet: run a pipeline that \
+                    makes it first, or name a set with --from {}=SET", need.label(), need.id())
+            } else {
+                format!("This pipeline needs {}, and {n} results sets have one: {}. Choose with --from {}=<set>", need.label(),
+                    ch.candidates.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>().join(", "), need.id())
+            });
+        }
+        if !ch.given {
+            let all = ch.candidates.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>().join(", ");
+            if ch.chosen == [compose::COMPUTE] {
+                let why = if n == 0 { "no results set has it".to_string() } else { format!("{n} results sets have it ({all}); choose one with --from {}=SET", need.id()) };
+                log::info!("{}: computed in this set ({why})", need.short());
+            } else {
+                log::info!("{} from results set '{}', the only one that has it (--from {}=compute computes it instead)",
+                    need.short(), ch.chosen.join("', '"), need.id());
+            }
+        }
+        config.sources.insert(need.id().into(), ch.chosen);
     }
     Ok(())
 }

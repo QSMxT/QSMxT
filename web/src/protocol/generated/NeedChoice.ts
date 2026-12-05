@@ -14,14 +14,19 @@ need: string,
  */
 label: string, 
 /**
- * It must come from a set (else the pipeline makes it from the scan when none is chosen).
+ * It must come from a set: the pipeline cannot make it.
  */
 required: boolean, 
+/**
+ * The pipeline can make it itself: "Compute in this set" (`chosen` = `["compute"]`).
+ */
+computable: boolean, 
 /**
  * Several sets can be chosen (analysis over several χ maps).
  */
 many: boolean, candidates: Array<SourceCandidate>, 
 /**
- * The sets chosen to start with: the selected sets that give it, else the only candidate.
+ * The sets chosen to start with (the selected sets that give it, else the only candidate set),
+ * or `["compute"]` (several or no sets have it, and the pipeline can make it).
  */
 chosen: Array<string>, };

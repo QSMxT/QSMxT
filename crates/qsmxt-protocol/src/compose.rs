@@ -21,12 +21,15 @@ pub struct NeedChoice {
     pub need: String,
     /// What a chooser calls it ("χ", "Segmentation").
     pub label: String,
-    /// It must come from a set (else the pipeline makes it from the scan when none is chosen).
+    /// It must come from a set: the pipeline cannot make it.
     pub required: bool,
+    /// The pipeline can make it itself: "Compute in this set" (`chosen` = `["compute"]`).
+    pub computable: bool,
     /// Several sets can be chosen (analysis over several χ maps).
     pub many: bool,
     pub candidates: Vec<SourceCandidate>,
-    /// The sets chosen to start with: the selected sets that give it, else the only candidate.
+    /// The sets chosen to start with (the selected sets that give it, else the only candidate set),
+    /// or `["compute"]` (several or no sets have it, and the pipeline can make it).
     pub chosen: Vec<String>,
 }
 

@@ -92,6 +92,10 @@ pub fn chisepnet_route_can_estimate_r2prime(config: &PipelineConfig) -> bool {
 /// those maps. Keeps a `--do-chisep` run self-consistent, and is what the TUI validates against (it
 /// must not let the user disable a map the current method requires).
 pub fn enforce_separation_dependencies(config: &mut PipelineConfig) {
+    // What the set takes from another results set it does not make ([`crate::compose`]).
+    let (r2star_given, r2prime_given) = (crate::compose::sourced(config, crate::compose::Need::R2star),
+        crate::compose::sourced(config, crate::compose::Need::R2prime));
+    let before = (config.pipeline.do_r2starmap, config.pipeline.do_r2primemap, config.pipeline.do_r2map);
     if chisepnet_route_can_estimate_r2prime(config) {
         config.pipeline.do_r2starmap = true;
     } else if config.pipeline.do_chi_separation {
@@ -111,5 +115,11 @@ pub fn enforce_separation_dependencies(config: &mut PipelineConfig) {
         if may_measure && config.separation.custom_r2_tool.is_none() {
             config.pipeline.do_r2map = true;
         }
+    }
+    if r2prime_given {
+        (config.pipeline.do_r2primemap, config.pipeline.do_r2map) = (before.1, before.2);
+    }
+    if r2star_given || (r2prime_given && !before.0) {
+        config.pipeline.do_r2starmap = before.0;
     }
 }

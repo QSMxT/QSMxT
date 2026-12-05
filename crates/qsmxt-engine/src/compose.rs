@@ -17,44 +17,67 @@
 use crate::config::PipelineConfig;
 use crate::plan::{Pass, Stage};
 
-/// What a pipeline can take from another results set.
+/// What a pipeline can take from another results set: the outputs of one group of the source's
+/// steps. Which needs a pipeline has is found from its plan (what its steps read), by the front
+/// end that knows the scan (`qsmxt_io::sources::choices`); this is only the table of what each
+/// need is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub enum Need {
     /// The susceptibility map, with its mask, fields and χ support (D4: a χ source brings its own
     /// mask).
     Chi,
+    /// The local field and its mask (with the brain mask they were made in).
+    LocalField,
     Segmentation,
-    /// The brain mask alone (overrides the one a χ source brings).
-    Mask,
     /// R2* and T2*.
     R2star,
+    /// R2 and R2′ (one step makes both).
+    R2prime,
+    /// The brain mask alone (overrides the one a χ source brings).
+    Mask,
 }
 
+/// The value of `--from need=compute`: the set makes the need itself, whatever sets have it.
+pub const COMPUTE: &str = "compute";
+
 impl Need {
-    pub const ALL: [Need; 4] = [Need::Chi, Need::Segmentation, Need::Mask, Need::R2star];
+    /// In the order they are chosen: a need an earlier choice already brings is not asked for
+    /// (a χ source brings its mask and local field).
+    pub const ALL: [Need; 6] = [Need::Chi, Need::LocalField, Need::Segmentation, Need::R2star, Need::R2prime, Need::Mask];
 
     /// Its name in `--from` and in `[sources]`.
     pub fn id(self) -> &'static str {
         match self {
             Need::Chi => "chi",
+            Need::LocalField => "local-field",
             Need::Segmentation => "segmentation",
-            Need::Mask => "mask",
             Need::R2star => "r2star",
+            Need::R2prime => "r2prime",
+            Need::Mask => "mask",
         }
     }
 
     pub fn from_id(id: &str) -> Option<Need> {
-        let id = id.trim().to_lowercase();
-        Need::ALL.into_iter().find(|n| n.id() == id || (id == "qsm" && *n == Need::Chi) || (id == "dseg" && *n == Need::Segmentation))
+        let id = id.trim().to_lowercase().replace('_', "-");
+        let alias = match id.as_str() {
+            "qsm" => Some(Need::Chi),
+            "dseg" => Some(Need::Segmentation),
+            "r2" | "r2-prime" => Some(Need::R2prime),
+            "localfield" | "local-field-map" => Some(Need::LocalField),
+            _ => None,
+        };
+        alias.or_else(|| Need::ALL.into_iter().find(|n| n.id() == id))
     }
 
     /// What it is, in a sentence ("a susceptibility map").
     pub fn label(self) -> &'static str {
         match self {
             Need::Chi => "a susceptibility map",
+            Need::LocalField => "a local field",
             Need::Segmentation => "a segmentation",
-            Need::Mask => "a brain mask",
             Need::R2star => "an R2* map",
+            Need::R2prime => "an R2′ map",
+            Need::Mask => "a brain mask",
         }
     }
 
@@ -62,9 +85,11 @@ impl Need {
     pub fn short(self) -> &'static str {
         match self {
             Need::Chi => "χ",
+            Need::LocalField => "Local field",
             Need::Segmentation => "Segmentation",
-            Need::Mask => "Brain mask",
             Need::R2star => "R2*",
+            Need::R2prime => "R2′",
+            Need::Mask => "Brain mask",
         }
     }
 
@@ -83,27 +108,37 @@ impl Need {
                 }
                 s
             }
+            Need::LocalField => vec![Stage::Mask(Pass::Main), Stage::FieldMap, Stage::BackgroundRemoval(Pass::Main)],
             Need::Segmentation => vec![Stage::Segmentation],
-            Need::Mask => vec![Stage::Mask(Pass::Main)],
             Need::R2star => vec![Stage::Relaxometry],
+            Need::R2prime => vec![Stage::R2],
+            Need::Mask => vec![Stage::Mask(Pass::Main)],
         }
     }
 
-    /// Whether a set's configuration makes what this need takes from it.
-    pub fn made_by(self, config: &PipelineConfig) -> bool {
-        let p = &config.pipeline;
+    /// The items a pipeline reads that make it need this (what its plan's steps read).
+    pub fn items(self) -> Vec<crate::store::Item> {
+        use crate::store::Item;
         match self {
-            Need::Chi => p.do_qsm,
-            Need::Segmentation => p.do_segmentation,
-            Need::Mask => p.do_qsm || p.do_swi || p.do_r2starmap || p.do_t2starmap || p.do_chi_separation,
-            Need::R2star => p.do_r2starmap || p.do_t2starmap,
+            Need::Chi => vec![Item::Chi],
+            Need::LocalField => vec![Item::LocalField(Pass::Main), Item::LocalFieldMask(Pass::Main)],
+            Need::Segmentation => vec![Item::Segmentation],
+            Need::R2star => vec![Item::R2star, Item::T2star],
+            Need::R2prime => vec![Item::R2prime, Item::R2],
+            Need::Mask => vec![Item::BrainMask],
         }
     }
 }
 
-/// The sets `config` takes `need` from.
+/// The sets `config` takes `need` from (none when it computes it: [`COMPUTE`]).
 pub fn sources(config: &PipelineConfig, need: Need) -> &[String] {
-    config.sources.get(need.id()).map_or(&[], Vec::as_slice)
+    let v = config.sources.get(need.id()).map_or(&[][..], Vec::as_slice);
+    if v.iter().any(|s| s == COMPUTE) { &[] } else { v }
+}
+
+/// Whether `config` says how to have `need`: from sets, or computed itself ([`COMPUTE`]).
+pub fn decided(config: &PipelineConfig, need: Need) -> bool {
+    config.sources.get(need.id()).is_some_and(|v| !v.is_empty())
 }
 
 /// Whether `config` takes `need` from another set.
@@ -121,6 +156,10 @@ pub fn add_from(config: &mut PipelineConfig, arg: &str) -> Result<(), String> {
         let ids: Vec<&str> = Need::ALL.iter().map(|n| n.id()).collect();
         return Err(format!("--from {arg}: there is no need '{need}'; choose one of {}", ids.join(", ")));
     };
+    if sets.trim() == COMPUTE {
+        config.sources.insert(n.id().to_string(), vec![COMPUTE.to_string()]);
+        return Ok(());
+    }
     let mut slugs = Vec::new();
     for s in sets.split(',').map(str::trim).filter(|s| !s.is_empty()) {
         let slug = crate::saved_pipeline::slug(s).map_err(|e| format!("--from {arg}: {e}"))?;
@@ -211,17 +250,6 @@ impl Block {
             Block::Analysis => p.do_analysis = true,
         }
     }
-
-    /// What the block reads that it does not make, each with whether it must come from another
-    /// set (`true`) or may (`false`: the block makes it from the scan otherwise).
-    pub fn needs(self) -> Vec<(Need, bool)> {
-        match self {
-            Block::Segmentation => vec![],
-            Block::R2star | Block::Swi => vec![(Need::Mask, false)],
-            Block::Smwi | Block::ChiSeparation => vec![(Need::Chi, true)],
-            Block::Analysis => vec![(Need::Chi, true), (Need::Segmentation, true)],
-        }
-    }
 }
 
 /// What `config` (as given, before the outputs other settings need are turned on) reads that it
@@ -309,8 +337,11 @@ mod tests {
         Block::Segmentation.apply(&mut c);
         assert!(needs(&c).is_empty());
         Block::R2star.apply(&mut c);
-        assert_eq!(needs(&c), [(Need::Mask, false)]);
+        assert!(needs(&c).iter().all(|(_, required)| !required), "R2* makes its own mask");
         assert_eq!(Block::from_id("chi-separation"), Some(Block::ChiSeparation));
+        add_from(&mut c, "r2prime=compute").unwrap();
+        assert!(decided(&c, Need::R2prime) && sources(&c, Need::R2prime).is_empty());
+        assert_eq!(Need::from_id("r2"), Some(Need::R2prime));
     }
 
     /// A set built on another's χ and segmentation plans no mask, reconstruction or
