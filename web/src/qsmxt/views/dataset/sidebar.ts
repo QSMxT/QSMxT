@@ -314,7 +314,7 @@ export function inputsOf(v: RunView, run: string): Output[] {
   // A multi-orientation group has no inputs of its own (its members do).
   if (v.isGroup(run)) return [];
   // Its images as QSMxT's report lists them (`dataset.inspect`), else as its folder has them.
-  const files = v.host.report?.(v.state.bidsDir)?.runs.find((r) => r.key === run)?.images ?? runFiles(v.host.vfs, v.state.bidsDir, run);
+  const files = v.report()?.runs.find((r) => r.key === run)?.images ?? runFiles(v.host.vfs, v.state.bidsDir, run);
   const input = (path: string, kind: string, label: string): Output => ({ run, step: "load", path, kind, label, units: null, published: false, input: true });
   const out = [
     ...files.phase.map((p) => input(p, "phase", "Phase (input)")),

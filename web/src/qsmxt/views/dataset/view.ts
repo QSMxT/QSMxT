@@ -53,6 +53,9 @@ export { chiMap, runStatus } from "../../../model/types.ts";
 
 type Tab = DatasetTab;
 
+/** Each dataset's last check this page had (RunView.report), by its page path: it outlives the tab. */
+const lastReports = new Map<string, import("../../recognise.ts").ValidateReport>();
+
 /**
  * One run's (or a dataset's runs') results, as they happen or read back: a compact header (the
  * dataset, the subject/run selector, how it went, Download), then tabs: Images (the viewer and the
@@ -496,6 +499,18 @@ export class RunView implements View {
    */
   showRuns(runs: string[], like?: Output): void { modesPart.showRuns(this, runs, like); }
 
+  /**
+   * The dataset's check (its runs' acquisitions). While a run writes into the dataset QSMxT checks
+   * it again, and until that is done there is no report: the last one known stands in (a run does
+   * not change the acquisitions), so the table, Processing and Log stay through the run.
+   */
+  report(): import("../../recognise.ts").ValidateReport | undefined {
+    const bids = this.state.bidsDir;
+    const now = this.host.report?.(bids);
+    if (now) lastReports.set(bids, now);
+    return now ?? lastReports.get(bids);
+  }
+
   /** The steps, each with the outputs it made (per-echo ones as one row with echo chips). */
   /** The results sets this view shows (one, its own, unless the dataset view gave several). */
   sources(): { deriv: string; name: string }[] {
@@ -727,7 +742,7 @@ export class RunView implements View {
       ...(h.runOn ? { runPipeline: (anchor: HTMLElement) => h.runOn?.(s.bidsDir, [], anchor) } : {}),
       menu: (r, anchor) => this.reconMenu(r, anchor),
       ...(h.dicompare ? { dicompare: h.dicompare } : {}),
-    }, s.bidsDir, h.report?.(s.bidsDir), this.recons());
+    }, s.bidsDir, this.report(), this.recons());
     this.panels.overview.replaceChildren(this.overview.element);
   }
 

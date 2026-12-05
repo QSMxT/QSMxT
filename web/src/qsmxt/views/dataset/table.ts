@@ -90,7 +90,7 @@ export function buildData(v: RunView): void {
  * status, time and peak memory. Its filters, sort and selection choose the tiles.
  */
 export function renderTable(v: RunView): void {
-  const report = v.host.report?.(v.state.bidsDir);
+  const report = v.report();
   const s = v.state;
   // Made once per dataset (its runs and report): what its columns show changes in place, the
   // rows refreshed (a run going) or the table drawn again (other results, another reconstruction).
