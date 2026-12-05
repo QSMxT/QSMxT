@@ -13,11 +13,11 @@ pub(crate) const CAPABILITIES: [&str; 21] = [
 ];
 
 /// The messages a task's TUI takes: `qsmxt tui` every one; a Design task none that need the
-/// Input, Variants or Execution tabs, a draft or a run; a Convert task only its look, its tabs
-/// and its previews.
+/// Input, Variants or Execution tabs or a draft; a Convert task only its look, its tabs, its
+/// previews and `run` (each task's `run` is its F5: Run, Save and exit, Convert and exit).
 pub(crate) fn capabilities(task: &crate::task::Task) -> Vec<&'static str> {
-    const NOT_DESIGN: [&str; 8] = ["input_mode", "convert", "include", "run", "page_runs", "new_pipeline", "save_draft", "discard_draft"];
-    const CONVERT: [&str; 3] = ["theme", "tab", "previews"];
+    const NOT_DESIGN: [&str; 7] = ["input_mode", "convert", "include", "page_runs", "new_pipeline", "save_draft", "discard_draft"];
+    const CONVERT: [&str; 4] = ["theme", "tab", "run", "previews"];
     CAPABILITIES.iter().copied().filter(|c| match task.finish {
         crate::task::Finish::Run => true,
         crate::task::Finish::SavePipeline => !NOT_DESIGN.contains(c),

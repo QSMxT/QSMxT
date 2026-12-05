@@ -184,9 +184,9 @@ stays the TUI's internal form). The protocol crate types the wire:
   `mask_error`, `previews`). Paths in it are `DataPath`s for a v1 page; the server resolves them.
 - `tui_state.capabilities` stays the list of `PageMessage` keys the TUI takes. A TUI started
   for a task takes fewer: a Design task (`qsmxt pipelines new|edit --tui`) none of `input_mode`,
-  `convert`, `include`, `run`, `page_runs`, `new_pipeline`, `save_draft`, `discard_draft`; a
-  Convert task (`qsmxt dicom-convert --tui`, `qsmxt nifti-convert --tui`) only `theme`, `tab`
-  and `previews`.
+  `convert`, `include`, `page_runs`, `new_pipeline`, `save_draft`, `discard_draft`; a
+  Convert task (`qsmxt dicom-convert --tui`, `qsmxt nifti-convert --tui`) only `theme`, `tab`,
+  `run` and `previews`. Every task lists `run` (its F5).
 - `tui_state.task` (additive): which TUI it is, `run` (`qsmxt tui`), `design`,
   `convert-dicom` or `convert-nifti`; `tui_state.tabs` (additive): its tabs in order, as `tab`
   names them (`source`, `series`, `images`, `subjects & output` for the Convert tasks). Absent

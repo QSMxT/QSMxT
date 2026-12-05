@@ -160,11 +160,11 @@ fn the_subjects_tab_renames_a_nifti_subject_and_sets_the_output() {
 }
 
 #[test]
-fn a_convert_task_tells_the_page_what_it_is_and_takes_only_its_look_tabs_and_previews() {
+fn a_convert_task_tells_the_page_what_it_is_and_takes_only_its_look_tabs_previews_and_finish() {
     let dir = tempfile::tempdir().unwrap();
     let app = nifti_task(dir.path());
     let state = crate::browser::state(&app);
     assert_eq!(state["task"], "convert-nifti");
     assert_eq!(state["tabs"], serde_json::json!(["source", "images", "subjects & output"]));
-    assert_eq!(state["capabilities"], serde_json::json!(["tab", "theme", "previews"]));
+    assert_eq!(state["capabilities"], serde_json::json!(["tab", "run", "theme", "previews"]));
 }

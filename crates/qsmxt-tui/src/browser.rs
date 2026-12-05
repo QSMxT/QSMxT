@@ -31,7 +31,7 @@
 //!   on its settings.
 //! - `"run": true`: F5, the task's finish: start the run, as the TUI's own Run would, refused for
 //!   the same reasons (`qsmxt tui`); Save and exit (a Design task); Convert and exit (a Convert
-//!   task). Only `qsmxt tui` lists it in `capabilities`.
+//!   task). Every task lists it in `capabilities`.
 //! - `"new_pipeline": true`: the Pipeline tab's New pipeline… (its starting points, then a name).
 //! - `"save_draft": "<name>"`: the untitled draft saved to the library under that name.
 //! - `"discard_draft": true`: the untitled draft discarded (the page asks first).

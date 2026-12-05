@@ -11,8 +11,16 @@
  *
  * After a reload (natively) the tabs are found again from `process.list`'s `info` (their
  * arguments), as the datasets' TUIs are.
+ *
+ * Each task tab has a strip above its TUI with the task's finish ("Save and exit", "Convert and
+ * exit"), which sends the TUI `run` (its F5), so it works without the keyboard in the TUI. F5
+ * pressed outside the TUI's terminal does the same on any TUI tab ([`finishKey`]); elsewhere F5
+ * stays the browser's (reload).
  */
 import { toast } from "../../app/ui.ts";
+import { AppStore } from "../../store/app.ts";
+import { el } from "../../app/dom.ts";
+import type { View } from "../../app/viewers.ts";
 import { DatasetTui } from "../datasettui.ts";
 import { lineOf } from "../split.ts";
 import { TuiPreviewView } from "../tuipreview.ts";
@@ -86,7 +94,7 @@ export function createTasks(page: Page) {
     const tab = { id, title, args, tui };
     tabs.set(id, tab);
     page.openPanel({
-      id, title, tooltip: `qsmxt ${args.join(" ")}`, view: tui, withTerminal: true,
+      id, title, tooltip: `qsmxt ${args.join(" ")}`, view: withStrip(tab), withTerminal: true,
       onClose: () => {
         if (tabs.get(id) !== tab) return;
         tabs.delete(id);
@@ -97,6 +105,60 @@ export function createTasks(page: Page) {
     setTimeout(() => tui.focus(), 50);
     remember();
   }
+
+  /** The task's TUI with its finish strip above it: the button sends `run`, as F5 does. */
+  function withStrip(tab: TaskTab): View {
+    const kind = taskKind(tab.args);
+    const label = kind === "convert" ? "Convert and exit" : "Save and exit";
+    const what = kind === "convert" ? "Converts to BIDS and closes this tab"
+      : tab.args[1] === "edit" ? "Saves the pipeline to its file and closes this tab" : "Names the new pipeline, saves it to your library and closes this tab";
+    const element = el("div", "task-tab");
+    const strip = el("div", "task-strip");
+    const finish = el("button", "primary", label);
+    finish.type = "button";
+    finish.title = `${what} (F5)`;
+    finish.addEventListener("click", () => {
+      if (!finishTask(tab)) toast(`${tab.title} has ended.`, "info");
+    });
+    strip.append(el("span", "task-strip-hint", `${what}. F5 does the same.`), finish);
+    element.append(strip, tab.tui.element);
+    return { element, shown: () => tab.tui.shown(), focus: () => tab.tui.focus(), dispose: () => tab.tui.dispose() };
+  }
+
+  /** The task's finish (F5): `run` sent to its TUI; false when it is no longer running. */
+  function finishTask(tab: TaskTab): boolean {
+    if (!tab.tui.running) return false;
+    tab.tui.send({ run: true });
+    tab.tui.focus();
+    return true;
+  }
+
+  /**
+   * F5 with a TUI tab active (a task's, the main terminal's while its TUI runs, a Dataset tab's
+   * TUI view) and the keyboard outside its terminal: the TUI's own F5 (`run`), not a reload. True
+   * when it went to a TUI. In the terminal the TUI has the key already (xterm keeps it from the
+   * browser).
+   */
+  function finishKey(): boolean {
+    const id = page.dock.activeId;
+    if (!id) return false;
+    const tab = tabs.get(id);
+    if (tab) return finishTask(tab);
+    if (id === "terminal") return !!page.tui.state && page.tui.sendTui({ run: true });
+    for (const [bids, view] of page.views.openDatasets) {
+      if (AppStore.datasetKey(bids) !== id || view.tab !== "tui") continue;
+      const t = page.tui.datasetTui(bids);
+      if (!t?.running) return false;
+      t.send({ run: true });
+      t.focus();
+      return true;
+    }
+    return false;
+  }
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "F5" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    if (finishKey()) event.preventDefault();
+  });
 
   /** A task's process ended with `code`. */
   function ended(id: string, code: number | undefined): void {

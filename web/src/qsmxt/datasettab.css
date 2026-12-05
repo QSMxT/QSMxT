@@ -26,3 +26,10 @@
 .pipeline-picker-item.on .pipeline-picker-name { font-weight: 600; }
 .pipeline-picker-item.saved { cursor: default; }
 .pipeline-picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }
+/* A TUI task's tab (wiring/tasks.ts): its finish strip above the TUI. */
+.task-tab { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--bg); }
+.task-tab > .dataset-tui { flex: 1 1 auto; height: auto; }
+.task-strip { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 6px 12px; border-bottom: 1px solid var(--line); flex: 0 0 auto; }
+.task-strip-hint { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.task-strip button.primary { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); white-space: nowrap; }
+.task-strip button.primary:hover { background: var(--brand-fill-hover); }

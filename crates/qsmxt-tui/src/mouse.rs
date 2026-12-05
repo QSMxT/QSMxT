@@ -18,6 +18,8 @@
 //!     anything else is focused by the first click and pressed by the next).
 //!   - The Methods tab's button (Copy methods text, Open graph): presses it, and focus goes into
 //!     the page. A click anywhere else on the page goes into it too.
+//!   - A task's finish box (Design, Convert): [ Save and exit ] / [ Convert and exit ] does what
+//!     F5 does, [ Discard ] / [ Quit ] what `q` does.
 //! - **While a pop-up is open**, only its own entries and buttons answer, as only its keys do.
 //! - **The wheel** scrolls what is under the mouse. Over the Methods tab's text or graph it
 //!   scrolls that, wherever focus is. Over a tab's settings while focus is on its sections or
@@ -72,6 +74,10 @@ pub enum Hit {
     Page,
     /// The Methods tab's button (Copy methods text, Open graph): a click presses it.
     PageButton,
+    /// A task's finish button in its footer box (Save and exit, Convert and exit): F5.
+    Finish,
+    /// A task's quit button in its footer box (Discard, Quit): `q`.
+    Quit,
 }
 
 /// What a line of the Input page focuses: the input-mode picker and the directory/config fields
@@ -284,6 +290,8 @@ impl App {
                 (self.tab_focus, self.subtab_focus) = (false, false);
                 self.press_page_button();
             }
+            Hit::Finish => self.finish(),
+            Hit::Quit => self.quit(),
         }
     }
 

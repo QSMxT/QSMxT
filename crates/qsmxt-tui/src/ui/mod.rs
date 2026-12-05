@@ -67,8 +67,11 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
         (_, Some(_)) => ("Converting", app.convert_footer()),
         _ => ("Command preview", command::build_command_string(app)),
     };
+    // A task's box starts with its finish buttons ([ Save and exit ] [ Discard ]).
+    let buttons = if app.design.is_some() || app.convert.is_some() { finish_buttons(app) } else { Vec::new() };
+    let buttons_width: usize = buttons.iter().map(|s| s.width()).sum();
     let available_width = f.area().width.saturating_sub(4) as usize; // borders + padding
-    let cmd_lines = cmd.len()
+    let cmd_lines = (cmd.len() + buttons_width)
         .checked_div(available_width)
         .map(|v| (v + 1).clamp(1, 6))
         .unwrap_or(1);
@@ -86,7 +89,11 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 
     super::tabs::draw_header(f, app, chunks[0]);
     draw_form(f, app, chunks[1]);
-    draw_command_preview_with(f, title, &cmd, chunks[2]);
+    if buttons.is_empty() {
+        draw_command_preview_with(f, title, &cmd, chunks[2]);
+    } else {
+        draw_finish_box(f, app, title, buttons, &cmd, chunks[2]);
+    }
     draw_help_bar(f, app, chunks[3]);
 
     // The pop-ups in the order they are drawn, the one with the keys last, on top.
@@ -107,6 +114,43 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
             M::Update => update_window::draw_update_window(f, &app.update, area, &app.hits),
         }
     }
+}
+
+/// A task's finish buttons, as F5 and `q` name them in the footer: `[ Save and exit ]  [ Discard ]`
+/// (a Design task) or `[ Convert and exit ]  [ Quit ]` (a Convert task), then a gap.
+fn finish_buttons(app: &App) -> Vec<Span<'static>> {
+    let finish = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
+    let quit = Style::default().fg(Color::Gray);
+    vec![
+        Span::styled(format!("[ {} ]", app.task.finish.label()), finish),
+        Span::raw("  "),
+        Span::styled(format!("[ {} ]", app.task.finish.quit_label()), quit),
+        Span::raw("  "),
+    ]
+}
+
+/// A task's box: its finish buttons (clickable: [`crate::mouse::Hit::Finish`] and
+/// [`crate::mouse::Hit::Quit`]), then where it writes.
+fn draw_finish_box(f: &mut Frame, app: &App, title: &str, buttons: Vec<Span<'static>>, text: &str, area: Rect) {
+    let block = Block::default().borders(Borders::ALL).title(format!(" {title} "));
+    let inner = block.inner(area);
+    let mut x = inner.x;
+    for (i, span) in buttons.iter().enumerate() {
+        let w = span.width() as u16;
+        let hit = match i {
+            0 => Some(crate::mouse::Hit::Finish),
+            2 => Some(crate::mouse::Hit::Quit),
+            _ => None,
+        };
+        if let Some(hit) = hit {
+            let width = w.min(inner.right().saturating_sub(x));
+            app.hits.add(Rect { x, y: inner.y, width, height: 1.min(inner.height) }, hit);
+        }
+        x = x.saturating_add(w);
+    }
+    let mut spans = buttons;
+    spans.push(Span::styled(text.to_string(), Style::default().fg(Color::Green)));
+    f.render_widget(Paragraph::new(Line::from(spans)).block(block).wrap(Wrap { trim: false }), area);
 }
 
 fn draw_form(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
