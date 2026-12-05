@@ -30,6 +30,11 @@ body.qsmxt .header-status { display: flex; align-items: center; gap: 10px; }
 #sidebar-sash { cursor: col-resize; background: var(--panel); border-right: 1px solid var(--line); touch-action: none; }
 #sidebar-sash:hover, #sidebar-sash.dragging, #sidebar-sash:focus-visible { background: var(--accent); outline: none; }
 body.qsmxt.sidebar-hidden #sidebar-sash { background: var(--raised); }
+/* The tab on the sidebar's edge that hides and shows it: a small handle across the sash. */
+#sidebar-sash { position: relative; z-index: 5; }
+.sidebar-edge-tab { position: absolute; top: 50%; left: -6px; width: 16px; height: 44px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; }
+.sidebar-edge-tab:hover, .sidebar-edge-tab:focus-visible { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); outline: none; }
+body.qsmxt.sidebar-hidden .sidebar-edge-tab { left: 0; border-radius: 0 4px 4px 0; }
 .layout-popup { position: fixed; }
 .activity { display: inline-flex; align-items: center; gap: 7px; max-width: 360px; padding: 3px 10px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--muted); font-size: 12px; cursor: pointer; opacity: 0.7; }
 .activity:hover { border-color: var(--line); opacity: 1; }

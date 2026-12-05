@@ -53,11 +53,24 @@ export function createSidebar(page: Page): void {
   }
   const mainElement = $("main");
   const sash = $("#sidebar-sash");
+  // A tab on the sidebar's edge: hides it, and shows it again.
+  const edgeTab = document.createElement("button");
+  edgeTab.type = "button";
+  edgeTab.className = "sidebar-edge-tab";
+  edgeTab.addEventListener("pointerdown", (event) => event.stopPropagation());
+  edgeTab.addEventListener("click", (event) => {
+    event.stopPropagation();
+    toggleSidebar();
+  });
+  sash.append(edgeTab);
   function applySidebar(save = true): void {
     sidebar.width = Math.round(Math.max(160, Math.min(sidebar.width, innerWidth * 0.6)));
     mainElement.style.setProperty("--sidebar-width", `${sidebar.width}px`);
     document.body.classList.toggle("sidebar-hidden", sidebar.hidden);
     sash.setAttribute("aria-valuenow", String(sidebar.hidden ? 0 : sidebar.width));
+    edgeTab.textContent = sidebar.hidden ? "›" : "‹";
+    edgeTab.title = sidebar.hidden ? "Show the sidebar" : "Hide the sidebar";
+    edgeTab.setAttribute("aria-label", edgeTab.title);
     if (!save) return;
     try {
       localStorage.setItem(SIDEBAR_KEY, JSON.stringify(sidebar));
