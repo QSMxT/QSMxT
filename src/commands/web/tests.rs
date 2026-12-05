@@ -88,6 +88,21 @@ async fn the_token_opens_the_page_and_its_cookie_is_this_servers() {
     assert_eq!(hello["root"], f.root.display().to_string());
 }
 
+/// Every response, a refusal and the sign-in page too, refuses being framed by another page and
+/// type sniffing.
+#[tokio::test]
+async fn no_response_can_be_framed_or_sniffed() {
+    let f = fixture();
+    let s = server(&f, |_| {});
+    for (uri, cookie) in [("/api/hello", None), ("/", None), ("/api/hello", Some(token_cookie(&s)))] {
+        let r = send(&s, request(Method::GET, uri, cookie.as_deref(), "")).await;
+        let h = r.headers();
+        assert_eq!(h.get(header::X_FRAME_OPTIONS).unwrap(), "SAMEORIGIN", "{uri}");
+        assert_eq!(h.get(header::CONTENT_SECURITY_POLICY).unwrap(), "frame-ancestors 'self'", "{uri}");
+        assert_eq!(h.get(header::X_CONTENT_TYPE_OPTIONS).unwrap(), "nosniff", "{uri}");
+    }
+}
+
 /// Without the token a browser gets the token page; a token pasted there is checked as the
 /// address's is: a wrong one is refused (no cookie), the right one sets this server's cookie,
 /// which then opens the page.

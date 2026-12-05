@@ -297,5 +297,18 @@ fn app(server: Shared, ui: Option<&Path>) -> Result<Router, String> {
         }
         None => api.fallback(embedded),
     };
-    Ok(api.layer(middleware::from_fn_with_state(server.clone(), auth)).with_state(server))
+    Ok(api.layer(middleware::from_fn_with_state(server.clone(), auth))
+        .layer(middleware::map_response(security_headers)).with_state(server))
+}
+
+/// Every response, the sign-in page's too: never framed by another page (a page on another
+/// localhost port is same-site, so the cookie would go with it, and it could trick clicks on the
+/// terminal, Run or Delete), and never sniffed into another type (a user's file is served as
+/// text or bytes, never as a page of this origin).
+async fn security_headers(mut res: Response) -> Response {
+    let h = res.headers_mut();
+    h.insert(header::X_FRAME_OPTIONS, HeaderValue::from_static("SAMEORIGIN"));
+    h.insert(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("frame-ancestors 'self'"));
+    h.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    res
 }
