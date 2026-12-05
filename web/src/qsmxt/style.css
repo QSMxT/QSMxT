@@ -10,6 +10,10 @@ body.qsmxt header h1 { display: flex; align-items: center; gap: 8px; }
 body.qsmxt main { grid-template-columns: var(--sidebar-width, 270px) 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden main { grid-template-columns: 0 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden #explorer { display: none; }
+/* Each in its own column, so hiding the sidebar leaves the sash and the dock where they are. */
+body.qsmxt main > #explorer { grid-column: 1; }
+body.qsmxt main > #sidebar-sash { grid-column: 2; }
+body.qsmxt main > #center { grid-column: 3; }
 body.qsmxt #explorer { border-right: 0; }
 body.qsmxt #explorer .hint { flex: none; }
 .store-hint { padding: 6px 12px 8px; border-top: 1px solid var(--line); line-height: 1.5; }
