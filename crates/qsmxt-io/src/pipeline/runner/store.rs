@@ -437,6 +437,18 @@ impl StageStore for FileStore<'_> {
         serde_json::json!(self.path(item).unwrap_or_default().to_string_lossy())
     }
 
+    /// A supplied file's path and the SHA-256 of its bytes. The content, not the size and
+    /// modification time, so a file replaced within the same second, or copied with its time
+    /// kept, still counts as changed, and one merely touched or copied does not. Hashing reads
+    /// the file once per step that reads it, which that step does anyway.
+    fn fingerprint(&mut self, item: &Item) -> serde_json::Value {
+        let identity = self.identity(item);
+        match self.path(item).filter(|_| is_input(item)).map(|p| crate::example::download::sha256_file(&p)) {
+            Some(Ok(sha256)) => serde_json::json!([identity, sha256]),
+            _ => identity,
+        }
+    }
+
     fn recorded_key(&mut self, step: &str) -> Option<String> {
         self.state.completed_steps.get(step).and_then(|r| r.params_hash.clone())
     }

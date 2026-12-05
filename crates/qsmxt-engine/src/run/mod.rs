@@ -496,13 +496,13 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
         }
     }
 
-    /// `params` with the identity ([`StageStore::identity`]) of each file supplied with the scan
+    /// `params` with the fingerprint ([`StageStore::fingerprint`]) of each file supplied with the scan
     /// that the step reads, under `supplied`: replacing one of those files recomputes the steps
     /// that read it and nothing else (#383). `params` is returned as it is when the step reads none.
     pub(crate) fn with_supplied(&mut self, mut params: Value, items: &[Item]) -> Value {
         if !items.is_empty() {
             let identities: serde_json::Map<String, Value> =
-                items.iter().map(|item| (item.key(), self.store.identity(item))).collect();
+                items.iter().map(|item| (item.key(), self.store.fingerprint(item))).collect();
             params["supplied"] = Value::Object(identities);
         }
         params

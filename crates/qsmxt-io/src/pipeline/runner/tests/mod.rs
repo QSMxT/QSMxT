@@ -97,6 +97,44 @@ fn the_header_carries_the_first_phase_images_orientation() {
     assert_eq!(qsmxt_engine::scan::itk_geometry(&meta).unwrap(), qsm_core::io::read_itk_geometry_file(&phase).unwrap());
 }
 
+/// A supplied file is keyed on its content: rewritten in place with the same size and
+/// modification time (a re-run upstream, a copy that keeps times), the steps that read it get
+/// new keys; touched without a change, they keep theirs. Its identity, which names it in the
+/// log, stays its path.
+#[test]
+fn a_supplied_files_fingerprint_follows_its_content() {
+    use crate::bids::derivatives::DerivativeOutputs;
+    use crate::pipeline::graph::PipelineState;
+    use qsmxt_engine::store::{Item, StageStore};
+
+    let dir = tempfile::tempdir().unwrap();
+    let phase = dir.path().join("p.nii");
+    let mask = dir.path().join("sub-1_mask.nii");
+    fs_err::write(&mask, b"first").unwrap();
+    let run = run_with_echoes(vec![(phase, None)]);
+    let config = qsmxt_engine::PipelineConfig::default();
+    let mut store = super::FileStore {
+        run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
+        meta: None, state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
+        started: None, step: None, supplied_mask: Some(mask.clone()), extra_outputs: Vec::new(),
+        metadata: None, working_grid_kept: false, shared: None,
+    };
+    let identity = store.identity(&Item::SuppliedMask);
+    let first = store.fingerprint(&Item::SuppliedMask);
+    let modified = fs_err::metadata(&mask).unwrap().modified().unwrap();
+    let set_modified = |t| std::fs::File::options().write(true).open(&mask).unwrap().set_modified(t).unwrap();
+
+    set_modified(modified + std::time::Duration::from_secs(60));
+    assert_eq!(store.fingerprint(&Item::SuppliedMask), first, "touched, not changed");
+
+    fs_err::write(&mask, b"other").unwrap();
+    set_modified(modified);
+    assert_ne!(store.fingerprint(&Item::SuppliedMask), first, "same size and time, new content");
+    assert_eq!(store.identity(&Item::SuppliedMask), identity);
+    // What a step writes is keyed on its path alone, as before.
+    assert_eq!(store.fingerprint(&Item::BrainMask), store.identity(&Item::BrainMask));
+}
+
 /// `qsmxt run` keeps volumes in float32, except the magnitude echoes QSMxT computes before
 /// masking (`Item::kept_in_double`), which a later step reads back exactly as computed, on the
 /// working grid and on the acquired grid.

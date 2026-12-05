@@ -31,8 +31,8 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         {
             maps.insert(0, (Item::SuppliedChi, a::CHIMAP, "ppm"));
         }
-        let identities: Vec<(&str, Value)> = maps.iter().map(|(i, name, _)| (*name, self.store.identity(i))).collect();
-        let params = a::params(self.config.segmentation.version, self.store.identity(&seg_item), &identities);
+        let identities: Vec<(&str, Value)> = maps.iter().map(|(i, name, _)| (*name, self.store.fingerprint(i))).collect();
+        let params = a::params(self.config.segmentation.version, self.store.fingerprint(&seg_item), &identities);
         let key = self.cache_key(Stage::Analysis, None, &params);
         if self.store.cached("analysis", &key) {
             self.log(Level::Info, "Skipping analysis (cached)");

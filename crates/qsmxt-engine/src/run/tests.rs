@@ -160,6 +160,7 @@ impl<St: StageStore<Error = crate::EngineError>> StageStore for Recorder<St> {
         self.inner.supplied_grid(item)
     }
     fn identity(&mut self, item: &Item) -> Value { self.inner.identity(item) }
+    fn fingerprint(&mut self, item: &Item) -> Value { self.inner.fingerprint(item) }
     fn recorded_key(&mut self, step: &str) -> Option<String> { self.inner.recorded_key(step) }
     fn cached(&mut self, step: &str, key: &str) -> bool { self.inner.cached(step, key) }
     fn start(&mut self, step: &str) { self.current = Some(step.to_string()); self.inner.start(step) }
