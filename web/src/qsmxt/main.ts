@@ -37,7 +37,7 @@ import { createDelete } from "./wiring/delete.ts";
 import { createFiles } from "./wiring/files.ts";
 import { createCommands } from "./wiring/jobs.ts";
 import { createMask } from "./wiring/mask.ts";
-import { $, dataPath, type Page } from "./wiring/page.ts";
+import { $, dataPath, errorText, type Page } from "./wiring/page.ts";
 import { createQuiet } from "./wiring/quiet.ts";
 import { createRuns } from "./wiring/runs.ts";
 import { createStartup } from "./wiring/startup.ts";
@@ -340,18 +340,27 @@ Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: 
 
 // QSMbly's splash (splash.ts): the front door of the in-browser page only, never with `qsmxt web`
 // (no native back end answered api/hello, or ?backend=wasm). The header's logo brings it back.
+// A site with its own front door names it (`<meta name="qsmxt-home" content="../">`, qsmbly's
+// landing page): no splash here then, and the logo goes there.
+// "#example" opens the app and fetches the example data (a front door's "Try the example data").
 if (!nativeLink) {
-  const splash = new Splash({ example: () => $<HTMLButtonElement>("#example").click() });
+  const exampleWanted = location.hash === "#example";
+  if (exampleWanted) history.replaceState(null, "", `${location.pathname}${location.search}#app`);
+  const example = () => $<HTMLButtonElement>("#example").click();
+  const home = document.querySelector<HTMLMetaElement>('meta[name="qsmxt-home"]')?.content;
+  const splash = home ? undefined : new Splash({ example });
+  const back = () => { if (splash) splash.show(); else location.href = home!; };
   document.body.classList.add("has-splash");
   const logo = $("header h1");
   logo.title = "QSMbly: back to the start page";
   logo.tabIndex = 0;
-  logo.setAttribute("role", "button");
-  logo.addEventListener("click", () => splash.show());
-  logo.addEventListener("keydown", (e) => { if (e.key === "Enter") splash.show(); });
+  logo.setAttribute("role", "link");
+  logo.addEventListener("click", back);
+  logo.addEventListener("keydown", (e) => { if (e.key === "Enter") back(); });
+  if (exampleWanted) example();
 }
 
 // Set up: the app shows (qsmxt.html hides it until now, so no unstyled frame is painted).
 document.body.classList.add("ready");
 if (welcomeOnStart()) showWelcome();
-void startup.start();
+startup.start().catch((error) => startup.failed("QSMxT could not start", `QSMxT could not start: ${errorText(error)}`));

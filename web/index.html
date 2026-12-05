@@ -14,6 +14,47 @@
       @keyframes boot-pulse { 50% { opacity: 0.45; } }
       @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
     </style>
+    <!-- Until main.ts has set the page up (body.ready), a script that fails to load or an error
+         would leave only the pulsing logo: say what went wrong instead, with a Reload button. -->
+    <style>
+      #boot.failed { pointer-events: auto; padding: 24px; box-sizing: border-box; }
+      #boot.failed > div { max-width: 520px; text-align: center; }
+      #boot.failed h2 { font-size: 16px; margin: 12px 0 6px; }
+      #boot.failed code { display: block; margin: 8px 0 14px; color: #9aa4b0; font: 12px/1.4 ui-monospace, monospace; word-break: break-word; }
+      #boot.failed button { font: inherit; padding: 6px 16px; border: 0; border-radius: 6px; background: #3b82f6; color: #fff; cursor: pointer; }
+    </style>
+    <script>
+      (function () {
+        function fail(detail) {
+          if (document.body && document.body.classList.contains("ready")) return;
+          var boot = document.getElementById("boot");
+          if (!boot) { addEventListener("DOMContentLoaded", function () { fail(detail); }); return; }
+          if (boot.classList.contains("failed")) return;
+          boot.classList.add("failed");
+          boot.removeAttribute("aria-hidden");
+          boot.setAttribute("role", "alert");
+          var box = document.createElement("div");
+          var h = document.createElement("h2");
+          h.textContent = "QSMbly could not start";
+          var c = document.createElement("code");
+          c.textContent = detail;
+          var b = document.createElement("button");
+          b.type = "button";
+          b.textContent = "Reload";
+          b.onclick = function () { location.reload(); };
+          box.append(boot.querySelector("img") || "", h, c, b);
+          boot.replaceChildren(box);
+        }
+        addEventListener("error", function (e) {
+          var t = e.target;
+          if (t && t.tagName === "SCRIPT") fail("Could not load " + t.src);
+          else if (t === window || !t || !t.tagName) fail(e.message || String(e.error));
+        }, true);
+        addEventListener("unhandledrejection", function (e) {
+          fail(String((e.reason && e.reason.message) || e.reason));
+        });
+      })();
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>QSMbly</title>
     <link rel="icon" href="brand/qsmbly.svg" type="image/svg+xml">

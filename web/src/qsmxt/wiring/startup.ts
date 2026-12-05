@@ -78,13 +78,23 @@ export function createStartup(page: Page) {
     return compiled;
   }
 
+  /**
+   * QSMxT cannot start: the header says so, and the terminal (opened, as it is not shown by
+   * default) and a toast say why, so a failure is never silent (a phone shows only the header).
+   */
+  function failed(status: string, detail: string): void {
+    page.status.setStatus(status, "failed");
+    page.terminal.writeln(`\r\n\x1b[1;31m${detail}\x1b[0m`);
+    dock.reopen("terminal");
+    toast(detail, "error");
+  }
+
   async function start(): Promise<void> {
     if (page.nativeLink) return startNative(page.nativeLink);
     page.terminal.writeln("\x1b[1;38;5;69mQSMbly\x1b[0m: QSMxT in your browser \x1b[2m(qsmxt compiled to WebAssembly)\x1b[0m");
     if (!await isolate()) {
       moduleSettled(undefined);
-      page.status.setStatus("This browser cannot run QSMxT here", "failed");
-      page.terminal.writeln("\r\nQSMxT needs shared memory for its threads (a cross-origin isolated page), which this browser did not allow. Try a current Chrome, Edge or Firefox.");
+      failed("This browser cannot run QSMxT here", "QSMxT needs shared memory for its threads (a cross-origin isolated page), which this browser did not allow. Try a current Chrome, Edge or Firefox.");
       return;
     }
     const t0 = performance.now();
@@ -93,8 +103,7 @@ export function createStartup(page: Page) {
       moduleSettled(module);
     } catch (error) {
       moduleSettled(undefined);
-      page.status.setStatus("QSMxT failed to load", "failed");
-      page.terminal.writeln(`\r\nCould not load ${WASM_URL}: ${errorText(error)}`);
+      failed("QSMxT failed to load", `Could not load ${WASM_URL}: ${errorText(error)}`);
       return;
     }
     const seconds = ((performance.now() - t0) / 1000).toFixed(1);
@@ -196,7 +205,7 @@ export function createStartup(page: Page) {
     else page.shell.execute("qsmxt tui");
   }
   return {
-    start, moduleReady,
+    start, moduleReady, failed,
     /** The compiled qsmxt.wasm (natively, a stand-in): undefined until it has loaded. */
     get module(): WebAssembly.Module | undefined { return module; },
   };
