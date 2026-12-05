@@ -313,7 +313,9 @@ pub struct Candidate {
 pub fn candidates(base: &Path, need: Need) -> Vec<Candidate> {
     crate::variants::list(base).into_iter().filter(|r| r.status == "done" || r.runs_ok > 0).filter(|r| {
         crate::pipeline::config::load_config(&crate::variants::container(base).join(&r.slug).join("pipeline_config.toml"))
-            .is_ok_and(|c| need.made_by(&c))
+            // Made by the set itself, not taken from another (a χ source brings its mask).
+            .is_ok_and(|c| need.made_by(&c) && !compose::sourced(&c, need)
+                && !(need == Need::Mask && compose::sourced(&c, Need::Chi)))
     }).map(|r| Candidate { slug: r.slug, name: r.name }).collect()
 }
 
