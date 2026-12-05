@@ -7,7 +7,7 @@ mod field_paths;
 mod fields;
 mod form;
 mod input;
-mod line_edit;
+pub(crate) mod line_edit;
 mod mask;
 mod modals;
 mod page;
@@ -42,7 +42,6 @@ use std::sync::LazyLock;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use qsmxt_io::bids::discovery::{self, BidsTree};
-use qsmxt_io::nifti;
 
 use super::mask_builder::MaskRecipe;
 use super::settings_rows::{stored_path, stored_placeholder};
@@ -175,10 +174,20 @@ pub struct App {
     /// changes the form then. At any other time the form may have changed since, so the config
     /// is built afresh.
     pub in_frame: bool,
+    /// The page's mask viewer, in the browser build ([`super::mask_viewer`]).
+    pub viewer: super::mask_viewer::MaskViewer,
+    /// The page's colours and where the mouse is, in the browser build ([`super::look`]).
+    pub look: super::look::Look,
+    /// The browser build's page runs what the TUI starts (`page_runs`, [`super::browser`]).
+    pub page_runs: bool,
+    /// The browser build's page shows the NIfTI image in focus (`previews`, [`super::browser`]).
+    pub page_previews: bool,
     /// The task the TUI was started for: its tabs and finish action ([`super::task`]).
     pub task: super::task::Task,
     /// A Design task's pipeline ([`super::task::Design`]).
     pub design: Option<super::task::Design>,
+    /// A Convert task's state ([`crate::convert_task`]).
+    pub convert: Option<crate::convert_task::Conversion>,
 }
 
 impl App {
@@ -244,8 +253,13 @@ impl App {
             visible_cache: Default::default(),
             config: None,
             in_frame: false,
+            viewer: Default::default(),
+            look: Default::default(),
+            page_runs: false,
+            page_previews: false,
             task: Default::default(),
             design: None,
+            convert: None,
         }
     }
 

@@ -87,6 +87,11 @@ impl App {
             return;
         }
 
+        // A Convert task's own tabs (crate::convert_task).
+        if self.convert.is_some() && matches!(self.active_tab, TAB_SOURCE | TAB_SERIES | TAB_IMAGES | TAB_SUBJECTS) {
+            self.handle_convert_key(key);
+            return;
+        }
         // Route tab 0 (Input) to its combined IO + filter handler
         if self.active_tab == TAB_INPUT {
             self.handle_input_tab_key(key);
@@ -122,10 +127,7 @@ impl App {
                 InputMode::Bids => self.form.bids_dir = defaults.bids_dir.clone(),
                 InputMode::NIfTI => {
                     self.nifti_state.input_dir = String::new();
-                    self.nifti_state.magnitude_files.clear();
-                    self.nifti_state.phase_files.clear();
-                    self.nifti_state.echo_times.clear();
-                    self.nifti_state.scan_log.clear();
+                    self.nifti_state.scan_input_directory();
                 }
                 InputMode::DicomToBids => {
                     self.dicom_state.dicom_dir = String::new();
@@ -174,7 +176,9 @@ impl App {
             || fs.num_echoes_editing
             || fs.orientation_editing
             || self.nifti_state.editing
+            || self.dicom_state.label_editing
             || self.variants.editing.is_some()
+            || self.convert_typing()
     }
 
     /// Keys while the main tab bar has focus: ←/→ switch tabs (wrapping), ↓ or Enter go into

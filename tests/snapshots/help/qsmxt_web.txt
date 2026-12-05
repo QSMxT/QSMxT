@@ -1,0 +1,65 @@
+Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and files (under --root), in a browser on this computer or, through an SSH tunnel, another
+
+Usage: qsmxt web [OPTIONS]
+
+Options:
+      --port <PORT>
+          The port to listen on
+
+          [default: 8080]
+
+      --bind <BIND>
+          The address to listen on: this computer only by default (reach it from elsewhere through an SSH tunnel)
+
+          [default: 127.0.0.1]
+
+      --root <ROOT>
+          The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory)
+
+      --browse <BASE>
+          Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none
+
+      --ui <UI>
+          The page's files from this folder instead of the ones built in (developing the page: web/dist)
+
+      --no-browser
+          Do not open the address in a browser
+
+      --policy <PRESET>
+          What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation
+
+      --no-download
+          No downloads (files or zips)
+
+      --no-upload
+          No uploads
+
+      --outputs-only
+          Only derivatives are listed and read, never the raw inputs
+
+      --quantitative-only
+          Tables and plots only: no images are served
+
+      --hide-identifiers
+          Identifying sidecar fields (PatientName, dates, …), participants.tsv and sourcedata/ hidden
+
+      --shell <LEVEL>
+          The terminal's shell: none, qsmxt (the page's own: qsmxt and file commands, in the root; the default), or full (a real login shell: anyone with access gets one)
+
+      --password-file <FILE>
+          A file with the password hash (`qsmxt web --hash-password`); or set QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line
+
+      --access-log <FILE>
+          Append a line per request to this file (default with a policy other than open: <root>/.qsmxt/access.log)
+
+      --hash-password
+          Print a hash of the password typed on standard input, for --password-file, and exit
+
+      --token-file <FILE>
+          A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN. Default: a random token, printed in the address
+
+      --token <TOKEN>
+          The access token (default: a random one, as for --token-file). Every user of this computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN
+
+  -h, --help
+          Print help

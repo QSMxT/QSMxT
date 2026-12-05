@@ -305,6 +305,7 @@ pub fn execute(cmd: MaskCommand) -> qsmxt_io::Result<()> {
         MaskCommand::Smooth(args) => refine_file(&args.common, MaskOp::GaussianSmooth { sigma_mm: args.sigma }),
         MaskCommand::And(args) => combine(args, MaskCombine::And),
         MaskCommand::Or(args) => combine(args, MaskCombine::Or),
+        MaskCommand::Preview(args) => super::mask_preview::execute(args),
     }
 }
 

@@ -44,6 +44,10 @@ pub fn qsmxt_bin_dir() -> Option<PathBuf> {
 ///
 /// Returns `None` if dcm2niix cannot be found anywhere.
 pub fn find_dcm2niix() -> Option<PathBuf> {
+    // The browser build runs the page's dcm2niix (`crate::browser::dcm2niix`).
+    if cfg!(target_os = "wasi") {
+        return Some(PathBuf::from("dcm2niix (in the browser)"));
+    }
     let exe = dcm2niix_exe_name();
 
     // 1. Explicit override.
@@ -316,20 +320,34 @@ fn dcm2niix_once(d: &Dcm2niix, files: &[PathBuf], work: &Path, base: &str, log: 
             fs::copy(src, &dst).map_err(|e| format!("cannot copy {}: {e}", src.display()))?;
         }
     }
-    let output = Command::new(d.exe)
-        .args(["-o", &out.to_string_lossy(), "-f", base, "-z", "y", "-m", "o", "-ba", if d.keep_uids { "o" } else { "y" }])
-        .arg(&input)
-        .output()
-        .map_err(|e| format!("cannot run dcm2niix: {e}"))?;
+    let args = ["-o", &out.to_string_lossy(), "-f", base, "-z", "y", "-m", "o", "-ba", if d.keep_uids { "o" } else { "y" }];
+    #[cfg(not(target_os = "wasi"))]
+    let (ok, code, printed) = {
+        let output = Command::new(d.exe)
+            .args(args)
+            .arg(&input)
+            .output()
+            .map_err(|e| format!("cannot run dcm2niix: {e}"))?;
+        let printed = format!("{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+        (output.status.success(), output.status.code(), printed)
+    };
+    #[cfg(target_os = "wasi")]
+    let (ok, code, printed) = {
+        let _ = d.exe;
+        let mut words: Vec<String> = args.iter().map(|s| s.to_string()).collect();
+        words.push(input.to_string_lossy().into_owned());
+        let (code, printed) = crate::browser::dcm2niix(&words, &work.join("dcm2niix.log"))?;
+        (code == 0, Some(code), printed)
+    };
     let mut last = String::new();
-    for line in String::from_utf8_lossy(&output.stdout).lines().chain(String::from_utf8_lossy(&output.stderr).lines()) {
+    for line in printed.lines() {
         if !line.trim().is_empty() {
             log.push(format!("  dcm2niix: {line}"));
             last = line.trim().to_string();
         }
     }
-    if !output.status.success() {
-        return Err(format!("exit code {:?}{}", output.status.code(), if last.is_empty() { String::new() } else { format!(": {last}") }));
+    if !ok {
+        return Err(format!("exit code {:?}{}", code, if last.is_empty() { String::new() } else { format!(": {last}") }));
     }
     let mut outputs: Vec<PathBuf> = fs::read_dir(&out)
         .into_iter()

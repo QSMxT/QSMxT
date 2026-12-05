@@ -1,0 +1,20 @@
+Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used
+
+Usage: qsmxt variants rm-run [OPTIONS] <DIR> <NAME> <RUNS>...
+
+Arguments:
+  <DIR>
+          The BIDS directory, or the output directory given to `qsmxt run`
+
+  <NAME>
+          The variant's name
+
+  <RUNS>...
+          The keys of the runs to remove, such as sub-1_acq-gre_MEGRE
+
+Options:
+      --dry
+          Say what would be removed, and remove nothing
+
+  -h, --help
+          Print help

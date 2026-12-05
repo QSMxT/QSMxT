@@ -230,6 +230,8 @@ fn row_line(ctx: &RowCtx, row: &PipelineRow, focused: bool, focused_help: &mut O
             Style::default().fg(Color::DarkGray),
         )),
         PipelineRow::AdvancedFooter { .. } | PipelineRow::RunButton => action_line(ctx, row, focused, focused_help),
+        PipelineRow::PreviewMaskButton => mask_viewer::button_line(ctx.app, focused, focused_help),
+        PipelineRow::MaskPreviewStats => mask_viewer::stats_line(ctx.app),
     })
 }
 

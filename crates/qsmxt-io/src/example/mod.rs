@@ -14,6 +14,7 @@
 
 pub mod download;
 pub mod materialize;
+pub mod mirror;
 
 /// One downloadable acquisition.
 ///
@@ -54,12 +55,24 @@ impl Example {
     /// air-gapped or bandwidth-constrained site serves these locally: archives are then
     /// fetched as `<base>/<id>.zip`. Checksums are still enforced, so a mirror serving
     /// the wrong bytes is rejected exactly as a corrupted download would be.
+    ///
+    /// This is the first place tried natively; [`mirror::sources`] gives the full order, which
+    /// differs in the browser build.
     pub fn url(&self) -> String {
         if let Ok(base) = std::env::var(BASE_URL_ENV) {
-            let base = base.trim_end_matches('/');
-            return format!("{base}/{}.zip", self.id);
+            return self.site_url(&base);
         }
+        self.osf_url()
+    }
+
+    /// The archive on OSF, at the pinned version.
+    pub fn osf_url(&self) -> String {
         format!("https://osf.io/download/{}/?version={}", self.osf_id, self.osf_version)
+    }
+
+    /// The archive on a site mirror named by `$QSMXT_EXAMPLE_BASE_URL`.
+    pub fn site_url(&self, base: &str) -> String {
+        format!("{}/{}.zip", base.trim_end_matches('/'), self.id)
     }
 
     /// Human-readable scanner name.

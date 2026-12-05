@@ -66,7 +66,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::R2, algorithm: Some("epg"), params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "R2/R2' mapping")
+        })
     }
 
     /// The R2 map (Hz): supplied, or fitted from the MESE where its FOV reaches; with the mask it

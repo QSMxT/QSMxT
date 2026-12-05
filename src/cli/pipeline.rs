@@ -221,6 +221,20 @@ pub struct RunArgs {
     #[arg(long, conflicts_with = "dry")]
     pub no_dataset_steps: bool,
 
+    /// Write what the run does as it happens to this file, one JSON object per line: the run
+    /// starting, each step starting and finishing (with its time), each file written (its path
+    /// and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For
+    /// front ends and scripts that follow a run. With --dry, the plan instead: each run's
+    /// estimated memory, the settings and the output folder (a front end that runs each run on
+    /// its own)
+    #[arg(long, value_name = "FILE")]
+    pub events: Option<PathBuf>,
+
+    /// The id this invocation's events and status files carry (default: `<epoch>-<pid>`); a
+    /// front end that starts the run names it
+    #[arg(long, value_name = "ID", hide = true)]
+    pub run_id: Option<String>,
+
     /// With --no-dataset-steps: stop each run after this step (a sweep's Slurm job of the steps
     /// its variants share)
     #[arg(long, value_name = "STEP", requires = "no_dataset_steps", hide = true)]
@@ -262,6 +276,11 @@ pub struct ValidateArgs {
 
     #[command(flatten)]
     pub filter: RunFilterArgs,
+
+    /// Print the report as one JSON object (subjects, runs, echoes, field strength, what each
+    /// run can make, the pipelines that run on it, problems), for scripts and front ends
+    #[arg(long)]
+    pub json: bool,
 }
 
 #[derive(Parser, Debug)]

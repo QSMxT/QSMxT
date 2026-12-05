@@ -3,9 +3,9 @@
 use super::*;
 
 mod bids;
-mod dicom_to_bids;
+pub(super) mod dicom_to_bids;
 mod example;
-mod nifti_to_bids;
+pub(super) mod nifti_to_bids;
 mod orientation;
 
 use bids::*;
@@ -51,7 +51,9 @@ pub(super) fn draw_input_tab(f: &mut Frame, app: &mut App, area: ratatui::layout
     // Build lines for IO fields
     let mut lines: Vec<Line> = Vec::new();
     // Where the DICOM section drew its toggle and Convert button.
-    let mut dicom_lines: Option<(usize, usize)> = None;
+    let mut dicom_lines: Option<DicomLines> = None;
+    // Where the NIfTI section drew each focusable thing (line, edit column).
+    let mut nifti_lines: Vec<(crate::app::NiftiFocus, usize, usize)> = Vec::new();
 
     io_field_lines(app, flags, &mut lines);
 
@@ -60,7 +62,8 @@ pub(super) fn draw_input_tab(f: &mut Frame, app: &mut App, area: ratatui::layout
 
     if is_nifti {
         // ─── NIfTI mode ───
-        draw_nifti_section(&app.nifti_state, in_io, &mut lines);
+        let start = lines.len();
+        nifti_lines = draw_nifti_section(&app.nifti_state, in_io, &mut lines).into_iter().map(|(f, l, x)| (f, start + l, x)).collect();
     } else if is_bids {
         // ─── BIDS mode: filters + tree ───
         draw_bids_section(app, &app.filter_state, in_io, &mut lines);
@@ -76,7 +79,10 @@ pub(super) fn draw_input_tab(f: &mut Frame, app: &mut App, area: ratatui::layout
     // The orientation block sits between Exclude and the tree, so it pushes everything
     // below it down. One helper renders it and reports its height, so the two cannot drift.
     let ori = if is_bids { orientation_block(app, in_io).len() } else { 0 };
-    let line_of = |target: InputTarget| target_line(app, flags, ori, dicom_lines, target);
+    let line_of = |target: InputTarget| match target {
+        InputTarget::Nifti(focus) if is_nifti => nifti_lines.iter().find(|(f, _, _)| *f == focus).map(|(_, l, _)| *l),
+        _ => target_line(app, flags, ori, dicom_lines.as_ref(), target),
+    };
     let focused_line = if in_io || !is_example { line_of(app.input_target()) } else { None };
     // Everything a click can focus, with its line.
     let target_lines: Vec<(usize, InputTarget)> = click_targets(app, flags).into_iter().filter_map(|t| Some((line_of(t)?, t))).collect();
@@ -108,6 +114,25 @@ pub(super) fn draw_input_tab(f: &mut Frame, app: &mut App, area: ratatui::layout
     f.render_widget(Paragraph::new(help), help_area);
 
     set_input_cursors(f, app, flags, content_area, io_scroll, focused_line);
+    // The cursor in a DICOM patient's subject label being typed.
+    if let (crate::app::DicomFocus::Subject(i), true, Some(d)) = (app.dicom_state.focus, app.dicom_state.label_editing, dicom_lines.as_ref()) {
+        if let Some(&line) = d.subjects.get(i) {
+            let scroll = app.dicom_state.scroll_offset;
+            if line >= scroll && line < scroll + content_area.height as usize {
+                f.set_cursor_position((content_area.x + (2 + 22 + 4 + app.dicom_state.label_cursor) as u16, content_area.y + (line - scroll) as u16));
+            }
+        }
+    }
+    // The cursor in the NIfTI cell or field being edited.
+    if is_nifti && app.nifti_state.editing && !in_io {
+        let at = nifti_lines.iter().find(|(f, _, _)| *f == app.nifti_state.focus);
+        if let Some(&(_, line, x)) = at {
+            let scroll = app.nifti_state.scroll_offset;
+            if line >= scroll && line < scroll + content_area.height as usize {
+                f.set_cursor_position((content_area.x + (x + app.nifti_state.cursor) as u16, content_area.y + (line - scroll) as u16));
+            }
+        }
+    }
 }
 
 /// The help line of what has focus on the Input tab.
@@ -118,8 +143,8 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
             0 => "Enter: choose input mode (BIDS / NIfTI / DICOM / Example)",
             1 => match app.input_mode {
                 crate::app::InputMode::Bids => "Path to BIDS-formatted dataset directory",
-                crate::app::InputMode::NIfTI => "Directory with NIfTI files + JSON sidecars (optional, for auto-scan)",
-                crate::app::InputMode::DicomToBids => "Path to directory containing DICOM files",
+                crate::app::InputMode::NIfTI => "NIfTI images, or folders of them (with any JSON sidecars), separated by ; — QSMxT proposes where each goes",
+                crate::app::InputMode::DicomToBids => "DICOM folders (searched recursively), separated by ;",
                 crate::app::InputMode::Example => "Directory to create the example dataset in (added to if it exists)",
             },
             2 => if is_bids || is_example { "Output directory (defaults to BIDS directory)" } else { "Output BIDS directory (empty = auto-generate)" },
@@ -128,12 +153,14 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
         }
     } else if is_nifti {
         match &app.nifti_state.focus {
-            crate::app::NiftiFocus::AddMagnitude | crate::app::NiftiFocus::AddPhase => "Enter: type glob/path to add files",
-            crate::app::NiftiFocus::MagFile(_) | crate::app::NiftiFocus::PhaseFile(_) => "Shift+J/K: reorder, d: remove",
-            crate::app::NiftiFocus::EchoTimes => "Enter: edit echo times (comma-separated, in ms)",
-            crate::app::NiftiFocus::FieldStrength => "Enter: edit field strength (in Tesla)",
-            crate::app::NiftiFocus::B0Direction => "Enter: edit B0 direction (comma-separated x,y,z)",
-            crate::app::NiftiFocus::ConvertButton => "Enter: convert NIfTI files to BIDS directory",
+            crate::app::NiftiFocus::Filter => "Enter or /: filter the images by path or subject · a: mark all shown",
+            crate::app::NiftiFocus::Subject(_) => "Enter/Space: open or close · m: mark its images · d: leave them out · n/f/x/s: relabel the subjects",
+            crate::app::NiftiFocus::File(_) => "←/→: column · Enter: change it, for every marked image when this one is marked (Role: magnitude → phase → left out) · Space: mark · d: leave out · r: ask QSMxT again. ⚠ marks a guess to check",
+            crate::app::NiftiFocus::EchoTimes(_) => "Enter: echo times in ms, comma-separated, one per echo: for every scan of this acquisition (or, on the last row, of all)",
+            crate::app::NiftiFocus::FieldStrength => "Enter: field strength in tesla, for every image · p: 1.5, 3 or 7",
+            crate::app::NiftiFocus::B0Mode => "Enter: B0 from each image's orientation, or given as x, y, z",
+            crate::app::NiftiFocus::B0Direction => "Enter: B0 direction, x, y, z in the images' voxel axes",
+            crate::app::NiftiFocus::ConvertButton => "Enter: write the BIDS dataset (then it opens in BIDS mode)",
         }
     } else if is_bids {
         match app.filter_state.focus {
@@ -156,7 +183,8 @@ fn input_help(app: &App, flags: InputFlags) -> &'static str {
         }
     } else {
         match app.dicom_state.focus {
-            crate::app::DicomFocus::Series(_) => "Enter: choose the series type",
+            crate::app::DicomFocus::Series(_) => SERIES_HELP,
+            crate::app::DicomFocus::Subject(_) => "Enter: the subject label this patient's scans get (letters and digits) · n: number every patient 01, 02, … · s: take off the start all labels share",
             crate::app::DicomFocus::KeepUids => "Space/Enter: keep the study's DICOM UIDs and dates in the sidecars, so a DICOM export files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to that study: don't share it outside your site",
             crate::app::DicomFocus::ConvertButton => "Enter: run dcm2niix conversion",
         }
@@ -190,7 +218,7 @@ fn io_field_lines(app: &App, flags: InputFlags, lines: &mut Vec<Line<'_>>) {
     // Fields 1-3: directory/config fields (labels change based on mode)
     let io_labels = match app.input_mode {
         crate::app::InputMode::Bids => ["BIDS directory", "Output directory", "Config file"],
-        crate::app::InputMode::NIfTI => ["Input directory", "Output BIDS dir", "Config file"],
+        crate::app::InputMode::NIfTI => ["NIfTI images", "Output BIDS dir", "Config file"],
         crate::app::InputMode::DicomToBids => ["DICOM directory", "Output BIDS dir", "Config file"],
         crate::app::InputMode::Example => ["Dataset directory", "Output directory", "Config file"],
     };
@@ -244,7 +272,7 @@ fn io_field_lines(app: &App, flags: InputFlags, lines: &mut Vec<Line<'_>>) {
             }
         } else if label_idx == 0 && value.is_empty() && !(focused && app.editing) {
             if is_nifti {
-                Span::styled("(optional, for auto-scan)", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC))
+                Span::styled("(files or folders; separate with ;)", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC))
             } else {
                 Span::styled("(required)", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC))
             }
@@ -264,8 +292,8 @@ fn io_field_lines(app: &App, flags: InputFlags, lines: &mut Vec<Line<'_>>) {
 /// The line that `target` is drawn on, for scrolling to the focused one and for the mouse; `ori`
 /// is the height of the orientation block and `dicom_lines` where the DICOM section drew its
 /// toggle and Convert button.
-fn target_line(app: &App, flags: InputFlags, ori: usize, dicom_lines: Option<(usize, usize)>, target: InputTarget) -> Option<usize> {
-    let InputFlags { is_bids, is_nifti, .. } = flags;
+fn target_line(app: &App, flags: InputFlags, ori: usize, dicom_lines: Option<&DicomLines>, target: InputTarget) -> Option<usize> {
+    let InputFlags { is_bids, .. } = flags;
     let io_field_count = crate::app::App::INPUT_IO_FIELDS;
     match target {
         InputTarget::Io(i) => Some(i),
@@ -280,55 +308,13 @@ fn target_line(app: &App, flags: InputFlags, ori: usize, dicom_lines: Option<(us
                 crate::app::FilterFocus::NumEchoes => offset + ori + app.filter_state.visible_rows().len() + 4,
             })
         }
-        InputTarget::Nifti(focus) if is_nifti => {
-            // NIfTI section: compute line position from focus
-            // Layout: blank, (optional scan_info), mag_header, AddMag, mag files...,
-            // blank, phase_header, AddPhase, phase files..., blank, params_header, EchoTimes, FieldStrength, B0Direction
-            let has_scan_info = !app.nifti_state.magnitude_files.is_empty()
-                || !app.nifti_state.phase_files.is_empty()
-                || !app.nifti_state.scan_log.is_empty();
-            let offset = io_field_count + 1 + (has_scan_info as usize) + 1; // blank + (scan_info?) + header
-            let items = app.nifti_state.focusable_items();
-            let pos = items.iter().position(|f| *f == focus)?;
-            let mut line = offset;
-            for item in &items[..pos] {
-                match item {
-                    crate::app::NiftiFocus::AddMagnitude => line += 1,
-                    crate::app::NiftiFocus::MagFile(_) => line += 1,
-                    crate::app::NiftiFocus::AddPhase => line += 3,      // line + blank + header + add line
-                    crate::app::NiftiFocus::PhaseFile(_) => line += 1,
-                    crate::app::NiftiFocus::EchoTimes => line += 3,     // line + blank + header + param
-                    crate::app::NiftiFocus::FieldStrength => line += 1,
-                    crate::app::NiftiFocus::B0Direction => line += 1,
-                    crate::app::NiftiFocus::ConvertButton => line += 2, // blank + button
-                }
-            }
-            Some(line)
-        }
         InputTarget::Dicom(focus) if app.input_mode == crate::app::InputMode::DicomToBids => {
-            // DICOM series area
-            let offset = io_field_count + 2; // blank + header
+            // Where the DICOM section drew it (the Series table's rows, the patients, …).
             match focus {
-                crate::app::DicomFocus::Series(i) => {
-                    // Mirror the unique-series render layout: an acq header line whenever
-                    // the acquisition name changes, then one line per unique series.
-                    let session = app.dicom_state.session.as_ref()?;
-                    let mut line_offset = offset;
-                    let mut current_acq: Option<String> = None;
-                    for (current_flat, g) in session.unique_series().iter().enumerate() {
-                        if current_acq.as_deref() != Some(g.acq_name.as_str()) {
-                            current_acq = Some(g.acq_name.clone());
-                            line_offset += 1; // acq header
-                        }
-                        if current_flat == i {
-                            return Some(line_offset);
-                        }
-                        line_offset += 1;
-                    }
-                    None
-                }
-                crate::app::DicomFocus::KeepUids => dicom_lines.map(|(keep, _)| keep),
-                crate::app::DicomFocus::ConvertButton => dicom_lines.map(|(_, convert)| convert),
+                crate::app::DicomFocus::Series(i) => dicom_lines?.series.get(i).copied(),
+                crate::app::DicomFocus::Subject(i) => dicom_lines?.subjects.get(i).copied(),
+                crate::app::DicomFocus::KeepUids => dicom_lines.map(|d| d.keep),
+                crate::app::DicomFocus::ConvertButton => dicom_lines.map(|d| d.convert),
             }
         }
         _ => None,
@@ -349,6 +335,7 @@ fn click_targets(app: &App, flags: InputFlags) -> Vec<InputTarget> {
         targets.extend(app.nifti_state.focusable_items().into_iter().map(InputTarget::Nifti));
     } else if let (crate::app::InputMode::DicomToBids, Some(session)) = (app.input_mode, &app.dicom_state.session) {
         targets.extend((0..session.unique_series().len()).map(|i| InputTarget::Dicom(crate::app::DicomFocus::Series(i))));
+        targets.extend((0..session.subjects.len()).map(|i| InputTarget::Dicom(crate::app::DicomFocus::Subject(i))));
         targets.push(InputTarget::Dicom(crate::app::DicomFocus::KeepUids));
         targets.push(InputTarget::Dicom(crate::app::DicomFocus::ConvertButton));
     }
@@ -357,7 +344,7 @@ fn click_targets(app: &App, flags: InputFlags) -> Vec<InputTarget> {
 
 /// Puts the cursor in the text field being edited, when it is on screen.
 fn set_input_cursors(f: &mut Frame, app: &App, flags: InputFlags, content_area: Rect, io_scroll: usize, focused_line: Option<usize>) {
-    let InputFlags { in_io, is_bids, is_nifti, .. } = flags;
+    let InputFlags { in_io, is_bids, .. } = flags;
     // Set cursor if editing IO text field
     if app.editing && in_io && app.active_field > 0 {
         let scroll = io_scroll;
@@ -388,26 +375,6 @@ fn set_input_cursors(f: &mut Frame, app: &App, flags: InputFlags, content_area: 
             let y = content_area.y + (line - scroll) as u16;
             let x = content_area.x + (label + cursor) as u16;
             f.set_cursor_position((x, y));
-        }
-    }
-
-    // Set cursor if editing NIfTI parameter fields (EchoTimes, FieldStrength, B0Direction)
-    if is_nifti && app.nifti_state.editing && !in_io {
-        let param_focused = matches!(
-            app.nifti_state.focus,
-            crate::app::NiftiFocus::EchoTimes
-            | crate::app::NiftiFocus::FieldStrength
-            | crate::app::NiftiFocus::B0Direction
-        );
-        if param_focused {
-            if let Some(line) = focused_line {
-                let scroll = app.nifti_state.scroll_offset;
-                if line >= scroll && line < scroll + content_area.height as usize {
-                    let y = content_area.y + (line - scroll) as u16;
-                    let x = content_area.x + 24 + app.nifti_state.cursor as u16;
-                    f.set_cursor_position((x, y));
-                }
-            }
         }
     }
 }

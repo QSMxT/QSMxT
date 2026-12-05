@@ -5,7 +5,8 @@ import starlightLinksValidator from 'starlight-links-validator';
 import { readFile, writeFile } from 'node:fs/promises';
 import { moved, split, v8 } from './redirects.mjs';
 
-const base = '/QSMxT';
+// The site's path: GitHub Pages' project path; DOCS_BASE overrides it (a preview elsewhere).
+const base = process.env.DOCS_BASE ?? '/QSMxT';
 
 // Every old page URL redirects to where its content is now (see redirects.mjs).
 const redirects = Object.fromEntries([
@@ -129,8 +130,10 @@ export default defineConfig({
 			lastUpdated: true,
 			plugins: [
 				// Fails the build on a broken internal link or #heading. The 8.x site is copied
-				// into dist/v8 after this build (legacy/build.sh), so links into it can't be checked.
-				starlightLinksValidator({ exclude: [`${base}/v8/`, `${base}/v8/**`] }),
+				// into dist/v8 after this build (legacy/build.sh), and the browser QSMxT into dist/app
+				// (docs.yml), so links into them can't be checked.
+				// (A preview under another path skips it: the pages' links name /QSMxT.)
+				...(process.env.DOCS_BASE ? [] : [starlightLinksValidator({ exclude: [`${base}/v8/`, `${base}/v8/**`, `${base}/app/`, `${base}/app/**`] })]),
 			],
 			sidebar: [
 				{
@@ -152,6 +155,8 @@ export default defineConfig({
 						{ label: 'Sweep settings', slug: 'how-to/sweep' },
 						{ label: 'Export results as DICOM', slug: 'how-to/export-dicom' },
 						{ label: 'Run on a cluster', slug: 'how-to/slurm' },
+						{ label: 'Use QSMxT in your browser', slug: 'how-to/browser' },
+						{ label: 'Run QSMxT web as a service', slug: 'how-to/web' },
 						{ label: 'Update QSMxT', slug: 'how-to/update' },
 						{ label: 'Cite QSMxT and write the methods', slug: 'how-to/cite' },
 					],

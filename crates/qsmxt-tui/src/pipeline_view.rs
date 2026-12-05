@@ -40,6 +40,7 @@ pub enum Opened {
     /// Handed to the system's viewer.
     Viewer,
     /// Not opened: there is nothing here to show it with (why).
+    #[cfg_attr(target_os = "wasi", allow(dead_code))]
     NoViewer(&'static str),
 }
 
@@ -59,7 +60,7 @@ pub struct PipelineView {
 
 impl Default for PipelineView {
     fn default() -> Self {
-        PipelineView { scroll: 0, run: None, svg_dir: std::env::temp_dir(), opener: open }
+        PipelineView { scroll: 0, run: None, svg_dir: qsmxt_io::temp_dir(), opener: open }
     }
 }
 
@@ -229,6 +230,7 @@ fn read_run(bids_dir: &str, key: &str, num_echoes: &str) -> Result<qsmxt_io::bid
 
 /// How this system opens a file in its default viewer, given its environment (`var`): `None` where
 /// there is nothing to show it with (why).
+#[cfg_attr(target_os = "wasi", allow(dead_code))]
 pub fn open_command(os: &str, var: impl Fn(&str) -> Option<String>, path: &Path) -> Result<(String, Vec<String>), &'static str> {
     let set = |name: &str| var(name).is_some_and(|v| !v.is_empty());
     if set("SSH_CONNECTION") || set("SSH_CLIENT") || set("SSH_TTY") {
@@ -246,6 +248,19 @@ pub fn open_command(os: &str, var: impl Fn(&str) -> Option<String>, path: &Path)
 /// Open `path` in the system's default viewer, without waiting for it and without letting it
 /// write to the terminal.
 pub fn open(path: &Path) -> Result<Opened, String> {
+    // The browser build: the page shows it in a tab.
+    #[cfg(target_os = "wasi")]
+    {
+        qsmxt_io::browser::open(path);
+        return Ok(Opened::Viewer);
+    }
+    #[cfg(not(target_os = "wasi"))]
+    open_with_system(path)
+}
+
+/// [`open`] with the system's opener.
+#[cfg(not(target_os = "wasi"))]
+fn open_with_system(path: &Path) -> Result<Opened, String> {
     let (program, args) = match open_command(std::env::consts::OS, |n| std::env::var(n).ok(), path) {
         Ok(c) => c,
         Err(why) => return Ok(Opened::NoViewer(why)),

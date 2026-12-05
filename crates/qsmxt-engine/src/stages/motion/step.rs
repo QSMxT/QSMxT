@@ -59,6 +59,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::Motion, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "Motion correction")
+        })
     }
 }

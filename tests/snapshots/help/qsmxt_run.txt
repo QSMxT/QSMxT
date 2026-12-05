@@ -1523,5 +1523,8 @@ Options:
       --no-dataset-steps
           Process each run and stop: skip the dataset-level steps (multi-orientation reconstruction, summary tables, cohort figures, provenance, dataset_description.json, pipeline_config.toml, methods.md, the pipeline graph, changes/) and log to logs/<run>.log instead of qsmxt.log. `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair
 
+      --events <FILE>
+          Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. With --dry, the plan instead: each run's estimated memory, the settings and the output folder (a front end that runs each run on its own)
+
   -h, --help
           Print help (see a summary with '-h')

@@ -1,8 +1,10 @@
 //! Drawing: a frame of the [`App`], by part: the tabs (Input, the row-based tabs, Methods), the
 //! footer, and the pop-ups.
 
+mod convert;
 mod help_bar;
 mod input;
+mod mask_viewer;
 mod methods;
 mod modals;
 mod update_window;
@@ -59,12 +61,14 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
     app.sidebar_layout.set(f.area().width >= super::tabs::SIDEBAR_MIN_WIDTH);
     // Compute command preview height dynamically
     // A Design task says where Save and exit writes, in place of the command it does not run.
-    let (title, cmd) = match app.design {
-        Some(_) => ("Saving", app.design_footer()),
-        None => ("Command preview", command::build_command_string(app)),
+    // A Convert task says where it writes.
+    let (title, cmd) = match (&app.design, &app.convert) {
+        (Some(_), _) => ("Saving", app.design_footer()),
+        (_, Some(_)) => ("Converting", app.convert_footer()),
+        _ => ("Command preview", command::build_command_string(app)),
     };
     // A task's box starts with its finish buttons ([ Save and exit ] [ Discard ]).
-    let buttons = if app.design.is_some() { finish_buttons(app) } else { Vec::new() };
+    let buttons = if app.design.is_some() || app.convert.is_some() { finish_buttons(app) } else { Vec::new() };
     let buttons_width: usize = buttons.iter().map(|s| s.width()).sum();
     let available_width = f.area().width.saturating_sub(4) as usize; // borders + padding
     let cmd_lines = (cmd.len() + buttons_width)
@@ -113,7 +117,7 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 }
 
 /// A task's finish buttons, as F5 and `q` name them in the footer: `[ Save and exit ]  [ Discard ]`
-/// for a Design task, then a gap.
+/// (a Design task) or `[ Convert and exit ]  [ Quit ]` (a Convert task), then a gap.
 fn finish_buttons(app: &App) -> Vec<Span<'static>> {
     let finish = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
     let quit = Style::default().fg(Color::Gray);
@@ -150,6 +154,10 @@ fn draw_finish_box(f: &mut Frame, app: &App, title: &str, buttons: Vec<Span<'sta
 }
 
 fn draw_form(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    if app.convert.is_some() && convert::is_convert_tab(app.active_tab) {
+        convert::draw(f, app, area);
+        return;
+    }
     if app.active_tab == TAB_INPUT {
         draw_input_tab(f, app, area);
         return;

@@ -56,6 +56,22 @@ pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
                 print!("{}", renamed_text(&r));
             }
         }
+        VariantsCommand::RmRun { dir, name, runs, dry } => {
+            let variant = Variant::new(&name)?;
+            let folder = variant.dir(&dir);
+            if variants::read(&folder).is_none() {
+                return Err(qsmxt_io::error::QsmxtError::Config(format!("No variant '{name}' in {} (`qsmxt variants list`)",
+                    variants::container(&dir).display())));
+            }
+            let r = variants::remove_runs(&folder, &runs, dry)?;
+            println!("{} {} run(s) from variant '{}':", if dry { "Would remove" } else { "Removed" }, r.runs.len(), variant.slug);
+            for p in &r.removed {
+                println!("  {}", p.display());
+            }
+            if !r.steps_freed.is_empty() {
+                println!("and {} unused step(s) from the step store", r.steps_freed.len());
+            }
+        }
         VariantsCommand::Rm { dir, name, dry } => {
             let path = variants::remove(&dir, &name, dry)?;
             println!("{} {}", if dry { "Would remove" } else { "Removed" }, path.display());

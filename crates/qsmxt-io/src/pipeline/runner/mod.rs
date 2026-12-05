@@ -23,7 +23,9 @@ use crate::pipeline::requirements;
 use crate::nifti::write::write_volume;
 use crate::error::QsmxtError;
 
+mod preview;
 mod store;
+pub use preview::MaskPreviewSession;
 pub(crate) mod step_store;
 #[cfg(test)]
 use store::copy_nifti;
@@ -74,8 +76,15 @@ pub(crate) fn write_step_provenance(
 }
 
 /// Global multi-progress for coordinating parallel progress bars.
-pub static MULTI_PROGRESS: std::sync::LazyLock<MultiProgress> =
-    std::sync::LazyLock::new(MultiProgress::new);
+pub static MULTI_PROGRESS: std::sync::LazyLock<MultiProgress> = std::sync::LazyLock::new(|| {
+    // The browser build draws at the page terminal's real width (`crate::browser::Terminal`).
+    #[cfg(target_os = "wasi")]
+    return MultiProgress::with_draw_target(indicatif::ProgressDrawTarget::term_like_with_hz(
+        Box::new(crate::browser::Terminal::default()), 20,
+    ));
+    #[cfg(not(target_os = "wasi"))]
+    MultiProgress::new()
+});
 
 /// Print a log line on stderr above the progress bars ([`MULTI_PROGRESS`]).
 pub fn print_log_line(line: &str) {
@@ -181,12 +190,35 @@ pub fn prefetch_weights(model_id: &str, label: &str) -> crate::Result<()> {
                 bar.finish_and_clear();
             }
         };
+        #[cfg(target_os = "wasi")]
+        if let Err(e) = browser_fetch_weights(model_id, label) {
+            return Err(QsmxtError::Config(format!("weight download ({model_id}): {e}")));
+        }
         qsm_core::models::prefetch_with_progress(model_id, &mut cb)
     };
     for (_, bar) in bars.into_inner() {
         bar.finish_and_clear();
     }
     res.map_err(|e| QsmxtError::Config(format!("weight download ({}): {}", model_id, e)))
+}
+
+/// The browser build: fetch a model's missing weight files through the page into the cache
+/// (`$QSM_MODEL_CACHE`), where qsm-core then finds and checks them.
+#[cfg(all(feature = "dl", target_os = "wasi"))]
+fn browser_fetch_weights(model_id: &str, label: &str) -> std::result::Result<(), String> {
+    let Some(spec) = qsm_core::models::find_model(model_id) else { return Ok(()) };
+    for file in spec.files {
+        let dest = qsm_core::models::cache_path(file);
+        if qsm_core::models::resolve_local(file).is_some() || file.url.is_empty() {
+            continue;
+        }
+        if let Some(dir) = dest.parent() {
+            fs_err::create_dir_all(dir).map_err(|e| e.to_string())?;
+        }
+        eprintln!("{label}: downloading {} ({:.0} MB)…", file.name, file.bytes as f64 / 1e6);
+        crate::browser::download(file.url, &dest)?;
+    }
+    Ok(())
 }
 
 /// Build without the `dl` feature (e.g. the Windows/ARM64 binary): there is no ONNX
@@ -317,7 +349,8 @@ pub fn run_pipeline_until(
         shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
     };
     let mut observer = RunObserver {
-        key: qsm_run.key.to_string(), progress, bar: None, started: None,
+        key: qsm_run.key.to_string(), output_dir: crate::events::absolute(&output.output_dir), progress, bar: None, started: None,
+        state_path: output.state_path(&qsm_run.key),
         timeline: crate::pipeline::resources::RunTimeline::begin(),
     };
     let result = qsmxt_engine::run::run_until(&plan, config, &facts, &mut store, &mut observer, until);
@@ -405,6 +438,18 @@ pub fn write_planned_run_files(run: &QsmRun, config: &PipelineConfig, output: &D
     Ok(())
 }
 
+/// The steps `run` will take, in order, as its planned graph draws them (left-out steps not
+/// among them): each one's `step` (as the step events name it), `label`, and `only_when` for a
+/// step whose need the scan's header decides. Empty when the run cannot be planned. For the
+/// `run_started` event, so a front end shows the steps to come.
+pub fn planned_steps(run: &QsmRun, config: &PipelineConfig) -> Vec<crate::events::PlannedStep> {
+    let Ok((completed, facts, plan)) = planned(run, config, false) else { return Vec::new() };
+    let graph = qsmxt_engine::pipeline_graph::pipeline_graph(&plan, &completed, &facts, None);
+    graph.nodes.iter().map(|n| crate::events::PlannedStep {
+        step: n.id.clone(), label: n.label.clone(), short: crate::events::step_short(&n.id, &n.label), only_when: n.only_when.clone(),
+    }).collect()
+}
+
 /// Every run's planned files ([`write_planned_run_files`]), before the first step runs.
 /// Best-effort: a run that cannot be planned fails when it runs, with its own message.
 pub fn write_planned_runs(runs: &[QsmRun], config: &PipelineConfig, output: &DerivativeOutputs) {
@@ -449,6 +494,10 @@ pub(crate) fn record_dicom_export(
 /// a progress bar for its iterations, and the log.
 struct RunObserver<'a> {
     key: String,
+    /// The results folder it writes (its events' `output_dir`: a sweep's variants apart).
+    output_dir: String,
+    /// The run's `.pipeline_state.json` (a cached step's outputs, for its event).
+    state_path: std::path::PathBuf,
     progress: &'a dyn Fn(&str),
     bar: Option<Box<dyn FnMut(usize, usize)>>,
     started: Option<Instant>,
@@ -458,20 +507,41 @@ struct RunObserver<'a> {
 
 impl Observer for RunObserver<'_> {
     fn stage(&mut self, step: &str, algorithm: Option<&str>, event: StageEvent<'_>) {
+        use crate::events::{emit, step_label, step_short, RunEvent, StepCached, StepFinished, StepStarted};
+        let label = step_label(step);
+        let short = step_short(step, &label);
         match event {
             StageEvent::Started(what) => {
                 (self.progress)(what);
                 self.started = Some(Instant::now());
                 self.timeline.step_started();
                 self.bar = Some(iter_progress_bar(&self.key, algorithm.unwrap_or(step)).0);
+                emit(RunEvent::StepStarted(StepStarted {
+                    run: self.key.clone(), step: step.into(), label, short, algorithm: algorithm.map(str::to_string),
+                    what: what.to_string(), output_dir: self.output_dir.clone(),
+                }));
             }
-            StageEvent::Cached => {}
-            StageEvent::Finished(label) => {
+            StageEvent::Cached => {
+                let (outputs, seconds_when_computed) = crate::results::recorded_step(&self.state_path, step);
+                let outputs = outputs.into_iter().map(|mut o| {
+                    o.path = crate::events::absolute(std::path::Path::new(&o.path));
+                    o
+                }).collect();
+                emit(RunEvent::StepCached(StepCached {
+                    run: self.key.clone(), step: step.into(), label, short, output_dir: self.output_dir.clone(), outputs, seconds_when_computed,
+                }));
+            }
+            StageEvent::Finished(finished) => {
                 self.bar = None;
-                self.timeline.step_finished(label);
+                let seconds = self.started.map(|t| t.elapsed().as_secs_f64());
+                self.timeline.step_finished(finished);
                 if let Some(t) = self.started.take() {
-                    log_step_done(label, t);
+                    log_step_done(finished, t);
                 }
+                emit(RunEvent::StepFinished(StepFinished {
+                    run: self.key.clone(), step: step.into(), label: finished.to_string(), short,
+                    seconds: seconds.map(|s| (s * 1000.0).round() / 1000.0), output_dir: self.output_dir.clone(),
+                }));
             }
         }
     }

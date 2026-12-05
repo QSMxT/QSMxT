@@ -22,6 +22,10 @@ impl qsmxt_tui::Installer for TuiInstaller {
     }
 
     fn install(&self, tag: &str, verified: bool, report: &mut dyn FnMut(InstallEvent)) -> Result<(), String> {
+        #[cfg(target_os = "wasi")]
+        if !tag.is_empty() {
+            return Err(qsmxt_io::browser::unavailable_message("Installing a release", "the page always runs the version it serves"));
+        }
         if let Some(message) = self.managed_by() {
             return Err(message);
         }

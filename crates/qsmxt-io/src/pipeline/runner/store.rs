@@ -560,6 +560,12 @@ impl StageStore for FileStore<'_> {
                 copy_nifti(&source, &path)?;
             }
         }
+        if crate::events::enabled() {
+            crate::events::emit(crate::events::RunEvent::Output(crate::events::OutputEvent {
+                run: self.run.key.to_string(), output_dir: crate::events::absolute(&self.output.output_dir),
+                output: crate::events::output_info(&path, self.step.as_deref(), &item.meta()),
+            }));
+        }
         if let (Item::RegionStats, Data::Text(table)) = (item, data) {
             log::info!(target: LOG_TARGET, "Per-structure statistics -> {}", path.display());
             self.draw_figures(table);

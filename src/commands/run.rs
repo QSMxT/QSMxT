@@ -9,6 +9,10 @@ use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, ExecArgs, LocalRunOpt
 use qsmxt_io::executor;
 use qsmxt_engine::PipelineConfig;
 
+mod report;
+pub(crate) use report::run_memory;
+use report::{exec_flags, print_dry_run, run_finished_event, run_plan_event, run_started_event, Plan};
+
 
 /// Where log records go besides stderr.
 pub(crate) enum LogSink {
@@ -85,6 +89,10 @@ pub(crate) fn init_logging(sink: LogSink, debug: bool) {
                                  record.target(), record.args());
             } else {
                 qsmxt_io::pipeline::runner::print_log_line(&line);
+            }
+            // Warnings and errors are also events (`qsmxt run --events`).
+            if level <= log::Level::Warn {
+                qsmxt_io::events::log(level, record.args().to_string(), record.target());
             }
             // Plain text to the log file
             log_line(&format!("[{level:5} {}] {}", record.target(), record.args()));
@@ -179,7 +187,7 @@ pub(crate) fn prepare(
 pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses: no flag is parsed and silently ignored.
-    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline } = args;
+    let RunArgs { dataset, variant, sweep, dicom, dry, accept, exec, local, no_dataset_steps, until, pipeline, events, run_id } = args;
     // Absolute, so the paths the run records hold from any working directory.
     let dataset = dataset.absolute();
     let ExecArgs { force, debug, clean_intermediates } = exec;
@@ -189,20 +197,10 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // Resolve output: <dir>/derivatives/qsmxt/, or a variant's folder. Both come from args alone,
     // so this can happen before anything else — which it must, because the logger writes there.
     let replace = variant.replace;
-    let variant = match super::variants::resolve(&variant, &pipeline, &dataset.bids_dir) {
-        Ok(v) => v,
-        Err(e) => {
-            init_logging(LogSink::Discard, debug);
-            return Err(e);
-        }
-    };
-    let derivatives_dir = match output_folder(&variant, &sweep, dataset.base_dir()) {
-        Ok(d) => d,
-        Err(e) => {
-            init_logging(LogSink::Discard, debug);
-            return Err(e);
-        }
-    };
+    // (Refused, nothing is written: the log goes to stderr only.)
+    let resolved = super::variants::resolve(&variant, &pipeline, &dataset.bids_dir)
+        .and_then(|v| output_folder(&v, &sweep, dataset.base_dir()).map(|d| (v, d)));
+    let (variant, derivatives_dir) = resolved.inspect_err(|_| init_logging(LogSink::Discard, debug))?;
 
     // The logger goes up before the config is built, because building it is the step that
     // validates the CLI: every "ignoring invalid ..." warning applying the flags emits was
@@ -212,11 +210,12 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // lines until it knows which runs it has, which name its log.
     // A missing input directory is refused before anything is created: the default output
     // directory is inside it.
-    if let Err(e) = discovery::require_bids_dir(&dataset.bids_dir) {
-        init_logging(LogSink::Discard, debug);
-        return Err(e);
-    }
+    discovery::require_bids_dir(&dataset.bids_dir).inspect_err(|_| init_logging(LogSink::Discard, debug))?;
     start_log(dry, no_dataset_steps, &derivatives_dir, debug)?;
+
+    // The events start with the log: a run refused before it starts still says so (a dry run's
+    // too: a front end planning a run learns why it would be refused).
+    start_events(events.as_deref(), run_id.as_deref(), dry)?;
 
     if no_dataset_steps && clean_intermediates {
         return Err(qsmxt_io::error::QsmxtError::Config(
@@ -229,17 +228,16 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     // A worker sees only its share of the runs, so its partial orientation groups prove nothing;
     // the aggregation step checks the whole.
     let Prepared { config, as_configured, runs, which, accepted } =
-        prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry)?;
+        match prepare(&dataset, &pipeline, &accept, dicom_outputs.as_deref(), !no_dataset_steps && !dry) {
+            Ok(p) => p,
+            Err(e) => {
+                run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], variant.as_ref(), None);
+                return Err(e);
+            }
+        };
     // A variant's name keeps its results: other settings under it are refused before anything
     // is computed (a dry run checks, and writes nothing).
-    if let Some(v) = &variant {
-        if dry {
-            qsmxt_io::variants::check(dataset.base_dir(), v, &config, replace)?;
-        } else {
-            qsmxt_io::variants::claim(dataset.base_dir(), v, &config, replace)?;
-            info!("Variant '{}': results in {}", v.name, derivatives_dir.display());
-        }
-    }
+    check_variant(variant.as_ref(), dataset.base_dir(), &config, replace, dry, &derivatives_dir)?;
 
     // Count unique subjects
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
@@ -263,6 +261,13 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
     };
 
     if dry {
+        // With --events, the plan as data too: what a front end needs to run each run as a
+        // process of its own and aggregate them (as `qsmxt slurm` does), and how much memory each
+        // run is estimated to take.
+        if events.is_some() {
+            let plan = Plan { dataset: &dataset, derivatives_dir: &derivatives_dir, runs: &runs, config: &config, mem_limit_bytes, n_procs, variant: variant.as_ref() };
+            run_plan_event(&plan, &exec_flags(force, debug, clean_intermediates), source_dicom.as_deref(), dicom_outputs.as_deref(), &accept)?;
+        }
         print_dry_run(&config, &runs, n_procs, mem_limit_bytes, &mem_limit_source);
         match &planned {
             Some(p) => super::sweep::print_dry(dataset.base_dir(), p, &runs, n_procs),
@@ -289,11 +294,48 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         let worker = Worker { bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates, variant: None };
         return super::sweep::run(&worker, dataset.base_dir(), &planned, sweep.replace_variants, &runs, subjects.len(), &exec_config, which);
     }
+    run_started_event(&dataset.bids_dir, &derivatives_dir, &runs, &subjects, &config, n_procs, variant.as_ref());
     let worker = Worker {
         bids_dir: &dataset.bids_dir, no_dataset_steps, force, clean_intermediates,
         variant: variant.as_ref().map(|v| (dataset.base_dir(), v)),
     };
-    run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted)
+    let result = run_pipelines(&worker, &derivatives_dir, &config, &runs, subjects.len(), exec_config, &accepted);
+    let keys: Vec<String> = runs.iter().map(|r| r.key.to_string()).collect();
+    run_finished_event(&result.as_ref().map(|_| ()).map_err(|e| e.to_string()), &derivatives_dir, &keys, variant.as_ref(), None);
+    result
+}
+
+/// A variant's name keeps its results: other settings under it are refused before anything is
+/// computed (a dry run checks, and writes nothing; a real one claims the name).
+fn check_variant(
+    variant: Option<&qsmxt_io::variants::Variant>, base: &std::path::Path, config: &PipelineConfig, replace: bool, dry: bool,
+    derivatives_dir: &std::path::Path,
+) -> qsmxt_io::Result<()> {
+    let Some(v) = variant else { return Ok(()) };
+    let checked = if dry {
+        qsmxt_io::variants::check(base, v, config, replace)
+    } else {
+        qsmxt_io::variants::claim(base, v, config, replace).map(|_| ())
+    };
+    if let Err(e) = checked {
+        run_finished_event(&Err(e.to_string()), derivatives_dir, &[], variant, qsmxt_io::variants::refusal(base, v, config));
+        return Err(e);
+    }
+    if !dry {
+        info!("Variant '{}': results in {}", v.name, derivatives_dir.display());
+    }
+    Ok(())
+}
+
+/// Start the events (`--events`, the page) under the invocation's id, and, for a run that
+/// computes, its results folders' status files ([`qsmxt_io::status`]).
+fn start_events(file: Option<&std::path::Path>, run_id: Option<&str>, dry: bool) -> qsmxt_io::Result<()> {
+    let run_id = qsmxt_io::events::make_run_id(run_id);
+    qsmxt_io::events::start(file, run_id.clone())?;
+    if !dry {
+        qsmxt_io::status::start(&run_id);
+    }
+    Ok(())
 }
 
 /// Start the log: stderr only for a dry run, held for a worker until it knows its runs, and
@@ -337,14 +379,21 @@ pub(crate) struct Worker<'a> {
     pub variant: Option<(&'a std::path::Path, &'a qsmxt_io::variants::Variant)>,
 }
 
+/// The threads a run computes on without `--n-procs`: the machine's. A WebAssembly build cannot
+/// see the machine (WASI reports one processor), so there its host's `RAYON_NUM_THREADS` (the
+/// browser page sets it to the threads it gives QSMxT) says how many.
+fn default_threads() -> usize {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(n) = std::env::var("RAYON_NUM_THREADS").ok().and_then(|v| v.parse::<usize>().ok()).filter(|&n| n > 0) {
+        return n;
+    }
+    std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1)
+}
+
 /// The execution parameters: how many runs at once, and the memory they share (with what
 /// limited it, for the "Memory: … available" line).
 fn execution_parameters(n_procs: Option<usize>, mem_limit_gb: Option<f64>, no_mem_limit: bool) -> (usize, Option<u64>, String) {
-    let n_procs = n_procs.unwrap_or_else(|| {
-        std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(1)
-    });
+    let n_procs = n_procs.unwrap_or_else(default_threads);
 
     // What limited it goes into the "Memory: … available" line.
     let (mem_limit_bytes, mem_limit_source) = if no_mem_limit {
@@ -360,68 +409,6 @@ fn execution_parameters(n_procs: Option<usize>, mem_limit_gb: Option<f64>, no_me
     };
 
     (n_procs, mem_limit_bytes, mem_limit_source)
-}
-
-/// What a dry run prints: the pipeline, each run with its memory estimate, the orientation
-/// groups, and how many runs fit in memory at once.
-fn print_dry_run(
-    config: &PipelineConfig, runs: &[discovery::QsmRun], n_procs: usize,
-    mem_limit_bytes: Option<u64>, mem_limit_source: &str,
-) {
-    println!("Pipeline:");
-    println!("  Phase offset removal: {}", if config.field_mapping.phase_offset_removal { "enabled" } else { "disabled" });
-    if config.masking.inhomogeneity_correction {
-        println!("  Inhomogeneity:     {}", config.masking.inhomogeneity_method);
-    }
-    let joiner = format!(" {} ", config.masking.combine.to_string().to_uppercase());
-    let mut masking = config.masking.sections.iter()
-        .map(|s| format!("{}", s))
-        .collect::<Vec<_>>()
-        .join(&joiner);
-    for op in &config.masking.refinements {
-        masking.push_str(&format!(" → {op}"));
-    }
-    println!("  Masking:           {masking}");
-    println!("  Unwrapping:        {}", config.field_mapping.unwrapping_algorithm);
-    println!("  BG removal:        {}", config.bg_removal.algorithm);
-    println!("  QSM algorithm:     {:?}", config.inversion.algorithm);
-    println!("  QSM reference:     {:?}", config.qsm.reference);
-    println!();
-    for run in runs {
-        let (nx, ny, nz) = run.dims;
-        let n_coils = run.coils.as_ref().map_or(1, |c| c.len());
-        let scan = qsmxt_engine::memory::RunScan { dims: (nx, ny, nz), n_echoes: run.echoes.len(), n_coils, has_magnitude: run.has_magnitude };
-        let est = qsmxt_engine::memory::run_peak_bytes(&scan, config, &qsmxt_engine::memory::MemoryProfile::this_build(n_procs));
-        println!(
-            "  {} ({} echo(es){}, {}x{}x{}, B0={:.1}T{}, est. {})",
-            run.key,
-            run.echoes.len(),
-            if n_coils > 1 { format!(" x {} uncombined coils (MCPC-3D-S)", n_coils) } else { String::new() },
-            nx, ny, nz,
-            run.magnetic_field_strength,
-            qsmxt_io::pipeline::requirements::centre_frequency_note(run),
-            qsmxt_engine::memory::format_bytes(est),
-        );
-        if let Ok((_, changes)) = qsmxt_io::pipeline::requirements::run_config(run, config) {
-            for c in changes {
-                println!("    {}: {} → {} (the pipeline's on this scan)", c.label, c.from_text, c.to_text);
-            }
-        }
-    }
-    if let Err(e) = print_orientation_groups(runs, config) {
-        eprintln!("  orientation grouping: {e}");
-    }
-
-    if let Some(mem) = mem_limit_bytes {
-        let (c, _) = executor::local::plan_concurrency(runs, config, n_procs, Some(mem));
-        println!();
-        println!(
-            "Memory: {} available{}, max {} concurrent run(s)",
-            qsmxt_engine::memory::format_bytes(mem),
-            mem_limit_source,
-            c.runs,
-        );
-    }
 }
 
 /// Process every run, then the dataset-level steps (unless this is a worker), and report.

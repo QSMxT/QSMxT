@@ -5,6 +5,7 @@
 //! classification and naming are qsmxt-engine's ([`qsmxt_engine::dicom`]), so every front end
 //! decides the same way; [`convert`] runs dcm2niix and moves its outputs into BIDS.
 
+pub mod classification;
 pub mod convert;
 pub mod export;
 #[cfg(any(test, feature = "testutils"))]
@@ -349,12 +350,21 @@ fn collect_files(dir: &Path, out: &mut Vec<PathBuf>) {
 /// Scan a directory for DICOM files and build a structured session. `progress` is incremented
 /// for each file examined (DICOM or not).
 pub fn scan_dicom_directory(dir: &Path, progress: Arc<AtomicUsize>) -> Result<DicomSession, String> {
-    if !dir.is_dir() {
-        return Err(format!("Not a directory: {}", dir.display()));
-    }
+    scan_dicom_directories(&[dir.to_path_buf()], progress)
+}
+
+/// [`scan_dicom_directory`] over several folders at once, as one session: a patient whose scans
+/// are in more than one of them is one subject.
+pub fn scan_dicom_directories(dirs: &[PathBuf], progress: Arc<AtomicUsize>) -> Result<DicomSession, String> {
     let mut paths = Vec::new();
-    collect_files(dir, &mut paths);
+    for dir in dirs {
+        if !dir.is_dir() {
+            return Err(format!("Not a directory: {}", dir.display()));
+        }
+        collect_files(dir, &mut paths);
+    }
     paths.sort();
+    paths.dedup();
 
     let results: Vec<(PathBuf, Read1)> = paths
         .into_par_iter()

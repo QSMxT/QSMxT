@@ -1,4 +1,4 @@
-//! DICOM to BIDS: the scan and conversion state, and the series tree's keys.
+//! DICOM to BIDS: the scan and conversion state, and the Series table's keys.
 
 use super::*;
 use qsmxt_io::dicom;
@@ -8,6 +8,8 @@ use qsmxt_io::dicom;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DicomFocus {
     Series(usize), // index into flat series list
+    /// A patient's subject label (index into the session's subjects).
+    Subject(usize),
     /// Keep the study's DICOM UIDs in the sidecars ([`dicom::convert::ConvertOptions`]).
     KeepUids,
     ConvertButton,
@@ -41,8 +43,14 @@ pub struct DicomConvertState {
     pub output_dir: String,
     /// Convert with `--keep-dicom-uids`.
     pub keep_uids: bool,
+    /// The subject label being typed, for the focused patient.
+    pub label_editing: bool,
+    pub label_text: String,
+    pub label_cursor: usize,
     pub scan_status: ScanStatus,
     pub scan_error: Option<String>,
+    /// A series' type before `d` left it out, to bring it back (by acquisition and row).
+    skipped: std::collections::HashMap<String, qsmxt_engine::dicom::SeriesType>,
     scan_receiver: Option<mpsc::Receiver<Result<qsmxt_engine::dicom::DicomSession, String>>>,
     scan_progress: Arc<AtomicUsize>,
     convert_receiver: Option<mpsc::Receiver<dicom::convert::ConvertMessage>>,
@@ -65,8 +73,12 @@ impl Default for DicomConvertState {
             dicom_dir: String::new(),
             output_dir: String::new(),
             keep_uids: false,
+            label_editing: false,
+            label_text: String::new(),
+            label_cursor: 0,
             scan_status: ScanStatus::Idle,
             scan_error: None,
+            skipped: Default::default(),
             scan_receiver: None,
             scan_progress: Arc::new(AtomicUsize::new(0)),
             convert_receiver: None,
@@ -76,6 +88,26 @@ impl Default for DicomConvertState {
 }
 
 impl DicomConvertState {
+    /// The DICOM folders given, separated by `;`, `~` expanded.
+    pub fn dirs(&self) -> Vec<std::path::PathBuf> {
+        self.dicom_dir.split(';').map(str::trim).filter(|s| !s.is_empty()).map(qsmxt_io::home::expand_tilde).collect()
+    }
+
+    /// How many patients (subjects) the scan found.
+    fn subject_count(&self) -> usize {
+        self.session.as_ref().map_or(0, |s| s.subjects.len())
+    }
+
+    /// Where the dataset goes: the output given, else `bids_output` next to the first folder.
+    pub fn target(&self) -> std::path::PathBuf {
+        let given = self.output_dir.trim();
+        if !given.is_empty() {
+            return qsmxt_io::home::expand_tilde(given);
+        }
+        let first = self.dirs().into_iter().next().unwrap_or_default();
+        first.parent().unwrap_or(&first).join("bids_output")
+    }
+
     /// Resolve dcm2niix once for the availability indicator, caching the result.
     /// Cheap on repeat calls (no PATH subprocess spawn after the first check).
     pub fn ensure_dcm2niix_checked(&mut self) {
@@ -95,8 +127,8 @@ impl DicomConvertState {
         // Always poll for background scan completion first
         self.poll_scan();
 
-        let trimmed = self.dicom_dir.trim();
-        let dir = qsmxt_io::home::expand_tilde(trimmed).to_string_lossy().into_owned();
+        let dirs = self.dirs();
+        let dir = self.dicom_dir.trim().to_string();
         if dir.is_empty() {
             return;
         }
@@ -108,18 +140,17 @@ impl DicomConvertState {
         if self.scanned_dir.as_deref() == Some(&dir) {
             return;
         }
-        // Only scan if path is actually a directory
-        if !Path::new(&dir).is_dir() {
+        // Only scan when every path is a directory
+        if !dirs.iter().all(|d| d.is_dir()) {
             return;
         }
 
         // Launch background scan
         let (tx, rx) = mpsc::channel();
-        let dir_clone = dir.clone();
         self.scan_progress = Arc::new(AtomicUsize::new(0));
         let progress = Arc::clone(&self.scan_progress);
         std::thread::spawn(move || {
-            let result = dicom::scan_dicom_directory(Path::new(&dir_clone), progress);
+            let result = dicom::scan_dicom_directories(&dirs, progress);
             let _ = tx.send(result);
         });
 
@@ -177,6 +208,7 @@ impl DicomConvertState {
         match rx.try_recv() {
             Ok(Ok(session)) => {
                 self.session = Some(session);
+                self.skipped.clear();
                 self.focus = DicomFocus::Series(0);
                 self.scan_status = ScanStatus::Done;
                 self.scan_receiver = None;
@@ -198,6 +230,23 @@ impl DicomConvertState {
         }
     }
 
+    /// `d` on a series (row `row` of the Series table): leave it out of the conversion, or bring
+    /// it back as it was. Every subject's instance of it goes with it.
+    pub fn toggle_skip(&mut self, row: usize) {
+        use qsmxt_engine::dicom::SeriesType;
+        let Some(session) = self.session.as_mut() else { return };
+        let Some(g) = session.unique_series().into_iter().nth(row) else { return };
+        let key = format!("{}:{row}", g.acq_name);
+        let now = session.series_ref(&g.refs[0]).series_type;
+        let next = if now == SeriesType::Skip {
+            self.skipped.remove(&key).unwrap_or(SeriesType::Extra)
+        } else {
+            self.skipped.insert(key, now);
+            SeriesType::Skip
+        };
+        session.set_type_for_refs(&g.refs, next);
+    }
+
     pub fn focus_next(&mut self) {
         // Navigation is over UNIQUE series (one row per series identity), not per-subject instances.
         let series_count = self.session.as_ref().map(|s| s.unique_series_count()).unwrap_or(0);
@@ -205,10 +254,14 @@ impl DicomConvertState {
             DicomFocus::Series(i) => {
                 if i + 1 < series_count {
                     self.focus = DicomFocus::Series(i + 1);
+                } else if self.subject_count() > 0 {
+                    self.focus = DicomFocus::Subject(0);
                 } else {
                     self.focus = DicomFocus::KeepUids;
                 }
             }
+            DicomFocus::Subject(i) if i + 1 < self.subject_count() => self.focus = DicomFocus::Subject(i + 1),
+            DicomFocus::Subject(_) => self.focus = DicomFocus::KeepUids,
             DicomFocus::KeepUids => self.focus = DicomFocus::ConvertButton,
             DicomFocus::ConvertButton => {}
         }
@@ -219,7 +272,9 @@ impl DicomConvertState {
             DicomFocus::Series(0) => {} // at top of series, handle_dicom_tab_key goes to IO
             DicomFocus::Series(i) => self.focus = DicomFocus::Series(i - 1),
             DicomFocus::ConvertButton => self.focus = DicomFocus::KeepUids,
-            DicomFocus::KeepUids => {
+            DicomFocus::KeepUids if self.subject_count() > 0 => self.focus = DicomFocus::Subject(self.subject_count() - 1),
+            DicomFocus::Subject(i) if i > 0 => self.focus = DicomFocus::Subject(i - 1),
+            DicomFocus::KeepUids | DicomFocus::Subject(_) => {
                 let series_count = self.session.as_ref().map(|s| s.unique_series_count()).unwrap_or(0);
                 if series_count > 0 {
                     self.focus = DicomFocus::Series(series_count - 1);
@@ -251,11 +306,15 @@ fn series_type_help(t: qsmxt_engine::dicom::SeriesType) -> &'static str {
 }
 
 impl App {
-    // ─── DICOM series tree key handling ───
-    // Handles navigation within the DICOM series tree area (active_field >= INPUT_IO_FIELDS).
+    // ─── DICOM Series table key handling ───
+    // Handles navigation within the DICOM section (active_field >= INPUT_IO_FIELDS).
     // IO fields (mode selector, directories) are handled by handle_input_tab_key.
 
     pub(super) fn handle_dicom_tab_key(&mut self, key: KeyEvent) {
+        if self.dicom_state.label_editing {
+            self.handle_label_editing(key);
+            return;
+        }
         match key.code {
             KeyCode::Char('q') | KeyCode::Esc => self.quit(),
 
@@ -278,6 +337,13 @@ impl App {
             KeyCode::Enter | KeyCode::Char(' ') => {
                 match self.dicom_state.focus {
                     DicomFocus::Series(_) => self.open_series_type_modal(),
+                    DicomFocus::Subject(i) => {
+                        let ds = &mut self.dicom_state;
+                        let Some(sub) = ds.session.as_ref().and_then(|s| s.subjects.get(i)) else { return };
+                        ds.label_text = sub.label().to_string();
+                        ds.label_cursor = char_len(&ds.label_text);
+                        ds.label_editing = true;
+                    }
                     DicomFocus::KeepUids => self.dicom_state.keep_uids = !self.dicom_state.keep_uids,
                     DicomFocus::ConvertButton => {
                         self.run_dicom_conversion();
@@ -287,12 +353,50 @@ impl App {
 
             KeyCode::F(5) => self.finish(),
 
+            // Leave the series out, or bring it back (as the Convert task's Series tab).
+            KeyCode::Char('d') | KeyCode::Delete => {
+                if let DicomFocus::Series(i) = self.dicom_state.focus {
+                    self.dicom_state.toggle_skip(i);
+                }
+            }
+
+            // Every patient's label at once: numbered, or a shared start taken off.
+            KeyCode::Char('n') if matches!(self.dicom_state.focus, DicomFocus::Subject(_)) => {
+                if let Some(session) = self.dicom_state.session.as_mut() {
+                    session.renumber_subjects();
+                }
+            }
+            KeyCode::Char('s') if matches!(self.dicom_state.focus, DicomFocus::Subject(_)) => {
+                if let Some(Err(e)) = self.dicom_state.session.as_mut().map(|s| s.strip_subject_prefix()) {
+                    self.error_message = Some(e);
+                }
+            }
+
             _ => {}
         }
     }
 
+    /// Typing a patient's subject label: Enter gives it (refused, with why, when it cannot be
+    /// used), Esc leaves it as it was.
+    pub(crate) fn handle_label_editing(&mut self, key: KeyEvent) {
+        let ds = &mut self.dicom_state;
+        match key.code {
+            KeyCode::Esc => ds.label_editing = false,
+            KeyCode::Enter => {
+                ds.label_editing = false;
+                let DicomFocus::Subject(i) = ds.focus else { return };
+                let Some(session) = ds.session.as_mut() else { return };
+                let Some(patient) = session.subjects.get(i).map(|s| s.patient_id.clone()) else { return };
+                if let Err(e) = session.set_subject_label(&patient, Some(&ds.label_text)) {
+                    self.error_message = Some(e);
+                }
+            }
+            _ => edit_line(&mut ds.label_text, &mut ds.label_cursor, key),
+        }
+    }
+
     /// The focused unique series' type: a pop-up listing every type, the current one highlighted.
-    fn open_series_type_modal(&mut self) {
+    pub(crate) fn open_series_type_modal(&mut self) {
         let DicomFocus::Series(i) = self.dicom_state.focus else { return };
         let Some(session) = self.dicom_state.session.as_ref() else { return };
         let Some(g) = session.unique_series().into_iter().nth(i) else { return };
@@ -319,7 +423,7 @@ impl App {
     }
 
     /// Launch the DICOM → BIDS conversion in a background thread.
-    fn run_dicom_conversion(&mut self) {
+    pub(crate) fn run_dicom_conversion(&mut self) {
         if self.dicom_state.session.is_none() {
             self.error_message = Some("No DICOM session loaded".to_string());
             return;
@@ -338,17 +442,7 @@ impl App {
             return; // already running
         }
 
-        // Determine output directory
-        let output_dir = if self.dicom_state.output_dir.trim().is_empty() {
-            let dicom_dir = self.dicom_state.dicom_dir.trim().to_string();
-            let expanded = qsmxt_io::home::expand_tilde(&dicom_dir).to_string_lossy().into_owned();
-            let p = std::path::Path::new(&expanded);
-            let parent = p.parent().unwrap_or(p);
-            parent.join("bids_output").to_string_lossy().to_string()
-        } else {
-            let d = self.dicom_state.output_dir.trim().to_string();
-            qsmxt_io::home::expand_tilde(&d).to_string_lossy().into_owned()
-        };
+        let output_dir = self.dicom_state.target();
 
         self.dicom_state.convert_status = ConvertStatus::Converting;
         self.dicom_state.convert_log.clear();
@@ -356,7 +450,7 @@ impl App {
         self.dicom_state.convert_log.push("Starting DICOM to BIDS conversion...".to_string());
 
         let session = self.dicom_state.session.clone().unwrap();
-        let output_path = std::path::PathBuf::from(&output_dir);
+        let output_path = output_dir;
         let options = dicom::convert::ConvertOptions { keep_dicom_uids: self.dicom_state.keep_uids };
         let (tx, rx) = mpsc::channel();
         self.dicom_state.convert_receiver = Some(rx);

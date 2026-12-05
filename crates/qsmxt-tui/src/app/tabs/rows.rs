@@ -179,6 +179,7 @@ impl App {
 
             // Interact
             KeyCode::Enter | KeyCode::Char(' ') if matches!(self.focused_row(), Some(PipelineRow::RunButton)) => self.try_run(),
+            KeyCode::Enter | KeyCode::Char(' ') if matches!(self.focused_row(), Some(PipelineRow::PreviewMaskButton)) => self.preview_mask(),
             KeyCode::Enter | KeyCode::Char(' ') if matches!(self.focused_row(), Some(PipelineRow::AdvancedFooter { .. })) => self.toggle_advanced(),
             KeyCode::Enter | KeyCode::Char(' ') => self.activate_row(),
 

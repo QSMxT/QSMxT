@@ -407,7 +407,7 @@ pub fn plan_session(session: &DicomSession) -> Vec<SeriesPlan> {
     for (si, sub) in session.subjects.iter().enumerate() {
         for (sti, study) in sub.studies.iter().enumerate() {
             let ses = (!study.study_date.is_empty()).then(|| clean_bids_label(&study.study_date)).filter(|s| !s.is_empty());
-            let mut base_dir = vec![format!("sub-{}", sub.patient_id)];
+            let mut base_dir = vec![format!("sub-{}", sub.label())];
             if let Some(s) = &ses {
                 base_dir.push(format!("ses-{s}"));
             }
@@ -477,7 +477,7 @@ pub fn plan_session(session: &DicomSession) -> Vec<SeriesPlan> {
                                 rec.push_str("uncombined");
                             }
                             Target::Bids(BidsStem {
-                                sub: sub.patient_id.clone(),
+                                sub: sub.label().to_string(),
                                 ses: ses.clone(),
                                 acq: acq.name.clone(),
                                 rec: (!rec.is_empty()).then_some(rec),

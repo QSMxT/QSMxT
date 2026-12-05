@@ -4,11 +4,15 @@
 //! the settings mean is the engine's, and the files are qsmxt-io's. It has no command-line parsing.
 
 mod app;
+mod browser;
 mod clipboard;
 mod command;
+mod convert_task;
 mod custom_pipelines;
 mod form_from_config;
+mod look;
 mod mask_builder;
+mod mask_viewer;
 mod mouse;
 mod pipeline_view;
 mod pipelines_tab;
@@ -29,6 +33,8 @@ mod schema_parity;
 mod explore;
 #[cfg(test)]
 mod snapshot_tests;
+#[cfg(test)]
+mod browser_protocol_tests;
 #[cfg(test)]
 #[path = "../../../tests/support/snapshot.rs"]
 mod snapshot;
@@ -85,6 +91,10 @@ pub enum Outcome {
     PipelineSaved { name: String, path: std::path::PathBuf },
     /// A Design task's Discard: nothing was written.
     PipelineDiscarded,
+    /// A Convert task's Convert and exit: the dataset, and whether to open it in `qsmxt tui` next.
+    Converted { bids_dir: std::path::PathBuf, open_tui: bool, log: Vec<String> },
+    /// A Convert task quit without converting; `failed`: why the last try failed, if one was made.
+    ConvertQuit { failed: Option<String> },
 }
 
 pub use command::{RunOptions, SlurmOptions, SweepOptions};
@@ -93,8 +103,9 @@ pub use task::{TaskSpec, EXIT_DISCARDED};
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
 /// installs releases with `installer`.
-pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Outcome> {
-    run_task(installer, TaskSpec::Run)
+/// With `bids_dir`, the Input tab starts on that BIDS directory (`qsmxt tui <dir>`).
+pub fn run_tui(installer: std::sync::Arc<dyn Installer>, bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<Outcome> {
+    run_task(installer, TaskSpec::Run { bids: bids_dir })
 }
 
 /// Run the TUI for a task ([`TaskSpec`]): `qsmxt tui`'s, or a subset of its tabs with its own
@@ -102,7 +113,7 @@ pub fn run_tui(installer: std::sync::Arc<dyn Installer>) -> qsmxt_io::Result<Out
 pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsmxt_io::Result<Outcome> {
     // A task other than Run has no launch checks, pop-ups or last session: it is started for
     // one job, often by another program.
-    let run = spec == TaskSpec::Run;
+    let run = matches!(spec, TaskSpec::Run { .. });
     let mut app = if run { App::new() } else { App::new_for_trial() };
     app.start_task(&spec).map_err(qsmxt_io::error::QsmxtError::Config)?;
     // Install panic hook to restore terminal on panic
@@ -126,22 +137,33 @@ pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsm
 
     app.update.installer = Some(app::InstallerHandle(installer));
     app.advanced = prefs::advanced();
-    if run {
+    if run && browser::launch_pop_ups() {
         app.tip_modal = prefs::basic_tip()
             .map(|tip| app::TipModal::new(tip, tips::enabled()))
             .or_else(|| tips::startup_tip().map(|tip| app::TipModal::new(tip, true)));
+        // The last session, offered back (not in the browser, whose page opens the TUI on its data).
         app.offer_last_session();
     }
 
+    // The page of the browser build, which can change the form ([`browser`]).
+    let mut page = browser::PageLink::default();
+
     // The terminal is given back however the loop ends, an error included, before anything
     // else is printed: the run's log is written to the ordinary screen, not in raw mode.
-    let left = event_loop(&mut terminal, &mut app);
+    let left = event_loop(&mut terminal, &mut app, &mut page);
     restore_terminal(&mut terminal);
     let left = left?;
     if let Some(d) = &app.design {
         return Ok(match d.done.clone() {
             Some(task::Done::Saved { name, path }) => Outcome::PipelineSaved { name, path },
             _ => Outcome::PipelineDiscarded,
+        });
+    }
+    if let Some(c) = &app.convert {
+        return Ok(match c.ended.clone() {
+            Some(convert_task::Ended::Converted { bids_dir, open_tui, log }) => Outcome::Converted { bids_dir, open_tui, log },
+            Some(convert_task::Ended::Quit { failed }) => Outcome::ConvertQuit { failed },
+            None => Outcome::ConvertQuit { failed: c.failed.clone() },
         });
     }
     if left == Left::Quit {
@@ -156,7 +178,15 @@ pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsm
         println!();
         return Ok(Outcome::BuildMain);
     }
-    println!("\n  Running: {}\n", command::build_command_string(&app));
+    let cmd_string = command::build_command_string(&app);
+    page.run_started(&app, &cmd_string);
+    // The browser build's page runs it (a process per run, each with its own memory): the TUI
+    // leaves.
+    if app.page_runs && app.form.execution_mode == 0 {
+        println!("\n  The page runs: {}\n", cmd_string);
+        return Ok(Outcome::Quit);
+    }
+    println!("\n  Running: {}\n", cmd_string);
     if app.form.execution_mode == 1 {
         // SLURM mode — init a simple logger for slurm output
         env_logger::Builder::new()
@@ -178,20 +208,44 @@ enum Left {
     Run,
 }
 
+/// Waits up to 100 ms for a key or mouse event (true) or, linked to a page, a page message (false).
+fn wait_for_input(linked: bool) -> io::Result<bool> {
+    if !linked {
+        return crossterm::event::poll(std::time::Duration::from_millis(100));
+    }
+    let step = std::time::Duration::from_millis(5);
+    for _ in 0..10 {
+        if crossterm::event::poll(step)? {
+            return Ok(true);
+        }
+        if qsmxt_io::page::page_wait(step) {
+            return Ok(false);
+        }
+    }
+    Ok(false)
+}
+
 /// Draw the form and handle events until it is quit, main is to be built or a run started.
-fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App) -> io::Result<Left> {
+fn event_loop(terminal: &mut Terminal<CrosstermBackend<io::Stdout>>, app: &mut App, page: &mut browser::PageLink) -> io::Result<Left> {
     loop {
         poll_background(app);
+        page.poll(app);
 
         // A change that creates a recommendation opens its pop-up (`recommend`).
         app.check_recommendations();
         // The state is brought up to date here, after the event and the background polls; the
         // frame only draws it.
         app.prepare_frame();
-        terminal.draw(|f| ui::draw(f, app))?;
+        terminal.draw(|f| {
+            ui::draw(f, app);
+            // The page's look, in the browser build once the page has sent its colours.
+            look::finish(f.buffer_mut(), app);
+        })?;
+        page.sync(app);
 
-        // Use poll with timeout so the UI refreshes during background scans
-        if crossterm::event::poll(std::time::Duration::from_millis(100))? {
+        // Use poll with timeout so the UI refreshes during background scans; linked to a page
+        // (qsmxt web), its messages are waited on too, in turns, so one is handled at once.
+        if wait_for_input(cfg!(unix) && page.linked())? {
             let event = crossterm::event::read()?;
             if let crossterm::event::Event::Mouse(ev) = event {
                 app.handle_mouse(ev);
@@ -246,7 +300,11 @@ fn poll_background(app: &mut App) {
         app.form_scroll_offset = 0;
         app.filter_state.scanned_bids_dir = None;
     }
-    if let Some(bids_dir) = app.dicom_state.poll_convert() {
+    let converted = app.dicom_state.poll_convert();
+    // A Convert task's own: the `--subject` labels once scanned, and its end once converted.
+    if app.convert.is_some() {
+        app.poll_convert_task(converted);
+    } else if let Some(bids_dir) = converted {
         if app.dicom_state.convert_status == app::ConvertStatus::Done {
             app.form.bids_dir = bids_dir.to_string_lossy().to_string();
             app.input_mode = app::InputMode::Bids;

@@ -49,7 +49,7 @@ fn row_paths(app: &App, row: &PipelineRow) -> Vec<&'static str> {
         MaskTwoPassHeader => vec!["masking.two_pass_sections"],
         // The mask recipe, collapsed to a line in Basic mode.
         Summary { .. } => vec!["masking.sections"],
-        Separator | Note { .. } | MaskSectionHeader { .. } | RunButton | AdvancedFooter { .. } => vec![],
+        Separator | Note { .. } | MaskSectionHeader { .. } | RunButton | PreviewMaskButton | MaskPreviewStats | AdvancedFooter { .. } => vec![],
     }
 }
 

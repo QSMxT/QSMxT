@@ -88,6 +88,11 @@ jobs:
         if: always()
         run: python3 .github/scripts/size_budget.py --enforce
 
+      # The page protocol's TypeScript (web/src/protocol/generated, committed) must be what its
+      # Rust types make: QSMXT_UPDATE_PROTOCOL=1 cargo test -p qsmxt-protocol --features ts.
+      - name: Page protocol TypeScript is current
+        run: cargo test -p qsmxt-protocol --features ts
+
       # Fails if a qsm-core *Params field isn't represented in its qsmxt-engine
       # *Config wrapper (drift guard). See crates/qsmxt-engine/tests/param_coverage.rs.
       - name: Param coverage (qsmxt-engine vs qsm-core)
@@ -119,6 +124,60 @@ jobs:
   # qsmbly builds qsmxt-engine (and, through its `qsm_core` re-export, qsm-core) for the browser.
   # Keep it WebAssembly-buildable: classical only, and with the deep-learning engine. The `onnx`
   # build needs SIMD128, as qsmbly's does (qsm-core refuses to compile wasm `onnx` without it).
+  # The web page (web/, served by `qsmxt web` and built into the binary): its committed build
+  # (web/dist) must be what its source builds to. Node only here and for page development; the
+  # Rust jobs never need it.
+  web:
+    name: Web page (web/dist matches web/)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install
+        run: npm --prefix web ci
+      - name: Type-check and build
+        run: npm --prefix web run build
+      - name: The page's state tests
+        run: npm --prefix web test
+      - name: No WebAssembly QSMxT in web/dist (the native binary embeds it; /app/ adds its own)
+        run: |
+          big=$(find web/dist -name '*.wasm' -size +2M)
+          if [ -n "$big" ]; then echo "::error::web/dist holds a large .wasm: $big"; exit 1; fi
+      - name: The committed web/dist is the build of web/
+        run: |
+          if ! git diff --quiet -- web/dist || [ -n "$(git ls-files --others --exclude-standard web/dist)" ]; then
+            git status --short web/dist | head -40
+            echo "::error::web/dist differs from what web/ builds: run \`npm --prefix web run build\` and commit web/dist"
+            exit 1
+          fi
+
+  # The release builds Windows and macOS binaries, which the Linux job above never compiles:
+  # `qsmxt web` (Unix only, with a "not on Windows yet" stand-in there) and anything else
+  # platform-specific must compile, warning-free, on both. A check, not the tests.
+  portability:
+    name: Clippy (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Clippy (the qsmxt binary and its tests)
+        run: cargo clippy --bin qsmxt --all-targets -- -D warnings
+
   wasm:
     name: WebAssembly check (qsmxt-engine)
     runs-on: ubuntu-latest
@@ -137,6 +196,29 @@ jobs:
         env:
           RUSTFLAGS: -C target-feature=+simd128
         run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown --features simd,onnx
+
+  # The browser page runs the `qsmxt` binary itself, built for WASI with threads and SIMD (as
+  # docs.yml and web/scripts/build-qsmxt-wasm.sh build it, there in release). Before this job only
+  # the deploy built it, so a change that broke the WASI build reached main unnoticed. A debug
+  # build, not a check, so linking for the target is tested too. What compiles but panics on WASI
+  # (`std::process::id`) is caught by clippy's disallowed-methods (clippy.toml) in the job above.
+  wasi:
+    name: WebAssembly build (qsmxt, WASI)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add wasm32-wasip1-threads
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasi
+
+      - name: Build
+        env:
+          RUSTFLAGS: -C target-feature=+simd128
+        run: cargo build --bin qsmxt --target wasm32-wasip1-threads --features qsm-core/simd
 
   # The derivatives of a run that makes every output QSMxT names have to pass the BIDS validator
   # with only the documented `.bidsignore` entries (#275). The fixture (an ignored test) writes

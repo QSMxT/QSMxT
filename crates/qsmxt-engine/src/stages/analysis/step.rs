@@ -77,6 +77,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.put(Item::RegionStats, Data::Text(&table))?;
         self.complete(Done {
             stage: Stage::Analysis, algorithm: None, params: &params, outcome: None, key: &key, outputs: &[Item::RegionStats],
-        }, "Per-structure analysis")
+        })
     }
 }

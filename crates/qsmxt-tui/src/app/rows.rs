@@ -63,6 +63,11 @@ pub enum PipelineRow {
     MaskOpAddSection { two_pass: bool },
     /// The Execution tab's button: Enter does what F5 does ([`App::try_run`]).
     RunButton,
+    /// The Masking section's button in the browser build: shows the mask in the page's viewer
+    /// ([`crate::mask_viewer`]).
+    PreviewMaskButton,
+    /// Under it: what the last preview found, or where it stands (not focusable).
+    MaskPreviewStats,
     /// A line that reads as a value (not focusable): the mask recipe, collapsed in Basic mode.
     Summary { text: String },
     /// The last row of a Reconstruction section in Basic mode: how many settings it hides.
@@ -179,7 +184,7 @@ pub fn focusable_indices(rows: &[PipelineRow]) -> Vec<usize> {
         .enumerate()
         .filter(|(_, r)| !matches!(r, PipelineRow::Separator | PipelineRow::Note { .. }
             | PipelineRow::MaskSectionHeader { .. } | PipelineRow::MaskCombinedHeader
-            | PipelineRow::MaskTwoPassHeader | PipelineRow::Summary { .. }))
+            | PipelineRow::MaskTwoPassHeader | PipelineRow::Summary { .. } | PipelineRow::MaskPreviewStats))
         .map(|(i, _)| i)
         .collect()
 }
@@ -369,7 +374,11 @@ impl App {
 
     fn page_rows_in(&self, page: Page, ctx: &RowContext, config: Option<&qsmxt_engine::PipelineConfig>) -> Vec<PipelineRow> {
         let rows = self.all_page_rows_in(page, ctx, config);
-        let rows = if self.advanced || !Page::RECONSTRUCTION.contains(&page) { rows } else { self.basic_rows(rows) };
+        let mut rows = if self.advanced || !Page::RECONSTRUCTION.contains(&page) { rows } else { self.basic_rows(rows) };
+        // The browser build's Preview mask button, and what the preview found, head the section.
+        if page == Page::Masking && self.viewer.linked {
+            rows.splice(0..0, [PipelineRow::PreviewMaskButton, PipelineRow::MaskPreviewStats, PipelineRow::Separator]);
+        }
         wrap_notes(rows, self.note_width.get().saturating_sub(2) as usize)
     }
 

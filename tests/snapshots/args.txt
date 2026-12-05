@@ -446,6 +446,8 @@
 --mem-limit-gb value=MEM_LIMIT_GB num_args=1 action=Set
 --no-mem-limit value=NO_MEM_LIMIT num_args=0 action=SetTrue default=false
 --no-dataset-steps value=NO_DATASET_STEPS num_args=0 action=SetTrue default=false
+--events value=FILE num_args=1 action=Set
+--run-id value=ID num_args=1 action=Set hidden
 --until value=STEP num_args=1 action=Set hidden
 --help -h num_args=0 action=Help
 
@@ -962,6 +964,13 @@
 --dry value=DRY num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
+## qsmxt variants rm-run
+<dir> value=DIR num_args=1 action=Set required
+<name> value=NAME num_args=1 action=Set required
+<runs> value=RUNS num_args=1.. action=Append required
+--dry value=DRY num_args=0 action=SetTrue default=false
+--help -h num_args=0 action=Help
+
 ## qsmxt variants rm
 <dir> value=DIR num_args=1 action=Set required
 <name> value=NAME num_args=1 action=Set required
@@ -985,13 +994,29 @@
 <bids_dir> value=BIDS_DIR num_args=1 action=Set required
 --include value=INCLUDE num_args=1.. action=Append
 --exclude value=EXCLUDE num_args=1.. action=Append
+--json value=JSON num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt dicom-convert
 <dicom_dir> value=DICOM_DIR num_args=1 action=Set required
-<output_dir> value=OUTPUT_DIR num_args=1 action=Set required
+<output_dir> value=OUTPUT_DIR num_args=1 action=Set
+--tui value=TUI num_args=0 action=SetTrue default=false
 --dry-run value=DRY_RUN num_args=0 action=SetTrue default=false
+--json value=JSON num_args=0 action=SetTrue default=false
 --keep-dicom-uids value=KEEP_DICOM_UIDS num_args=0 action=SetTrue default=false
+--subject value=PATIENT=LABEL num_args=1 action=Append
+--subject-map value=FILE num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt nifti-convert
+<paths> value=INPUTS... BIDS_DIR num_args=1.. action=Append required
+--tui value=TUI num_args=0 action=SetTrue default=false
+--dry-run value=DRY_RUN num_args=0 action=SetTrue default=false
+--json value=JSON num_args=0 action=SetTrue default=false
+--mapping value=MAPPING num_args=1 action=Set
+--echo-times value=ECHO_TIMES num_args=1 action=Append delimiter=','
+--field-strength value=FIELD_STRENGTH num_args=1 action=Set
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --help -h num_args=0 action=Help
 
 ## qsmxt slurm
@@ -2023,6 +2048,14 @@
 --output -o value=OUTPUT num_args=1 action=Set required
 --op value=OPS num_args=1 action=Append
 --magnitude value=MAGNITUDE num_args=1 action=Set
+--help -h num_args=0 action=Help
+
+## qsmxt mask preview
+<bids_dir> value=BIDS_DIR num_args=1 action=Set required
+--config value=CONFIG num_args=1 action=Set
+--include value=INCLUDE num_args=1.. action=Append
+--exclude value=EXCLUDE num_args=1.. action=Append
+--work-dir value=WORK_DIR num_args=1 action=Set
 --help -h num_args=0 action=Help
 
 ## qsmxt combine
@@ -3194,6 +3227,7 @@
 --help -h num_args=0 action=Help
 
 ## qsmxt tui
+<bids_dir> value=BIDS_DIR num_args=1 action=Set
 --help -h num_args=0 action=Help
 
 ## qsmxt update
@@ -3206,4 +3240,28 @@
 --help -h num_args=0 action=Help
 
 ## qsmxt news
+--help -h num_args=0 action=Help
+
+## qsmxt serve
+--help -h num_args=0 action=Help
+
+## qsmxt web
+--port value=PORT num_args=1 action=Set default=8080
+--bind value=BIND num_args=1 action=Set default=127.0.0.1
+--root value=ROOT num_args=1 action=Set
+--browse value=BASE num_args=1 action=Set
+--ui value=UI num_args=1 action=Set
+--no-browser value=NO_BROWSER num_args=0 action=SetTrue default=false
+--policy value=PRESET num_args=1 action=Set
+--no-download value=NO_DOWNLOAD num_args=0 action=SetTrue default=false
+--no-upload value=NO_UPLOAD num_args=0 action=SetTrue default=false
+--outputs-only value=OUTPUTS_ONLY num_args=0 action=SetTrue default=false
+--quantitative-only value=QUANTITATIVE_ONLY num_args=0 action=SetTrue default=false
+--hide-identifiers value=HIDE_IDENTIFIERS num_args=0 action=SetTrue default=false
+--shell value=LEVEL num_args=1 action=Set
+--password-file value=FILE num_args=1 action=Set
+--access-log value=FILE num_args=1 action=Set
+--hash-password value=HASH_PASSWORD num_args=0 action=SetTrue default=false
+--token-file value=FILE num_args=1 action=Set
+--token value=TOKEN num_args=1 action=Set
 --help -h num_args=0 action=Help

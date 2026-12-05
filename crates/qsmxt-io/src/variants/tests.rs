@@ -162,3 +162,57 @@ fn a_rename_moves_the_variant_and_updates_what_names_it() {
     let same_slug = rename(base, "total-variation", "Total Variation", true, false).unwrap();
     assert!(!same_slug.moved && read(&to).unwrap().name == "Total Variation", "a new name with the same slug only renames");
 }
+
+/// `remove_runs` takes one run out of a variant: its published files (sidecars too), its workflow
+/// folder but not another run's inside it, its status entries and its count, and the step-store
+/// folders only it used; the other run keeps all of its. A run it does not hold, and a variant
+/// being run, are refused.
+#[test]
+fn a_run_is_removed_with_its_records_and_only_its_steps() {
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path();
+    let v = Variant::new("v").unwrap();
+    let vdir = claim(base, &v, &rts(), false).unwrap();
+    assert!(remove_runs(&vdir, &["sub-1_MEGRE".into()], false).is_err(), "refused while it is being run");
+    finish(base, &v, 2, 0).unwrap();
+    let steps = container(base).join("steps/sub-1/invert");
+    let file = |p: &std::path::Path| {
+        fs_err::create_dir_all(p.parent().unwrap()).unwrap();
+        fs_err::write(p, "x").unwrap();
+        p.display().to_string()
+    };
+    let run = |key: &str, wf: &str, anat: &str, step: &str| {
+        let outputs = [file(&vdir.join(format!("sub-1/anat/{anat}_Chimap.nii"))), file(&vdir.join(format!("{wf}/invert/chi.nii"))),
+                       file(&steps.join(step).join("chi.nii"))];
+        file(&vdir.join(format!("sub-1/anat/{anat}_Chimap.json")));
+        let state = serde_json::json!({ "version": "x", "config_hash": "h", "run_key": key, "status": "complete",
+            "completed_steps": { "invert": { "outputs": outputs } } });
+        fs_err::write(vdir.join(wf).join(".pipeline_state.json"), state.to_string()).unwrap();
+    };
+    run("sub-1_MEGRE", "workflow/sub-1", "sub-1", "ka");
+    run("sub-1_acq-b_MEGRE", "workflow/sub-1/acq-b", "sub-1_acq-b", "kb");
+    let status = vdir.join(crate::status::DIR).join("r1.json");
+    fs_err::create_dir_all(status.parent().unwrap()).unwrap();
+    fs_err::write(&status, serde_json::json!({ "protocol": 1, "run_id": "r1", "pid": 1, "host": "elsewhere", "started": 0.0,
+        "heartbeat": 0.0, "state": "done", "runs": { "sub-1_MEGRE": { "state": "done" }, "sub-1_acq-b_MEGRE": { "state": "done" } } }).to_string()).unwrap();
+
+    assert!(remove_runs(&vdir, &["sub-2_MEGRE".into()], false).is_err(), "no such run");
+    let dry = remove_runs(&vdir, &["sub-1_MEGRE".into()], true).unwrap();
+    assert!(!dry.removed.is_empty() && vdir.join("sub-1/anat/sub-1_Chimap.nii").exists(), "--dry removes nothing");
+    let r = remove_runs(&vdir, &["sub-1_MEGRE".into()], false).unwrap();
+    for gone in ["sub-1/anat/sub-1_Chimap.nii", "sub-1/anat/sub-1_Chimap.json", "workflow/sub-1/invert", "workflow/sub-1/.pipeline_state.json"] {
+        assert!(!vdir.join(gone).exists(), "{gone} is still there");
+    }
+    for kept in ["sub-1/anat/sub-1_acq-b_Chimap.nii", "sub-1/anat/sub-1_acq-b_Chimap.json", "workflow/sub-1/acq-b/invert/chi.nii"] {
+        assert!(vdir.join(kept).exists(), "{kept} went too");
+    }
+    assert_eq!(r.steps_freed, [steps.join("ka")]);
+    assert!(steps.join("kb/chi.nii").exists(), "the other run's step stays");
+    let left: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(&status).unwrap()).unwrap();
+    assert_eq!(left["runs"].as_object().unwrap().keys().collect::<Vec<_>>(), ["sub-1_acq-b_MEGRE"]);
+    assert_eq!(read(&vdir).unwrap().runs_ok, 1);
+    assert!(fs_err::read_to_string(container(base).join(INDEX)).unwrap().lines().nth(1).unwrap().contains("\t1\t0\t"));
+    // The last run goes with its status file.
+    remove_runs(&vdir, &["sub-1_acq-b_MEGRE".into()], false).unwrap();
+    assert!(!status.exists() && !vdir.join("workflow/sub-1/acq-b").exists() && !steps.join("kb").exists());
+}

@@ -1,0 +1,19 @@
+[package]
+name = "qsmxt-protocol"
+version.workspace = true
+edition = "2021"
+rust-version.workspace = true
+description = "The QSMxT page protocol: the messages between QSMxT and its web page (PROTOCOL.md), with their TypeScript"
+license = "GPL-3.0-only"
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+# The TypeScript of every type (web/src/protocol/), made by this crate's tests with `--features ts`.
+ts-rs = { version = "12", optional = true, features = ["serde-json-impl", "no-serde-warnings"] }
+
+[features]
+ts = ["dep:ts-rs"]
+
+[lints]
+workspace = true

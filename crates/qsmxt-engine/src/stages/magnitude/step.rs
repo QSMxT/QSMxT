@@ -67,7 +67,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::InhomogeneityCorrection, algorithm: None, params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "Inhomogeneity correction")
+        })
     }
 
     pub(crate) fn magnitude(&mut self) -> Result<(), S::Error> {
@@ -95,7 +95,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         } else {
             self.skip("There was no magnitude to combine.");
         }
-        self.observer.stage("magnitude", Some("rss"), StageEvent::Finished("RSS magnitude"));
+        self.observer.stage("magnitude", Some("rss"), StageEvent::Finished(&Stage::Magnitude.label()));
         Ok(())
     }
 }

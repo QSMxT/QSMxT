@@ -513,12 +513,12 @@ fn r2star_is_made_when_needed_and_reads_as_set() {
 #[test]
 fn every_tab_has_a_digit_and_nothing_else_does() {
     let mut app = App::new();
-    for (i, _) in TAB_NAMES.iter().enumerate() {
+    for (i, _) in crate::task::Task::RUN.tabs.iter().enumerate() {
         app.active_tab = 0;
         assert!(app.switch_tab(key(KeyCode::Char(char::from_digit(i as u32 + 1, 10).unwrap()))));
         assert_eq!(app.active_tab, i);
     }
-    let past = char::from_digit(TAB_NAMES.len() as u32 + 1, 10).unwrap();
+    let past = char::from_digit(crate::task::Task::RUN.tabs.len() as u32 + 1, 10).unwrap();
     assert!(!app.switch_tab(key(KeyCode::Char(past))));
     assert!(!app.switch_tab(key(KeyCode::Char('0'))));
 }

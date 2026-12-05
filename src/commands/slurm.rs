@@ -1,5 +1,14 @@
+// The browser build (WASI) has neither command: only its `execute`, which says so, is used there.
+#![cfg_attr(target_os = "wasi", allow(dead_code, unused_imports))]
+
 use crate::cli::{DicomExportArgs, ExecArgs, SlurmArgs, SlurmJobOptions};
 
+#[cfg(target_os = "wasi")]
+pub fn execute(_args: SlurmArgs) -> qsmxt_io::Result<()> {
+    Err(qsmxt_io::browser::unavailable("SLURM (qsmxt slurm)", "it submits jobs to a cluster"))
+}
+
+#[cfg(not(target_os = "wasi"))]
 pub fn execute(args: SlurmArgs) -> qsmxt_io::Result<()> {
     // Every option is taken apart here, so one that nothing reads is a warning (an unused
     // variable), which CI's clippy refuses.

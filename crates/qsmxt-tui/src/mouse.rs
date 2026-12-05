@@ -6,8 +6,9 @@
 //! - **A click does what its key does**, through the same handlers: it focuses the row or entry
 //!   and then sends the key that acts on it. Nothing happens on a click that a key could not do.
 //!   - A tab or sub-tab: switches to it.
-//!   - A checkbox: ticks it. A picker button (`[ … ▾ ]`) or a value to edit: opens it. Any other
-//!     row (Add section, Run): the first click focuses it, the next presses it.
+//!   - A checkbox: ticks it. A picker button (`[ … ▾ ]`) or a value to edit: opens it. The
+//!     browser build's Preview mask button: presses it. Any other row (Add section, Run): the
+//!     first click focuses it, the next presses it.
 //!   - On the Input page: a field to type in, or the input-mode picker, opens; a run or an example
 //!     acquisition ticks; anything else (a subject, a series, a button) is focused by the first
 //!     click and pressed by the next.
@@ -17,7 +18,8 @@
 //!     anything else is focused by the first click and pressed by the next).
 //!   - The Methods tab's button (Copy methods text, Open graph): presses it, and focus goes into
 //!     the page. A click anywhere else on the page goes into it too.
-//!   - A Design task's finish box: [ Save and exit ] does what F5 does, [ Discard ] what `q` does.
+//!   - A task's finish box (Design, Convert): [ Save and exit ] / [ Convert and exit ] does what
+//!     F5 does, [ Discard ] / [ Quit ] what `q` does.
 //! - **While a pop-up is open**, only its own entries and buttons answer, as only its keys do.
 //! - **The wheel** scrolls what is under the mouse. Over the Methods tab's text or graph it
 //!   scrolls that, wherever focus is. Over a tab's settings while focus is on its sections or
@@ -72,9 +74,9 @@ pub enum Hit {
     Page,
     /// The Methods tab's button (Copy methods text, Open graph): a click presses it.
     PageButton,
-    /// A task's finish button in its footer box (Save and exit): F5.
+    /// A task's finish button in its footer box (Save and exit, Convert and exit): F5.
     Finish,
-    /// A task's quit button in its footer box (Discard): `q`.
+    /// A task's quit button in its footer box (Discard, Quit): `q`.
     Quit,
 }
 
@@ -93,7 +95,7 @@ pub enum InputTarget {
 
 impl Hit {
     /// Whether it belongs to a pop-up (and so answers while one is open).
-    fn in_popup(self) -> bool {
+    pub(crate) fn in_popup(self) -> bool {
         matches!(self, Hit::Picker { .. } | Hit::Button(_) | Hit::AdviceRow(_) | Hit::AxisChoice(_) | Hit::Popup)
     }
 }
@@ -139,7 +141,7 @@ impl Hits {
     }
 
     /// The last area under (`x`, `y`), and where in it.
-    fn at(&self, x: u16, y: u16) -> Option<(Rect, Hit)> {
+    pub(crate) fn at(&self, x: u16, y: u16) -> Option<(Rect, Hit)> {
         self.0.borrow().iter().rev().find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom()).copied()
     }
 }
@@ -172,6 +174,8 @@ impl App {
             }
             MouseEventKind::ScrollUp => self.wheel(KeyCode::Up, ev.column, ev.row),
             MouseEventKind::ScrollDown => self.wheel(KeyCode::Down, ev.column, ev.row),
+            // Where the mouse is: the browser build shades it and sets the pointer ([`crate::look`]).
+            MouseEventKind::Moved | MouseEventKind::Drag(_) => self.look.hover = Some((ev.column, ev.row)),
             _ => {}
         }
     }
@@ -331,7 +335,7 @@ impl App {
             }
             InputTarget::Filter(FilterFocus::TreeNode(_)) => again.then_some(KeyCode::Enter),
             InputTarget::Filter(_) => Some(KeyCode::Enter),
-            InputTarget::Nifti(NiftiFocus::MagFile(_) | NiftiFocus::PhaseFile(_)) => None,
+            InputTarget::Nifti(NiftiFocus::File(_)) => again.then_some(KeyCode::Enter),
             InputTarget::Nifti(NiftiFocus::ConvertButton) => again.then_some(KeyCode::Enter),
             InputTarget::Nifti(_) => Some(KeyCode::Enter),
             // A tick box ticks on the first click, as the example acquisitions do.
@@ -396,11 +400,12 @@ impl App {
         self.subtab_focus = false;
         self.set_focus(pos);
         // A click does what Enter or Space does: a switch flips, a choice opens its list, a
-        // number or text starts editing. Anything else (adding a step or a mask, the run button)
-        // needs a second click, on the row already focused.
+        // number or text starts editing, Preview mask (which changes nothing) previews. Anything
+        // else (adding a step or a mask, the run button, which starts a long run) needs a second
+        // click, on the row already focused.
         let code = match &r {
             PipelineRow::Toggle { .. } => Some(KeyCode::Char(' ')),
-            PipelineRow::Param { .. } | PipelineRow::AdvancedFooter { .. } => Some(KeyCode::Enter),
+            PipelineRow::Param { .. } | PipelineRow::AdvancedFooter { .. } | PipelineRow::PreviewMaskButton => Some(KeyCode::Enter),
             _ if self.selector_modal(&r).is_some() || self.mask().mask_value_text(&r).is_some() => Some(KeyCode::Enter),
             _ => again.then_some(KeyCode::Enter),
         };

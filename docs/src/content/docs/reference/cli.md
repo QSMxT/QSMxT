@@ -26,6 +26,7 @@ step gives the same result here as in a pipeline.
 | [`qsmxt compare`](#qsmxt-compare) | Compare a dataset's variants side by side: their statistics and reference tables stacked, and a report with a dot plot per structure and a slice of every map |
 | [`qsmxt validate`](#qsmxt-validate) | Validate BIDS dataset structure for QSM processing |
 | [`qsmxt dicom-convert`](#qsmxt-dicom-convert) | Convert a DICOM directory to BIDS using automatic series classification |
+| [`qsmxt nifti-convert`](#qsmxt-nifti-convert) | Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset |
 | [`qsmxt slurm`](#qsmxt-slurm) | Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job |
 | [`qsmxt aggregate`](#qsmxt-aggregate) | Run the dataset-level steps over runs already processed with `qsmxt run --no-dataset-steps` (multi-orientation, summary tables, provenance, clean-up) |
 | [`qsmxt mask`](#qsmxt-mask) | Masking operations |
@@ -49,6 +50,8 @@ step gives the same result here as in a pipeline.
 | [`qsmxt tui`](#qsmxt-tui) | Launch interactive TUI for pipeline configuration |
 | [`qsmxt update`](#qsmxt-update) | Check for updates and optionally install the latest version, or install a particular release |
 | [`qsmxt news`](#qsmxt-news) | Show the announcements from the QSMxT team, newest first |
+| [`qsmxt serve`](#qsmxt-serve) | Answer the web page's questions about its files (the page protocol's query methods), one JSON request per line on standard input and one reply per line on standard output: for the browser QSMxT, without starting a process each time |
+| [`qsmxt web`](#qsmxt-web) | Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and files (under --root), in a browser on this computer or, through an SSH tunnel, another |
 
 <!-- generated:cli-commands end -->
 
@@ -505,6 +508,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--mem-limit-gb <MEM_LIMIT_GB>` | Memory limit in GB for concurrent run scheduling (if omitted: the memory available, within a Slurm job's or container's memory limit when there is one) |
 | `--no-mem-limit` | Disable memory-aware concurrency limiting. |
 | `--no-dataset-steps` | Process each run and stop: skip the dataset-level steps (multi-orientation reconstruction, summary tables, cohort figures, provenance, dataset_description.json, pipeline_config.toml, methods.md, the pipeline graph, changes/) and log to logs/&lt;run&gt;.log instead of qsmxt.log. `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair. |
+| `--events <FILE>` | Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. With --dry, the plan instead: each run's estimated memory, the settings and the output folder (a front end that runs each run on its own) |
 
 <!-- generated:cli-run end -->
 
@@ -618,7 +622,7 @@ Save settings to your library under a name: a configuration file, or the setting
 qsmxt pipelines save [OPTIONS] <NAME>
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--exclude`, `--force`, `--include`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variant`, `--variants`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--clean-intermediates`, `--debug`, `--dicom-outputs`, `--dry`, `--events`, `--exclude`, `--force`, `--include`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--num-echoes`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variant`, `--variants`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -720,6 +724,7 @@ List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <
 | [`keep`](#qsmxt-variants-keep) | Make the results in derivatives/qsmxt/ a named variant, moving them into derivatives/qsmxt-variants/&lt;name&gt;/ |
 | [`rename`](#qsmxt-variants-rename) | Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew |
 | [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
+| [`rm-run`](#qsmxt-variants-rm-run) | Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used |
 | [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
 
 <!-- generated:cli-variants end -->
@@ -781,6 +786,21 @@ qsmxt variants gc [OPTIONS] <DIR>
 | Argument | Description |
 | --- | --- |
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `--dry` | Say what would be removed, and remove nothing. |
+
+### `qsmxt variants rm-run`
+
+Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used
+
+```sh
+qsmxt variants rm-run [OPTIONS] <DIR> <NAME> <RUNS>...
+```
+
+| Argument | Description |
+| --- | --- |
+| `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
+| `<NAME>` | The variant's name. Required. |
+| `<RUNS>` | The keys of the runs to remove, such as sub-1_acq-gre_MEGRE. Required. |
 | `--dry` | Say what would be removed, and remove nothing. |
 
 ### `qsmxt variants rm`
@@ -862,6 +882,7 @@ qsmxt validate [OPTIONS] <BIDS_DIR>
 | `<BIDS_DIR>` | Input BIDS directory. Required. |
 | `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
 | `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
+| `--json` | Print the report as one JSON object (subjects, runs, echoes, field strength, what each run can make, the pipelines that run on it, problems), for scripts and front ends. |
 
 <!-- generated:cli-validate end -->
 
@@ -872,19 +893,48 @@ qsmxt validate [OPTIONS] <BIDS_DIR>
 Convert a DICOM directory to BIDS using automatic series classification
 
 ```sh
-qsmxt dicom-convert [OPTIONS] <DICOM_DIR> <OUTPUT_DIR>
+qsmxt dicom-convert [OPTIONS] <DICOM_DIR> [OUTPUT_DIR]
 ```
 
 | Argument | Description |
 | --- | --- |
 | `<DICOM_DIR>` | Input DICOM directory (searched recursively) Required. |
-| `<OUTPUT_DIR>` | Output BIDS directory. Required. |
+| `<OUTPUT_DIR>` | Output BIDS directory. Optional with --tui (then bids_output next to the DICOM directory) |
+| `--tui` | Check and change the classification in the TUI first: its Source, Series and Subjects & output tabs. Convert and exit (F5) converts, then offers to open the dataset in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit. |
 | `--dry-run` | Print the auto-detected series classification and exit without converting. |
+| `--json` | With --dry-run: print the classification as one JSON object (each series' type, echoes, echo times, field strength and BIDS name, and the scan's warnings), for scripts and front ends. |
 | `--keep-dicom-uids` | Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient identity is still removed, but the UIDs link the dataset to the original study: don't share such a dataset outside your site. |
+| `--subject <PATIENT=LABEL>` | A patient's BIDS subject label, as PATIENT=LABEL (repeatable): PATIENT is the patient ID the classification shows (sub-PATIENT), LABEL letters and digits. If omitted for a patient, its patient ID is its label. |
+| `--subject-map <FILE>` | Subject labels from a file: one patient ID and its label per line, separated by a tab or a comma (a header line starting `patient` is skipped). If omitted, each patient's ID is its label (and --subject still applies, after the file) |
 
 <!-- generated:cli-dicom-convert end -->
 
 The steps are in [Convert DICOM to BIDS](/QSMxT/how-to/convert-dicom/); the names it writes are in [Input data layout](/QSMxT/reference/inputs/#what-qsmxt-dicom-convert-writes).
+
+## `qsmxt nifti-convert`
+
+<!-- generated:cli-nifti-convert start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS dataset
+
+```sh
+qsmxt nifti-convert [OPTIONS] <INPUTS... BIDS_DIR>...
+```
+
+| Argument | Description |
+| --- | --- |
+| `<INPUTS... BIDS_DIR>` | NIfTI images or folders of them (searched recursively), then the BIDS directory to write. With --mapping, only the BIDS directory. With --tui and a single path, that path is the input and the BIDS directory is bids_output next to it. Required. |
+| `--tui` | Check and change the mapping in the TUI first: its Source, Images and Subjects & output tabs. Convert and exit (F5) writes the dataset, then offers to open it in the QSMxT TUI; q quits without converting. Exits with status 0 once converted, 3 when quit. |
+| `--dry-run` | Print where each image would go, and what is missing, without writing anything. |
+| `--json` | With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities, target, echo time, and where each came from; the field strength and B0 direction; what is missing or ambiguous). Edited, it is what --mapping reads. |
+| `--mapping <MAPPING>` | Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir) |
+| `--echo-times <ECHO_TIMES>` | Echo times in seconds, by echo number (comma-separated), for every image. If omitted, each image's sidecar gives its echo time. |
+| `--field-strength <FIELD_STRENGTH>` | Field strength (T). If omitted, each image's sidecar gives it. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction in the images' voxel axes (3 values). If omitted (and no sidecar has B0_dir), QSMxT takes it from each image's orientation. |
+
+<!-- generated:cli-nifti-convert end -->
+
+`--dry-run --json` prints the mapping QSMxT proposes; edit it and pass it back with `--mapping` to write the dataset.
 
 ## `qsmxt slurm`
 
@@ -896,7 +946,7 @@ Generate SLURM job scripts for HPC execution: one job per run, then an aggregati
 qsmxt slurm [OPTIONS] --account <ACCOUNT> <BIDS_DIR> [OUTPUT_DIR]
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--dry`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--dry`, `--events`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -923,7 +973,7 @@ Run the dataset-level steps over runs already processed with `qsmxt run --no-dat
 qsmxt aggregate [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 ```
 
-It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variants`. Those are listed there; below are its own.
+It also takes every [`qsmxt run`](#qsmxt-run) option except `--accept-recommendations`, `--accept-reference-settings`, `--dicom-outputs`, `--dry`, `--events`, `--max-variants`, `--mem-limit-gb`, `--n-procs`, `--no-dataset-steps`, `--no-mem-limit`, `--replace-variants`, `--skip-invalid`, `--source-dicom`, `--sweep`, `--sweep-file`, `--sweep-name`, `--variants`. Those are listed there; below are its own.
 
 | Argument | Description |
 | --- | --- |
@@ -962,6 +1012,7 @@ Masking operations
 | [`smooth`](#qsmxt-mask-smooth) | Gaussian smooth a binary mask (re-thresholds at 0.5) |
 | [`and`](#qsmxt-mask-and) | Intersect binary masks: keep voxels every input keeps (the `run --mask-combine and`) |
 | [`or`](#qsmxt-mask-or) | Union binary masks: keep voxels any input keeps (the `run --mask-combine or`) |
+| [`preview`](#qsmxt-mask-preview) | Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed |
 
 <!-- generated:cli-mask end -->
 
@@ -1316,6 +1367,22 @@ qsmxt mask or [OPTIONS] --output <OUTPUT> [INPUTS] [INPUTS]...
 | `-o, --output <OUTPUT>` | Output mask NIfTI file. Required. |
 | `--op <OPS>` | Refinement operation applied to the combined mask (repeatable, applied in order) — the `run --mask-refine` of this command. Examples: fill-holes:0, erode:1, close:1. |
 | `--magnitude <MAGNITUDE>` | Magnitude image, needed only by `--op signal-erode`. |
+
+### `qsmxt mask preview`
+
+Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept between requests, so only the mask is recomputed
+
+```sh
+qsmxt mask preview [OPTIONS] <BIDS_DIR>
+```
+
+| Argument | Description |
+| --- | --- |
+| `<BIDS_DIR>` | Input BIDS directory. Required. |
+| `--config <CONFIG>` | Pipeline configuration file (TOML) the requests start from (if omitted: QSMxT's defaults) |
+| `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
+| `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
+| `--work-dir <WORK_DIR>` | Directory for the preview's working files (if omitted: qsmxt-mask-preview in the temporary directory) |
 
 <!-- generated:cli-mask-subcommands end -->
 
@@ -3416,8 +3483,12 @@ them. In the TUI: **Input mode → Example dataset**.
 Launch interactive TUI for pipeline configuration
 
 ```sh
-qsmxt tui
+qsmxt tui [BIDS_DIR]
 ```
+
+| Argument | Description |
+| --- | --- |
+| `<BIDS_DIR>` | A BIDS directory to start with: the Input tab opens on it, its runs scanned. |
 
 <!-- generated:cli-tui end -->
 
@@ -3456,3 +3527,60 @@ qsmxt news
 <!-- generated:cli-news end -->
 
 See [Update QSMxT](/QSMxT/how-to/update/#announcements).
+
+## `qsmxt serve`
+
+<!-- generated:cli-serve start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Answer the web page's questions about its files (the page protocol's query methods), one JSON request per line on standard input and one reply per line on standard output: for the browser QSMxT, without starting a process each time
+
+```sh
+qsmxt serve
+```
+
+<!-- generated:cli-serve end -->
+
+The browser QSMxT uses it for its checks of what is in your files. The requests and replies
+are described in `crates/qsmxt-protocol/PROTOCOL.md`.
+
+## `qsmxt web`
+
+<!-- generated:cli-web start (from the qsmxt binary's argument definitions: do not edit; regenerate with QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference) -->
+
+Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and files (under --root), in a browser on this computer or, through an SSH tunnel, another
+
+```sh
+qsmxt web [OPTIONS]
+```
+
+| Argument | Description |
+| --- | --- |
+| `--port <PORT>` | The port to listen on. Default: `8080`. |
+| `--bind <BIND>` | The address to listen on: this computer only by default (reach it from elsewhere through an SSH tunnel) Default: `127.0.0.1`. |
+| `--root <ROOT>` | The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory) |
+| `--browse <BASE>` | Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none. |
+| `--ui <UI>` | The page's files from this folder instead of the ones built in (developing the page: web/dist) |
+| `--no-browser` | Do not open the address in a browser. |
+| `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation. |
+| `--no-download` | No downloads (files or zips) |
+| `--no-upload` | No uploads. |
+| `--outputs-only` | Only derivatives are listed and read, never the raw inputs. |
+| `--quantitative-only` | Tables and plots only: no images are served. |
+| `--hide-identifiers` | Identifying sidecar fields (PatientName, dates, …), participants.tsv and sourcedata/ hidden. |
+| `--shell <LEVEL>` | The terminal's shell: none, qsmxt (the page's own: qsmxt and file commands, in the root; the default), or full (a real login shell: anyone with access gets one) |
+| `--password-file <FILE>` | A file with the password hash (`qsmxt web --hash-password`); or set QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line. |
+| `--access-log <FILE>` | Append a line per request to this file (default with a policy other than open: &lt;root&gt;/.qsmxt/access.log) |
+| `--hash-password` | Print a hash of the password typed on standard input, for --password-file, and exit. |
+| `--token-file <FILE>` | A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN. Default: a random token, printed in the address. |
+| `--token <TOKEN>` | The access token (default: a random one, as for --token-file). Every user of this computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN. |
+
+<!-- generated:cli-web end -->
+
+`qsmxt web` prints an address with an access token (`http://127.0.0.1:8080/?token=…`) and opens
+it. The page is the browser QSMxT, but its terminal, TUI and runs are this computer's QSMxT,
+natively, on the files under `--root` (shown as `/data`). On a cluster node, reach it through an
+SSH tunnel (`ssh -L 8080:localhost:8080 <node>`) rather than `--bind`. To choose the token, put
+it in a file only you can read (`--token-file`) or in `QSMXT_WEB_TOKEN`: a `--token` on the
+command line is visible to every user of the computer. With a password set, both are needed.
+Only the `open` policy is accepted for now: the restricted ones are refused until the server
+enforces them for every operation. `qsmxt web` runs on Linux and macOS, not yet on Windows.

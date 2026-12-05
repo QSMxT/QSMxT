@@ -6,26 +6,67 @@ use qsmxt_io::dicom;
 use qsmxt_io::dicom::{convert::ConvertMessage, unique_target_label};
 use qsmxt_io::error::QsmxtError;
 
+/// `dicom-convert --dry-run --json`'s classification of `dicom_dir`, in-process.
+pub(crate) fn plan_json(dicom_dir: &std::path::Path) -> serde_json::Value {
+    let scanned = dicom::scan_dicom_directory(dicom_dir, Arc::new(AtomicUsize::new(0))).map_err(QsmxtError::Dicom);
+    match scanned {
+        Ok(session) => match session.unique_series() {
+            unique if unique.is_empty() => serde_json::json!({ "series": [], "warnings": [format!("no DICOM series found in {}", dicom_dir.display())] }),
+            _ => classification_json(&session),
+        },
+        Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
+    }
+}
+
 /// Non-interactive DICOM → BIDS conversion. Scans the directory, auto-classifies
 /// every series (best guess — same logic the TUI uses), prints the result, and
 /// converts. Use `--dry-run` to preview the classification without converting.
 pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
-    println!("Scanning {} for DICOM series...", args.dicom_dir.display());
-    let session = dicom::scan_dicom_directory(&args.dicom_dir, Arc::new(AtomicUsize::new(0)))
-        .map_err(QsmxtError::Dicom)?;
-
-    let unique = session.unique_series();
-    if unique.is_empty() {
-        return Err(QsmxtError::Dicom(format!(
-            "no DICOM series found in {}",
-            args.dicom_dir.display()
-        )));
+    if args.tui {
+        let subject_map = match &args.subject_map {
+            Some(path) => Some(std::fs::read_to_string(path).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?),
+            None => None,
+        };
+        return super::tui::convert_task(qsmxt_tui::TaskSpec::ConvertDicom {
+            dir: args.dicom_dir, output: args.output_dir, subjects: args.subjects, subject_map, keep_uids: args.keep_dicom_uids,
+        });
     }
+    let output_dir = args.output_dir.clone().expect("clap requires the output without --tui");
+    if !args.json {
+        println!("Scanning {} for DICOM series...", args.dicom_dir.display());
+    }
+    let scanned = dicom::scan_dicom_directory(&args.dicom_dir, Arc::new(AtomicUsize::new(0)))
+        .map_err(QsmxtError::Dicom)
+        .and_then(|mut session| {
+            if let Some(path) = &args.subject_map {
+                let text = std::fs::read_to_string(path).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?;
+                session.set_subject_labels_from(&text).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?;
+            }
+            set_subjects(&mut session, &args.subjects)?;
+            Ok(session)
+        })
+        .and_then(|session| match session.unique_series() {
+            unique if unique.is_empty() => Err(QsmxtError::Dicom(format!("no DICOM series found in {}", args.dicom_dir.display()))),
+            unique => Ok((session, unique)),
+        });
+    if args.json {
+        let json = match &scanned {
+            Ok((session, _)) => classification_json(session),
+            Err(e) => serde_json::json!({ "series": [], "warnings": [e.to_string()] }),
+        };
+        println!("{}", serde_json::to_string_pretty(&json).unwrap_or_default());
+        return scanned.map(|_| ());
+    }
+    let (session, unique) = scanned?;
 
     let plans = qsmxt_engine::dicom::plan_session(&session);
     println!("\nDetected {} unique series (auto-classified):", unique.len());
     for line in classification_lines(&session, &unique, &plans) {
         println!("{line}");
+    }
+    println!("\nSubjects (--subject PATIENT=LABEL to rename):");
+    for sub in &session.subjects {
+        println!("  {} → sub-{}", sub.patient_id, sub.label());
     }
     for line in report_lines(&session.report) {
         println!("{line}");
@@ -36,9 +77,9 @@ pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
         return Ok(());
     }
 
-    println!("\nConverting to BIDS at {}...", args.output_dir.display());
+    println!("\nConverting to BIDS at {}...", output_dir.display());
     let (tx, rx) = mpsc::channel();
-    let out = args.output_dir.clone();
+    let out = output_dir;
     let options = dicom::convert::ConvertOptions { keep_dicom_uids: args.keep_dicom_uids };
     let handle = std::thread::spawn(move || {
         dicom::convert::convert_session_streaming(&session, &out, options, &tx);
@@ -63,6 +104,16 @@ pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
         return Err(QsmxtError::Dicom(
             "one or more series failed to convert (see errors above)".to_string(),
         ));
+    }
+    Ok(())
+}
+
+/// `--subject PATIENT=LABEL`: each patient's subject label.
+fn set_subjects(session: &mut qsmxt_engine::dicom::DicomSession, given: &[String]) -> qsmxt_io::Result<()> {
+    for pair in given {
+        let (patient, label) = pair.split_once('=')
+            .ok_or_else(|| QsmxtError::Config(format!("--subject {pair}: give PATIENT=LABEL")))?;
+        session.set_subject_label(patient.trim(), Some(label)).map_err(|e| QsmxtError::Config(format!("--subject {pair}: {e}")))?;
     }
     Ok(())
 }
@@ -94,6 +145,12 @@ pub fn classification_lines(session: &qsmxt_engine::dicom::DicomSession, unique:
             )
         })
         .collect()
+}
+
+/// `--dry-run --json`: [`classification_lines`] and [`report_lines`] as data
+/// ([`dicom::classification`], which the TUI's Series table draws too).
+fn classification_json(session: &qsmxt_engine::dicom::DicomSession) -> serde_json::Value {
+    serde_json::to_value(dicom::classification::classify(session)).unwrap_or_default()
 }
 
 /// The scan's warnings, notes and skipped series.

@@ -32,7 +32,7 @@ use ratatui::{
 use super::app::{App, Page, TAB_NAMES};
 
 /// Short names, used for inactive tabs when the full names do not fit the width.
-const SHORT: [&str; TAB_NAMES.len()] = ["Input", "Pipe", "Recon", "Vars", "Exec", "Methods"];
+const SHORT: [&str; TAB_NAMES.len()] = ["Input", "Pipe", "Recon", "Vars", "Exec", "Methods", "Source", "Series", "Images", "Output"];
 
 /// Columns the sidebar takes, its divider included.
 pub const SIDEBAR_WIDTH: u16 = 22;
@@ -235,10 +235,14 @@ pub fn draw_header(f: &mut Frame, app: &App, area: Rect) {
     // The open custom pipeline's name ("Untitled pipeline" for the draft), else the built-in the
     // settings follow.
     // A Design task names the pipeline it makes or changes.
-    let status = app.design_header().or_else(|| app.open_pipeline_name()).or_else(|| app.pipeline_status_text()).map(|s| {
-        let color = if s.contains("departure") || s == "Untitled pipeline" || app.design.is_some() { Color::Yellow } else { Color::Green };
-        (format!(" Pipeline: {s} "), Style::default().fg(color).add_modifier(Modifier::BOLD))
-    });
+    // A Convert task names what it converts, not a pipeline.
+    let status = match app.convert_header() {
+        Some(s) => Some((format!(" {s} "), Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD))),
+        None => app.design_header().or_else(|| app.open_pipeline_name()).or_else(|| app.pipeline_status_text()).map(|s| {
+            let color = if s.contains("departure") || s == "Untitled pipeline" || app.design.is_some() { Color::Yellow } else { Color::Green };
+            (format!(" Pipeline: {s} "), Style::default().fg(color).add_modifier(Modifier::BOLD))
+        }),
+    };
     let ver = (format!(" {} ", version()), Style::default().fg(pal.muted));
     // The columns free on each side of the underline, clear of it and of the edges: text after
     // it is right-aligned, text before it starts at the left.
@@ -524,7 +528,7 @@ pub(super) mod tests {
     #[test]
     fn the_active_stage_is_underlined_and_every_stage_is_on_screen() {
         for (width, height) in [(120, 40), (80, 24)] {
-            for (tab, name) in TAB_NAMES.iter().enumerate() {
+            for (tab, name) in crate::task::Task::RUN.tabs.iter().map(|&t| (t, TAB_NAMES[t])) {
                 let mut app = App::new();
                 goto(&mut app, tab, None);
                 let t = render(&mut app, width, height);
@@ -532,7 +536,7 @@ pub(super) mod tests {
                 assert!(labels.contains(" QSMxT "), "{width}x{height}: brand chip:\n{labels}");
                 // The active tab is named in full; every tab's digit is shown.
                 assert!(labels.contains(&format!("{} {name}", tab + 1)), "{width}x{height}:\n{labels}");
-                for i in 1..=TAB_NAMES.len() {
+                for i in 1..=crate::task::Task::RUN.tabs.len() {
                     assert!(labels.contains(&i.to_string()), "{width}x{height}: tab {i} missing:\n{labels}");
                 }
                 // The underline sits under the active label.
@@ -550,7 +554,7 @@ pub(super) mod tests {
     #[test]
     fn the_versions_sit_in_the_rule_when_there_is_room() {
         let qsmxt: String = qsmxt_io::version::describe_version().chars().take(15).collect();
-        for tab in 0..TAB_NAMES.len() {
+        for &tab in crate::task::Task::RUN.tabs {
             let mut app = App::new();
             app.choose_pipeline("medi-toolbox").unwrap();
             goto(&mut app, tab, None);

@@ -32,7 +32,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage: Stage::Swi, algorithm: Some("clear-swi"), params: &params, outcome: None, key: &key,
             outputs: &outputs,
-        }, "SWI")
+        })
     }
 
     /// SMWI, weighted by the final, referenced susceptibility map over the voxels it is defined on
@@ -64,6 +64,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage: Stage::Smwi, algorithm: Some("smwi"), params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "SMWI")
+        })
     }
 }

@@ -62,6 +62,10 @@ To design or change one pipeline without the rest of the TUI, use
 `qsmxt pipelines new --tui` or `qsmxt pipelines edit <name> --tui`: the same Pipeline,
 Reconstruction and Methods tabs, finished by Save and exit (F5) rather than Run (see
 [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/#design-a-pipeline-in-the-tui)).
+Likewise `qsmxt dicom-convert --tui` and `qsmxt nifti-convert --tui` open only a conversion's
+tabs (Source, Series or Images, and Subjects & output), finished by Convert and exit (see
+[Convert DICOM to BIDS](/QSMxT/how-to/convert-dicom/#check-and-change-it-in-the-tui)). Each of
+these exits with status 0 once it has done its job and 3 when you quit without it.
 
 ## Sweeps and variants
 
