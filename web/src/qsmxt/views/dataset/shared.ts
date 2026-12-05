@@ -1,6 +1,6 @@
 /** What the Dataset tab's parts share: which outputs show, how they group, and what they are. */
 import { type Output } from "../../../model/types.ts";
-import { echoOf } from "../../../model/bids.ts";
+import { echoOf, nearestEcho } from "../../../model/bids.ts";
 
 /** Outputs a viewer shows as the run goes. */
 export const SHOWN = new Set(["magnitude", "mask", "field", "chi", "phase", "relaxometry", "swi"]);
@@ -39,6 +39,13 @@ export function explain(o: Output): [string, string | undefined] | undefined {
 }
 
 export const NIFTI = /\.nii(\.gz)?$/i;
+
+/** The inputs' default image: the magnitude's first echo, else the phase's, else the first image. */
+export function defaultInput(inputs: Output[]): Output | undefined {
+  const images = inputs.filter((o) => NIFTI.test(o.path) && o.kind !== "mask");
+  const of = (label: string) => nearestEcho(images.filter((o) => o.label === label), 1);
+  return of("Magnitude (input)") ?? of("Phase (input)") ?? images[0];
+}
 
 
 /** Outputs shown as one row: one file, or one per echo. */

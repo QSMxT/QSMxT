@@ -9,6 +9,7 @@ import { runStatus, type Output, type PlannedStep, type RunState, type Step } fr
 import { echoOf, subjectOf } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
+import { outputOf } from "./modes.ts";
 import { explain, groupOutputs, MASK_COLOURS, NIFTI, type OutputGroup } from "./shared.ts";
 
 /**
@@ -154,7 +155,10 @@ export function gridItems(v: RunView, byStep: Map<string, Output[]>, source: str
 }
 
 export function renderDetails(v: RunView): void {
-  const o = v.selectedOutput;
+  // The grid: what its tiles show (the first column, of the first run that has it), never an
+  // image picked in a run's viewer before.
+  const col = v.grid?.choice.columns[0];
+  const o = v.mode === "grid" && col ? v.gridRuns().map((r) => outputOf(v, r, col)).find(Boolean) : v.selectedOutput;
   if (o?.input) {
     // An input: what was acquired, from its sidecar and header, and View dataset.
     v.details.hidden = false;

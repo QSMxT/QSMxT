@@ -2,6 +2,7 @@
 import { runStatus } from "../../../model/types.ts";
 import type { Change } from "../../../store/app.ts";
 import type { RunView } from "./view.ts";
+import { gridColumn, outputOf } from "./modes.ts";
 
 /**
  * What changed in the model since the last frame (store.ts batches them): a run started on it,
@@ -99,6 +100,14 @@ export function reloaded(v: RunView): void {
     v.compareChanged();
   }
   v.inputs.clear();
+  // An image shown that is gone (its reconstruction deleted): never kept as the base or the
+  // details' subject; a run's viewer goes to what the Showing list shows of it.
+  const there = (o: { path: string; run: string } | undefined) => !o || s.outputs.some((x) => x.path === o.path) || v.inputsOf(o.run).some((x) => x.path === o.path);
+  const stale = !there(v.base) || !there(v.selectedOutput);
+  if (stale) {
+    v.base = v.selectedOutput = undefined;
+    v.masks = v.masks.filter((m) => there(m));
+  }
   v.applyRunsFilter();
   v.renderTable();
   v.renderSteps();
@@ -107,4 +116,12 @@ export function reloaded(v: RunView): void {
   if (v.tab === "overview") v.renderOverview();
   if (v.tab === "pipeline") v.renderPipeline();
   if (v.mode === "grid" && v.tab === "images" && v.topView === "images") v.showGrid();
+  else {
+    // Shown later (from Overview, or ← All runs): the grid on the Showing list's output now, not a deleted one's.
+    v.applyGridColumn();
+    if (v.mode !== "grid" && stale && v.selected) {
+      const o = outputOf(v, v.selected, gridColumn(v));
+      if (o) v.show(o);
+    }
+  }
 }

@@ -7,7 +7,7 @@ import { chiMap, type Output } from "../../../model/types.ts";
 import { echoOf } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
-import { MASK_COLOURS, NIFTI, SHOWN } from "./shared.ts";
+import { defaultInput, MASK_COLOURS, NIFTI, SHOWN } from "./shared.ts";
 
 /** The image, the masks over it, and the caption. */
 export function redraw(v: RunView): void {
@@ -208,9 +208,9 @@ export function finish(v: RunView): void {
   const s = v.activeState();
   v.renderHead();
   const chi = chiMap(s, s.runs.length > 1 ? v.selected : undefined);
-  // No results (the dataset view): the last echo's magnitude.
-  const magnitude = !chi && v.selected ? v.inputsOf(v.selected).filter((o) => o.label === "Magnitude (input)").pop() : undefined;
-  if (magnitude) v.show(magnitude);
+  // No results (the dataset view): the inputs' default (modes.ts gridColumn), the magnitude's first echo.
+  const input = !chi && v.selected ? defaultInput(v.inputsOf(v.selected)) : undefined;
+  if (input) v.show(input);
   // The run lands on its χ map (the run shown's).
   if (chi) {
     v.following = true;

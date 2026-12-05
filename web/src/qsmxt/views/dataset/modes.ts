@@ -7,12 +7,13 @@ import type { Column } from "../../qcgrid.ts";
 import { echoOf, nearestEcho } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
-import { NIFTI, SHOWN } from "./shared.ts";
+import { defaultInput, NIFTI, SHOWN } from "./shared.ts";
 
 /**
  * The one rule for what the Data tab shows of each run: the Showing list's source (the active
  * one: "" the inputs, else a results folder) and the output chosen last in it (`ui.picks`), while
- * that source still has it; else the source's default: for the inputs, the last echo's magnitude;
+ * that source still has it; else the source's default: for the inputs, the magnitude's first echo
+ * (else the phase's, else any input image);
  * for a reconstruction, each run's output furthest along its pipeline. The grid, a run's viewer,
  * All runs and a run going all take it from here.
  */
@@ -24,9 +25,8 @@ export function gridColumn(v: RunView): Column {
   const candidates = (run: string) => (inputs ? v.inputsOf(run) : v.state.outputs.filter((o) => o.run === run && !o.input && (!v.state.sources || v.srcOf(o) === source)));
   if (pick && runs.some((r) => candidates(r).some((o) => o.label === pick.label))) return { label: pick.label, echo: pick.echo, source: inputs ? undefined : source || undefined };
   if (inputs) {
-    const magnitude = runs.map((r) => v.inputsOf(r).filter((o) => o.label === "Magnitude (input)")).find((m) => m.length);
-    const last = magnitude?.[magnitude.length - 1];
-    return last ? { label: last.label, echo: echoOf(last.path) } : { label: "Magnitude (input)" };
+    const first = defaultInput(runs.flatMap((r) => v.inputsOf(r)));
+    return first ? { label: first.label, echo: echoOf(first.path) } : { label: "Magnitude (input)", echo: 1 };
   }
   return { source: source || undefined, furthest: true };
 }
@@ -50,6 +50,8 @@ export function applyGridColumn(v: RunView): void {
   if (extra.length && extra.every((c) => (c.source ?? "") === (want.source ?? "")) && (now?.source ?? "") === (want.source ?? "")) return;
   if (want.furthest) grid.setFurthest(want.source ?? "");
   else grid.setOutput(want.label!, want.echo, want.source);
+  // The sidebar's marks and details on it.
+  v.renderSteps();
 }
 
 /** Every run's tile (qcgrid.ts); a click opens that run here. */

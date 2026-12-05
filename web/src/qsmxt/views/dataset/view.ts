@@ -293,7 +293,8 @@ export class RunView implements View {
     if (isExtra(tab)) extrasPart.showExtra(this, tab);
     if (tab === "images" && this.comparing.length >= 2 && this.topView === "images" && !this.viewSig.startsWith("cmp:")) this.showCompareImages();
     if (tab === "images") {
-      if (this.mode === "grid") return;
+      // The grid on what the Showing list shows (it may have changed while another tab showed).
+      if (this.mode === "grid") return modesPart.applyGridColumn(this);
       else this.shown();
     }
   }
