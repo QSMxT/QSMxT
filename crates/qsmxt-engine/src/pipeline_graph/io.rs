@@ -451,7 +451,7 @@ impl Ctx<'_> {
                 }
             }
             Stage::Smwi => {
-                reads.extend([Item::Chi, Item::CombinedMagnitude]);
+                reads.extend([crate::stages::swi::smwi_chi(c, has(&Item::Chi)), Item::CombinedMagnitude]);
                 reads.push(if has(&Item::ChiSupport) { Item::ChiSupport } else { self.mask_item() });
                 for contrast in Contrast::BOTH {
                     writes.extend([Item::Smwi(contrast), Item::SmwiMip(contrast)]);

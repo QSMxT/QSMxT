@@ -631,3 +631,32 @@ fn switching_inversions_does_what_the_dry_run_says() {
         assert!(again.iter().all(|(_, s)| matches!(s, ExpectedState::Cached | ExpectedState::Skipped)), "{again:?}");
     }
 }
+
+/// SMWI with QSM off weights by the susceptibility map supplied with the scan, rather than
+/// being skipped mid-run: it is computed from it, keyed on it, and computed again when it is
+/// replaced. (With no map supplied, the run turns QSM on: `qsmxt.smwi-qsm`.)
+#[test]
+fn smwi_with_qsm_off_weights_by_the_supplied_map() {
+    let (mut facts, mut store) = phantom();
+    let mut c = config();
+    c.pipeline.do_qsm = false;
+    c.pipeline.do_smwi = true;
+    c.separation.custom_qsm_tool = Some("mine".into());
+    facts.custom_qsm = true;
+    let mut affine = [0.0; 16];
+    for i in 0..4 { affine[5 * i] = 1.0; }
+    let grid = crate::store::Geometry { dims: (N, N, N), voxel_size: (1.0, 1.0, 1.0), affine, orientation: None };
+    let supply = |store: &mut MemoryStore, version: u32| {
+        store.insert(Item::SuppliedChi, VolumeData::Real(vec![0.01 * version as f64; N * N * N]));
+        store.supply(Item::SuppliedChi, grid.clone(), format!("chi v{version}"));
+    };
+    supply(&mut store, 1);
+    let plan = crate::plan::plan(&c, &facts);
+    let smwi = plan.steps.iter().find(|s| s.stage == crate::plan::Stage::Smwi).expect("SMWI is planned");
+    assert!(smwi.reads.contains(&Item::SuppliedChi), "{:?}", smwi.reads);
+    let first = run_once(&c, &facts, &mut store);
+    assert!(first.computed.iter().any(|s| s == "smwi"), "{:?}", first.computed);
+    assert!(store.has(&Item::Smwi(crate::store::Contrast::Paramagnetic)));
+    supply(&mut store, 2);
+    assert_eq!(run_once(&c, &facts, &mut store).computed, ["smwi"]);
+}

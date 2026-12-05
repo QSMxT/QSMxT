@@ -4,7 +4,7 @@
 use crate::config::PipelineConfig;
 use crate::error::EngineError;
 use crate::scan::RunMetadata;
-use crate::store::{Contrast, Geometry};
+use crate::store::{Contrast, Geometry, Item};
 
 mod step;
 
@@ -106,6 +106,12 @@ pub fn smwi_params(config: &PipelineConfig, meta: &RunMetadata) -> Result<serde_
         "mip_window": s.mip_window,
         "mip_dims": mip_dims,
     }))
+}
+
+/// The susceptibility map SMWI weights by: the run's own when it made one (`made`), otherwise
+/// the one supplied with the scan (`--use-custom-qsm`), as the statistics take it.
+pub fn smwi_chi(config: &PipelineConfig, made: bool) -> Item {
+    if made || config.separation.custom_qsm_tool.is_none() { Item::Chi } else { Item::SuppliedChi }
 }
 
 /// Susceptibility map-weighted imaging: the combined `magnitude` weighted by a mask built from
