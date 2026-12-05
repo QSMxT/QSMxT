@@ -14,11 +14,10 @@
  *
  * Each task tab has a strip above its TUI with the task's finish ("Save and exit", "Convert and
  * exit"), which sends the TUI `run` (its F5), so it works without the keyboard in the TUI. F5
- * pressed outside the TUI's terminal does the same on any TUI tab ([`finishKey`]); elsewhere F5
+ * pressed outside the TUI's terminal does the same on a task tab ([`finishKey`]); elsewhere F5
  * stays the browser's (reload).
  */
 import { toast } from "../../app/ui.ts";
-import { AppStore } from "../../store/app.ts";
 import { el } from "../../app/dom.ts";
 import type { View } from "../../app/viewers.ts";
 import { DatasetTui } from "../datasettui.ts";
@@ -140,20 +139,12 @@ export function createTasks(page: Page) {
    * browser).
    */
   function finishKey(): boolean {
+    // Only a task tab (New pipeline, Edit, Convert): there F5 saves or converts. Elsewhere, the
+    // Terminal's or a dataset's TUI included, F5 outside the terminal stays the browser's reload
+    // (inside the terminal the TUI gets it anyway).
     const id = page.dock.activeId;
-    if (!id) return false;
-    const tab = tabs.get(id);
-    if (tab) return finishTask(tab);
-    if (id === "terminal") return !!page.tui.state && page.tui.sendTui({ run: true });
-    for (const [bids, view] of page.views.openDatasets) {
-      if (AppStore.datasetKey(bids) !== id || view.tab !== "tui") continue;
-      const t = page.tui.datasetTui(bids);
-      if (!t?.running) return false;
-      t.send({ run: true });
-      t.focus();
-      return true;
-    }
-    return false;
+    const tab = id ? tabs.get(id) : undefined;
+    return tab ? finishTask(tab) : false;
   }
   document.addEventListener("keydown", (event) => {
     if (event.key !== "F5" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
