@@ -338,3 +338,14 @@ pub fn autopick(base: &Path, config: &mut PipelineConfig) -> Result<(), String> 
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    /// Several χ sets' tables stack under one header with a leading `source` column.
+    #[test]
+    fn tables_stack_with_a_source_column() {
+        let t = |v: &str| format!("map\tmean\nChimap\t{v}\n");
+        let s = super::stack_tables(&[("a".into(), t("1")), ("b".into(), t("2"))]).unwrap();
+        assert_eq!(s, "source\tmap\tmean\na\tChimap\t1\nb\tChimap\t2\n");
+    }
+}

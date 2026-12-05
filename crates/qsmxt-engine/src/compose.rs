@@ -312,4 +312,30 @@ mod tests {
         assert_eq!(needs(&c), [(Need::Mask, false)]);
         assert_eq!(Block::from_id("chi-separation"), Some(Block::ChiSeparation));
     }
+
+    /// A set built on another's χ and segmentation plans no mask, reconstruction or
+    /// segmentation of its own: the load step writes what it takes, and the statistics read it.
+    #[test]
+    fn a_sourced_item_is_written_by_the_load_step_and_not_made_again() {
+        use crate::store::Item;
+        let mut c = PipelineConfig::default();
+        Block::Analysis.apply(&mut c);
+        add_from(&mut c, "chi=a").unwrap();
+        add_from(&mut c, "segmentation=b").unwrap();
+        let mut facts = crate::plan::tests::facts();
+        facts.sourced = vec![Item::BrainMask, Item::Chi, Item::ChiSupport, Item::Segmentation, Item::SegmentationLabels];
+        let plan = crate::plan::plan(&c, &facts);
+        let names: Vec<String> = plan.steps.iter().map(|s| s.name.clone()).collect();
+        for absent in ["mask", "segmentation", "invert", "reference"] {
+            assert!(!names.contains(&absent.to_string()), "{absent} in {names:?}");
+        }
+        assert!(!plan.config.pipeline.do_qsm && !plan.config.pipeline.do_segmentation, "nothing turned on for the sourced needs");
+        let load = plan.steps.iter().find(|s| s.name == "load").unwrap();
+        assert!(load.outputs.contains(&Item::Chi) && load.outputs.contains(&Item::Segmentation));
+        let analysis = plan.steps.iter().find(|s| s.name == "analysis").expect("analysis planned");
+        assert!(analysis.reads.contains(&Item::Chi) && analysis.reads.contains(&Item::Segmentation));
+        let out = plan.steps.iter().find(|s| s.name == "output_space").unwrap();
+        assert!(!out.outputs.contains(&Item::Chi), "a sourced map is not published again");
+        assert!(crate::methods::generate_methods(&c).contains("results set 'a'"));
+    }
 }
