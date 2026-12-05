@@ -3,8 +3,8 @@
 //! them. The next launch offers them back; it never applies them unasked (no setting changes
 //! silently).
 //!
-//! The file is a `pipeline_config.toml` with a `[last_session]` table: when it was written and the
-//! Input paths, which are session state rather than settings.
+//! The file is a `pipeline_config.toml` (the settings the pipeline uses) with a `[last_session]`
+//! table: when it was written and the Input paths, which are session state rather than settings.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -64,9 +64,10 @@ fn path() -> Option<PathBuf> {
 /// The file's text for `config` and the Input paths `paths` (without the time, so that an
 /// unchanged form is recognised as unchanged).
 fn render(paths: &Paths, config: &PipelineConfig) -> Option<String> {
-    let mut table: toml::Table = toml::from_str(&config.to_toml().ok()?).ok()?;
+    let mut table = config.used_table().ok()?;
     table.insert(TABLE.into(), toml::Value::try_from(paths).ok()?);
-    toml::to_string(&table).ok()
+    let header = qsmxt_engine::config::settings_file_header(qsmxt_io::version::describe_version());
+    Some(format!("{header}{}", toml::to_string(&table).ok()?))
 }
 
 /// The last session, if there is one that can be read.

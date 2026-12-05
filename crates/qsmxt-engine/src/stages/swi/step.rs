@@ -38,8 +38,10 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
     /// SMWI, weighted by the final, referenced susceptibility map over the voxels it is defined on
     /// (outside them χ is 0 by construction, not by measurement).
     pub(crate) fn smwi(&mut self) -> Result<(), S::Error> {
-        let params = stages::swi::smwi_params(self.config, &self.meta)?;
-        if !self.store.has(&Item::Chi) {
+        let chi_item = stages::swi::smwi_chi(self.config, self.store.has(&Item::Chi));
+        let supplied: &[Item] = if chi_item == Item::SuppliedChi { &[Item::SuppliedChi] } else { &[] };
+        let params = self.with_supplied(stages::swi::smwi_params(self.config, &self.meta)?, supplied);
+        if !self.store.has(&chi_item) {
             self.log(Level::Warn, "Skipping SMWI: no susceptibility map");
             self.skip("There was no susceptibility map to weight by.");
             return Ok(());
@@ -49,7 +51,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.log(Level::Info, &format!("Computing SMWI (threshold {} ppm, power {}, mIP over {} slices)",
                                        s.threshold_ppm, s.power, s.mip_window));
         let mask_item = if self.store.has(&Item::ChiSupport) { Item::ChiSupport } else { self.mask_item() };
-        let chi = self.store.real(&Item::Chi)?;
+        let chi = self.map(&chi_item)?;
         let magnitude = self.store.real(&Item::CombinedMagnitude)?;
         let mask = self.store.mask(&mask_item)?;
         let weighted = stages::swi::smwi(&magnitude, &chi, &mask, &self.meta, self.config)?;

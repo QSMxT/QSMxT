@@ -194,10 +194,17 @@ pub trait StageStore {
         }
     }
 
-    /// What names `item` in a cache key (`qsmxt`: its path, as earlier releases keyed it). For a
-    /// file supplied with the scan it is in the keys of the steps that read it, so it must change
-    /// when the file does; it names the file in the log too, so make it a string.
+    /// What names `item` in a cache key (`qsmxt`: its path, as earlier releases keyed it). It
+    /// names the file in the log too, so make it a string.
     fn identity(&mut self, item: &Item) -> serde_json::Value;
+
+    /// What a step that reads `item` is keyed on: for a file supplied with the scan, anything
+    /// that changes when its content does (`qsmxt`: its path and the SHA-256 of its bytes), so a
+    /// file replaced in place recomputes the steps that read it (#383). Otherwise its
+    /// [`Self::identity`].
+    fn fingerprint(&mut self, item: &Item) -> serde_json::Value {
+        self.identity(item)
+    }
 
     /// The key `step` was last recorded under, if it is recorded.
     fn recorded_key(&mut self, step: &str) -> Option<String>;

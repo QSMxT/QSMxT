@@ -4,7 +4,7 @@ qsmxt run <bids_dir>
 
 ## Config hash
 
-db263ffb167a14b4
+a2b22f46b3c2528f
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -14,7 +14,7 @@ inhomog                  will_run   b537e5cae9ec9938
 mask                     will_run   489f108399b10fb1
 motion                   skipped    -
 unwrap                   will_run   867e114aaee73e0e
-bgremove                 will_run   daf5694346fbfa58
+bgremove                 will_run   dd1cecf888d2fbe4
 invert                   will_run   820bed4fd3b86978
 reference                will_run   ab537061af419c5e
 output_space             skipped    -
@@ -24,22 +24,6 @@ output_space             skipped    -
 # Methods
 
 QSM processing was performed using qsmxt (Stewart, 2026). Inhomogeneity correction (Eckstein et al., 2019) was applied to each echo's magnitude. A brain mask was generated using Otsu thresholding (Otsu, 1979) of the ROMEO phase quality map (computed from phase data and the inhomogeneity-corrected RSS-combined magnitude), followed by dilation, hole-filling, and erosion. Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency). Phase offset removal was performed using MCPC-3D-S (Eckstein et al., 2018). Phase unwrapping was performed using ROMEO (Dymerska et al., 2021); for multi-echo data, voxels whose temporal unwrapping was uncertain (quality below 0.5) were re-unwrapped spatially. The B0 field map was estimated as a weighted average of the unwrapped echo phases. Background field removal was performed using V-SHARP (Wu et al., 2012). The V-SHARP background was estimated on an isotropic grid: the field and mask were cropped to the brain mask's bounding box and resampled trilinearly, and the background field estimated there was interpolated back to the acquired grid, so the local field kept the acquired resolution. Dipole inversion was performed using iLSQR (Li et al., 2015). Susceptibility values were referenced to the mean susceptibility within the reconstruction mask (the brain mask less any rim eroded by background field removal).
-
-## Note
-
-Differences from the methods' reference pipelines:
-
-- Mask used Otsu's threshold; this differs from the iLSQR reference pipeline, which uses thresh_tool's starting level.
-- Mask used phase quality; this differs from the iLSQR reference pipeline, which uses last echo.
-- Inhomogeneity correction used makehomogeneous; this differs from the iLSQR reference pipeline, which uses none.
-- Mask used every component; this differs from the iLSQR reference pipeline, which uses largest component only.
-- Mask used holes not filled; this differs from the iLSQR reference pipeline, which uses every hole filled.
-- Mask used 1 voxel; this differs from the iLSQR reference pipeline, which uses no erosion.
-- Phase unwrapping used ROMEO; this differs from the iLSQR reference pipeline, which uses Laplacian.
-- Polish mask was off; this differs from the iLSQR reference pipeline, which has it on.
-- Maximum iterations (iLSQR) was 100; this differs from the iLSQR reference pipeline, which uses 40.
-- Precision (iLSQR) used Double; this differs from the iLSQR reference pipeline, which uses Single.
-- QSM reference used Mean; this differs from the iLSQR reference pipeline, which uses None.
 
 ## References
 

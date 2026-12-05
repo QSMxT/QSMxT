@@ -14,9 +14,10 @@ pub const RELIABLE_SUFFIX: &str = "-reliable";
 /// Compute a hash of the pipeline config for change detection.
 pub fn config_hash(config: &PipelineConfig) -> String {
     // Dismissed recommendations, the pipeline label and the record of required changes change
-    // nothing a run computes.
+    // nothing a run computes, nor do the settings the pipeline does not use: a config and its
+    // settings file, which leaves them out, hash the same.
     let config = PipelineConfig {
-        dismissed_recommendations: Vec::new(), reference_pipeline: None, required_changes: Vec::new(), ..config.clone()
+        dismissed_recommendations: Vec::new(), reference_pipeline: None, required_changes: Vec::new(), ..config.used_only()
     };
     let toml = config.to_toml().unwrap_or_default();
     format!("{:x}", md5_simple(&toml))
@@ -183,10 +184,14 @@ pub fn chained_key(own: &str, inputs: &[(String, String)]) -> String {
 }
 
 /// A step's cache key: its algorithm and recorded parameters, plus the configuration it reads.
+///
+/// The configuration is read as its settings file holds it ([`PipelineConfig::used_only`]): a
+/// setting the pipeline does not use changes no key, so a run and a job reading back the run's
+/// `pipeline_config.toml` (which leaves such settings out) share their keys.
 pub fn step_cache_key(
     stage: Stage, algorithm: Option<&str>, params: &serde_json::Value, config: &PipelineConfig,
 ) -> String {
-    let consumed = consumed_config(stage, config);
+    let consumed = consumed_config(stage, &config.used_only());
     if consumed.is_null() {
         return step_params_hash(algorithm, params);
     }
@@ -227,13 +232,19 @@ mod tests {
     }
 
     /// Change each leaf of a config section, one at a time, and the step that reads the section
-    /// must no longer be cached. Generated from the serialised config like `param_coverage`, so a
-    /// field added later is covered without anyone listing it.
+    /// must no longer be cached when the pipeline uses that setting, and stay cached when it does
+    /// not (another method's, [`PipelineConfig::used_only`]). Generated from the serialised config
+    /// like `param_coverage`, so a field added later is covered without anyone listing it.
     #[test]
     fn every_leaf_of_a_consumed_section_is_in_the_cache_key() {
-        let base = PipelineConfig::default();
+        let mut base = PipelineConfig::default();
+        let p = &mut base.pipeline;
+        (p.do_chi_separation, p.do_swi, p.do_smwi) = (true, true, true);
+        base.masking.two_pass = true;
+        let base = base.normalised().0;
         let base_json = serde_json::to_value(&base).unwrap();
         let params = serde_json::json!({});
+        let mut used = 0;
         for (section, step) in [("bg_removal", "bgremove"),
                                 ("field_mapping", "unwrap"), ("separation", "chi_separation"),
                                 ("masking", "mask-reliable"), ("swi", "swi"), ("smwi", "smwi")] {
@@ -246,11 +257,14 @@ mod tests {
                 *j.pointer_mut(p).unwrap() = new;
                 let Ok(cfg) = serde_json::from_value::<PipelineConfig>(j) else { continue };
                 tested += 1;
-                assert_ne!(step_cache_key(st(step), None, &params, &cfg), step_cache_key(st(step), None, &params, &base),
-                           "changing {p} leaves {step} cached");
+                let uses = cfg.used_only() != base.used_only();
+                used += usize::from(uses);
+                let recomputed = step_cache_key(st(step), None, &params, &cfg) != step_cache_key(st(step), None, &params, &base);
+                assert_eq!(recomputed, uses, "changing {p} (used: {uses}) for {step}");
             }
             assert!(tested * 2 >= paths.len().min(4), "{section}: only {tested} of {} leaves exercised", paths.len());
         }
+        assert!(used >= 40, "only {used} used leaves exercised");
     }
 
     /// The inversion step reads only the chosen algorithm's settings: every leaf of its
@@ -297,7 +311,7 @@ mod tests {
                     let read = owner == sub.as_str() || (owner == "heidi" && (heidi || p.ends_with("/enabled")))
                         || (algorithm == A::Qsmart && owner == "ilsqr")
                         || !subsections.iter().any(|s| s == owner);
-                    if read {
+                    if read && edited.used_only() != cfg.used_only() {
                         assert_ne!(key(&edited), key(&cfg), "{sub}: changing {p} leaves {step} cached");
                     } else {
                         assert_eq!(key(&edited), key(&cfg), "{sub}: changing {p} recomputes {step}");
@@ -352,27 +366,37 @@ mod tests {
         let base = PipelineConfig::default();
         let mut qsmart = base.clone();
         qsmart.inversion.algorithm = crate::enums::QsmAlgorithm::Qsmart;
-        let changed = |edit: fn(&mut PipelineConfig), step: &str| {
-            // The QSMART step reads QSMART's settings when it is the inversion.
-            let base = if step == "qsmart" { &qsmart } else { &base };
+        // Each setting on a base that uses it: QSMART's echo fit, Laplacian or PRELUDE unwrapping.
+        let mut echofit = base.clone();
+        echofit.field_mapping.b0_estimation = crate::enums::B0Estimation::QsmartEchofit;
+        let mut laplacian = base.clone();
+        laplacian.field_mapping.unwrapping_algorithm = crate::enums::UnwrappingAlgorithm::Laplacian;
+        let mut prelude = base.clone();
+        prelude.field_mapping.unwrapping_algorithm = crate::enums::UnwrappingAlgorithm::Prelude;
+        let changed_on = |base: &PipelineConfig, edit: fn(&mut PipelineConfig), step: &str| {
             let mut c = base.clone();
             edit(&mut c);
             step_cache_key(st(step), None, &p, &c) != step_cache_key(st(step), None, &p, base)
         };
-        assert!(changed(|c| c.field_mapping.qsmart_fit_threshold = 30.0, "unwrap"));
-        assert!(changed(|c| c.field_mapping.qsmart_fit_threshold_mode = crate::enums::QsmartFitThresholdMode::Percentile, "unwrap"));
+        // The QSMART step reads QSMART's settings when it is the inversion.
+        let changed = |edit: fn(&mut PipelineConfig), step: &str| changed_on(if step == "qsmart" { &qsmart } else { &base }, edit, step);
+        assert!(changed_on(&echofit, |c| c.field_mapping.qsmart_fit_threshold = 30.0, "unwrap")
+            || changed_on(&echofit, |c| c.field_mapping.qsmart_fit_percentile = 90.0, "unwrap"));
+        assert!(changed_on(&echofit, |c| c.field_mapping.qsmart_fit_threshold_mode = crate::enums::QsmartFitThresholdMode::Percentile, "unwrap"));
         assert!(changed(|c| c.field_mapping.b0_estimation = crate::enums::B0Estimation::QsmartEchofit, "unwrap"));
-        assert!(changed(|c| c.field_mapping.laplacian_solver = crate::enums::LaplacianSolver::Mirror, "unwrap"));
-        assert!(changed(|c| c.field_mapping.laplacian_solver = crate::enums::LaplacianSolver::Mgpcg, "unwrap"));
-        assert!(changed(|c| c.field_mapping.laplacian_unmasked = true, "unwrap"));
+        assert!(changed_on(&laplacian, |c| c.field_mapping.laplacian_solver = crate::enums::LaplacianSolver::Mirror, "unwrap"));
+        assert!(changed_on(&laplacian, |c| c.field_mapping.laplacian_solver = crate::enums::LaplacianSolver::Mgpcg, "unwrap"));
+        assert!(changed_on(&laplacian, |c| c.field_mapping.laplacian_unmasked = true, "unwrap"));
         assert!(changed(|c| c.field_mapping.unwrapping_algorithm = crate::enums::UnwrappingAlgorithm::Prelude, "unwrap"));
         assert!(changed(|c| c.field_mapping.unwrapping_algorithm = crate::enums::UnwrappingAlgorithm::MediRegionGrowing, "unwrap"));
-        assert!(changed(|c| c.field_mapping.prelude.num_phase_partitions = 6, "unwrap"));
-        assert!(changed(|c| c.field_mapping.prelude.labelling = crate::enums::PreludeLabelling::Volume, "unwrap"));
+        assert!(changed_on(&prelude, |c| c.field_mapping.prelude.num_phase_partitions = 6, "unwrap"));
+        assert!(changed_on(&prelude, |c| c.field_mapping.prelude.labelling = crate::enums::PreludeLabelling::Volume, "unwrap"));
         assert!(changed(|c| c.inversion.qsmart.vessel_magnitude = crate::enums::QsmartVesselMagnitude::Combined, "qsmart"));
         assert!(changed(|c| c.inversion.qsmart.vessel_size_units = crate::enums::VesselSizeUnits::Mm, "qsmart"));
         assert!(changed(|c| c.inversion.qsmart.frangi_c_mode = crate::enums::QsmartFrangiCMode::Relative, "qsmart"));
-        assert!(changed(|c| c.inversion.qsmart.frangi_c_factor = 0.3, "qsmart"));
+        let mut relative = qsmart.clone();
+        relative.inversion.qsmart.frangi_c_mode = crate::enums::QsmartFrangiCMode::Relative;
+        assert!(changed_on(&relative, |c| c.inversion.qsmart.frangi_c_factor = 0.3, "qsmart"));
         // A new field map invalidates QSMART, which reads it and its reliability map.
         assert!(crate::graph::downstream_of("unwrap").iter().any(|s| s == "qsmart"));
     }
@@ -392,6 +416,8 @@ mod tests {
         // The two-pass settings are the reliable pass's business, not the main mask's.
         let mut t = base.clone();
         t.masking.two_pass = true;
+        // Two reliable-mask sections, so how they are combined is used.
+        t.masking.two_pass_sections = Some(vec![t.masking.sections[0].clone(); 2]);
         assert_eq!(step_cache_key(st("mask"), None, &p, &t), step_cache_key(st("mask"), None, &p, &base));
         assert_ne!(step_cache_key(st("mask-reliable"), None, &p, &t), step_cache_key(st("mask-reliable"), None, &p, &base));
         // So is the reliable mask's own combine mode; unset, the key is what it was before the

@@ -566,6 +566,14 @@ fn the_orientation_reference_is_the_groups_frame() {
         let text = fs_err::read_to_string(path).unwrap();
         assert!(text.contains(combined), "{}: {text}", path.display());
     }
+    // Every record is complete, the group's own among them: none left pending as if interrupted.
+    let states: Vec<_> = glob::glob(&deriv.join("workflow/**/.pipeline_state.json").to_string_lossy())
+        .unwrap().flatten().collect();
+    assert!(states.len() > run_methods.len(), "the group has a record of its own: {states:?}");
+    for path in &states {
+        let state: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(path).unwrap()).unwrap();
+        assert_eq!(state["status"], "complete", "{}", path.display());
+    }
 }
 
 /// A pattern that groups nothing processes every run alone, and neither the run's methods nor

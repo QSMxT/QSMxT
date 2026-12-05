@@ -55,7 +55,8 @@ check.
   the limit yourself.
 - **Save the settings:** every run writes them to `derivatives/qsmxt/pipeline_config.toml`.
   Run them again with `qsmxt run other/bids --config pipeline_config.toml`; flags given
-  beside `--config` win.
+  beside `--config` win. The file lists only the settings the pipeline uses (see
+  [what QSMxT writes](/QSMxT/reference/configuration/#what-qsmxt-writes)).
   To keep them under a name and run them with `--pipeline <name>`, see
   [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/).
 - **Follow a run from a script:** `qsmxt run study/bids --events run.jsonl` writes what the
