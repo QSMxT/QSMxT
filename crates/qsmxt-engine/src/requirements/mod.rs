@@ -1035,6 +1035,45 @@ mod tests {
         assert!(out.errors.len() == 1 && out.errors[0].contains("--use-custom-r2 mytool"), "{out:?}");
     }
 
+    /// With its own step off, a map a requested step reads can come only from the set supplied
+    /// for it: a run the set has none for is refused up front, naming the run and the set, not
+    /// skipped mid-run. With the step on, the run makes the map where none is supplied.
+    #[test]
+    fn a_supplied_map_whose_step_is_off_must_be_there_for_every_run() {
+        let mut c = PipelineConfig::default();
+        c.pipeline.do_analysis = true;
+        c.segmentation.custom_dseg_tool = Some("seg".into());
+        let c = enforced(c);
+        assert!(!c.pipeline.do_segmentation);
+        let mut r = run(&EVEN, true);
+        let out = check(&r, &c);
+        assert!(out.errors.len() == 1 && out.errors[0].starts_with("sub-01_MEGRE: --do-analysis")
+            && out.errors[0].contains("--use-custom-dseg seg names no dseg for this run under derivatives/seg"),
+            "{out:?}");
+        assert!(!wanted(&r, &c, Output::Analysis));
+        r.custom_dseg = true;
+        assert!(check(&r, &c).errors.is_empty());
+        let mut on = c.clone();
+        on.pipeline.do_segmentation = true;
+        assert!(check(&run(&EVEN, true), &on).errors.is_empty(), "segmentation on makes the missing one");
+
+        // χ: the statistics with QSM off summarise the supplied map.
+        let mut c = PipelineConfig::default();
+        c.pipeline.do_qsm = false;
+        c.pipeline.do_analysis = true;
+        c.separation.custom_qsm_tool = Some("tkd".into());
+        c.segmentation.custom_dseg_tool = Some("seg".into());
+        let c = enforced(c);
+        let mut r = run(&EVEN, true);
+        r.custom_dseg = true;
+        let out = check(&r, &c);
+        assert!(out.errors.len() == 1
+            && out.errors[0].contains("--use-custom-qsm tkd names no Chimap for this run under derivatives/tkd"),
+            "{out:?}");
+        r.custom_qsm = true;
+        assert!(check(&r, &c).errors.is_empty());
+    }
+
     #[test]
     fn a_single_echo_uncombined_coil_run_is_refused_whatever_was_asked() {
         let mut r = run(&[0.005], true);
