@@ -110,31 +110,21 @@ export async function renameRecon(v: RunView, r: Recon): Promise<void> {
   const name = (await askText(`Rename “${r.name}” to:`, r.name))?.trim();
   if (!name || name === r.name) return;
   const rename = (force: boolean, dry: boolean) => call("variants.rename", { dataset: fromPage(bids), variant: slug, name, dry, force });
-  let force = false;
-  let plan: Renamed;
+  // Typing the new name is the confirmation: rename, and say where the folder went.
+  let result: Renamed;
   try {
-    plan = await rename(false, true);
+    result = await rename(false, false);
   } catch (error) {
     // A variant recorded as running (a run that stopped before finishing): only when asked again.
     if (!(error instanceof ApiFailure) || error.code !== "variant_running") return h.note?.(error instanceof Error ? error.message : String(error));
     if (!await ask(`${error.message}.`, { confirm: "Rename anyway", danger: true })) return;
-    force = true;
     try {
-      plan = await rename(true, true);
+      result = await rename(true, false);
     } catch (again) {
       return h.note?.(again instanceof Error ? again.message : String(again));
     }
   }
-  const moves = plan.moved ? ` Its folder becomes qsmxt-variants/${plan.slug}.` : "";
-  const files = plan.updated.length ? ` Updated: ${plan.updated.join(", ")}.` : "";
-  if (!await ask(`Rename “${r.name}” to “${plan.name}”?${moves}${files}`, { confirm: "Rename" })) return;
-  let result: Renamed;
-  try {
-    result = await rename(force, false);
-  } catch (error) {
-    return h.note?.(error instanceof Error ? error.message : String(error));
-  }
-  h.note?.(`Renamed to “${result.name}”`);
+  h.note?.(`Renamed “${r.name}” to “${result.name}”${result.moved ? ` (folder qsmxt-variants/${result.slug})` : ""}`);
   if (result.stale_comparisons?.length && h.command) {
     const sweep = result.stale_comparisons.map((p) => p.match(/(?:^|\/)sweeps\/([^/]+)\//)?.[1]).find(Boolean);
     h.noteAction?.("Comparisons mention the old name", "Re-run compare", () => void h.command?.(`qsmxt compare ${quote(bids)}${sweep ? ` --sweep ${quote(sweep)}` : ""}`));
