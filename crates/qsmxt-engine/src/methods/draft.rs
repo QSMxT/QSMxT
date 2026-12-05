@@ -8,6 +8,7 @@ pub(super) fn draft(config: &PipelineConfig, tool: &str, ran: Ran) -> Draft {
     let mut doc = Draft::default();
 
     describe_intro(config, tool, &mut doc);
+    describe_supplied_maps(config, &mut doc);
 
     // Masking (inhomogeneity correction is described inline)
     describe_masking(config, ran, &mut doc);
@@ -75,6 +76,27 @@ fn describe_intro(config: &PipelineConfig, tool: &str, doc: &mut Draft) {
         doc.say(&[Stage::TukeyWindow], format!(
             "Before any other processing, each echo's complex image was multiplied in k-space by a Tukey \
              window with a taper ratio of {}.", config.pipeline.tukey_window));
+    }
+}
+
+/// The maps supplied with the scan that a step reads in place of one the run makes: a
+/// susceptibility map with QSM off (or the one χ-separation separates), a segmentation with
+/// segmentation off, for the statistics. Each sentence names the steps that read the map, so it is
+/// said only when one of them is planned. A supplied mask, R2 and R2′ are said by their own
+/// steps' sentences, and the region reference names its segmentation itself.
+fn describe_supplied_maps(config: &PipelineConfig, doc: &mut Draft) {
+    let from = |tool: &str| if tool == "*" { String::new() } else { format!("'{tool}' ") };
+    if let Some(tool) = config.separation.custom_qsm_tool.as_deref() {
+        if !config.pipeline.do_qsm {
+            doc.say(&[Stage::Smwi, Stage::ChiSeparation, Stage::Analysis],
+                format!("Susceptibility maps were sourced from the {}BIDS derivatives.", from(tool)));
+        } else if config.pipeline.do_chi_separation && !crate::stages::separation::reconstructs_qsm(config) {
+            doc.say(&[Stage::ChiSeparation],
+                format!("The susceptibility maps separated were sourced from the {}BIDS derivatives.", from(tool)));
+        }
+    }
+    if let Some(tool) = config.segmentation.custom_dseg_tool.as_deref().filter(|_| !config.pipeline.do_segmentation) {
+        doc.say(&[Stage::Analysis], format!("Segmentations were sourced from the {}BIDS derivatives.", from(tool)));
     }
 }
 

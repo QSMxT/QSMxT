@@ -236,9 +236,10 @@ fn scans() -> Vec<(&'static str, ScanFacts)> {
     vec![("multi-echo", facts()), ("single-echo", single), ("phase-only", phase_only), ("supplied", supplied)]
 }
 
-/// The text is a join over the structured form, whatever the scan: [`generate_methods_for`]'s
-/// Markdown is [`Methods::to_markdown`], the paragraph is its sentences, and every work the
-/// reference list holds is cited by a sentence, in the order the sentences first cite them.
+/// The text is a join over the structured form, whatever the scan: the paragraph is its
+/// sentences, which are [`generate_methods_for`]'s less those about steps the plan leaves out
+/// (no inhomogeneity correction without magnitude, no field mapping for iQFM), and every work
+/// the reference list holds is cited by a sentence, in the order the sentences first cite them.
 #[test]
 fn the_text_is_the_sentences_joined() {
     for (name, c) in configs() {
@@ -246,8 +247,14 @@ fn the_text_is_the_sentences_joined() {
             let text = generate_methods_for(&c, tool);
             for (scan, f) in scans() {
                 let m = methods_structured(&c, &plan(&c, &f), tool);
-                assert_eq!(m.to_markdown(), text, "{name} on {scan} [{tool}]");
-                let paragraph = text.split("\n\n").nth(1).unwrap();
+                // The configuration's sentences, in order, less those about steps not planned.
+                let mut rest = text.as_str();
+                for s in &m.sentences {
+                    let at = rest.find(s.text.as_str()).unwrap_or_else(|| panic!("{name} on {scan} [{tool}]: {:?}", s.text));
+                    rest = &rest[at + s.text.len()..];
+                }
+                let paragraph = m.to_markdown();
+                let paragraph = paragraph.split("\n\n").nth(1).unwrap();
                 assert_eq!(m.paragraph(), paragraph, "{name}");
                 let mut cited: Vec<&str> = Vec::new();
                 for s in &m.sentences {
@@ -347,8 +354,8 @@ fn as_planned(plan: &crate::plan::Plan, config: &PipelineConfig) -> RunRecord {
     }
 }
 
-/// A run, or a dataset of runs, that decided nothing at run time gets the configuration's text,
-/// byte for byte, with the same steps named: over the whole spread of configurations and scans.
+/// A run, or a dataset of runs, that decided nothing at run time gets its plan's text, byte for
+/// byte, with the same steps named: over the whole spread of configurations and scans.
 /// Only a group and DICOM export are not the configuration's to say: with no group combined or
 /// nothing exported, the text is as if neither was asked for; with a group combined, it is the
 /// configuration's without its condition (#496), and with the maps exported, the configuration's
@@ -360,9 +367,9 @@ fn a_run_that_decided_nothing_gets_the_configurations_text() {
         alone.multi_orientation = Default::default();
         alone.pipeline.export_dicom = false;
         for tool in ["qsmxt", "QSMbly"] {
-            let text = generate_methods_for(&alone, tool);
             for (scan, f) in scans() {
                 let p = plan(&c, &f);
+                let text = methods_structured(&alone, &p, tool).to_markdown();
                 let record = as_planned(&p, &c);
                 let run = methods_for_run(&c, &p, &record, tool);
                 assert_eq!(run, methods_structured(&alone, &p, tool), "{name} on {scan} [{tool}]");
@@ -371,7 +378,7 @@ fn a_run_that_decided_nothing_gets_the_configurations_text() {
                     assert!(member.set_orientation_group(Some("group")), "{name} on {scan}");
                     assert_eq!(
                         methods_for_run(&c, &p, &member, tool).to_markdown(),
-                        generate_methods_for(&c, tool).replace(
+                        methods_structured(&c, &p, tool).to_markdown().replace(
                             "Where a session held several head orientations of the same object, local field maps from those orientations",
                             "Local field maps from multiple head orientations"),
                         "{name} on {scan} [{tool}]");
