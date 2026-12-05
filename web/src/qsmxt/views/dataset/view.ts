@@ -279,6 +279,8 @@ export class RunView implements View {
 
   showTab(tab: Tab): void {
     if (isExtra(tab) && !this.extras.has(tab)) return;
+    // No reconstruction chosen (the inputs): no pipeline to show.
+    if (tab === "pipeline" && !this.hasPipeline()) tab = "images";
     if (!isExtra(tab)) this.ui.tabBefore = tab;
     this.tab = tab;
     for (const b of this.tabs.querySelectorAll<HTMLButtonElement>(".run-tab")) {
@@ -300,7 +302,25 @@ export class RunView implements View {
   }
 
   /** The header: the dataset, the run selector, how it went, Download. */
-  renderHead(): void { headPart.renderHead(this); }
+  /** Whether the Pipeline tab has something to show: a reconstruction chosen, or a saved pipeline opened. */
+  hasPipeline(): boolean {
+    return this.activeSource !== "" || !!this.ui.savedPipeline;
+  }
+
+  /** The Pipeline tab greyed while there is no pipeline to show; off it if it was on. */
+  private syncPipelineTab(): void {
+    const b = this.tabs.querySelector<HTMLButtonElement>('.run-tab[data-tab="pipeline"]');
+    if (!b) return;
+    const ok = this.hasPipeline();
+    b.disabled = !ok;
+    b.title = ok ? "" : "No reconstruction chosen: choose one in the Data tab's Showing list to see its pipeline";
+    if (!ok && this.tab === "pipeline") this.showTab("images");
+  }
+
+  renderHead(): void {
+    this.syncPipelineTab();
+    headPart.renderHead(this);
+  }
 
   /**
    * Shows run `run`, with the same kind of output as before (the same step and name, and echo),
