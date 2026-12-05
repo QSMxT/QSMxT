@@ -666,7 +666,7 @@ mod tests {
             mese_echo_times: None,
             real_imaginary: false,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false,
-            custom_r2prime: false,
+            custom_r2prime: false, sourced: Vec::new(),
             manufacturer: None,
             readout_polarity: None,
             phase_in_radians: None,

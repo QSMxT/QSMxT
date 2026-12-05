@@ -46,7 +46,7 @@ impl MaskPreviewSession {
         let mut store = FileStore {
             run: &self.run, config: &config, output: self.output.clone(), meta: None, state, state_path,
             started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
-            working_grid_kept: false, shared: None,
+            working_grid_kept: false, shared: None, sourced: Default::default(),
         };
         let preview = qsmxt_engine::run::preview_mask(
             &plan, &config, &facts, &mut store, &mut (), &mut self.inputs,

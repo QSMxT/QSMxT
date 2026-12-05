@@ -71,6 +71,11 @@ pub struct ScanFacts {
     /// then has phase scaling, and the run skips it for phase in radians.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub phase_in_radians: Option<bool>,
+    /// The items this run takes from other results sets ([`crate::compose`]): the load step
+    /// writes them, and the steps that would make them are left out of the plan. Empty for a run
+    /// that builds on nothing.
+    #[serde(default, skip_serializing_if = "Vec::is_empty", with = "crate::store::item_keys")]
+    pub sourced: Vec<crate::store::Item>,
 }
 
 /// Whether the echoes of a multi-echo gradient echo were read out with the same gradient polarity
@@ -172,7 +177,7 @@ impl ScanFacts {
             custom_dseg: false,
             custom_qsm: false,
             custom_r2: false,
-            custom_r2prime: false,
+            custom_r2prime: false, sourced: Vec::new(),
             manufacturer: sidecars[0].manufacturer.clone(),
             readout_polarity: sidecars.iter().find_map(|sc| sc.readout_polarity),
             phase_in_radians: None,
@@ -307,7 +312,7 @@ pub fn typical_scan() -> ScanFacts {
         custom_dseg: false,
         custom_qsm: false,
         custom_r2: false,
-        custom_r2prime: false,
+        custom_r2prime: false, sourced: Vec::new(),
         manufacturer: None,
         readout_polarity: None,
         phase_in_radians: None,

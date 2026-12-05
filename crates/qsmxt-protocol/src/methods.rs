@@ -11,8 +11,8 @@ use crate::tui::PageMessage;
 use crate::{ApiError, DataPath, ServerKind, SettingDiff};
 
 /// Every method, by name (each is a capability).
-pub const METHODS: [&str; 29] = [
-    "hello", "status.get", "results.list", "results.get", "results.remove", "variants.list", "variants.rename", "variants.keep", "variants.check",
+pub const METHODS: [&str; 30] = [
+    "hello", "compose.offers", "status.get", "results.list", "results.get", "results.remove", "variants.list", "variants.rename", "variants.keep", "variants.check",
     "pipelines.list", "pipelines.show", "pipelines.diff", "dataset.inspect", "convert.plan", "convert.save_mapping",
     "process.spawn", "process.stdin", "process.resize", "process.kill", "process.page", "process.list",
     "files.list", "files.stat", "files.mkdir", "files.rename", "files.remove", "root.list_dirs", "root.set", "root.get",
@@ -128,6 +128,14 @@ pub enum Request {
     },
     #[serde(rename = "dataset.inspect")]
     DatasetInspect { dataset: DataPath },
+    /// The building-block pipelines that can run on existing results: on `sets` (slugs; empty for
+    /// the dataset as a whole), each with its needs and the sets that can give them.
+    #[serde(rename = "compose.offers")]
+    ComposeOffers {
+        dataset: DataPath,
+        #[serde(default)]
+        sets: Vec<String>,
+    },
     #[serde(rename = "convert.plan")]
     ConvertPlan {
         from: ConvertFrom,
@@ -279,6 +287,8 @@ pub enum Reply {
     PipelinesDiff(Vec<SettingDiff>),
     #[serde(rename = "dataset.inspect")]
     DatasetInspect(crate::dataset::DatasetReport),
+    #[serde(rename = "compose.offers")]
+    ComposeOffers(crate::compose::Offers),
     #[serde(rename = "convert.plan")]
     ConvertPlan(ConvertPlan),
     #[serde(rename = "convert.save_mapping")]

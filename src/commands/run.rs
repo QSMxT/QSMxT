@@ -114,7 +114,12 @@ pub(crate) fn build_config(
     settings: &crate::cli_settings::SettingsArgs,
 ) -> qsmxt_io::Result<PipelineConfig> {
     let (config, settings, _) = qsmxt_io::library::run_base(config_file, bids_dir, settings)?;
-    crate::cli_settings::build_config(config, &settings)
+    let block = settings.given.iter().find(|g| g.flag.long == "pipeline").and_then(|g| g.values.first())
+        .and_then(|id| qsmxt_engine::compose::Block::from_id(id));
+    match bids_dir {
+        Some(base) => qsmxt_io::settings::build_config_in(config, &settings, base, block.is_some()),
+        None => crate::cli_settings::build_config(config, &settings),
+    }
 }
 
 /// The log of a `--no-dataset-steps` worker: `logs/<run>.log`, named after the run it processed
@@ -235,9 +240,19 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
                 return Err(e);
             }
         };
+    // Results sets live in the variants' container: a set that builds on them is one too.
+    if !config.sources.is_empty() && variant.is_none() && !sweep.any() {
+        let e = qsmxt_io::error::QsmxtError::Config(
+            "--from takes outputs from other results sets, so this run must be one too: give it a name with --variant".into());
+        run_finished_event(&Err(e.to_string()), &derivatives_dir, &[], None, None);
+        return Err(e);
+    }
     // A variant's name keeps its results: other settings under it are refused before anything
     // is computed (a dry run checks, and writes nothing).
     check_variant(variant.as_ref(), dataset.base_dir(), &config, replace, dry, &derivatives_dir)?;
+    if let (Some(v), false) = (variant.as_ref(), dry) {
+        qsmxt_io::variants::set_sources(dataset.base_dir(), v, qsmxt_io::sources::records(&runs, &config))?;
+    }
 
     // Count unique subjects
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();

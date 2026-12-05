@@ -335,6 +335,47 @@ pub fn run_pipeline_until(
     progress: &dyn Fn(&str),
     until: Option<&str>,
 ) -> crate::Result<()> {
+    // An analysis over several χ sets: once per χ set, each pass's table kept, then one table
+    // with a `source` column ([`crate::sources::stack_tables`]).
+    let passes = crate::sources::chi_passes(config);
+    if passes.len() == 1 || until.is_some() {
+        return run_one_pass(qsm_run, config, output, force, applied, progress, until);
+    }
+    let chis = qsmxt_engine::compose::sources(config, qsmxt_engine::compose::Need::Chi).to_vec();
+    let mut tables = Vec::new();
+    for (pass, slug) in passes.iter().zip(&chis) {
+        log::info!("{}: statistics of results set '{slug}'", qsm_run.key);
+        run_one_pass(qsm_run, pass, output, force, applied, progress, None)?;
+        let state = crate::sources::state_of(&output.output_dir, &qsm_run.key).unwrap_or_else(|| PipelineState::new(pass, &qsm_run.key));
+        let table = state.completed_steps.get("analysis").and_then(|r| r.outputs.first())
+            .and_then(|p| fs_err::read_to_string(p).ok());
+        if let Some(t) = table {
+            tables.push((slug.clone(), t));
+        }
+    }
+    let space = crate::sources::state_of(&output.output_dir, &qsm_run.key).and_then(|s| s.space);
+    let published = output.in_space(space.as_deref()).segmentation_stats_path(&qsm_run.key);
+    if let Some(stacked) = crate::sources::stack_tables(&tables) {
+        // The published table is a link into the step store: replaced, never written through.
+        if published.exists() {
+            fs_err::remove_file(&published)?;
+        }
+        fs_err::write(&published, stacked)?;
+    }
+    Ok(())
+}
+
+/// [`run_pipeline_until`] for a configuration that takes at most one χ set.
+fn run_one_pass(
+    qsm_run: &QsmRun,
+    config: &PipelineConfig,
+    output: &DerivativeOutputs,
+    force: bool,
+    applied: &[qsmxt_engine::recommendations::Recommendation],
+    progress: &dyn Fn(&str),
+    until: Option<&str>,
+) -> crate::Result<()> {
+    let sourced = crate::sources::resolve(qsm_run, config).map_err(QsmxtError::Config)?;
     let (completed, facts, plan) = planned(qsm_run, config, true)?;
     let config = &completed;
     let state_path = output.state_path(&qsm_run.key);
@@ -347,7 +388,9 @@ pub fn run_pipeline_until(
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
         shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
+        sourced,
     };
+    store.locate_sourced();
     let mut observer = RunObserver {
         key: qsm_run.key.to_string(), output_dir: crate::events::absolute(&output.output_dir), progress, bar: None, started: None,
         state_path: output.state_path(&qsm_run.key),
@@ -789,7 +832,7 @@ fn run_engine_step(
     let mut store = FileStore {
         run, config, output: output.clone(), meta: Some(meta.clone()), state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false, shared: None,
+        metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
     };
     let step = qsmxt_engine::plan::Step::new(stage, vec![]);
     qsmxt_engine::run::run_step(&plan, config, &facts, meta, &step, &mut store, &mut ()).map(|_| ())

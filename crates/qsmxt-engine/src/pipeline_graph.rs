@@ -375,6 +375,8 @@ impl Ctx<'_> {
     fn segmentation(&self) -> Option<Item> {
         if self.plan.has(Stage::Segmentation) {
             Some(Item::Segmentation)
+        } else if self.facts.sourced.contains(&Item::Segmentation) {
+            Some(Item::Segmentation)
         } else if self.facts.custom_dseg && self.config.segmentation.custom_dseg_tool.is_some() {
             Some(Item::SuppliedSegmentation)
         } else {

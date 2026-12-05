@@ -197,7 +197,7 @@ fn chisep_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Optio
         if !f.custom_qsm {
             return Some(not_supplied(w, "separation.custom_qsm_tool", "--use-custom-qsm", tool, "Chimap", "susceptibility map"));
         }
-    } else if !config.pipeline.do_qsm {
+    } else if !config.pipeline.do_qsm && !f.sourced.contains(&crate::store::Item::Chi) {
         return Some(if w.labels {
             format!("needs a susceptibility map: turn on {} or supply one ({})",
                 w.setting("pipeline.do_qsm", ""), w.setting("separation.custom_qsm_tool", ""))
@@ -215,6 +215,12 @@ fn chisep_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Optio
     let local_field = || {
         if s.custom_qsm_tool.is_some() && !config.pipeline.do_qsm {
             Some("needs the local field, which a bring-your-own QSM does not come with".to_string())
+        } else if !config.pipeline.do_qsm && f.sourced.contains(&crate::store::Item::Chi)
+            && !f.sourced.contains(&crate::store::Item::LocalField(crate::plan::Pass::Main))
+        {
+            Some("needs the local field, which the χ results set it builds on did not make".to_string())
+        } else if !config.pipeline.do_qsm && f.sourced.contains(&crate::store::Item::Chi) {
+            None
         } else if crate::bridge::skips_bgremove(config) {
             let algorithm = config.inversion.algorithm.to_string();
             Some(format!("needs the local field, and {} has no background-field removal step to \

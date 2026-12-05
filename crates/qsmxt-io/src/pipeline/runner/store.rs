@@ -57,6 +57,8 @@ pub(super) struct FileStore<'a> {
     /// A named variant's run: its steps in the store shared between variants
     /// ([`super::step_store`]), keyed on what they read. `None` for `derivatives/qsmxt/`.
     pub(super) shared: Option<super::step_store::StepStore>,
+    /// What the run takes from other results sets ([`crate::sources`]).
+    pub(super) sourced: crate::sources::Sourced,
 }
 
 /// What the scan supplies rather than a step writes: where it is never changes.
@@ -67,6 +69,17 @@ fn is_input(item: &Item) -> bool {
 }
 
 impl FileStore<'_> {
+    /// Where each item taken from another results set is, for the steps that read it.
+    pub(super) fn locate_sourced(&mut self) {
+        if let Some(shared) = self.shared.as_mut() {
+            for (item, path, _) in &self.sourced.items {
+                if !path.as_os_str().is_empty() {
+                    shared.locate(item, path.clone());
+                }
+            }
+        }
+    }
+
     /// Another step whose provenance names one of the files `step` now claims as its output no
     /// longer made what is there (its record is forgotten, or already was): it would be named
     /// their maker. `claimed` are the files `step` wrote and, in a variant's run, the maps
@@ -358,6 +371,16 @@ impl StageStore for FileStore<'_> {
 
     fn begin(&mut self, meta: &RunMetadata) -> crate::Result<()> {
         self.meta = Some(meta.clone());
+        // A set's items are on its run's grid: a set building on it must have the same one.
+        if let Some(theirs) = &self.sourced.load_key {
+            let mine = self.state.completed_steps.get("load").and_then(|r| r.params_hash.as_ref());
+            if mine != Some(theirs) {
+                return Err(QsmxtError::Config(format!(
+                    "{}: results set '{}' was made from other input files or geometry settings than this run's \
+                     (its load step differs): run it again on these inputs first, or build on another set",
+                    self.run.key, self.sourced.sets.join("', '"))));
+            }
+        }
         // A variant's run never returns its outputs to the acquired grid in place: nothing to undo.
         if self.shared.is_none() {
             restore_working_grid(self.run, &self.output, &mut self.state, &self.state_path)?;
@@ -493,6 +516,10 @@ impl StageStore for FileStore<'_> {
         self.shared.is_some()
     }
 
+    fn sourced_producers(&mut self) -> Vec<(Item, String)> {
+        self.sourced.items.iter().map(|(i, _, p)| (*i, p.clone())).collect()
+    }
+
     fn start(&mut self, step: &str) {
         self.started = Some(Instant::now());
         self.step = Some(step.to_string());
@@ -588,6 +615,9 @@ impl StageStore for FileStore<'_> {
 
     fn report(&mut self, item: &Item) -> Option<serde_json::Value> {
         if *item == Item::SegmentationVolumes {
+            if let Some(v) = self.sourced.metadata.get("segmentation").and_then(|m| m.get("volumes")) {
+                return Some(v.clone());
+            }
             return self.state.completed_steps.get("segmentation")?.metadata.as_ref()?.get("volumes").cloned();
         }
         let text = fs_err::read_to_string(self.path(item)?).ok()?;

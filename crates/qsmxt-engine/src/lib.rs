@@ -37,6 +37,7 @@ pub mod requirements;
 pub mod recommendations;
 pub mod advice;
 pub mod pipelines;
+pub mod compose;
 pub mod saved_pipeline;
 pub mod sweep;
 pub mod memory;

@@ -86,6 +86,11 @@ impl StepStore {
         Some(path)
     }
 
+    /// `item` is at `path`, made by another results set's step ([`crate::sources`]).
+    pub(crate) fn locate(&mut self, item: &Item, path: PathBuf) {
+        self.located.insert(item.key(), path);
+    }
+
     /// Forget where `item` is (its step no longer applies).
     pub(crate) fn forget(&mut self, item: &Item) {
         self.located.remove(&item.key());

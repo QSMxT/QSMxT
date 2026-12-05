@@ -68,6 +68,7 @@ pub fn run_until<S: StageStore + ?Sized>(
     }
     let mut r = Run::new(plan, config, facts, meta, store, observer);
     r.load_key = crate::cache::key_hash(&load_key);
+    r.take_sourced();
     for step in plan.steps.iter().filter(|s| s.stage != Stage::Load) {
         record.steps.push(r.take(step)?);
         if until == Some(step.name.as_str()) {
@@ -160,6 +161,7 @@ fn dry_steps<S: StageStore + ?Sized>(
     if plan.processes() {
         let mut r = Run::new(plan, config, facts, meta, store, &mut quiet);
         r.dry = true;
+        r.take_sourced();
         for step in plan.steps.iter().filter(|s| s.stage != Stage::Load) {
             records.push(r.take(step)?);
         }
@@ -430,6 +432,15 @@ impl<'r, S: StageStore + ?Sized> Run<'r, S> {
     ) -> Self {
         Run { plan, config, facts, meta, store, observer, state: None, decisions: Vec::new(), computing_from: 0, dry: false,
               decided: Vec::new(), load_key: String::new(), produced: Default::default() }
+    }
+
+    /// The items taken from other results sets are keyed on the steps that made them there.
+    fn take_sourced(&mut self) {
+        if self.store.chained_keys() {
+            for (item, producer) in self.store.sourced_producers() {
+                self.produced.insert(item.key(), producer);
+            }
+        }
     }
 
     /// Take `step`, and say what it did.

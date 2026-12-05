@@ -79,6 +79,7 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
         custom_qsm: found(s.custom_qsm_tool.as_deref(), "*_Chimap.nii*", &["desc-"]),
         custom_r2: found(s.custom_r2_tool.as_deref(), "*_R2map.nii*", &[]),
         custom_r2prime: found(s.custom_r2prime_tool.as_deref(), "*_R2primemap.nii*", &[]),
+        sourced: crate::sources::sourced_items(run, config),
         manufacturer: sidecar.as_ref().and_then(|sc| sc.manufacturer.clone()),
         readout_polarity: sidecar.and_then(|sc| sc.readout_polarity),
         // Read from the phase by the run's load step.
@@ -89,6 +90,12 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
 /// Check every run before any is processed. Warnings are logged; errors, all of them at once,
 /// fail the command.
 pub fn check_runs(runs: &[QsmRun], config: &PipelineConfig) -> crate::Result<()> {
+    // The results sets a set builds on, each run's found through the step store, before the
+    // outputs are checked (what they give decides what the run can make).
+    let missing: Vec<String> = runs.iter().filter_map(|r| crate::sources::check(r, config).map(|e| format!("{}: {e}", r.key))).collect();
+    if !missing.is_empty() {
+        return Err(crate::error::QsmxtError::Config(missing.join("\n")));
+    }
     let mut check = Check::default();
     for run in runs {
         check_scan(&run.key.to_string(), &scan_facts(run, config), config, &mut check);

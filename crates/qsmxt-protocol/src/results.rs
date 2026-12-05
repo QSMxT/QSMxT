@@ -69,6 +69,9 @@ pub struct Reconstruction {
     pub methods: Option<MethodsRef>,
     /// When the variant was made (RFC 3339).
     pub created: Option<String>,
+    /// The results sets it builds on, each as it stands now (empty for a set that builds on none).
+    #[serde(default)]
+    pub sources: Vec<crate::compose::SourceInfo>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

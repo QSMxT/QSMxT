@@ -59,7 +59,7 @@ mod tests {
             has_magnitude, n_coils: 1, real_imaginary: false, field_strength: 3.0,
             nominal_field_strength: None, imaging_frequency: None, b0_dir: None, mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false,
-            custom_r2prime: false, manufacturer: None, readout_polarity: None, phase_in_radians: None,
+            custom_r2prime: false, sourced: Vec::new(), manufacturer: None, readout_polarity: None, phase_in_radians: None,
         }
     }
 

@@ -152,6 +152,8 @@ impl Ctx<'_> {
                     }
                 }
                 writes.extend(self.mese());
+                // What the run takes from other results sets ([`crate::compose`]).
+                writes.extend(f.sourced.iter().copied());
             }
             Stage::ComplexToMagPhase => {
                 let chain = self.chain();
@@ -556,7 +558,7 @@ impl Ctx<'_> {
             }
             Stage::OutputSpace => {
                 let published: Vec<Item> = crate::stages::output_space::published(self.n()).into_iter()
-                    .map(|(i, _)| i).filter(|i| has(i) && i.published_in(c)).collect();
+                    .map(|(i, _)| i).filter(|i| has(i) && i.published_in(c) && !self.facts.sourced.contains(i)).collect();
                 reads.extend(published.iter().copied());
                 writes.extend(published);
             }
