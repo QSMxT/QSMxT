@@ -29,8 +29,9 @@ export interface SavedPipeline {
  * The saved pipelines (`pipelines.list`): the library's, or (`bids`) a dataset's own (its
  * code/qsmxt/pipelines/), as QSMxT reads them.
  */
-export async function savedPipelines(call: Call, bids?: string): Promise<SavedPipeline[]> {
-  const all = await call("pipelines.list", { dataset: bids ? fromPage(bids) : null }).catch(() => []);
+export async function savedPipelines(call: Call, bids?: string, throwing = false): Promise<SavedPipeline[]> {
+  const asked = call("pipelines.list", { dataset: bids ? fromPage(bids) : null });
+  const all = throwing ? await asked : await asked.catch(() => []);
   return all
     .filter((p) => p.kind === "saved" && (p.place ?? "library") === (bids ? "dataset" : "library"))
     .map((p) => ({ slug: p.id, name: p.name, description: p.description }))
@@ -118,10 +119,50 @@ export function shortNames(names: string[]): Map<string, string> {
  * pipelines this dataset can run (the others dimmed, with why). One goes at once.
  */
 export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: string, includes: string[], report?: ValidateReport): Promise<void> {
+  // While a run writes into the dataset its check is redone, so it has no report for a while: the
+  // last one known for it stands in (which toolbox pipelines it can run does not change with a run).
+  if (report?.runs?.length) lastReports.set(bids, report);
+  else report = lastReports.get(bids) ?? report;
+  const problems: string[] = [];
+  // Each lookup gives up after a few seconds (a lost connection queues requests until it is back):
+  // the menu shows what is known, and says what is missing.
+  const saved = (dataset?: string) => withTimeout(savedPipelines(host.call, dataset, true), LOOKUP_MS).catch((e: unknown) => {
+    problems.push(`${dataset ? "this dataset's" : "your"} saved pipelines (${e instanceof Error ? e.message : String(e)})`);
+    return [] as SavedPipeline[];
+  });
+  let items: MenuEntry[];
+  try {
+    const [library, own] = await Promise.all([saved(), saved(bids)]);
+    items = runMenuItems(host, bids, includes, library, own, report, problems);
+  } catch (error) {
+    console.error("Run pipeline… menu", error);
+    problems.push(error instanceof Error ? error.message : String(error));
+    items = runMenuItems(host, bids, includes, [], [], undefined, problems);
+  }
+  popupMenu(anchor, items);
+  if (problems.length) {
+    console.warn("Run pipeline…: could not list", problems);
+    host.note(`Run pipeline…: could not list ${problems.join("; ")}.`, "error");
+  }
+}
+
+/** How long Run pipeline… waits for a lookup before showing the menu without it. */
+const LOOKUP_MS = 4000;
+/** The last validate report each dataset's Run pipeline… had (by its page path). */
+const lastReports = new Map<string, ValidateReport>();
+
+function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`no answer from QSMxT within ${ms / 1000} s`)), ms);
+    p.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
+  });
+}
+
+/** Run pipeline…'s entries from what is known (a section that failed is skipped, not fatal). */
+function runMenuItems(host: PipelinesHost, bids: string, includes: string[], library: SavedPipeline[], own: SavedPipeline[], report: ValidateReport | undefined, problems: string[]): MenuEntry[] {
   const include = includes.length ? ` --include ${includes.map(quoteArg).join(" ")}` : "";
   const run = (pipeline: string[]) => host.command(`qsmxt run ${quoteArg(bids)} ${pipeline.join(" ")}${include}`.replace(/\s+/g, " ").trim());
   const items: MenuEntry[] = [];
-  const [library, own] = await Promise.all([savedPipelines(host.call), savedPipelines(host.call, bids)]);
   const custom = [...library.map((p) => ({ p, tag: "" })), ...own.map((p) => ({ p, tag: " · this dataset" }))];
   items.push(["Custom pipelines", null]);
   // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.
@@ -130,18 +171,23 @@ export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: st
   items.push(["New pipeline…", () => host.newPipeline(bids),
     { title: "A new pipeline of your own, designed in a TUI tab of its own (planned on this dataset): Save and exit names it and saves it to your library" }]);
   items.push(["Defaults", null], ["Run QSMxT defaults", () => run([])]);
-  const builtIns = new Map<string, { name: string; ok: boolean; reason?: string }>();
-  for (const r of report?.runs ?? []) {
-    for (const p of r.pipelines) {
-      if (p.name === "QSMxT defaults") continue;
-      const was = builtIns.get(p.id);
-      builtIns.set(p.id, { name: p.name, ok: p.ok || !!was?.ok, reason: p.ok ? undefined : was?.reason ?? p.reason });
+  try {
+    const builtIns = new Map<string, { name: string; ok: boolean; reason?: string }>();
+    for (const r of report?.runs ?? []) {
+      for (const p of r.pipelines ?? []) {
+        if (p.name === "QSMxT defaults") continue;
+        const was = builtIns.get(p.id);
+        builtIns.set(p.id, { name: p.name, ok: p.ok || !!was?.ok, reason: p.ok ? undefined : was?.reason ?? p.reason });
+      }
     }
+    if (builtIns.size) {
+      items.push(["Toolbox pipelines", null]);
+      const short = shortNames([...builtIns.values()].map((b) => b.name));
+      for (const [id, b] of builtIns) items.push([`Run ${short.get(b.name) ?? b.name}`, () => run(["--pipeline", quoteArg(id), "--variant"]), { disabled: !b.ok, title: b.ok ? b.name : `${b.name}: ${b.reason}` }]);
+    }
+  } catch (error) {
+    console.error("Run pipeline…: toolbox pipelines", error);
+    problems.push(`the toolbox pipelines (${error instanceof Error ? error.message : String(error)})`);
   }
-  if (builtIns.size) {
-    items.push(["Toolbox pipelines", null]);
-    const short = shortNames([...builtIns.values()].map((b) => b.name));
-    for (const [id, b] of builtIns) items.push([`Run ${short.get(b.name) ?? b.name}`, () => run(["--pipeline", quoteArg(id), "--variant"]), { disabled: !b.ok, title: b.ok ? b.name : `${b.name}: ${b.reason}` }]);
-  }
-  popupMenu(anchor, items);
+  return items;
 }
