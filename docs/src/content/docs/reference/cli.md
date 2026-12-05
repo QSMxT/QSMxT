@@ -536,8 +536,8 @@ List, save and manage saved pipelines, which `qsmxt run --pipeline <name>` runs
 | --- | --- |
 | [`list`](#qsmxt-pipelines-list) | List the built-in pipelines, the dataset's (with --bids) and your library's |
 | [`show`](#qsmxt-pipelines-show) | Show the settings a pipeline changes from QSMxT's defaults, or from another pipeline; its methods text and pipeline graph, planned on a typical scan (or on a run with --run) |
-| [`new`](#qsmxt-pipelines-new) | Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded |
-| [`edit`](#qsmxt-pipelines-edit) | Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 1 when discarded |
+| [`new`](#qsmxt-pipelines-new) | Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 3 when discarded (1 is an error) |
+| [`edit`](#qsmxt-pipelines-edit) | Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error) |
 | [`save`](#qsmxt-pipelines-save) | Save settings to your library under a name: a configuration file, or the settings that `qsmxt run`'s flags give. The orientation groups and the tools whose derivatives are used belong to a dataset, and are left out |
 | [`rename`](#qsmxt-pipelines-rename) | Rename a pipeline in your library |
 | [`copy`](#qsmxt-pipelines-copy) | Copy a pipeline (built-in, the dataset's or your library's) into your library under a new name |
@@ -584,7 +584,7 @@ qsmxt pipelines show [OPTIONS] <NAME>
 
 ### `qsmxt pipelines new`
 
-Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 1 when discarded
+Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name it and save it to your library with Save and exit (F5). q discards it. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 ```sh
 qsmxt pipelines new [OPTIONS] --tui
@@ -598,7 +598,7 @@ qsmxt pipelines new [OPTIONS] --tui
 
 ### `qsmxt pipelines edit`
 
-Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 1 when discarded
+Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 ```sh
 qsmxt pipelines edit [OPTIONS] --tui <NAME>

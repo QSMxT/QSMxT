@@ -21,6 +21,10 @@ use qsmxt_io::library::{self, Found, Saved};
 
 use super::app::{App, Choice, ChoiceModal, TAB_EXECUTION, TAB_INPUT, TAB_METHODS, TAB_NAMES, TAB_PIPELINE, TAB_RECONSTRUCTION, TAB_VARIANTS};
 
+/// The exit status of a task left without doing its job (a Design task discarded). Not 1, so a
+/// script or a front end can tell it from an error.
+pub const EXIT_DISCARDED: i32 = 3;
+
 /// How a task finishes: what F5 does, and what quitting means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Finish {

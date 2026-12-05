@@ -89,7 +89,7 @@ pub enum Outcome {
 
 pub use command::{RunOptions, SlurmOptions, SweepOptions};
 pub use app::Installer;
-pub use task::TaskSpec;
+pub use task::{TaskSpec, EXIT_DISCARDED};
 
 /// Run the TUI until it is quit, and say what is left to do ([`Outcome`]). The update window
 /// installs releases with `installer`.
