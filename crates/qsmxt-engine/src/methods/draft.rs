@@ -87,15 +87,16 @@ fn describe_intro(config: &PipelineConfig, tool: &str, doc: &mut Draft) {
 fn describe_supplied_maps(config: &PipelineConfig, doc: &mut Draft) {
     let from = |tool: &str| if tool == "*" { String::new() } else { format!("'{tool}' ") };
     if let Some(tool) = config.separation.custom_qsm_tool.as_deref() {
-        if !config.pipeline.do_qsm {
+        let p = &config.pipeline;
+        if !p.do_qsm && (p.do_smwi || p.do_chi_separation || p.do_analysis) {
             doc.say(&[Stage::Smwi, Stage::ChiSeparation, Stage::Analysis],
                 format!("Susceptibility maps were sourced from the {}BIDS derivatives.", from(tool)));
-        } else if config.pipeline.do_chi_separation && !crate::stages::separation::reconstructs_qsm(config) {
+        } else if p.do_chi_separation && !crate::stages::separation::reconstructs_qsm(config) {
             doc.say(&[Stage::ChiSeparation],
                 format!("The susceptibility maps separated were sourced from the {}BIDS derivatives.", from(tool)));
         }
     }
-    if let Some(tool) = config.segmentation.custom_dseg_tool.as_deref().filter(|_| !config.pipeline.do_segmentation) {
+    if let Some(tool) = config.segmentation.custom_dseg_tool.as_deref().filter(|_| config.pipeline.do_analysis && !config.pipeline.do_segmentation) {
         doc.say(&[Stage::Analysis], format!("Segmentations were sourced from the {}BIDS derivatives.", from(tool)));
     }
 }
