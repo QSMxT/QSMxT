@@ -7,9 +7,8 @@ It does not parse QSMxT's internal files (`.pipeline_state.json`, `variant.json`
 `resources.json`, `prov/*`) and does not re-implement QSMxT's rules (status, output kinds, step
 names, pipeline names, slugs, error texts).
 
-Status: **v1, 4 Dec 2026 (Phase B1), implemented on branch `qsmxt-web-protocol`** except where
-§10 says otherwise. Changes to this file are how B1 (QSMxT) and B2 (the page) coordinate: B2
-reads it, B1 keeps it true. The Rust types in `crates/qsmxt-protocol/src/` are the authority on
+Status: **v1**, implemented except where §10 says otherwise. A change to the protocol changes
+this file in the same PR. The Rust types in `crates/qsmxt-protocol/src/` are the authority on
 field names; this file explains them.
 
 ---
