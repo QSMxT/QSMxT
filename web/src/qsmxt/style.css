@@ -990,7 +990,7 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .timeline-track { position: relative; height: 12px; background: var(--raised); border-radius: 6px; }
 .timeline-bar { position: absolute; top: 0; height: 12px; border: 0; border-radius: 6px; cursor: pointer; min-width: 4px; padding: 0; }
 .timeline-at { color: var(--muted); font-variant-numeric: tabular-nums; }
-.timeline-axis { display: flex; justify-content: space-between; margin-left: 230px; margin-right: 140px; font-size: 10px; color: var(--muted); }
+.timeline-axis { display: flex; justify-content: space-between; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: 230px; margin-right: 140px; font-size: 10px; color: var(--muted); }
 /* The Data tab: Showing list, compare bar, Images | Analysis. */
 .run-showing { padding: 6px 10px 8px; border-bottom: 1px solid var(--line); }
 .run-showing[hidden] { display: none; }

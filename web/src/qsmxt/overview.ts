@@ -180,8 +180,16 @@ export class OverviewPanel {
         rows.push(row);
       }
       const axis = el("div", "timeline-axis");
-      axis.append(el("span", "", clock(t0)), el("span", "", clock(t0 + span / 2)), el("span", "", clock(t1)));
+      // The first and last times; the middle one only when it differs and has room.
+      const ends = [...new Set([clock(t0), clock(t1)])];
+      const middle = clock(t0 + span / 2);
+      const mid = ends.length > 1 && !ends.includes(middle) ? el("span", "", middle) : undefined;
+      axis.append(el("span", "", ends[0]), ...(mid ? [mid] : []), ...ends.slice(1).map((t) => el("span", "", t)));
       body.replaceChildren(...rows, axis);
+      if (mid) {
+        const fit = () => { mid.hidden = false; mid.hidden = axis.scrollWidth > axis.clientWidth; };
+        new ResizeObserver(fit).observe(axis);
+      }
     });
     return box;
   }

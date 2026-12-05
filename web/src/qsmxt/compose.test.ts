@@ -4,23 +4,23 @@ import assert from "node:assert/strict";
 import { composeArgs } from "./composeargs.ts";
 import type { Offer } from "../protocol/index.ts";
 
-const need = (n: string, required: boolean, many = false) => ({ need: n, label: n, required, many, candidates: [], chosen: [] });
+const need = (n: string, required: boolean, many = false, computable = !required) => ({ need: n, label: n, required, computable, many, candidates: [], chosen: [] });
 
-test("an offer's run: its pipeline, variant, method and a --from per chosen need", () => {
+test("an offer's run: its pipeline, variant and every need's choice, sets or compute", () => {
   const offer: Offer = {
     pipeline: "analysis", label: "Analysis", available: true, reason: null, method_flag: null, methods: [], suggested_name: "Analysis on MEDI",
-    needs: [need("chi", true, true), need("segmentation", true), need("mask", false)],
+    needs: [need("chi", true, true), need("segmentation", false), need("mask", false)],
   };
-  const chosen = new Map([["chi", ["medi-toolbox", "rts"]], ["segmentation", ["seg"]], ["mask", []]]);
+  const chosen = new Map([["chi", ["medi-toolbox", "rts"]], ["segmentation", ["seg"]], ["mask", ["compute"]]]);
   assert.deepEqual(composeArgs("/data/ds", offer, "Analysis on MEDI", undefined, chosen, []),
-    ["run", "/data/ds", "--pipeline", "analysis", "--variant", "Analysis on MEDI", "--from", "chi=medi-toolbox,rts", "--from", "segmentation=seg"]);
+    ["run", "/data/ds", "--pipeline", "analysis", "--variant", "Analysis on MEDI", "--from", "chi=medi-toolbox,rts", "--from", "segmentation=seg", "--from", "mask=compute"]);
 });
 
 test("χ-separation's method flag, and a tile's run", () => {
   const offer: Offer = {
     pipeline: "chi-separation", label: "χ-separation", available: true, reason: null, method_flag: "--chisep", methods: [], suggested_name: "x",
-    needs: [need("chi", true)],
+    needs: [need("chi", true), need("r2prime", false)],
   };
-  assert.deepEqual(composeArgs("/data/ds", offer, "x", "r2star-qsm", new Map([["chi", ["rts"]]]), ["sub-1_run-1"]),
-    ["run", "/data/ds", "--pipeline", "chi-separation", "--variant", "x", "--chisep", "r2star-qsm", "--from", "chi=rts", "--include", "sub-1_run-1"]);
+  assert.deepEqual(composeArgs("/data/ds", offer, "x", "r2star-qsm", new Map([["chi", ["rts"]], ["r2prime", ["compute"]]]), ["sub-1_run-1"]),
+    ["run", "/data/ds", "--pipeline", "chi-separation", "--variant", "x", "--chisep", "r2star-qsm", "--from", "chi=rts", "--from", "r2prime=compute", "--include", "sub-1_run-1"]);
 });

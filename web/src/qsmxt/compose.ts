@@ -95,7 +95,7 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
   dialog.append(el("h3", "compose-title", `Run ${lower(offer.label)}`), form, command, buttons);
   const args = () => composeArgs(bids, offer, name.value.trim(), method, chosen, runs);
   const ready = () => !!name.value.trim() && (!offer.method_flag || !offer.methods.length || !!method)
-    && offer.needs.every((n) => !n.required || (chosen.get(n.need) ?? []).length > 0);
+    && offer.needs.every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length));
   function update(): void {
     command.textContent = lineOf(args());
     run.disabled = !ready();
@@ -128,55 +128,64 @@ function field(label: string, control: HTMLElement): HTMLElement {
   return row;
 }
 
-/** Where one need comes from: checkboxes (several), plain text (one, required), or a chooser. */
+/** Choosing to compute a need in the new set (`--from <need>=compute`). */
+const COMPUTE = "compute";
+const COMPUTE_LABEL = "Compute in this set";
+
+/**
+ * Where one need comes from, always shown: checkboxes (several sets, or computing it), a chooser
+ * (its sets, and computing it), or a line when there is one way.
+ */
 function needRow(need: NeedChoice, chosen: Map<string, string[]>, changed: () => void): HTMLElement {
-  const label = `${need.label} from`;
-  const candidates = need.candidates;
-  if (need.many) {
-    const picked = new Set(need.chosen);
-    chosen.set(need.need, candidates.filter((c) => picked.has(c.slug)).map((c) => c.slug));
+  const label = need.label;
+  const options = [...need.candidates.map((c) => ({ value: c.slug, name: c.name })), ...(need.computable ? [{ value: COMPUTE, name: COMPUTE_LABEL }] : [])];
+  const known = new Set(options.map((o) => o.value));
+  const start = need.chosen.filter((x) => known.has(x));
+  if (need.many && options.length > 1) {
+    // Computing it and taking it from sets exclude each other.
+    const picked = new Set(start);
+    const boxes = new Map<string, HTMLInputElement>();
+    const record = () => chosen.set(need.need, options.map((o) => o.value).filter((v) => picked.has(v)));
+    record();
     const list = el("div", "compose-checks");
-    for (const c of candidates) {
+    for (const o of options) {
       const item = el("label", "compose-check");
       const box = el("input");
       box.type = "checkbox";
-      box.checked = picked.has(c.slug);
+      box.checked = picked.has(o.value);
+      boxes.set(o.value, box);
       box.addEventListener("change", () => {
-        if (box.checked) picked.add(c.slug);
-        else picked.delete(c.slug);
-        chosen.set(need.need, candidates.filter((x) => picked.has(x.slug)).map((x) => x.slug));
+        if (box.checked) {
+          if (o.value === COMPUTE) picked.clear();
+          else picked.delete(COMPUTE);
+          picked.add(o.value);
+        } else picked.delete(o.value);
+        for (const [v, b] of boxes) b.checked = picked.has(v);
+        record();
         changed();
       });
-      item.append(box, el("span", "", c.name));
+      item.append(box, el("span", "", o.name));
       list.append(item);
     }
-    if (!candidates.length) list.append(el("span", "compose-text muted", "none yet"));
     const row = el("div", "compose-field");
     row.append(el("span", "compose-label", label), list);
     return row;
   }
-  if (need.required && candidates.length === 1) {
-    chosen.set(need.need, [candidates[0].slug]);
-    return field(label, el("span", "compose-text", candidates[0].name));
-  }
-  if (!candidates.length) {
-    chosen.set(need.need, []);
-    return field(label, el("span", "compose-text muted", need.required ? "none yet" : "from the scan"));
+  if (options.length <= 1) {
+    const only = options[0];
+    chosen.set(need.need, only ? [only.value] : []);
+    const text = !only ? "None yet" : only.value === COMPUTE ? "Computed in this set" : only.name;
+    return field(label, el("span", `compose-text${only ? "" : " muted"}`, text));
   }
   const select = el("select", "compose-select");
   select.setAttribute("aria-label", label);
-  if (!need.required) {
-    const scan = el("option", "", "from the scan");
-    scan.value = "";
-    select.append(scan);
-  }
-  for (const c of candidates) {
-    const option = el("option", "", c.name);
-    option.value = c.slug;
+  for (const o of options) {
+    const option = el("option", "", o.name);
+    option.value = o.value;
     select.append(option);
   }
-  select.value = need.chosen[0] ?? (need.required ? candidates[0].slug : "");
-  const set = () => chosen.set(need.need, select.value ? [select.value] : []);
+  select.value = start[0] ?? options[0].value;
+  const set = () => chosen.set(need.need, [select.value]);
   set();
   select.addEventListener("change", () => { set(); changed(); });
   return field(label, select);
