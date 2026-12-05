@@ -41,7 +41,7 @@ pub enum PipelinesCommand {
     },
     /// Design a new pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs), then name
     /// it and save it to your library with Save and exit (F5). q discards it. Exits with status 0
-    /// once saved, 1 when discarded
+    /// once saved, 3 when discarded (1 is an error)
     New {
         /// Open the TUI. Required: the pipeline is designed there
         #[arg(long, required = true)]
@@ -57,7 +57,7 @@ pub enum PipelinesCommand {
     },
     /// Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save
     /// and exit (F5) writes it back to its own file (your library's, the dataset's or the file
-    /// named); q discards the changes. Exits with status 0 once saved, 1 when discarded
+    /// named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error)
     Edit {
         /// The saved pipeline: its name, or a file
         name: String,

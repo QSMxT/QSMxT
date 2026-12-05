@@ -1,4 +1,4 @@
-Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 1 when discarded
+Change a saved pipeline in the TUI (its Pipeline, Reconstruction and Methods tabs). Save and exit (F5) writes it back to its own file (your library's, the dataset's or the file named); q discards the changes. Exits with status 0 once saved, 3 when discarded (1 is an error)
 
 Usage: qsmxt pipelines edit [OPTIONS] --tui <NAME>
 

@@ -135,3 +135,29 @@ fn a_built_in_pipeline_cannot_be_edited() {
     let e = app.start_task(&TaskSpec::EditPipeline { name: "medi-toolbox".into(), bids: None }).unwrap_err();
     assert!(e.contains("pipelines new --tui --from medi-toolbox"), "{e}");
 }
+
+/// Click the first place `text` is drawn (a frame drawn first, recording where things are).
+fn click(app: &mut App, text: &str) {
+    use crossterm::event::{MouseButton, MouseEvent, MouseEventKind};
+    let mut t = ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+    app.prepare_frame();
+    t.draw(|f| crate::ui::draw(f, app)).unwrap();
+    let buf = t.backend().buffer();
+    let screen: Vec<String> = (0..buf.area.height).map(|y| (0..buf.area.width).map(|x| buf[(x, y)].symbol()).collect()).collect();
+    let (y, line) = screen.iter().enumerate().find(|(_, l)| l.contains(text)).unwrap_or_else(|| panic!("{text} is not drawn:\n{}", screen.join("\n")));
+    let x = line[..line.find(text).unwrap()].chars().count() as u16 + 1;
+    app.handle_mouse(MouseEvent { kind: MouseEventKind::Down(MouseButton::Left), column: x, row: y as u16, modifiers: KeyModifiers::NONE });
+}
+
+#[test]
+fn the_finish_box_buttons_do_what_f5_and_q_do() {
+    let lib = tempfile::tempdir().unwrap();
+    let mut app = new_design(lib.path(), None);
+    app.tip_modal = None;
+    click(&mut app, "[ Save and exit ]");
+    assert!(app.choice_modal.as_ref().is_some_and(|m| m.input.is_some()), "Save and exit asks for a name, as F5 does");
+    app.handle_key(key(KeyCode::Esc));
+    click(&mut app, "[ Discard ]");
+    assert!(app.should_quit);
+    assert_eq!(app.design.as_ref().unwrap().done, Some(Done::Discarded));
+}

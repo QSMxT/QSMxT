@@ -1,0 +1,6 @@
+# `std::process::id` compiles for WASI but panics there ("no pids on this platform"), so a call
+# outside a `target_os = "wasi"` guard breaks every run in the browser page while every check
+# passes. Take this process's id or tag from qsmxt-io (`process_tag`), which guards it.
+disallowed-methods = [
+  { path = "std::process::id", reason = "panics on WASI (the browser build); use qsmxt_io::process_tag or add a WASI-guarded helper there" },
+]
