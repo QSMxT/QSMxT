@@ -397,3 +397,81 @@ fn v1_processes_get_the_library_in_the_current_root() {
     *s.roots.write().unwrap() = Roots::new(moved.clone());
     assert_eq!(lib(&env(true)), Some(moved.join(".qsmxt/pipelines")));
 }
+
+/// A root change waits for work (runs, conversions, checks) but not for the page's own TUIs,
+/// task TUIs, Mask preview and shells; the refusal names the work.
+#[test]
+fn a_root_change_waits_for_work_and_names_it() {
+    let s = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    assert_eq!(browse::work(false, &s(&["run", "/r/ds001/", "--do-qsm"])).as_deref(), Some("a QSMxT run on ds001"));
+    assert_eq!(browse::work(false, &s(&["dicom-convert", "/r/dicom", "/r/bids"])).as_deref(), Some("a conversion (qsmxt dicom-convert)"));
+    assert_eq!(browse::work(false, &s(&["validate", "/r/ds"])).as_deref(), Some("a check (qsmxt validate)"));
+    for own in [&["tui"][..], &["tui", "/r/ds"], &["pipelines", "new", "--tui"], &["nifti-convert", "/r/a", "/r/b", "--tui"], &["mask", "preview"], &[]] {
+        assert_eq!(browse::work(false, &s(own)), None, "{own:?}");
+    }
+    assert_eq!(browse::work(true, &s(&["validate"])), None, "a shell or TUI as started");
+    assert_eq!(browse::busy_text(&["a QSMxT run on ds001".into()]), "A QSMxT run on ds001 is going in this folder: wait for it to finish, or stop it first");
+    assert!(browse::busy_text(&["a".into(), "b".into()]).starts_with("A, b are going"));
+}
+
+fn fake_proc(work: Option<&str>) -> Proc {
+    Proc {
+        stdin: None, master: None, kill: None, pid: None, page: None, link: None, tokio_kill: None, interactive: work.is_none(), args: Vec::new(),
+        terminal: work.is_none(), work: work.map(str::to_string),
+    }
+}
+
+/// `root.set` is refused (code `busy`) while a run goes on, the root unchanged; with only the
+/// page's TUI running it moves, and the TUI is gone (the page starts its own in the new root).
+#[test]
+fn set_root_is_refused_during_a_run_and_ends_the_pages_tui() {
+    let f = fixture();
+    let base = f.root.parent().unwrap().to_path_buf();
+    let s = server(&f, |a| a.browse = Some(base.display().to_string()));
+    s.procs.lock().unwrap().insert(1, fake_proc(None));
+    s.procs.lock().unwrap().insert(2, fake_proc(Some("a QSMxT run on ds001")));
+    let refused = browse::set_root(&s, &f.outside.display().to_string()).unwrap_err();
+    assert_eq!(refused.code(), "busy");
+    assert!(refused.message.contains("A QSMxT run on ds001 is going"), "{}", refused.message);
+    assert_eq!(s.roots().root, f.root);
+    assert_eq!(s.procs.lock().unwrap().len(), 2, "nothing stopped");
+    s.procs.lock().unwrap().remove(&2);
+    browse::set_root(&s, &f.outside.display().to_string()).unwrap();
+    assert_eq!(s.roots().root, f.outside);
+    assert!(s.procs.lock().unwrap().is_empty(), "the TUI ended with the change");
+}
+
+/// The picker warns before a root holding the home folder or network drives; FUSE and network
+/// mounts are read from mountinfo (escaped spaces too).
+#[test]
+fn the_picker_warns_before_the_home_folder_and_network_drives() {
+    let info = "36 25 0:32 / /home/a/drive rw - fuse.rclone drive rw\n37 25 8:1 / /home/a/My\\040Disk rw - ext4 /dev/sdb1 rw\n\
+                38 25 0:40 / /mnt/nas rw - nfs4 nas:/x rw\n39 25 0:41 / /sys/fs/fuse/connections rw - fusectl fusectl rw\n";
+    let mounts = browse::parse_mounts(info);
+    assert_eq!(mounts, vec![PathBuf::from("/home/a/drive"), PathBuf::from("/mnt/nas")]);
+    let home = Path::new("/home/a");
+    let w = browse::warning(home, Some(home), &mounts).unwrap();
+    assert!(w.starts_with("This folder includes your whole home folder, including network drives (network drive drive)"), "{w}");
+    assert!(browse::warning(Path::new("/home"), Some(home), &[]).unwrap().contains("whole home folder;"));
+    assert!(browse::warning(Path::new("/mnt"), Some(home), &mounts).unwrap().contains("network drive nas"));
+    assert_eq!(browse::warning(Path::new("/home/a/project"), Some(home), &mounts), None);
+    assert_eq!(browse::parse_mounts("40 25 0:5 / /m/a\\040b rw - sshfs x rw\n"), vec![PathBuf::from("/m/a b")]);
+}
+
+/// The watcher and deep listings go into the root's folders but not hidden ones (the root's
+/// `.qsmxt` excepted).
+#[tokio::test]
+async fn the_watch_and_listing_skip_hidden_folders() {
+    let f = fixture();
+    for d in [".git/objects", ".qsmxt/pipelines", "sub/.cache"] {
+        std::fs::create_dir_all(f.root.join(d)).unwrap();
+    }
+    std::fs::write(f.root.join(".git/objects/o.json"), "{}").unwrap();
+    std::fs::write(f.root.join(".qsmxt/pipelines/p.toml"), "").unwrap();
+    let dirs = watch::folders(&f.root, &f.root);
+    assert!(dirs.contains(&f.root.join(".qsmxt/pipelines")) && dirs.contains(&f.root.join("sub")), "{dirs:?}");
+    assert!(!dirs.iter().any(|d| d.ends_with(".git") || d.ends_with(".cache") || d.ends_with("ln")), "{dirs:?}");
+    let s = server(&f, |_| {});
+    let listed = Value::Array(ws::list_entries(&s, "/data", true).await.unwrap()).to_string();
+    assert!(listed.contains("/data/.qsmxt/pipelines/p.toml") && listed.contains("/data/.git\"") && !listed.contains("o.json"), "{listed}");
+}

@@ -146,7 +146,7 @@ async fn dispatch(s: &Shared, outbox: &Outbox, request: Request) -> Result<Reply
             s.policy.record("page", "list folders", &path, "");
             Reply::RootListDirs(browse::list_dirs(s, &path).map_err(failed(None))?)
         }
-        R::RootSet { path } => Reply::RootSet(browse::set_root(s, &path).map_err(failed(None))?),
+        R::RootSet { path } => Reply::RootSet(browse::set_root(s, &path)?),
         R::RootGet => Reply::RootGet(json!({ "root_label": s.roots().root_text, "browse": s.browse.as_ref().map(|b| b.display().to_string()) })),
         other => return Err(ApiError::new(ErrorKind::Unsupported { method: other.method() }, format!("{} is not answered here", other.method()))),
     })

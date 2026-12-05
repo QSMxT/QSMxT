@@ -78,6 +78,9 @@ struct Proc {
     /// shell), and whether in a terminal: `process.list` says so, for a page finding it again.
     args: Vec<String>,
     terminal: bool,
+    /// The work it does, named ([`browse::work`]): a root change waits for it. `None` for the
+    /// page's own TUIs, shells and Mask preview, which end with a root change.
+    work: Option<String>,
 }
 
 /// The folder the page works in (its /data), switchable from the page (`--browse`).
@@ -108,8 +111,8 @@ struct Server {
     roots: std::sync::RwLock<Roots>,
     /// Where the page may move its root (`--browse`), if anywhere.
     browse: Option<PathBuf>,
-    /// The file watcher (moved with the root).
-    watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    /// The file watcher and the folders it watches (moved with the root).
+    watcher: Mutex<Option<watch::Watching>>,
     token: String,
     /// The token's cookie: named for this server (its port and token), so servers on one host
     /// (cookies ignore ports) or behind one proxy each keep their own.

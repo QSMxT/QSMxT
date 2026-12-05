@@ -153,9 +153,10 @@ fn spawn_pty(s: &Shared, shell: bool, size: portable_pty::PtySize, id: u64, args
     let pid = child.process_id();
     let killer = child.clone_killer();
     let (page, link) = link.unzip();
+    let interactive = shell || args.first().is_some_and(|a| a == "tui");
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
         stdin: Some(Box::new(ChannelWriter(move |d| in_tx.send(d).is_ok()))), master: Some(pair.master), kill: Some(killer), pid, page, link,
-        tokio_kill: None, interactive: shell || args.first().is_some_and(|a| a == "tui"), args: Vec::new(), terminal: true,
+        tokio_kill: None, interactive, args: Vec::new(), terminal: true, work: browse::work(interactive, args),
     });
     let s2 = s.clone();
     std::thread::spawn(move || {
@@ -205,7 +206,7 @@ fn spawn_pipes(s: &Shared, id: u64, args: &[String], cwd: &Path, env: &[(String,
     let (page, link) = link.unzip();
     s.procs.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Proc {
         stdin: Some(Box::new(ChannelWriter(move |d| in_tx.send(d).is_ok()))), master: None, kill: None, pid, page, link, tokio_kill: Some(kill_tx),
-        interactive: false, args: Vec::new(), terminal: false,
+        interactive: false, args: Vec::new(), terminal: false, work: browse::work(false, args),
     });
     for (fd, pipe) in [(1, stdout.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>)), (2, stderr.map(|p| Box::new(p) as Box<dyn tokio::io::AsyncRead + Unpin + Send>))] {
         let Some(pipe) = pipe else { continue };

@@ -186,8 +186,12 @@ pub(super) fn nifti_head(path: &Path) -> Option<String> {
 }
 
 /// The entries under `path` (all of them with `deep`), as the page's paths.
+/// A deep listing goes only into the folders the watcher watches ([`watch::descends`]: not other
+/// filesystems mounted under the root, nor hidden folders but the root's `.qsmxt`).
 pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, String> {
+    use std::os::unix::fs::MetadataExt;
     let root = s.roots().root;
+    let dev = std::fs::metadata(&root).map(|m| m.dev()).unwrap_or(0);
     let mut out = Vec::new();
     let mut stack = vec![path.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -205,7 +209,7 @@ pub(super) fn list(s: &Server, path: &Path, deep: bool) -> Result<Vec<Value>, St
                 continue;
             }
             out.push(entry(s, &p, &m));
-            if deep && m.is_dir() && !link {
+            if deep && !link && watch::descends(&root, dev, &p, &m) {
                 stack.push(p);
             }
             if out.len() > 500_000 {

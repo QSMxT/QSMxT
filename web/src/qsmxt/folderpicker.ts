@@ -1,7 +1,8 @@
 /**
  * qsmxt web's folder picker: moving the page's root to another folder on the server (under its
  * `--browse` base). A breadcrumb, the folders here (datasets marked), recent folders, and Open
- * this folder. An in-page dialog, as the page's other questions.
+ * this folder. An in-page dialog, as the page's other questions. A folder the server warns about
+ * (the home folder, network drives: everything under it is watched and scanned) asks first.
  */
 import { ApiFailure } from "../backend/api.ts";
 import type { NativeLink } from "./native.ts";
@@ -29,6 +30,8 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
   dialog.append(el("strong", "", `A folder on ${hello.host}`), crumbs, list, recent, status, buttons);
   document.body.append(dialog);
   let here = hello.root.startsWith(base) ? hello.root : base;
+  /** The server's warning about `here`, if any. */
+  let warn = "";
   const close = () => {
     dialog.close();
     dialog.remove();
@@ -38,10 +41,12 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
 
   const show = async (path: string) => {
     status.textContent = "";
+    warn = "";
     list.replaceChildren(el("p", "muted", "Reading…"));
     try {
       const r = await link.call("root.list_dirs", { path }) as Record<string, unknown>;
       here = String(r.path);
+      warn = typeof r.warn === "string" ? r.warn : "";
       // The breadcrumb, from the base.
       crumbs.replaceChildren();
       const rel = here.slice(base.length).split("/").filter(Boolean);
@@ -89,7 +94,7 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
         // The server tells every page; this one reloads on it (native.ts onRoot).
       } catch (error) {
         const message = (error as Error).message;
-        // Runs go in the root: the server says so by its code.
+        // Work goes on in the root (it says what): the server says so by its code.
         if (!(error instanceof ApiFailure && error.code === "busy")) return void (status.textContent = message);
         status.replaceChildren(el("span", "", `${message.replace(/^busy: /, "")}. `));
         const stop = el("button", "danger", "Stop and switch");
@@ -102,7 +107,19 @@ export function pickFolder(link: NativeLink, stopAll: () => Promise<void>, note:
         status.append(stop);
       }
     };
-    await go();
+    if (!warn) return void (await go());
+    // Asked in the dialog: Open anyway, or stay to choose another folder.
+    status.replaceChildren(el("span", "", `${warn} `));
+    const other = el("button", "", "Choose another");
+    other.type = "button";
+    other.addEventListener("click", () => void (status.textContent = ""));
+    const anyway = el("button", "danger", "Open anyway");
+    anyway.type = "button";
+    anyway.addEventListener("click", () => {
+      status.textContent = "";
+      void go();
+    });
+    status.append(other, " ", anyway);
   });
   dialog.showModal();
   void show(here);
