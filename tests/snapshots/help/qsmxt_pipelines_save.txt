@@ -19,6 +19,9 @@ Options:
       --pipeline <PIPELINE>
           Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting
 
+      --from <NEED=SET>
+          Take what this pipeline needs from another results set of the dataset instead of computing it: chi (with its mask and fields), segmentation, mask or r2star, then the set by name or slug, e.g. --from chi=medi-toolbox --from segmentation=seg. chi takes several sets, comma-separated, for an analysis over each. Repeatable; needs --variant (if omitted: a building-block pipeline takes the one set that has what it needs, and a pipeline that makes everything needs none)
+
       --orientation-group <PATTERN>
           Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own)
 
