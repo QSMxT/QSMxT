@@ -16,3 +16,13 @@
 .dataset-tui-screen[data-cursor="pointer"] .xterm-screen { cursor: pointer; }
 .dataset-tui-side { min-height: 0; min-width: 0; overflow: hidden; border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .dataset-tui-side > * { flex: 1 1 auto; min-height: 0; }
+
+/* The Pipeline view's Showing picker (views/dataset/showing.ts pipelinePicker): the Data view's Showing list, as a segmented control. */
+.pipeline-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 10px; max-height: 96px; overflow-y: auto; }
+.pipeline-picker-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; margin-right: 4px; }
+.pipeline-picker-item { display: inline-flex; align-items: center; gap: 2px; max-width: 280px; border: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 12.5px; padding: 3px 8px; border-radius: 6px; cursor: pointer; }
+.pipeline-picker-item:hover { background: var(--raised); }
+.pipeline-picker-item.on { background: var(--raised); border-color: var(--brand-strong); }
+.pipeline-picker-item.on .pipeline-picker-name { font-weight: 600; }
+.pipeline-picker-item.saved { cursor: default; }
+.pipeline-picker-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 6px; }

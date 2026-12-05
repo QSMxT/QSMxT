@@ -40,11 +40,71 @@ export function renderShowing(v: RunView): void {
     return li;
   };
   list.append(row("", "Inputs", "#6b7385", `${s.runs.length}`));
-  for (const r of v.recons()) list.append(row(r.deriv, r.name, r.colour, `${r.ok}/${r.total}${r.running ? " · running" : r.failed ? ` · ${r.failed} ✗` : ""}${groupsNote(r)}`, r));
+  for (const r of v.recons()) list.append(row(r.deriv, r.name, r.colour, reconCount(r), r));
   v.renderViewSwitch();
   const parts: HTMLElement[] = [el("h3", "", "Showing"), list];
   if (v.comparing.length >= 2) parts.push(v.differPanel());
   v.showingBox.replaceChildren(...parts);
+}
+
+/** A reconstruction's count in the Showing lists (Data's and Pipeline's): "3/4 · running · 1 group". */
+export function reconCount(r: Recon): string {
+  return `${r.ok}/${r.total}${r.running ? " · running" : r.failed ? ` · ${r.failed} ✗` : ""}${groupsNote(r)}`;
+}
+
+/**
+ * The Pipeline tab's Showing picker: the dataset's reconstructions (not the inputs) as a segmented
+ * control, with the Data tab's names, colours and counts. It sets the same active source as the Data
+ * tab's Showing list (one selection: either view shows the other's choice). A reconstruction being
+ * written that is not on disk yet is listed too; a saved pipeline shown is the picker's current item.
+ */
+export function pipelinePicker(v: RunView): HTMLElement | undefined {
+  const recons = v.recons();
+  const active = v.activeSource;
+  const saved = v.ui.savedPipeline;
+  const box = el("div", "pipeline-picker");
+  box.setAttribute("role", "radiogroup");
+  box.setAttribute("aria-label", "Reconstruction shown");
+  const chip = (deriv: string, name: string, colour: string, count: string, on: boolean, title: string): HTMLButtonElement => {
+    const b = el("button", `pipeline-picker-item${on ? " on" : ""}`);
+    b.type = "button";
+    b.setAttribute("role", "radio");
+    b.setAttribute("aria-checked", String(on));
+    b.title = title;
+    const dot = el("span", "recon-dot");
+    dot.style.background = colour;
+    b.append(dot, el("span", "pipeline-picker-name", name), el("span", "showing-count", count));
+    b.addEventListener("click", () => {
+      // The one shown already, under a saved pipeline: back to it (the saved pipeline closes).
+      if (deriv === v.activeSource) {
+        if (v.ui.savedPipeline) {
+          v.ui.savedPipeline = undefined;
+          v.renderPipeline();
+        }
+        return;
+      }
+      // As the Data tab's Showing list does (the grid and the list follow), staying on Pipeline.
+      v.viewSource(deriv, false);
+    });
+    return b;
+  };
+  const items: HTMLElement[] = recons.map((r) => chip(r.deriv, r.name, r.colour, reconCount(r), !saved && r.deriv === active, `${r.name} · ${r.kind}${r.running ? " · running now" : ""}`));
+  // A reconstruction a run is writing that is not among the folders yet (a new variant).
+  if (active && !recons.some((r) => r.deriv === active)) {
+    const name = v.state.sources?.find((x) => x.deriv === active)?.name ?? active.split("/").pop() ?? active;
+    items.push(chip(active, name, "#888", v.liveParts.has(active) ? "running" : "", !saved, `${name}${v.liveParts.has(active) ? " · running now" : ""}`));
+  }
+  if (!items.length && !saved) return undefined;
+  if (saved) {
+    const s = el("span", "pipeline-picker-item on saved");
+    s.setAttribute("role", "radio");
+    s.setAttribute("aria-checked", "true");
+    s.title = "This dataset's saved pipeline (Close below goes back to the reconstruction's)";
+    s.append(el("span", "pipeline-picker-name", `Saved pipeline: ${saved.name}`));
+    items.push(s);
+  }
+  box.append(el("span", "pipeline-picker-label", "Showing"), ...items);
+  return box;
 }
 
 /** Comparing: the settings the compared reconstructions set differently, and the report. */

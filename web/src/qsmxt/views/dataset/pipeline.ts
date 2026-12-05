@@ -6,6 +6,7 @@ import { graphBox, methodsPanel, pipelinePanel, seconds, stepsSide } from "../..
 import { type PipelineRef } from "../../../protocol/index.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
+import { pipelinePicker } from "./showing.ts";
 
 /**
  * The Pipeline tab, for the active reconstruction: its header (name, kind, when, how long, QSMxT's
@@ -22,13 +23,16 @@ export function renderPipeline(v: RunView): void {
   const run = v.pipelineRun ?? (v.tableChosen.length === 1 ? v.tableChosen[0] : undefined) ?? selected ?? s.runs[0];
   const note = (t: string) => v.host.note?.(t);
   const show = v.host.show;
+  // The Showing picker on top (the Data tab's selection, shared), then what is shown.
+  const picker = pipelinePicker(v);
+  const fill = (...nodes: Node[]) => v.panels.pipeline.replaceChildren(...(picker ? [picker] : []), ...nodes);
   const going = !st.saved && !st.finished;
   const config = `${st.outputDir}/pipeline_config.toml`;
   // Without `qsmxt pipelines show` (or a recorded configuration): the run's own files alone.
   if (!show || (v.activeSource !== "" && !v.host.vfs.exists(config))) {
     const box = el("div", "run-pipeline-tab");
     box.append(pipelinePanel(v.host.vfs, st, s.runs.length > 1 ? run : undefined), methodsPanel(v.host.vfs, st, note));
-    v.panels.pipeline.replaceChildren(box);
+    fill(box);
     return;
   }
   // One of the dataset's saved pipelines (from the Pipelines sidebar): it, until closed.
@@ -44,14 +48,14 @@ export function renderPipeline(v: RunView): void {
       v.renderPipeline();
     });
     bar.append(el("span", "muted", `This dataset's saved pipeline: ${saved.name}`), back);
-    v.panels.pipeline.replaceChildren(bar, view.element);
+    fill(bar, view.element);
     return;
   }
   // The tab in front: its answer ahead of the Overview's background ones.
   const host = { show: (p: PipelineRef, ds: string | undefined, r: string | undefined) => show(p, ds, r, true), note: (t: string) => note(t), actions: () => [] as MenuEntry[] };
   if (v.activeSource === "") {
-    const view = new PipelineView(host, "qsmxt-defaults", s.bidsDir, undefined, { run, note: `No reconstruction chosen (Inputs): QSMxT defaults' pipeline, planned on ${runLabel(run ?? "")}. Choose a reconstruction in the Data tab's Showing list to see its own.` });
-    v.panels.pipeline.replaceChildren(view.element);
+    const view = new PipelineView(host, "qsmxt-defaults", s.bidsDir, undefined, { run, note: `No reconstruction chosen (Inputs): QSMxT defaults' pipeline, planned on ${runLabel(run ?? "")}. Choose a reconstruction to see its own.` });
+    fill(view.element);
     return;
   }
   const recon = v.recons().find((r) => r.deriv === st.outputDir);
@@ -76,6 +80,6 @@ export function renderPipeline(v: RunView): void {
       methods: methodsPanel(v.host.vfs, st, note), extra,
       settings: recon ? v.settingsOf(recon) : Promise.resolve(undefined),
     });
-    v.panels.pipeline.replaceChildren(view.element);
+    fill(view.element);
   });
 }
