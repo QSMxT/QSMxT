@@ -95,6 +95,6 @@
 │                                       │                                                                              │
 ╰───────────────────────────────────────┴──────────────────────────────────────────────────────────────────────────────╯
 ┌ Saving ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│F5 names the new pipeline, saves it to /library and exits; q discards it                                              │
+│[ Save and exit ]  [ Discard ]  F5 names the new pipeline, saves it to /library and exits; q discards it              │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  1-3:Tabs  ↑↓:Choose a pipeline  Enter:Preview and apply  F5:Save and exit  ?:Tip  q:Discard

@@ -95,6 +95,6 @@
 │  --dry-run --json classifies it                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ┌ Converting ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│F5 converts to /tmp/bids_output and exits; q quits without converting                                                 │
+│[ Convert and exit ]  [ Quit ]  F5 converts to /tmp/bids_output and exits; q quits without converting                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  1-3:Tabs  ↑↓:Navigate  Enter:Choose role  d:Leave out / back  F5:Convert and exit  q:Quit
