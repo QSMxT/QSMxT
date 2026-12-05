@@ -784,7 +784,8 @@ button.run-head-name:hover { background: var(--raised); }
 .run-data-grid > .qc-grid { flex: 1; min-height: 0; }
 .run-data-table { flex: 0 0 auto; max-height: 40%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .run-data-table > .dataset-table-box { flex: 1 1 auto; min-height: 0; }
-.run-data-table .dataset-table-wrap { flex: 0 1 auto; }
+/* The table fills its pane (a dragged pane is taller than its rows), so the sideways scroll bar sits at the pane's foot. */
+.run-data-table .dataset-table-wrap { flex: 1 1 auto; }
 .run-data.no-table .run-data-split, .run-data.no-table .run-data-table { display: none; }
 .run-data.grid-closed .run-data-grid { flex: 0 0 0; }
 .run-data.grid-closed .run-data-table { flex: 1 1 auto; max-height: none; }
