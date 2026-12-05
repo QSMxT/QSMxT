@@ -19,15 +19,25 @@ One command installs `qsmxt` and the `dcm2niix` it uses for DICOM conversion.
     ```
   </TabItem>
   <TabItem label="Windows">
-    In PowerShell:
+    With [winget](https://learn.microsoft.com/windows/package-manager/winget/):
+
+    ```powershell
+    winget install QSMxT
+    ```
+
+    Update it with `winget upgrade QSMxT`.
+
+    Or with PowerShell:
 
     ```powershell
     irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.ps1 | iex
     ```
+
+    Some browser extensions and antivirus tools warn about this pattern, because scams use it too; the script is QSMxT's own [installer](https://github.com/QSMxT/QSMxT/blob/main/install.ps1).
   </TabItem>
 </Tabs>
 
-The installer needs no administrator rights. It installs `qsmxt` to
+None of these needs administrator rights. The macOS / Linux script installs `qsmxt` to
 `~/.local/bin` (or `/usr/local/bin` when run as root), adds that directory to your
 `PATH` in your shell's startup file if it isn't already there, and installs a pinned copy
 of [`dcm2niix`](https://github.com/rordenlab/dcm2niix) (used for DICOM → BIDS
@@ -117,11 +127,19 @@ cargo build --release
     ```
   </TabItem>
   <TabItem label="Windows">
-    In PowerShell:
+    If you installed with winget:
+
+    ```powershell
+    winget uninstall QSMxT
+    ```
+
+    If you installed with the PowerShell script:
 
     ```powershell
     irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/uninstall.ps1 | iex
     ```
+
+    Some browser extensions and antivirus tools warn about this pattern, because scams use it too; the script is QSMxT's own [uninstaller](https://github.com/QSMxT/QSMxT/blob/main/uninstall.ps1).
   </TabItem>
 </Tabs>
 
