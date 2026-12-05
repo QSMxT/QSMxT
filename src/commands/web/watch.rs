@@ -102,11 +102,10 @@ fn added(s: &Server, root: &Path, paths: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for p in paths {
         let Some(parent) = p.parent() else { continue };
-        // A folder gone is no longer watched (one made again there is watched afresh).
+        // A folder gone is no longer watched (the system dropped its watch; one made again there
+        // is watched afresh).
         if std::fs::symlink_metadata(p).is_err() {
-            if w.dirs.remove(p) {
-                let _ = w.watcher.unwatch(p);
-            }
+            w.dirs.remove(p);
             continue;
         }
         if w.dirs.contains(p) || !w.dirs.contains(parent) {
