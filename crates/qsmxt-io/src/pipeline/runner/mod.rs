@@ -30,6 +30,8 @@ pub(crate) mod step_store;
 #[cfg(test)]
 use store::copy_nifti;
 use store::FileStore;
+#[cfg(test)]
+use store::{read_json_object, robust_fit_report_path};
 
 /// Provenance record written to each workflow step directory.
 #[derive(Serialize)]
@@ -346,23 +348,9 @@ pub fn run_pipeline_until(
     for (pass, slug) in passes.iter().zip(&chis) {
         log::info!("{}: statistics of results set '{slug}'", qsm_run.key);
         run_one_pass(qsm_run, pass, output, force, applied, progress, None)?;
-        let state = crate::sources::state_of(&output.output_dir, &qsm_run.key).unwrap_or_else(|| PipelineState::new(pass, &qsm_run.key));
-        let table = state.completed_steps.get("analysis").and_then(|r| r.outputs.first())
-            .and_then(|p| fs_err::read_to_string(p).ok());
-        if let Some(t) = table {
-            tables.push((slug.clone(), t));
-        }
+        tables.extend(crate::sources::pass_table(output, &qsm_run.key).map(|t| (slug.clone(), t)));
     }
-    let space = crate::sources::state_of(&output.output_dir, &qsm_run.key).and_then(|s| s.space);
-    let published = output.in_space(space.as_deref()).segmentation_stats_path(&qsm_run.key);
-    if let Some(stacked) = crate::sources::stack_tables(&tables) {
-        // The published table is a link into the step store: replaced, never written through.
-        if published.exists() {
-            fs_err::remove_file(&published)?;
-        }
-        fs_err::write(&published, stacked)?;
-    }
-    Ok(())
+    crate::sources::publish_stacked(output, &qsm_run.key, &tables)
 }
 
 /// [`run_pipeline_until`] for a configuration that takes at most one χ set.
@@ -731,14 +719,7 @@ const OWN_DERIVATIVES: [&str; 2] = ["qsmxt", "qsmxt-variants"];
 pub(crate) fn find_custom_derivative(
     run: &QsmRun, tool: &str, suffix_glob: &str, exclude: &[&str],
 ) -> Option<PathBuf> {
-    // BIDS root = strip <sub-X>[/ses-Y]/anat/<file> off the first echo's phase path.
-    let anat = run.echoes.first()?.phase_nifti.parent()?;   // .../sub-X[/ses-Y]/anat
-    let sub_or_ses = anat.parent()?;
-    let bids_root = if run.key.session.is_some() {
-        sub_or_ses.parent()?.parent()?
-    } else {
-        sub_or_ses.parent()?
-    };
+    let bids_root = crate::sources::bids_root(run)?;
     let deriv = bids_root.join("derivatives");
     if !deriv.is_dir() {
         return None;
@@ -802,21 +783,6 @@ pub(crate) fn find_custom_derivative(
 /// coverage (`_desc-r2prime_mask.nii`), which is the brain mask cut to the MESE's field of view.
 pub(crate) fn find_custom_mask(run: &QsmRun, tool: &str) -> Option<PathBuf> {
     find_custom_derivative(run, tool, "*_mask.nii*", &["_desc-reliable_", "_desc-qsm_", "_desc-r2prime_"])
-}
-
-/// The robust echo fit's per-echo report, next to the field map: `<field map>_robustfit.json`.
-fn robust_fit_report_path(field_path: &Path) -> PathBuf {
-    let name = field_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let stem = name.strip_suffix(".nii.gz").or_else(|| name.strip_suffix(".nii")).unwrap_or(&name);
-    field_path.with_file_name(format!("{stem}_robustfit.json"))
-}
-
-/// A JSON file's top-level object, or an empty one if it is absent or unreadable.
-fn read_json_object(path: &Path) -> serde_json::Map<String, serde_json::Value> {
-    fs_err::read_to_string(path).ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
 }
 
 /// Run one of the engine's steps on a run's files, as [`run_pipeline_cached`] does once the run's

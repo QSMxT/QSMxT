@@ -286,6 +286,28 @@ pub fn dependents(base: &Path, slug: &str) -> Vec<crate::variants::Record> {
     crate::variants::list(base).into_iter().filter(|r| r.sources.iter().any(|s| s.set == slug)).collect()
 }
 
+/// The statistics table the last pass of an analysis wrote for run `key` (in the step store).
+pub fn pass_table(output: &crate::bids::derivatives::DerivativeOutputs, key: &qsmxt_engine::bids::entities::AcquisitionKey) -> Option<String> {
+    let state = state_of(&output.output_dir, key)?;
+    fs_err::read_to_string(state.completed_steps.get("analysis")?.outputs.first()?).ok()
+}
+
+/// Several χ sets' tables for run `key`, stacked ([`stack_tables`]) as its published table.
+pub fn publish_stacked(
+    output: &crate::bids::derivatives::DerivativeOutputs, key: &qsmxt_engine::bids::entities::AcquisitionKey, tables: &[(String, String)],
+) -> crate::Result<()> {
+    let space = state_of(&output.output_dir, key).and_then(|s| s.space);
+    let published = output.in_space(space.as_deref()).segmentation_stats_path(key);
+    if let Some(stacked) = stack_tables(tables) {
+        // The published table is a link into the step store: replaced, never written through.
+        if published.exists() {
+            fs_err::remove_file(&published)?;
+        }
+        fs_err::write(&published, stacked)?;
+    }
+    Ok(())
+}
+
 /// Several χ sets' per-run statistics tables stacked under one header, with a leading `source`
 /// column (as `qsmxt compare` stacks variants' tables).
 pub fn stack_tables(tables: &[(String, String)]) -> Option<String> {

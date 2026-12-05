@@ -7,7 +7,7 @@ use qsm_core::io;
 
 use super::{
     find_custom_derivative, find_custom_mask, input_identity, load_mask, load_volume, prefetch_weights,
-    published_space, read_json_object, restore_working_grid, robust_fit_report_path, save_mask,
+    published_space, restore_working_grid, save_mask,
     validate_run_dims, write_step_provenance,
 };
 use crate::bids::derivatives::DerivativeOutputs;
@@ -288,6 +288,21 @@ impl FileStore<'_> {
     pub(super) fn meta(&self) -> &RunMetadata {
         self.meta.as_ref().expect("the run's grid is known before any output is written")
     }
+}
+
+/// The robust echo fit's per-echo report, next to the field map: `<field map>_robustfit.json`.
+pub(super) fn robust_fit_report_path(field_path: &Path) -> PathBuf {
+    let name = field_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = name.strip_suffix(".nii.gz").or_else(|| name.strip_suffix(".nii")).unwrap_or(&name);
+    field_path.with_file_name(format!("{stem}_robustfit.json"))
+}
+
+/// A JSON file's top-level object, or an empty one if it is absent or unreadable.
+pub(super) fn read_json_object(path: &Path) -> serde_json::Map<String, serde_json::Value> {
+    fs_err::read_to_string(path).ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
 }
 
 /// Copy a NIfTI file to `dest`, compressed as `dest`'s name says: a `.nii.gz` source copied to a
