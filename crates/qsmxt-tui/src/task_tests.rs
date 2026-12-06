@@ -161,3 +161,16 @@ fn the_finish_box_buttons_do_what_f5_and_q_do() {
     assert!(app.should_quit);
     assert_eq!(app.design.as_ref().unwrap().done, Some(Done::Discarded));
 }
+
+#[test]
+fn the_command_previews_run_button_does_what_f5_does() {
+    let mut app = App::new_for_trial();
+    app.tip_modal = None;
+    click(&mut app, "▶ Run");
+    assert!(!app.should_run);
+    assert_eq!(app.error_message.as_deref(), Some("BIDS directory is required"), "refused as F5 is");
+    app.error_message = None;
+    app.form.bids_dir = "/data/x".into();
+    click(&mut app, "▶ Run");
+    assert!(app.should_run, "{:?}", app.error_message);
+}
