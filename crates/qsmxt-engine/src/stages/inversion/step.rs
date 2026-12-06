@@ -100,7 +100,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             }
             return self.complete(Done {
                 stage, algorithm: Some(&algorithm), params: &params, outcome: None, key: &key, outputs: &outputs,
-            }, &format!("Dipole inversion ({algorithm}), each echo"));
+            });
         }
         let (field_item, mask_item) = if skip_bgremove {
             (Item::FieldPpm, self.pass_mask(pass))
@@ -121,7 +121,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage, algorithm: Some(&algorithm), params: &params, outcome: None, key: &key,
             outputs: &[Item::RawChi(pass)],
-        }, &format!("Dipole inversion ({algorithm}){label}"))
+        })
     }
 
     /// iQSM / iQSM+: the raw map straight from every echo's wrapped phase.
@@ -140,11 +140,10 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.store.models(&step.models)?;
         let chi = stages::inversion::iqsm(&phase_refs, &mag_refs, &mask, &self.meta, self.config)?;
         self.put(Item::RawChi(pass), Data::Real(&chi))?;
-        let net = if algorithm == "iqsm-plus" { "iQSM+" } else { "iQSM" };
         self.complete(Done {
             stage, algorithm: Some(algorithm), params: &params, outcome: None, key: &key,
             outputs: &[Item::RawChi(pass)],
-        }, &format!("{net}{label}"))
+        })
     }
 
     /// TGV-QSM, from the total field (several echoes) or echo 1's wrapped phase (one).
@@ -166,7 +165,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage, algorithm: Some("tgv"), params: &params, outcome: None, key: &key,
             outputs: &[Item::RawChi(pass)],
-        }, &format!("TGV-QSM{label}"))
+        })
     }
 
     /// The two passes' raw maps combined into one ([`stages::inversion::combine_two_pass`]), and
@@ -212,7 +211,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage: Stage::TwoPassCombination, algorithm: heidi.is_some().then_some("heidi"), params: &params, outcome: None, key: &key,
             outputs: &[Item::CombinedRawChi],
-        }, if heidi.is_some() { "Two-pass combination and HEIDI" } else { "Two-pass combination" })
+        })
     }
 
     /// Reference a raw map over the voxels it is defined on ([`crate::referencing`]): the final
@@ -266,7 +265,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.store.annotate(&out, crate::referencing::sidecar_fields(self.config, offset.as_ref()))?;
         self.complete(Done {
             stage, algorithm: Some(&method), params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, "QSM referencing")
+        })
     }
 
     /// A per-echo QSM's referencing: each echo's map over the voxels it is defined on (published
@@ -316,6 +315,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         outputs.extend([Item::Chi, Item::ChiSupport]);
         self.complete(Done {
             stage, algorithm: Some(method), params, outcome: None, key, outputs: &outputs,
-        }, "QSM referencing")
+        })
     }
 }

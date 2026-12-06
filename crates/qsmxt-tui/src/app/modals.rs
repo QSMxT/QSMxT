@@ -98,6 +98,8 @@ pub enum Choice {
     SaveDesign,
     /// A Design task's Discard, when anything changed.
     DiscardDesign,
+    /// A Convert task's dataset is written: open it in the QSMxT TUI, or quit.
+    AfterConvert,
 }
 
 /// The values of a setting to sweep (`v` on a Reconstruction row, or an axis of the Variants
@@ -327,6 +329,7 @@ impl App {
                 Choice::NamedVariant => self.answer_named_variant(i),
                 Choice::SaveDesign => self.answer_save(i, m.input.unwrap_or_default()),
                 Choice::DiscardDesign => self.answer_discard(i),
+                Choice::AfterConvert => self.answer_after_convert(i),
             }
         }
     }

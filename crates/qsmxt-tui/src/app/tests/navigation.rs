@@ -288,7 +288,7 @@ fn a_dicom_series_type_is_chosen_from_a_list() {
     app.active_field = App::INPUT_IO_FIELDS;
     let series = DicomSeries { series_uid: "1".into(), description: "gre".into(), series_number: 1,
         series_type: SeriesType::Magnitude, auto_type: SeriesType::Magnitude, ..Default::default() };
-    app.dicom_state.session = Some(DicomSession { subjects: vec![DicomSubject { patient_id: "p".into(), studies: vec![DicomStudy {
+    app.dicom_state.session = Some(DicomSession { subjects: vec![DicomSubject { patient_id: "p".into(), label: None, studies: vec![DicomStudy {
         study_date: "20240101".into(), acquisitions: vec![DicomAcquisition { name: "gre".into(), run_number: 1, series: vec![series] }] }] }],
         ..Default::default() });
     app.dicom_state.focus = DicomFocus::Series(0);
@@ -578,7 +578,7 @@ fn arrows_walk_the_main_tabs_from_the_tab_bar() {
     for _ in 0..TAB_EXECUTION + 1 {
         app.handle_key(key(KeyCode::Left));
     }
-    assert_eq!(app.active_tab, TAB_NAMES.len() - 1, "← from the first tab wraps to the last");
+    assert_eq!(app.active_tab, crate::task::Task::RUN.tabs.len() - 1, "← from the first tab wraps to the last");
     // Digits still work and keep the bar focused.
     app.handle_key(key(KeyCode::Char('3')));
     assert_eq!(app.active_tab, TAB_RECONSTRUCTION);

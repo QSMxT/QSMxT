@@ -5,6 +5,7 @@ use super::*;
 mod dicom_to_bids;
 mod example;
 mod filter;
+mod nifti_keys;
 mod nifti_to_bids;
 
 pub use dicom_to_bids::*;

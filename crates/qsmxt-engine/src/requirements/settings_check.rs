@@ -18,6 +18,32 @@ pub(super) fn config_problems_into(config: &PipelineConfig, out: &mut Check) {
     reference_region_problem(config, out);
     inversion_input_problem(config, out);
     multi_orientation_problem(config, out);
+    own_results_supplied_problem(config, out);
+}
+
+/// QSMxT's own results are not "another tool's": a supplied map named from `qsmxt-variants/`
+/// (or `qsmxt`) is refused, pointing to `--from`, which takes a results set's items through the
+/// step store (decided 5 Dec 2026, QSMxT#697 D11).
+fn own_results_supplied_problem(config: &PipelineConfig, out: &mut Check) {
+    let words = Words::labels();
+    for (path, flag, need, tool) in [
+        ("masking.custom_mask_tool", "--use-custom-masks", "mask", &config.masking.custom_mask_tool),
+        ("segmentation.custom_dseg_tool", "--use-custom-dseg", "segmentation", &config.segmentation.custom_dseg_tool),
+        ("separation.custom_qsm_tool", "--use-custom-qsm", "chi", &config.separation.custom_qsm_tool),
+        ("separation.custom_r2_tool", "--use-custom-r2", "", &config.separation.custom_r2_tool),
+        ("separation.custom_r2prime_tool", "--use-custom-r2prime", "", &config.separation.custom_r2prime_tool),
+    ] {
+        let Some(t) = tool.as_deref().map(|t| t.trim().trim_end_matches('/')) else { continue };
+        let own = t == "qsmxt" || t == "qsmxt-variants" || t.starts_with("qsmxt-variants/");
+        if !own {
+            continue;
+        }
+        let set = t.strip_prefix("qsmxt-variants/").unwrap_or("<set>");
+        let instead = if need.is_empty() { "run that output in this pipeline instead".to_string() }
+            else { format!("take it from the results set with --from {need}={set} instead") };
+        push(out, Severity::Error, path, &words, format!(
+            "{flag} {t} names QSMxT's own results; {flag} is for other tools' files: {instead}"));
+    }
 }
 
 /// One problem, the same words for the command line and for a front end.

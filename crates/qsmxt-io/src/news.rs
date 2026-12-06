@@ -20,7 +20,9 @@ use std::sync::mpsc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::release::{check, compare_versions, quick_agent};
+#[cfg(not(target_os = "wasi"))]
+use crate::release::quick_agent;
+use crate::release::{check, compare_versions};
 
 /// The log target these messages have always had (they were the binary's `commands::news`).
 const LOG_TARGET: &str = "qsmxt::commands::news";
@@ -205,8 +207,10 @@ pub fn fetch(url: &str) -> Result<String, String> {
             .map_err(|e| format!("{path}: {e}"))?;
         return Ok(text);
     }
-    let response = quick_agent().get(url).call().map_err(|e| e.to_string())?;
-    response
+    #[cfg(target_os = "wasi")]
+    crate::browser::get(url)?.as_slice().take(MAX_BYTES).read_to_string(&mut text).map_err(|e| e.to_string())?;
+    #[cfg(not(target_os = "wasi"))]
+    quick_agent().get(url).call().map_err(|e| e.to_string())?
         .into_reader()
         .take(MAX_BYTES)
         .read_to_string(&mut text)

@@ -330,7 +330,8 @@ pub mod check {
     /// check failed with nothing cached — an unreachable GitHub is not worth reporting).
     /// The thread is detached: nothing joins it, so a slow network never delays exit.
     pub fn spawn() -> Option<mpsc::Receiver<Option<UpdateInfo>>> {
-        if is_disabled() {
+        // The browser build cannot update itself: the page serves the version it runs.
+        if is_disabled() || cfg!(target_os = "wasi") {
             return None;
         }
         let (tx, rx) = mpsc::channel();

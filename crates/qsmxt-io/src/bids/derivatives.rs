@@ -49,7 +49,7 @@ impl DerivativeOutputs {
     }
 
     /// Build the subject/session extra_files directory for auxiliary outputs.
-    fn extra_files_dir(&self, key: &AcquisitionKey) -> PathBuf {
+    pub fn extra_files_dir(&self, key: &AcquisitionKey) -> PathBuf {
         let mut dir = self.output_dir.join(format!("sub-{}", key.subject));
         if let Some(ref ses) = key.session {
             dir = dir.join(format!("ses-{}", ses));

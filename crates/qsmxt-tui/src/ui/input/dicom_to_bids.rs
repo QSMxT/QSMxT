@@ -1,14 +1,24 @@
-//! The DICOM to BIDS section: the series tree and conversion.
+//! The DICOM to BIDS section: the Series table, subjects and conversion. The Convert task
+//! (`ui/convert.rs`) draws the same table and subject lines on its own tabs.
 
 use super::*;
 
+/// Where the DICOM section drew its series (each row's line), subjects (each patient's line), the
+/// keep-UIDs toggle and the Convert button.
+pub(super) struct DicomLines {
+    pub series: Vec<usize>,
+    pub subjects: Vec<usize>,
+    pub keep: usize,
+    pub convert: usize,
+}
+
 /// Render the DICOM series classification section (used within the unified input tab).
-/// Returns the lines of the keep-UIDs toggle and the Convert button, when they are drawn.
+/// Returns where its focusable lines are, when they are drawn.
 pub(super) fn draw_dicom_series_section(
     ds: &crate::app::DicomConvertState,
     lines: &mut Vec<Line<'_>>,
     in_io: bool,
-) -> Option<(usize, usize)> {
+) -> Option<DicomLines> {
     if ds.dicom_dir.trim().is_empty() {
         lines.push(Line::from(Span::styled(
             "  Set DICOM directory above first",
@@ -43,10 +53,14 @@ pub(super) fn draw_dicom_series_section(
     };
 
     lines.push(Line::from(Span::styled(
-        "  -- Series classification --",
+        "  -- Series --",
         Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD),
     )));
-    series_lines(ds, session, in_io, lines);
+    let focused = match ds.focus {
+        crate::app::DicomFocus::Series(i) if !in_io => Some(i),
+        _ => None,
+    };
+    let series = series_table(session, focused, lines);
 
     // What the scan found besides the series: problems, and what it left out.
     let report = &session.report;
@@ -71,112 +85,111 @@ pub(super) fn draw_dicom_series_section(
             )));
         }
     }
-    let (keep_line, convert_line) = conversion_lines(ds, in_io, lines);
-    Some((keep_line, convert_line))
+    let subjects = subject_lines(ds, session, in_io, lines);
+    let (keep, convert) = conversion_lines(ds, in_io, lines);
+    Some(DicomLines { series, subjects, keep, convert })
 }
 
-/// The series of `session`, one row per unique series under a header per acquisition.
-fn series_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dicom::DicomSession, in_io: bool, lines: &mut Vec<Line<'_>>) {
-    // One row per UNIQUE series (shared across subjects), not per per-subject instance.
-    let groups = session.unique_series();
-    let plans = qsmxt_engine::dicom::plan_session(session);
-    let mut acq_counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    for g in &groups {
-        *acq_counts.entry(g.acq_name.as_str()).or_default() += 1;
-    }
-
-    let mut current_acq: Option<&str> = None;
-    for (flat_idx, g) in groups.iter().enumerate() {
-        if current_acq != Some(g.acq_name.as_str()) {
-            current_acq = Some(g.acq_name.as_str());
-            let run_label = if g.run_number > 1 {
-                format!(" (run {})", g.run_number)
+/// Each patient and the subject label its scans get (Enter changes it), and what will be written.
+pub(in crate::ui) fn subject_lines(ds: &crate::app::DicomConvertState, session: &qsmxt_engine::dicom::DicomSession, in_io: bool, lines: &mut Vec<Line<'_>>) -> Vec<usize> {
+    lines.push(Line::from(""));
+    lines.push(Line::from(Span::styled("  -- Subjects --", Style::default().fg(Color::DarkGray).add_modifier(Modifier::BOLD))));
+    let mut at = Vec::new();
+    for (i, sub) in session.subjects.iter().enumerate() {
+        let focused = !in_io && ds.focus == crate::app::DicomFocus::Subject(i);
+        let label = if focused && ds.label_editing { ds.label_text.clone() } else { sub.label().to_string() };
+        at.push(lines.len());
+        lines.push(Line::from(vec![
+            Span::styled(format!("  {:22}", format!("Patient {}", sub.patient_id)), if focused {
+                Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
             } else {
-                String::new()
-            };
-            let count = acq_counts.get(g.acq_name.as_str()).copied().unwrap_or(0);
-            lines.push(Line::from(Span::styled(
-                format!("  acq-{}{} ({} series)", g.acq_name, run_label, count),
-                Style::default().fg(Color::White).add_modifier(Modifier::BOLD),
-            )));
+                Style::default().fg(Color::White)
+            }),
+            Span::styled("sub-", Style::default().fg(Color::DarkGray)),
+            Span::styled(label, Style::default().fg(Color::Cyan)),
+        ]));
+    }
+    let series = session.unique_series_count();
+    lines.push(Line::from(Span::styled(
+        format!("  {series} series of {} subject{} → {}", session.subjects.len(), if session.subjects.len() == 1 { "" } else { "s" }, crate::convert_task::shown(&ds.target())),
+        Style::default().fg(Color::DarkGray),
+    )));
+    at
+}
+
+/// The table's columns: header and width (the BIDS name takes the rest).
+const SERIES_COLUMNS: [(&str, usize); 5] = [("Role", 13), ("Series", 30), ("Echoes", 7), ("TE (ms)", 18), ("Field", 7)];
+
+/// The help line of a focused series, in the Input tab and the Convert task's Series tab.
+pub(in crate::ui) const SERIES_HELP: &str =
+    "Enter: choose the series' role · d: leave it out of the conversion, or bring it back. As qsmxt dicom-convert --dry-run --json classifies it";
+
+/// The Series table: the classification `dicom-convert --dry-run --json` prints
+/// ([`qsmxt_io::dicom::classification`]), one row per unique series under a header per
+/// acquisition, `focused` (an index into the rows) shown in full. The Input tab's DICOM mode and
+/// the Convert task's Series tab draw it. Returns the line of each row.
+pub(in crate::ui) fn series_table(session: &qsmxt_engine::dicom::DicomSession, focused: Option<usize>, lines: &mut Vec<Line<'_>>) -> Vec<usize> {
+    let table = qsmxt_io::dicom::classification::classify(session);
+    let mut head = vec![Span::raw("  ")];
+    for (title, width) in SERIES_COLUMNS {
+        head.push(Span::styled(format!("{title:width$}"), Style::default().fg(Color::DarkGray)));
+    }
+    head.push(Span::styled("BIDS name", Style::default().fg(Color::DarkGray)));
+    lines.push(Line::from(head));
+    let mut at = Vec::with_capacity(table.series.len());
+    let mut acquisition: Option<&str> = None;
+    for (i, s) in table.series.iter().enumerate() {
+        if acquisition != Some(s.acquisition.as_str()) {
+            acquisition = Some(&s.acquisition);
+            lines.push(Line::from(Span::styled(format!("  acq-{}", s.acquisition), Style::default().fg(Color::White).add_modifier(Modifier::BOLD))));
         }
-
-        let series = session.series_ref(&g.refs[0]);
-        let n_subjects = g.subject_count();
-        let series_focused = !in_io && ds.focus == crate::app::DicomFocus::Series(flat_idx);
-        let type_label = series.series_type.label();
-        let echo_info = match g.echo_times.as_slice() {
-            [] => String::new(),
-            [te] => format!(" TE={:.1}ms", te),
-            tes => format!(" {}×TEs=[{:.1}…{:.1}]ms", tes.len(), tes[0], tes[tes.len() - 1]),
+        let focused = focused == Some(i);
+        at.push(lines.len());
+        let tes = s.echo_times_ms.iter().map(|t| format!("{t:.1}")).collect::<Vec<_>>().join(", ");
+        let tes = if tes.chars().count() > 17 { format!("{}…", tes.chars().take(16).collect::<String>()) } else { tes };
+        let mut name = s.description.clone();
+        if s.subjects > 1 {
+            name.push_str(&format!(" ×{}", s.subjects));
+        }
+        if let Some(n) = s.uncombined_coils {
+            name.push_str(&format!(" [{n} coils]"));
+        }
+        let name = if name.chars().count() > 29 { format!("{}…", name.chars().take(28).collect::<String>()) } else { name };
+        let role = if s.skipped() { "ignore".to_string() } else { s.kind.clone() };
+        let role_style = match s.kind.as_str() {
+            _ if s.skipped() => Style::default().fg(Color::DarkGray),
+            "Phase" | "Real" | "Imaginary" => Style::default().fg(Color::Cyan),
+            "Magnitude" => Style::default().fg(Color::Green),
+            _ => Style::default().fg(Color::Magenta),
         };
-        let echo_info = if series.coil_type == qsmxt_engine::dicom::CoilType::Uncombined {
-            format!("{} [uncombined ×{}]", echo_info, series.coil_groups.len())
-        } else {
-            echo_info
-        };
-        let target = plans
-            .iter()
-            .find(|p| p.r == g.refs[0])
-            .map(|p| format!("  → {}", qsmxt_io::dicom::unique_target_label(g, &p.target)))
-            .unwrap_or_default();
-        let files_label = if n_subjects > 1 {
-            format!("  ({} files × {} subjects)", series.num_files, n_subjects)
-        } else {
-            format!("  ({} files)", series.num_files)
-        };
-
-        let style = if series_focused {
-            Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)
-        } else {
-            Style::default().fg(Color::Gray)
-        };
-
-        let type_style = match series.series_type {
-            qsmxt_engine::dicom::SeriesType::Skip => Style::default().fg(Color::DarkGray),
-            qsmxt_engine::dicom::SeriesType::Phase => Style::default().fg(Color::Cyan),
-            qsmxt_engine::dicom::SeriesType::Magnitude => Style::default().fg(Color::Green),
-            qsmxt_engine::dicom::SeriesType::T1w | qsmxt_engine::dicom::SeriesType::Inversion | qsmxt_engine::dicom::SeriesType::T1map => Style::default().fg(Color::Magenta),
-            qsmxt_engine::dicom::SeriesType::Real | qsmxt_engine::dicom::SeriesType::Imaginary => Style::default().fg(Color::Cyan),
-            qsmxt_engine::dicom::SeriesType::Extra => Style::default().fg(Color::DarkGray),
-            _ => Style::default().fg(Color::Blue),
-        };
-
-        let line = if series_focused {
-            Line::from(vec![
-                Span::styled(
-                    format!("    {:30}", format!("{}{}", series.description, echo_info)),
-                    style,
-                ),
-                Span::styled("< ", Style::default().fg(Color::DarkGray)),
-                Span::styled(type_label, type_style.add_modifier(Modifier::BOLD)),
-                Span::styled(" >", Style::default().fg(Color::DarkGray)),
-                Span::styled(files_label, Style::default().fg(Color::DarkGray)),
-                Span::styled(target, Style::default().fg(Color::DarkGray)),
-            ])
-        } else {
-            Line::from(vec![
-                Span::styled(
-                    format!("    {:30}", format!("{}{}", series.description, echo_info)),
-                    style,
-                ),
-                Span::styled(format!("[{}]", type_label), type_style),
-                Span::styled(files_label, Style::default().fg(Color::DarkGray)),
-                Span::styled(target, Style::default().fg(Color::DarkGray)),
-            ])
-        };
-        lines.push(line);
-        if series_focused {
-            if let Some(note) = &series.note {
-                lines.push(Line::from(Span::styled(format!("      {note}"), Style::default().fg(Color::DarkGray))));
-            }
+        let text = if focused { Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD) } else { Style::default().fg(Color::Gray) };
+        lines.push(Line::from(vec![
+            Span::styled(if focused { "▸ " } else { "  " }, text),
+            Span::styled(format!("{:13}", role), if focused { role_style.add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { role_style }),
+            Span::styled(format!("{name:30}"), text),
+            Span::styled(format!("{:<7}", s.echoes), text),
+            Span::styled(format!("{tes:18}"), text),
+            Span::styled(format!("{:7}", s.field_strength_t.map_or("?".to_string(), |b| format!("{b} T"))), text),
+            Span::styled(if s.skipped() { "(not converted)".to_string() } else { s.bids_name.clone().unwrap_or_default() },
+                Style::default().fg(Color::DarkGray)),
+        ]));
+        // The focused series in full: its BIDS name, subjects and images.
+        if focused && !s.skipped() {
+            let mut what = format!("      → {}", s.bids_name.clone().unwrap_or_default());
+            what.push_str(&format!("  ({} image{}{})", s.images, if s.images == 1 { "" } else { "s" },
+                if s.subjects > 1 { format!(", {} subjects", s.subjects) } else { String::new() }));
+            lines.push(Line::from(Span::styled(what, Style::default().fg(Color::Cyan))));
+        }
+        if let Some(note) = &s.note {
+            lines.push(Line::from(Span::styled(format!("      ⚠ {note}"), Style::default().fg(if focused { Color::Yellow } else { Color::DarkGray }))));
         }
     }
+    at
 }
 
 /// dcm2niix's availability, the keep-UIDs toggle, the Convert button and the conversion log.
 /// Returns the lines of the toggle and the button.
-fn conversion_lines(ds: &crate::app::DicomConvertState, in_io: bool, lines: &mut Vec<Line<'_>>) -> (usize, usize) {
+pub(in crate::ui) fn conversion_lines(ds: &crate::app::DicomConvertState, in_io: bool, lines: &mut Vec<Line<'_>>) -> (usize, usize) {
     // dcm2niix availability indicator (uses the cached resolution)
     lines.push(Line::from(""));
     match ds.dcm2niix_path() {

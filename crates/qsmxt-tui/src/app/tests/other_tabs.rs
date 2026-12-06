@@ -687,10 +687,10 @@ fn test_reset_nifti_input_dir() {
     app.active_field = 1;
     app.input_mode = InputMode::NIfTI;
     app.nifti_state.input_dir = "/data".to_string();
-    app.nifti_state.magnitude_files.push(std::path::PathBuf::from("/a.nii"));
+    app.nifti_state.mapping = Some(qsmxt_io::nifti::mapping::Mapping { field_strength_t: None, b0_dir: None, files: vec![], sources: Default::default() });
     app.handle_key(key(KeyCode::Char('r')));
     assert!(app.nifti_state.input_dir.is_empty());
-    assert!(app.nifti_state.magnitude_files.is_empty());
+    assert!(app.nifti_state.mapping.is_none());
 }
 
 #[test]

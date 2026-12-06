@@ -1,0 +1,37 @@
+/* Why runs failed (failures.ts): the header's one-line summary, and the pop-over. */
+.run-fail-summary { display: inline-flex; align-items: center; gap: 6px; height: 26px; max-width: 46ch; padding: 0 10px; border: 1px solid color-mix(in srgb, var(--bad) 45%, var(--line)); border-radius: 6px; background: color-mix(in srgb, var(--bad) 10%, var(--panel)); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.run-fail-summary:hover { background: color-mix(in srgb, var(--bad) 18%, var(--panel)); }
+.run-fail-summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.run-fail-mark { color: var(--bad); font-weight: 700; }
+.run-fail-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.run-fail-show { color: var(--accent); }
+
+.fail-pop { position: fixed; z-index: 20; width: min(520px, calc(100vw - 16px)); max-height: min(70vh, 560px); display: flex; flex-direction: column; border: 1px solid var(--line); border-top: 3px solid var(--bad); border-radius: 8px; background: var(--panel); color: var(--text); box-shadow: 0 10px 28px rgb(0 0 0 / 0.5); font-size: 13px; }
+.fail-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px 12px; border-bottom: 1px solid var(--line); }
+.fail-head strong { flex: 1; color: var(--bad); font-size: 13px; }
+.fail-close { width: 24px; height: 24px; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.fail-close:hover { background: var(--raised); color: var(--text); }
+.fail-body { overflow: auto; padding: 4px 12px 10px; }
+.fail-item + .fail-item { border-top: 1px solid var(--line); }
+.fail-item { padding: 8px 0 4px; }
+.fail-meta { display: grid; grid-template-columns: max-content 1fr; gap: 2px 12px; margin: 0 0 8px; font-size: 12px; }
+.fail-meta dt { color: var(--muted); }
+.fail-meta dd { margin: 0; overflow-wrap: anywhere; }
+.fail-message { margin: 0 0 10px; padding: 8px 10px; border-radius: 6px; background: var(--bg); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.fail-message code { padding: 0 3px; border-radius: 3px; background: var(--raised); font: 12px var(--mono); white-space: nowrap; }
+.fail-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.fail-action { height: 26px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--raised); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.fail-action:hover { border-color: var(--brand-line); }
+.fail-action.primary { border-color: var(--brand-line); background: var(--brand-fill); color: var(--brand-text); }
+.fail-action.primary:hover { background: var(--brand-fill-hover); }
+.fail-action:focus-visible, .fail-close:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+
+/* The entry points: a failed step in the sidebar, a tile's ✗, a failed pill (enabled). */
+.run-step-why { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: 6px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.run-step-why .run-step-label { text-decoration: underline dotted; text-underline-offset: 3px; }
+.run-step-why .run-step-time { margin-left: auto; color: var(--bad); }
+.run-step-why:hover .run-step-label { text-decoration-style: solid; }
+.qc-fail.why, .qc-missing.why { cursor: pointer; }
+.qc-fail.why:hover, .qc-missing.why:hover { text-decoration: underline; }
+.qc-missing.why { color: var(--bad); }
+.proc-pill.failed:not(:disabled) { cursor: pointer; }

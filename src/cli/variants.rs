@@ -45,7 +45,22 @@ pub enum VariantsCommand {
         #[arg(long)]
         dry: bool,
     },
-    /// Remove a variant and its results, and the shared steps only it used
+    /// Remove some runs from a variant: their results, workflow folders and records, and the
+    /// shared steps only they used
+    RmRun {
+        /// The BIDS directory, or the output directory given to `qsmxt run`
+        dir: PathBuf,
+        /// The variant's name
+        name: String,
+        /// The keys of the runs to remove, such as sub-1_acq-gre_MEGRE
+        #[arg(required = true)]
+        runs: Vec<String>,
+        /// Say what would be removed, and remove nothing
+        #[arg(long)]
+        dry: bool,
+    },
+    /// Remove a variant and its results, and the shared steps only it used. A variant other
+    /// results sets build on is refused unless --with-dependents or --orphan says what becomes of them
     Rm {
         /// The BIDS directory, or the output directory given to `qsmxt run`
         dir: PathBuf,
@@ -54,6 +69,12 @@ pub enum VariantsCommand {
         /// Say what would be removed, and remove nothing
         #[arg(long)]
         dry: bool,
+        /// Remove the results sets built on it too
+        #[arg(long, conflicts_with = "orphan")]
+        with_dependents: bool,
+        /// Keep the results sets built on it, marked orphaned (their results stay)
+        #[arg(long)]
+        orphan: bool,
     },
 }
 

@@ -118,9 +118,14 @@ pub fn write_group_table(
     derivatives_dir: &Path, output: &DerivativeOutputs, keys: &[&AcquisitionKey],
 ) -> crate::Result<Option<PathBuf>> {
     let mut body = String::new();
+    // The runs' own header: an analysis over several χ sets leads with a `source` column.
+    let mut header = HEADER.to_string();
     for key in keys {
         let path = output.segmentation_stats_path(key);
         let Ok(text) = fs_err::read_to_string(&path) else { continue };
+        if let Some(h) = text.lines().next().filter(|h| h.starts_with("source\t")) {
+            header = format!("{h}\n");
+        }
         let entities = format!(
             "{}\t{}\t{}\t{}\t{}\t{}\t",
             key.subject,
@@ -140,7 +145,7 @@ pub fn write_group_table(
         return Ok(None);
     }
     let out = derivatives_dir.join("desc-segmentation_stats.tsv");
-    fs_err::write(&out, format!("{GROUP_HEADER}{HEADER}{body}"))?;
+    fs_err::write(&out, format!("{GROUP_HEADER}{header}{body}"))?;
     Ok(Some(out))
 }
 

@@ -199,6 +199,48 @@ impl Stage {
     }
 }
 
+impl Stage {
+    /// The step's short names, where a front end has little room: a pill ("Inversion") and a
+    /// narrow strip ("Inv"); a second pass is numbered ("Inversion 2", "In2").
+    pub fn short(&self) -> (String, String) {
+        let (name, abbrev, pass) = match *self {
+            Stage::Load => ("Load", "Ld", Pass::Main),
+            Stage::ComplexToMagPhase => ("Mag/Phase", "M/P", Pass::Main),
+            Stage::ScalePhase => ("Scale", "Sc", Pass::Main),
+            Stage::CoilCombination => ("Coils", "Co", Pass::Main),
+            Stage::TukeyWindow => ("Tukey", "Tk", Pass::Main),
+            Stage::ResampleAxial => ("Resample", "Rs", Pass::Main),
+            Stage::InhomogeneityCorrection => ("Inhomog", "Ih", Pass::Main),
+            Stage::Magnitude => ("Combine", "Cb", Pass::Main),
+            Stage::Mask(p) => ("Mask", "Mk", p),
+            Stage::Motion => ("Motion", "Mo", Pass::Main),
+            Stage::Swi => ("SWI", "SWI", Pass::Main),
+            Stage::Segmentation => ("Seg", "Sg", Pass::Main),
+            Stage::Relaxometry => ("R2*", "R2*", Pass::Main),
+            Stage::R2 => ("R2′", "R2′", Pass::Main),
+            Stage::FieldMap => ("Field", "Fd", Pass::Main),
+            Stage::BackgroundRemoval(p) => ("BFR", "BF", p),
+            Stage::Inversion(p) => ("Inversion", "In", p),
+            Stage::Tgv(p) => ("TGV", "TG", p),
+            Stage::Qsmart(p) => ("QSMART", "QM", p),
+            Stage::TwoPassCombination => ("Two-pass", "2P", Pass::Main),
+            Stage::Reference => ("Ref", "Ref", Pass::Main),
+            Stage::SinglePassReference => ("Ref 1", "Rf1", Pass::Main),
+            Stage::Smwi => ("SMWI", "SM", Pass::Main),
+            Stage::ChiSeparation => ("χ-sep", "χs", Pass::Main),
+            Stage::Analysis => ("Stats", "St", Pass::Main),
+            Stage::OutputSpace => ("Regrid", "Rg", Pass::Main),
+        };
+        match pass {
+            Pass::Main if matches!(self, Stage::Inversion(_)) => (name.into(), "Inv".into()),
+            Pass::Main if matches!(self, Stage::BackgroundRemoval(_)) => (name.into(), "BFR".into()),
+            Pass::Main if matches!(self, Stage::Tgv(_)) => (name.into(), "TGV".into()),
+            Pass::Main => (name.into(), abbrev.into()),
+            Pass::Reliable => (format!("{name} 2"), format!("{abbrev}2")),
+        }
+    }
+}
+
 /// One step of a [`Plan`].
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Step {
@@ -406,6 +448,7 @@ pub fn plan_for(config: &PipelineConfig, facts: &ScanFacts, profile: &MemoryProf
     // The steps nothing reads or publishes go first, so the inhomogeneity correction is planned
     // only for what the remaining steps ask of it.
     fill_details(&mut plan, config, facts);
+    drop_sourced(&mut plan, config, facts);
     prune(&mut plan, config, facts);
     // The inhomogeneity correction, for what the planned steps ask of it, before the first of them.
     let has = |stage: Stage| plan.steps.iter().any(|s| s.stage == stage);
@@ -545,6 +588,20 @@ fn fill_details(plan: &mut Plan, config: &PipelineConfig, facts: &ScanFacts) {
     }
 }
 
+/// Drop every step that makes something the run takes from another results set
+/// ([`ScanFacts::sourced`]): the load step writes it instead ([`crate::compose`]).
+fn drop_sourced(plan: &mut Plan, config: &PipelineConfig, facts: &ScanFacts) {
+    if facts.sourced.is_empty() {
+        return;
+    }
+    let before = plan.steps.len();
+    plan.steps.retain(|s| matches!(s.stage, Stage::Load | Stage::OutputSpace)
+        || !s.outputs.iter().any(|o| facts.sourced.contains(o)));
+    if plan.steps.len() != before {
+        fill_details(plan, config, facts);
+    }
+}
+
 /// Drop every step whose outputs no later step reads and the run does not publish
 /// ([`Item::published_in`]), working back from the last step so a step read only by a dropped
 /// one goes too. Loading, the return to the acquired grid, and a step that writes
@@ -634,7 +691,7 @@ pub(crate) mod tests {
             b0_dir: None,
             mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false,
-            custom_r2prime: false,
+            custom_r2prime: false, sourced: Vec::new(),
             manufacturer: None,
             readout_polarity: None,
             phase_in_radians: None,

@@ -778,7 +778,7 @@ pub fn run_peak_bytes(scan: &RunScan, config: &PipelineConfig, profile: &MemoryP
         imaging_frequency: None,
         b0_dir: None,
         mese_echo_times: None,
-        custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+        custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, sourced: Vec::new(), manufacturer: None, readout_polarity: None,
         phase_in_radians: None,
     };
     crate::plan::plan_for(config, &facts, profile).peak_memory_bytes
@@ -815,7 +815,7 @@ mod tests {
             imaging_frequency: None,
             b0_dir: None,
             mese_echo_times: None,
-            custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, manufacturer: None, readout_polarity: None,
+            custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false, custom_r2prime: false, sourced: Vec::new(), manufacturer: None, readout_polarity: None,
             phase_in_radians: None,
         }
     }

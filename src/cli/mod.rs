@@ -64,6 +64,10 @@ pub enum Command {
     /// Convert a DICOM directory to BIDS using automatic series classification
     #[command(name = "dicom-convert")]
     DicomConvert(DicomConvertArgs),
+    /// Turn loose magnitude and phase NIfTI images, with or without JSON sidecars, into a BIDS
+    /// dataset
+    #[command(name = "nifti-convert")]
+    NiftiConvert(NiftiConvertArgs),
     /// Generate SLURM job scripts for HPC execution: one job per run, then an aggregation job
     Slurm(SlurmArgs),
     /// Run the dataset-level steps over runs already processed with `qsmxt run
@@ -128,12 +132,97 @@ pub enum Command {
     /// Download an example BIDS dataset to try the pipeline on
     Example(ExampleArgs),
     /// Launch interactive TUI for pipeline configuration
-    Tui,
+    Tui {
+        /// A BIDS directory to start with: the Input tab opens on it, its runs scanned
+        bids_dir: Option<PathBuf>,
+    },
     /// Check for updates and optionally install the latest version, or install a particular
     /// release
     Update(UpdateArgs),
     /// Show the announcements from the QSMxT team, newest first
     News,
+    /// Answer the web page's questions about its files (the page protocol's query methods), one
+    /// JSON request per line on standard input and one reply per line on standard output: for the
+    /// browser QSMxT, without starting a process each time
+    Serve,
+    /// Serve the QSMxT web page with QSMxT running here, natively: its terminal, TUI, runs and
+    /// files (under --root), in a browser on this computer or, through an SSH tunnel, another
+    #[cfg(not(target_os = "wasi"))]
+    Web(WebArgs),
+}
+
+/// `qsmxt web`'s options.
+#[cfg(not(target_os = "wasi"))]
+#[derive(clap::Args, Debug)]
+#[cfg_attr(test, derive(Default))]
+pub struct WebArgs {
+    /// The port to listen on
+    #[arg(long, default_value_t = 8080)]
+    pub port: u16,
+    /// The address to listen on: this computer only by default (reach it from elsewhere through an
+    /// SSH tunnel)
+    #[arg(long, default_value = "127.0.0.1")]
+    pub bind: String,
+    /// The folder the page works in (its /data): its files, and where runs write (default: the
+    /// last one used, else the current directory)
+    #[arg(long)]
+    pub root: Option<PathBuf>,
+    /// Where the page may move its root to: any folder under this one, home (your home folder),
+    /// or none (default: folders under --root with the open policy; none with the others)
+    #[arg(long, value_name = "BASE")]
+    pub browse: Option<String>,
+    /// The page's files from this folder instead of the ones built in (developing the page:
+    /// web/dist)
+    #[arg(long)]
+    pub ui: Option<PathBuf>,
+    /// Do not open the address in a browser
+    #[arg(long)]
+    pub no_browser: bool,
+    /// What the page may do with the files: open (everything), restricted (no downloads,
+    /// identifying sidecar fields hidden, an access log), outputs-only (restricted, and only
+    /// derivatives are seen); default: open. The flags below change single parts. Only open is
+    /// accepted for now: the others, and the flags that restrict, are refused until the server
+    /// enforces them for every operation
+    #[arg(long, value_name = "PRESET")]
+    pub policy: Option<String>,
+    /// No downloads (files or zips)
+    #[arg(long)]
+    pub no_download: bool,
+    /// No uploads
+    #[arg(long)]
+    pub no_upload: bool,
+    /// Only derivatives are listed and read, never the raw inputs
+    #[arg(long)]
+    pub outputs_only: bool,
+    /// Tables and plots only: no images are served
+    #[arg(long)]
+    pub quantitative_only: bool,
+    /// Identifying sidecar fields (PatientName, dates, …), participants.tsv and sourcedata/ hidden
+    #[arg(long)]
+    pub hide_identifiers: bool,
+    /// The terminal's shell: none, qsmxt (the page's own: qsmxt and file commands, in the root;
+    /// the default), or full (a real login shell: anyone with access gets one)
+    #[arg(long, value_name = "LEVEL")]
+    pub shell: Option<String>,
+    /// A file with the password hash (`qsmxt web --hash-password`); or set
+    /// QSMXT_WEB_PASSWORD_HASH. Never the password itself on the command line
+    #[arg(long, value_name = "FILE")]
+    pub password_file: Option<PathBuf>,
+    /// Append a line per request to this file (default with a policy other than open:
+    /// <root>/.qsmxt/access.log)
+    #[arg(long, value_name = "FILE")]
+    pub access_log: Option<PathBuf>,
+    /// Print a hash of the password typed on standard input, for --password-file, and exit
+    #[arg(long)]
+    pub hash_password: bool,
+    /// A file holding the access token (keep it private: chmod 600); or set QSMXT_WEB_TOKEN.
+    /// Default: a random token, printed in the address
+    #[arg(long, value_name = "FILE")]
+    pub token_file: Option<PathBuf>,
+    /// The access token (default: a random one, as for --token-file). Every user of this
+    /// computer can read it in the process list: prefer --token-file or QSMXT_WEB_TOKEN
+    #[arg(long)]
+    pub token: Option<String>,
 }
 
 #[derive(Parser, Debug)]
@@ -194,12 +283,25 @@ pub struct DicomConvertArgs {
     /// Input DICOM directory (searched recursively)
     pub dicom_dir: PathBuf,
 
-    /// Output BIDS directory
-    pub output_dir: PathBuf,
+    /// Output BIDS directory. Optional with --tui (then bids_output next to the DICOM directory)
+    #[arg(required_unless_present = "tui")]
+    pub output_dir: Option<PathBuf>,
+
+    /// Check and change the classification in the TUI first: its Source, Series and Subjects &
+    /// output tabs. Convert and exit (F5) converts, then offers to open the dataset in the QSMxT
+    /// TUI; q quits without converting. Exits with status 0 once converted, 3 when quit
+    #[arg(long, conflicts_with_all = ["dry_run", "json"])]
+    pub tui: bool,
 
     /// Print the auto-detected series classification and exit without converting
     #[arg(long)]
     pub dry_run: bool,
+
+    /// With --dry-run: print the classification as one JSON object (each series' type, echoes,
+    /// echo times, field strength and BIDS name, and the scan's warnings), for scripts and front
+    /// ends
+    #[arg(long, requires = "dry_run")]
+    pub json: bool,
 
     /// Keep the study's DICOM UIDs (Study, Series and Frame of Reference) and dates in the
     /// sidecars, so `qsmxt run --export-dicom` files its series into the original study. Patient
@@ -207,8 +309,67 @@ pub struct DicomConvertArgs {
     /// share such a dataset outside your site
     #[arg(long)]
     pub keep_dicom_uids: bool,
+
+    /// A patient's BIDS subject label, as PATIENT=LABEL (repeatable): PATIENT is the patient ID
+    /// the classification shows (sub-PATIENT), LABEL letters and digits. If omitted for a
+    /// patient, its patient ID is its label
+    #[arg(long = "subject", value_name = "PATIENT=LABEL")]
+    pub subjects: Vec<String>,
+
+    /// Subject labels from a file: one patient ID and its label per line, separated by a tab or
+    /// a comma (a header line starting `patient` is skipped). If omitted, each patient's ID is
+    /// its label (and --subject still applies, after the file)
+    #[arg(long, value_name = "FILE")]
+    pub subject_map: Option<PathBuf>,
 }
 
+/// `qsmxt nifti-convert`: guesses where each image goes, from sidecars, names, folders, headers
+/// and values, and writes the dataset once nothing is missing. Check the guess with `--dry-run`;
+/// fill in what is missing with `--echo-times` and `--field-strength`, or edit the
+/// `--dry-run --json` mapping and give it back with `--mapping`.
+#[derive(Parser, Debug)]
+pub struct NiftiConvertArgs {
+    /// NIfTI images or folders of them (searched recursively), then the BIDS directory to write.
+    /// With --mapping, only the BIDS directory. With --tui and a single path, that path is the
+    /// input and the BIDS directory is bids_output next to it
+    #[arg(required = true, num_args = 1.., value_name = "INPUTS... BIDS_DIR")]
+    pub paths: Vec<PathBuf>,
+
+    /// Check and change the mapping in the TUI first: its Source, Images and Subjects & output
+    /// tabs. Convert and exit (F5) writes the dataset, then offers to open it in the QSMxT TUI;
+    /// q quits without converting. Exits with status 0 once converted, 3 when quit
+    #[arg(long, conflicts_with_all = ["dry_run", "json", "mapping", "echo_times", "field_strength", "b0_direction"])]
+    pub tui: bool,
+
+    /// Print where each image would go, and what is missing, without writing anything
+    #[arg(long)]
+    pub dry_run: bool,
+
+    /// With --dry-run: print the mapping as one JSON object (each image's role, BIDS entities,
+    /// target, echo time, and where each came from; the field strength and B0 direction; what is
+    /// missing or ambiguous). Edited, it is what --mapping reads
+    #[arg(long, requires = "dry_run")]
+    pub json: bool,
+
+    /// Write this mapping instead of guessing one: the JSON --dry-run --json prints, or a TSV with
+    /// a header row (path, role, sub, ses, acq, run, echo, echo_time_ms, field_strength_t, b0_dir)
+    #[arg(long)]
+    pub mapping: Option<PathBuf>,
+
+    /// Echo times in seconds, by echo number (comma-separated), for every image. If omitted, each
+    /// image's sidecar gives its echo time
+    #[arg(long, value_delimiter = ',')]
+    pub echo_times: Vec<f64>,
+
+    /// Field strength (T). If omitted, each image's sidecar gives it
+    #[arg(long)]
+    pub field_strength: Option<f64>,
+
+    /// B0 direction in the images' voxel axes (3 values). If omitted (and no sidecar has B0_dir),
+    /// QSMxT takes it from each image's orientation
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
+    pub b0_direction: Option<Vec<f64>>,
+}
 
 mod bgremove;
 mod enums;

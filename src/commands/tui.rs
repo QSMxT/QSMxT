@@ -5,10 +5,10 @@
 use crate::cli::{AcceptArgs, DatasetArgs, DicomExportArgs, RunArgs, RunFilterArgs, SlurmArgs, UpdateArgs};
 use qsmxt_tui::{Outcome, RunOptions, SlurmOptions, SweepOptions};
 
-pub fn execute() -> qsmxt_io::Result<()> {
-    match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller))? {
+pub fn execute(bids_dir: Option<std::path::PathBuf>) -> qsmxt_io::Result<()> {
+    match qsmxt_tui::run_tui(std::sync::Arc::new(super::update::TuiInstaller), bids_dir)? {
         // Only a Design task (`qsmxt pipelines new|edit --tui`) saves or discards a pipeline.
-        Outcome::Quit | Outcome::PipelineSaved { .. } | Outcome::PipelineDiscarded => Ok(()),
+        Outcome::Quit | Outcome::PipelineSaved { .. } | Outcome::PipelineDiscarded | Outcome::Converted { .. } | Outcome::ConvertQuit { .. } => Ok(()),
         // Confirmed in the TUI's update window, so not asked again.
         Outcome::BuildMain => {
             let result = super::update::execute(UpdateArgs { yes: true, force: false, main: true, version: None, list: false, allow_unverified: false });
@@ -22,6 +22,30 @@ pub fn execute() -> qsmxt_io::Result<()> {
     }
 }
 
+/// `qsmxt dicom-convert --tui` and `qsmxt nifti-convert --tui`: the TUI's Convert task.
+/// Converted: say where (status 0), then open the dataset in `qsmxt tui` if asked. Quit without
+/// converting: say so, with status 3 ([`qsmxt_tui::EXIT_DISCARDED`]); quit after a failed
+/// conversion: that error (status 1).
+pub fn convert_task(spec: qsmxt_tui::TaskSpec) -> qsmxt_io::Result<()> {
+    match qsmxt_tui::run_task(std::sync::Arc::new(super::update::TuiInstaller), spec)? {
+        Outcome::Converted { bids_dir, open_tui, log } => {
+            for line in log {
+                println!("{line}");
+            }
+            println!("Converted: BIDS written to {}", bids_dir.display());
+            if open_tui {
+                return execute(Some(bids_dir));
+            }
+            Ok(())
+        }
+        Outcome::ConvertQuit { failed: Some(e) } => Err(qsmxt_io::error::QsmxtError::Dicom(e)),
+        _ => {
+            println!("Quit: nothing was converted");
+            std::process::exit(qsmxt_tui::EXIT_DISCARDED);
+        }
+    }
+}
+
 /// `qsmxt run`'s arguments for the TUI's run.
 pub fn run_args(o: RunOptions) -> RunArgs {
     let RunOptions {
@@ -32,7 +56,7 @@ pub fn run_args(o: RunOptions) -> RunArgs {
         dataset: DatasetArgs { bids_dir, output_dir, config, filter: RunFilterArgs { include, exclude }, num_echoes },
         pipeline: pipeline.into(), dicom: DicomExportArgs { source_dicom, dicom_outputs }, dry,
         accept: AcceptArgs { accept_recommendations, accept_reference_settings },
-        exec, local, no_dataset_steps, until: None,
+        exec, local, no_dataset_steps, until: None, events: None, run_id: None,
         variant: crate::cli::VariantArgs { variant, replace, from_pipeline },
         sweep: sweep_args(sweep),
     }

@@ -33,7 +33,7 @@ fn change_something(app: &mut App) {
 fn the_run_task_has_every_tab_and_runs() {
     let app = App::new_for_trial();
     assert_eq!(app.task, Task::RUN);
-    assert_eq!(app.task.names(), crate::app::TAB_NAMES.to_vec());
+    assert_eq!(app.task.names(), crate::app::TAB_NAMES[..6].to_vec());
     assert_eq!(app.task.finish.label(), "Run");
 }
 
@@ -160,4 +160,17 @@ fn the_finish_box_buttons_do_what_f5_and_q_do() {
     click(&mut app, "[ Discard ]");
     assert!(app.should_quit);
     assert_eq!(app.design.as_ref().unwrap().done, Some(Done::Discarded));
+}
+
+#[test]
+fn the_command_previews_run_button_does_what_f5_does() {
+    let mut app = App::new_for_trial();
+    app.tip_modal = None;
+    click(&mut app, "▶ Run");
+    assert!(!app.should_run);
+    assert_eq!(app.error_message.as_deref(), Some("BIDS directory is required"), "refused as F5 is");
+    app.error_message = None;
+    app.form.bids_dir = "/data/x".into();
+    click(&mut app, "▶ Run");
+    assert!(app.should_run, "{:?}", app.error_message);
 }

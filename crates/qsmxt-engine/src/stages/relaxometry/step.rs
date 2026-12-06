@@ -34,6 +34,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage: Stage::Relaxometry, algorithm: Some("arlo"), params: &params, outcome: None, key: &key,
             outputs: &[Item::R2star, Item::T2star],
-        }, "T2*/R2* mapping")
+        })
     }
 }

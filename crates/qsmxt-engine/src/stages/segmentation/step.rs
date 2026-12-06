@@ -38,7 +38,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                     return self.complete(Done {
                         stage: Stage::Segmentation, algorithm: Some("synthseg"), params: &params, outcome: None, key: &key,
                         outputs: &[Item::Segmentation, Item::SegmentationLabels],
-                    }, "Segmentation (custom)");
+                    });
                 }
                 Supplied::Found { origin, dims, .. } => {
                     self.log(Level::Warn, &format!(
@@ -86,6 +86,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage: Stage::Segmentation, algorithm: Some("synthseg"), params: &params, outcome: None, key: &key,
             outputs: &[Item::Segmentation, Item::SegmentationLabels, Item::SegmentationVolumes],
-        }, "Segmentation")
+        })
     }
 }

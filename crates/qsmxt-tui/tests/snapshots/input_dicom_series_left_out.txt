@@ -1,0 +1,100 @@
+  QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Variants   5 Execution   6 Methods
+─────────━━━━━━━━━── Pipeline: QSMxT defaults ─ QSMxT <version> · QSM.rs <version> ──
+╭ Input ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│  Input mode:           [ DICOM -> BIDS ▾ ] (experimental)                                                            │
+│  DICOM directory:      /tmp/qsmxt-snap/a; /tmp/qsmxt-snap/b                                                          │
+│  Output BIDS dir:      (auto: bids_output/)                                                                          │
+│  Config file:          (empty)                                                                                       │
+│                                                                                                                      │
+│  -- Series --                                                                                                        │
+│  Role         Series                        Echoes TE (ms)           Field  BIDS name                                │
+│  acq-greqsm                                                                                                          │
+│▸ ignore       gre_qsm                       2      5.0, 10.0         3 T    (not converted)                          │
+│  Phase        gre_qsm                       2      5.0, 10.0         3 T    sub-synth01_ses-20240101_acq-greqsm_run-1│
+│  acq-t2starSWIandQSM                                                                                                 │
+│  Magnitude    t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  Phase        t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  Scanner QSM  t2star_SWIandQSM_QSM          1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  mIP          mIP_Images(SW)                1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  SWI          SWI_Images                    1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│                                                                                                                      │
+│  -- Subjects --                                                                                                      │
+│  Patient synth01       sub-synth01                                                                                   │
+│  7 series of 1 subject → /tmp/qsmxt-snap/bids_output                                                                 │
+│                                                                                                                      │
+│  dcm2niix not found — DICOM conversion unavailable (reinstall qsmxt or install dcm2niix)                             │
+│                                                                                                                      │
+│  Keep DICOM UIDs: [ ]                                                                                                │
+│                                                                                                                      │
+│  [ Convert to BIDS ]  Ready                                                                                          │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Enter: choose the series' role · d: leave it out of the conversion, or bring it back. As qsmxt dicom-convert        │
+│  --dry-run --json classifies it                                                                                      │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+┌ Command preview ─────────────────────────────────────────────────────────────────────────────────────────────────────┐
+│qsmxt run <bids_dir>                                                                                            ▶ Run │
+└─────────────────────────────────────────────────────────────── Convert DICOM to BIDS first (Enter on Convert button) ┘
+ 1-6:Tabs  [ ]:Sub-tabs  ↑↓:Navigate  Enter:Choose role  d:Leave out / back  r:Reset  R:Reset page  F5:Run  q:Quit

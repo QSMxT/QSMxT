@@ -504,7 +504,7 @@ impl App {
     }
 
     /// The starting-point list for New pipeline…: every built-in, then every custom pipeline.
-    fn open_new_pipeline_picker(&mut self) {
+    pub(crate) fn open_new_pipeline_picker(&mut self) {
         let mut options: Vec<String> = pipelines::pipelines().iter().map(|p| p.name.to_string()).collect();
         options.extend(self.pipelines.library.saved.iter().map(|s| s.name().to_string()));
         let help = vec![String::new(); options.len()];
@@ -545,7 +545,7 @@ impl App {
         }
     }
 
-    fn use_name(&mut self, naming: Naming, text: &str) -> Result<(), String> {
+    pub(crate) fn use_name(&mut self, naming: Naming, text: &str) -> Result<(), String> {
         if text.is_empty() {
             return Err("Type a name first (Esc leaves it)".into());
         }

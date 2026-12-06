@@ -63,7 +63,7 @@ fn a_missing_bids_dir_is_an_error_everywhere() {
     real.dataset.output_dir = None;
     real.dry = false;
     expect(super::run::execute(real));
-    expect(super::validate::execute(ValidateArgs { bids_dir: missing.clone(), filter: Default::default() }));
+    expect(super::validate::execute(ValidateArgs { bids_dir: missing.clone(), filter: Default::default(), json: false }));
     let mut agg = aggregate_args(missing.clone(), missing.clone(), vec![]);
     agg.dataset.output_dir = None;
     expect(super::aggregate::execute(agg));
@@ -89,7 +89,7 @@ fn a_missing_bids_dir_is_an_error_everywhere() {
     // A file is not a dataset either.
     let file = dir.path().join("a-file");
     fs_err::write(&file, "").unwrap();
-    let err = super::validate::execute(ValidateArgs { bids_dir: file, filter: Default::default() })
+    let err = super::validate::execute(ValidateArgs { bids_dir: file, filter: Default::default(), json: false })
         .unwrap_err().to_string();
     assert!(err.contains("is not a directory"), "{err}");
 }

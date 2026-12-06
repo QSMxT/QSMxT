@@ -94,6 +94,13 @@ pub struct PipelineConfig {
     /// a run computes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub required_changes: Vec<String>,
+    /// The results sets this one builds on ([`crate::compose`], `qsmxt run --from`): by need
+    /// (`chi`, `segmentation`, `mask`, `r2star`), the slugs of the sets in the dataset's
+    /// `qsmxt-variants/` it takes that need from. Part of the configuration's identity (pointing a
+    /// set at another source is a settings change), but no step's key: a step is keyed on what it
+    /// reads, wherever that came from.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub sources: std::collections::BTreeMap<String, Vec<String>>,
 }
 
 /// `dismissed_recommendations` as read, less any of a reference-pipeline rule.

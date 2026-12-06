@@ -144,7 +144,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             stage: Stage::ChiSeparation, algorithm: Some(&alg_name), params: &params, outcome: None, key: &key,
             outputs: &[Item::SeparatedChi(Contrast::Paramagnetic), Item::SeparatedChi(Contrast::Diamagnetic),
                        Item::SeparatedTotalChi],
-        }, &format!("Chi-separation ({alg_name})"))
+        })
     }
 
     /// The susceptibility map χ-separation separates: a supplied one, the run's, or (`None`) one

@@ -558,7 +558,7 @@ where
             follow_into_extra(&patient_id, &mut acquisitions, &made_from, &mut report);
             studies.push(DicomStudy { study_date, acquisitions });
         }
-        subjects.push(DicomSubject { patient_id, studies });
+        subjects.push(DicomSubject { patient_id, studies, label: None });
     }
     DicomSession { subjects, report }
 }

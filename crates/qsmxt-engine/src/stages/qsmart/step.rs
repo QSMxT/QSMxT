@@ -2,7 +2,7 @@
 
 use crate::observe::VolumeData;
 use crate::plan::{Pass, Stage};
-use crate::run::{Done, Run, pass_label};
+use crate::run::{Done, Run};
 use crate::stages;
 use crate::store::{Data, Item, StageStore};
 
@@ -67,6 +67,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.complete(Done {
             stage, algorithm: Some("qsmart"), params: &params, outcome: None, key: &key, outputs: &outputs,
-        }, &format!("QSMART{}", pass_label(pass)))
+        })
     }
 }

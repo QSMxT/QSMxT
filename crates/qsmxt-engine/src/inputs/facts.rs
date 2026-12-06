@@ -126,7 +126,7 @@ impl ScanInputs {
                     custom_dseg: false,
                     custom_qsm: false,
                     custom_r2: false,
-                    custom_r2prime: false,
+                    custom_r2prime: false, sourced: Vec::new(),
                     manufacturer: manufacturer.clone(),
                     readout_polarity,
                     phase_in_radians: None,

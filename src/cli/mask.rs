@@ -72,6 +72,26 @@ pub enum MaskCommand {
     And(MaskCombineCliArgs),
     /// Union binary masks: keep voxels any input keeps (the `run --mask-combine or`)
     Or(MaskCombineCliArgs),
+    /// Preview a run's mask while designing a recipe: reads one JSON request a line on stdin (the
+    /// recipe, and `qsmxt run` flags), writes the mask and answers with its statistics and the
+    /// `qsmxt run` command that makes it, one JSON line each. The images masking reads are kept
+    /// between requests, so only the mask is recomputed
+    Preview(MaskPreviewArgs),
+}
+
+#[derive(Parser, Debug)]
+pub struct MaskPreviewArgs {
+    /// Input BIDS directory
+    pub bids_dir: PathBuf,
+    /// Pipeline configuration file (TOML) the requests start from (if omitted: QSMxT's defaults)
+    #[arg(long)]
+    pub config: Option<PathBuf>,
+    #[command(flatten)]
+    pub filter: RunFilterArgs,
+    /// Directory for the preview's working files (if omitted: qsmxt-mask-preview in the temporary
+    /// directory)
+    #[arg(long)]
+    pub work_dir: Option<PathBuf>,
 }
 
 #[derive(Parser, Debug)]

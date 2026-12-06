@@ -104,6 +104,8 @@ pub fn for_library(config: &PipelineConfig) -> (PipelineConfig, Vec<&'static str
     let defaults = PipelineConfig::default();
     let mut out = config.clone();
     out.required_changes.clear();
+    // The sets a results set builds on are the dataset's, not the pipeline's.
+    out.sources.clear();
     let mut dropped = Vec::new();
     for path in DATASET_SETTINGS {
         let default = schema::get(&defaults, path).unwrap_or(Value::Null);

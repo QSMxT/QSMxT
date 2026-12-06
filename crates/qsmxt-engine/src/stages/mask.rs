@@ -7,6 +7,7 @@ use crate::masking::{MaskCombine, MaskSection, MaskingInput};
 use crate::scan::{scan_metadata, RunMetadata};
 
 mod step;
+pub mod stats;
 
 /// The `mask` step's parameters.
 pub fn params(config: &PipelineConfig) -> serde_json::Value {
@@ -135,7 +136,16 @@ pub struct MaskInputs {
     magnitudes: std::collections::HashMap<MaskingInput, Option<std::sync::Arc<Vec<f64>>>>,
     /// Where the scanner wrote no phase, from every echo's phase.
     scanner_masked: Option<std::sync::Arc<ScannerMasked>>,
+    /// The masks the slow methods (BET and the networks) made, the newest last, by input and
+    /// method with its settings: changing a later step of the section reuses them.
+    generated: std::sync::Mutex<Vec<(String, std::sync::Arc<Vec<u8>>)>>,
 }
+
+/// How many masking input images [`MaskInputs`] keeps, those the recipe reads and earlier ones.
+const INPUTS_KEPT: usize = 3;
+
+/// How many of the slow methods' masks [`MaskInputs`] keeps.
+const GENERATED_KEPT: usize = 4;
 
 /// Every echo's phase, and every echo's magnitude (none for a phase-only run).
 pub type Echoes = (Vec<Vec<f64>>, Vec<Vec<f64>>);
@@ -152,7 +162,8 @@ impl MaskInputs {
     /// The inputs `sections` and the refinements after combining need, of those not kept under
     /// the same key: built from the echoes `load` gives, as masking reads them
     /// ([`crate::stages::magnitude::masking_magnitudes`]), which is called only if one is
-    /// missing. Inputs kept under another key are dropped first.
+    /// missing. Inputs kept under another key are dropped first, and those `sections` no longer
+    /// read once more than [`INPUTS_KEPT`] would be held.
     pub fn fill<E: From<EngineError>>(
         &mut self,
         sections: &[MaskSection],
@@ -165,6 +176,7 @@ impl MaskInputs {
             self.images.clear();
             self.magnitudes.clear();
             self.scanner_masked = None;
+            self.generated.lock().unwrap_or_else(|e| e.into_inner()).clear();
             self.key = Some(key);
         }
         let wanted_images: Vec<MaskingInput> = sections.iter().map(|s| s.input).collect();
@@ -172,6 +184,12 @@ impl MaskInputs {
         let refinements = crate::stages::magnitude::refinements_read_magnitude(&config.masking.refinements);
         let wanted_magnitudes: Vec<MaskingInput> =
             wanted_images.iter().copied().chain(refinements.then_some(MaskingInput::Magnitude)).collect();
+        // Inputs the recipe no longer reads are kept for going back to them, but not without
+        // bound (tens of MB each): past [`INPUTS_KEPT`], those are let go.
+        if self.images.len() + wanted_images.len() > INPUTS_KEPT {
+            self.images.retain(|input, _| wanted_images.contains(input));
+            self.magnitudes.retain(|input, _| wanted_magnitudes.contains(input));
+        }
         if wanted_images.iter().all(|i| self.images.contains_key(i))
             && wanted_magnitudes.iter().all(|i| self.magnitudes.contains_key(i))
             && self.scanner_masked.is_some()
@@ -220,6 +238,31 @@ impl MaskInputs {
         self.scanner_masked.as_deref()
     }
 
+    /// The mask a section's method (`op`, run from an all-ones mask) makes from the `input` image:
+    /// kept from before when the method is a slow one (BET, the networks), else made by `make`.
+    /// A threshold is a single pass over the image, so keeping it would only push out the slow
+    /// ones while a slider moves.
+    fn generated(
+        &self, input: MaskingInput, op: &qsm_core::pipeline::MaskOp,
+        make: impl FnOnce() -> Result<Vec<u8>, EngineError>,
+    ) -> Result<std::sync::Arc<Vec<u8>>, EngineError> {
+        if matches!(op, qsm_core::pipeline::MaskOp::Threshold { .. }) {
+            return make().map(std::sync::Arc::new);
+        }
+        let key = format!("{input}|{op:?}");
+        let kept = |g: &Vec<(String, std::sync::Arc<Vec<u8>>)>| g.iter().find(|(k, _)| *k == key).map(|(_, m)| m.clone());
+        if let Some(mask) = kept(&self.generated.lock().unwrap_or_else(|e| e.into_inner())) {
+            return Ok(mask);
+        }
+        let mask = std::sync::Arc::new(make()?);
+        let mut generated = self.generated.lock().unwrap_or_else(|e| e.into_inner());
+        if generated.len() >= GENERATED_KEPT {
+            generated.remove(0);
+        }
+        generated.push((key, mask.clone()));
+        Ok(mask)
+    }
+
     fn magnitude(&self, input: MaskingInput) -> Option<&[f64]> {
         self.magnitudes.get(&input).and_then(|m| m.as_deref()).map(|m| m.as_slice())
     }
@@ -235,7 +278,8 @@ impl MaskInputs {
                 total += a.len() * std::mem::size_of::<f64>();
             }
         }
-        total + self.scanner_masked.as_ref().map_or(0, |s| s.has_data.len())
+        let generated: usize = self.generated.lock().unwrap_or_else(|e| e.into_inner()).iter().map(|(_, m)| m.len()).sum();
+        total + self.scanner_masked.as_ref().map_or(0, |s| s.has_data.len()) + generated
     }
 }
 
@@ -309,7 +353,12 @@ pub fn preview(
         let image = inputs.image(input).ok_or_else(|| missing(input))?;
         let all = core_sections[i].all_ops();
         let ops = &all[..ops.clamp(1, all.len())];
-        qsm_core::pipeline::apply_mask_ops(vec![1u8; n], ops, image, inputs.magnitude(input), &core_meta).map_err(failed)
+        let magnitude = inputs.magnitude(input);
+        // The method, then the steps after it: the same ops in the same order as one call.
+        let generated = inputs.generated(input, &ops[0], || {
+            qsm_core::pipeline::apply_mask_ops(vec![1u8; n], &ops[..1], image, magnitude, &core_meta).map_err(failed)
+        })?;
+        qsm_core::pipeline::apply_mask_ops(generated.to_vec(), &ops[1..], image, magnitude, &core_meta).map_err(failed)
     };
     let (mask, shown) = match upto {
         Upto::Section { index, ops } => {
@@ -483,6 +532,25 @@ pub fn coverage_advice(kept: usize, brain: usize) -> Option<&'static str> {
 mod tests {
     use super::*;
     use crate::masking::{MaskOp, MaskThresholdMethod};
+
+    #[test]
+    fn a_slow_methods_mask_is_made_once_and_a_thresholds_every_time() {
+        let inputs = MaskInputs::default();
+        let made = std::cell::Cell::new(0);
+        let make = || { made.set(made.get() + 1); Ok(vec![1u8; 8]) };
+        let bet = qsm_core::pipeline::MaskOp::Bet(qsm_core::bet::BetParams::default());
+        inputs.generated(MaskingInput::Magnitude, &bet, make).unwrap();
+        inputs.generated(MaskingInput::Magnitude, &bet, make).unwrap();
+        assert_eq!(made.get(), 1);
+        // Another input is another mask.
+        inputs.generated(MaskingInput::MagnitudeFirst, &bet, make).unwrap();
+        assert_eq!(made.get(), 2);
+        let otsu = qsm_core::pipeline::MaskOp::Threshold { method: qsm_core::pipeline::MaskThresholdMethod::Otsu, value: None };
+        inputs.generated(MaskingInput::Magnitude, &otsu, make).unwrap();
+        inputs.generated(MaskingInput::Magnitude, &otsu, make).unwrap();
+        assert_eq!(made.get(), 4);
+        assert_eq!(inputs.bytes(), 16);
+    }
 
     /// A grid of `dims` with 1 mm voxels and one echo.
     fn meta(dims: (usize, usize, usize)) -> RunMetadata {

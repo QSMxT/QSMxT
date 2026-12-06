@@ -1,8 +1,10 @@
 //! Drawing: a frame of the [`App`], by part: the tabs (Input, the row-based tabs, Methods), the
 //! footer, and the pop-ups.
 
+mod convert;
 mod help_bar;
 mod input;
+mod mask_viewer;
 mod methods;
 mod modals;
 mod update_window;
@@ -59,14 +61,19 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
     app.sidebar_layout.set(f.area().width >= super::tabs::SIDEBAR_MIN_WIDTH);
     // Compute command preview height dynamically
     // A Design task says where Save and exit writes, in place of the command it does not run.
-    let (title, cmd) = match app.design {
-        Some(_) => ("Saving", app.design_footer()),
-        None => ("Command preview", command::build_command_string(app)),
+    // A Convert task says where it writes.
+    let (title, cmd) = match (&app.design, &app.convert) {
+        (Some(_), _) => ("Saving", app.design_footer()),
+        (_, Some(_)) => ("Converting", app.convert_footer()),
+        _ => ("Command preview", command::build_command_string(app)),
     };
     // A task's box starts with its finish buttons ([ Save and exit ] [ Discard ]).
-    let buttons = if app.design.is_some() { finish_buttons(app) } else { Vec::new() };
+    let buttons = if app.design.is_some() || app.convert.is_some() { finish_buttons(app) } else { Vec::new() };
     let buttons_width: usize = buttons.iter().map(|s| s.width()).sum();
-    let available_width = f.area().width.saturating_sub(4) as usize; // borders + padding
+    // The Run task's box ends in its Run button (F5); the command wraps beside it.
+    let run = (app.design.is_none() && app.convert.is_none()).then(|| run_button(app));
+    let run_width = run.as_ref().map_or(0, |b| b.width() + 1);
+    let available_width = (f.area().width.saturating_sub(4) as usize).saturating_sub(run_width); // borders + padding
     let cmd_lines = (cmd.len() + buttons_width)
         .checked_div(available_width)
         .map(|v| (v + 1).clamp(1, 6))
@@ -85,8 +92,8 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 
     super::tabs::draw_header(f, app, chunks[0]);
     draw_form(f, app, chunks[1]);
-    if buttons.is_empty() {
-        draw_command_preview_with(f, title, &cmd, chunks[2]);
+    if let Some(run) = run {
+        draw_run_box(f, app, title, run, &cmd, chunks[2]);
     } else {
         draw_finish_box(f, app, title, buttons, &cmd, chunks[2]);
     }
@@ -113,7 +120,7 @@ fn draw_frame(f: &mut Frame, app: &mut App) {
 }
 
 /// A task's finish buttons, as F5 and `q` name them in the footer: `[ Save and exit ]  [ Discard ]`
-/// for a Design task, then a gap.
+/// (a Design task) or `[ Convert and exit ]  [ Quit ]` (a Convert task), then a gap.
 fn finish_buttons(app: &App) -> Vec<Span<'static>> {
     let finish = Style::default().fg(Color::Green).add_modifier(Modifier::BOLD);
     let quit = Style::default().fg(Color::Gray);
@@ -149,7 +156,39 @@ fn draw_finish_box(f: &mut Frame, app: &App, title: &str, buttons: Vec<Span<'sta
     f.render_widget(Paragraph::new(Line::from(spans)).block(block).wrap(Wrap { trim: false }), area);
 }
 
+/// The Run task's button, named as F5 and the Execution tab's button are ([`App::run_action`]):
+/// green, or grey while F5 would be refused ([`App::run_refusal`]).
+fn run_button(app: &App) -> Span<'static> {
+    let style = match app.run_refusal() {
+        None => Style::default().fg(Color::Green).add_modifier(Modifier::BOLD | Modifier::REVERSED),
+        Some(_) => Style::default().fg(Color::DarkGray),
+    };
+    Span::styled(format!(" ▶ {} ", app.run_action().0), style)
+}
+
+/// The Run task's box: the command, wrapped left of the Run button at its right end (clickable:
+/// [`crate::mouse::Hit::Finish`], as F5 is). While F5 would be refused, the box's foot says why;
+/// a click then says so as F5 does, and shows where to fix it.
+fn draw_run_box(f: &mut Frame, app: &App, title: &str, button: Span<'static>, cmd: &str, area: Rect) {
+    let mut block = Block::default().borders(Borders::ALL).title(format!(" {title} "));
+    if let Some(why) = app.run_refusal() {
+        block = block.title_bottom(Line::from(Span::styled(format!(" {why} "), Style::default().fg(Color::DarkGray))).right_aligned());
+    }
+    let inner = block.inner(area);
+    f.render_widget(block, area);
+    let width = (button.width() as u16).min(inner.width);
+    let at = Rect { x: inner.right().saturating_sub(width), y: inner.y, width, height: 1.min(inner.height) };
+    let text = Rect { width: inner.width.saturating_sub(width + 1), ..inner };
+    f.render_widget(Paragraph::new(Line::from(Span::styled(cmd.to_string(), Style::default().fg(Color::Green)))).wrap(Wrap { trim: false }), text);
+    f.render_widget(Paragraph::new(Line::from(button)), at);
+    app.hits.add(at, crate::mouse::Hit::Finish);
+}
+
 fn draw_form(f: &mut Frame, app: &mut App, area: ratatui::layout::Rect) {
+    if app.convert.is_some() && convert::is_convert_tab(app.active_tab) {
+        convert::draw(f, app, area);
+        return;
+    }
     if app.active_tab == TAB_INPUT {
         draw_input_tab(f, app, area);
         return;

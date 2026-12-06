@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui"]
+members = [".", "crates/qsmxt-protocol", "crates/qsmxt-engine", "crates/qsmxt-io", "crates/qsmxt-tui", "crates/qsmxt-browser-host"]
 
 # The release workflow sets every `version = ` line here from the tag: the binary's and this one,
 # which qsmxt-io takes (its provenance and state files record it).
@@ -13,7 +13,7 @@ rust-version = "1.91"
 # The one QSM.rs pin every crate uses: a QSM.rs release tag for a release, a QSM.rs main commit
 # (rev) between releases. qsmbly pins qsmxt-engine, so it resolves the same qsm-core.
 # tests/qsm_core_pin.rs checks it against Cargo.lock.
-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "e508455b98c727adaf740300d5be036e68a4000d" }
+qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "f685cc226f55cda33d14ff568a5c49e6aee448f5" }
 # Versions more than one crate uses; each crate adds the features it needs.
 chrono = "0.4"
 env_logger = "0.11"
@@ -64,6 +64,7 @@ dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx", "qsmxt-io/dl"]
 qsm-core = { workspace = true, features = ["parallel"] }
 qsmxt-engine = { path = "crates/qsmxt-engine" }
 qsmxt-io = { path = "crates/qsmxt-io", features = ["clap"] }
+qsmxt-protocol = { path = "crates/qsmxt-protocol" }
 qsmxt-tui = { path = "crates/qsmxt-tui" }
 clap = { version = "4", features = ["derive"] }
 const_format = "0.2"
@@ -78,12 +79,42 @@ indicatif.workspace = true
 tempfile.workspace = true
 ureq.workspace = true
 
+[build-dependencies]
+# build.rs packs web/dist (qsmxt web's page) into the binary, compressed.
+flate2 = "1"
+
+# Native builds only: settings files read by native-only commands.
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+toml.workspace = true
+
+# `qsmxt web` (Unix only for now: Unix sockets, process groups, signals): its HTTP and WebSocket
+# server, terminals, file watching, sign-in, the page it packs (flate2), its own system calls
+# (signals, liveness, free space, the host name, a password typed unechoed: safe wrappers, as the
+# crate forbids unsafe code) and its random token.
+[target.'cfg(unix)'.dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "process", "io-util", "sync", "time", "fs", "signal"] }
+axum = { version = "0.8", features = ["ws"] }
+tower-http = { version = "0.6", features = ["fs"] }
+portable-pty = "0.9"
+flate2.workspace = true
+argon2 = "0.5"
+notify = "8"
+base64 = "0.22"
+futures-util = "0.3"
+nix = { version = "0.28", features = ["signal", "fs", "hostname", "term"] }
+getrandom = "0.2"
+sha2.workspace = true
+
 [dev-dependencies]
 qsmxt-io = { path = "crates/qsmxt-io", features = ["testutils"] }
 qsmxt-tui = { path = "crates/qsmxt-tui", features = ["testutils"] }
 chrono.workspace = true
 sha2.workspace = true
 toml.workspace = true
+
+# qsmxt web's wiring tests send requests to its router without a socket.
+[target.'cfg(unix)'.dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
 
 # Tests that pass data through qsm-core run its numerical code, which is about ten times slower
 # unoptimised (qsmxt-engine's tests took 195 s at opt-level 0, 18 s at 3, under coverage), so
@@ -105,3 +136,11 @@ debug = "line-tables-only"
 [profile.dev.package."*"]
 opt-level = 3
 debug = false
+
+# crossterm has no WASI backend, which the browser build's TUI needs (reading the page's stdin and
+# the host's resize reports). This fork is crossterm 0.28.1 with one, as proposed upstream in
+# crossterm-rs/crossterm#1194; drop the patch once a crossterm release with it is the one ratatui
+# uses. Every build fetches it, so the fork (QSMxT/crossterm, branch wasi-0.28) is never deleted
+# or force-pushed.
+[patch.crates-io]
+crossterm = { git = "https://github.com/QSMxT/crossterm", rev = "c495a59c4e50c31d4a384dd78f670554cf008844" }

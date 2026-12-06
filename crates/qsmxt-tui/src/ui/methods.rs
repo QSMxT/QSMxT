@@ -150,15 +150,3 @@ fn draw_methods_text(f: &mut Frame, app: &mut App, inner: ratatui::layout::Rect)
     render_scrollable(f, inner, lines, &mut app.methods_scroll_offset, None);
 }
 
-pub(super) fn draw_command_preview_with(f: &mut Frame, title: &str, cmd: &str, area: ratatui::layout::Rect) {
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .title(format!(" {title} "));
-    let para = Paragraph::new(Line::from(Span::styled(
-        cmd.to_string(),
-        Style::default().fg(Color::Green),
-    )))
-    .block(block)
-    .wrap(ratatui::widgets::Wrap { trim: false });
-    f.render_widget(para, area);
-}

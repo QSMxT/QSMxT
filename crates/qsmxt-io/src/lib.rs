@@ -7,26 +7,44 @@
 //! its run options ([`run_options`]) are flags the binary flattens into its own.
 
 pub mod bids;
+#[cfg(target_os = "wasi")]
+pub mod browser;
 pub mod compare;
 pub mod dataset;
 pub mod dicom;
 pub mod error;
+pub mod events;
 pub mod example;
 pub mod executor;
 pub mod home;
 pub mod library;
 pub mod nifti;
+pub mod offers;
 pub mod news;
+pub mod page;
 pub mod pipeline;
 pub mod release;
+pub mod results;
 pub mod run_options;
 pub mod settings;
+pub mod sources;
+pub mod status;
 pub mod variants;
 #[cfg(any(test, feature = "testutils"))]
 pub mod testutils;
 pub mod version;
 
 pub use error::Result;
+
+/// This process's id, or 0 where there are no process ids (the WebAssembly build, whose
+/// `std::process::id` panics): status files then go by their heartbeat ([`status::alive`]).
+#[allow(clippy::disallowed_methods)] // its one call is guarded: not on WASI
+pub fn process_id() -> u32 {
+    #[cfg(target_os = "wasi")]
+    return 0;
+    #[allow(unreachable_code)]
+    std::process::id()
+}
 
 /// This process, for a file's name: its id, or where there are no process ids (the WebAssembly
 /// build, whose `std::process::id` panics) the clock's nanoseconds when it first asks.
@@ -44,6 +62,18 @@ pub fn process_tag() -> String {
     #[cfg(not(target_os = "wasi"))]
     {
         std::process::id().to_string()
+    }
+}
+
+/// `std::env::temp_dir`, except on WASI, where std panics: `$TMPDIR`, else `/tmp`.
+pub fn temp_dir() -> std::path::PathBuf {
+    #[cfg(target_os = "wasi")]
+    {
+        std::env::var_os("TMPDIR").map(std::path::PathBuf::from).unwrap_or_else(|| "/tmp".into())
+    }
+    #[cfg(not(target_os = "wasi"))]
+    {
+        std::env::temp_dir()
     }
 }
 

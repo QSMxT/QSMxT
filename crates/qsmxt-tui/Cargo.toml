@@ -25,6 +25,8 @@ toml.workspace = true
 chrono.workspace = true
 
 [dev-dependencies]
+# The page protocol's types, which the TUI's page messages and events are checked against.
+qsmxt-protocol = { path = "../qsmxt-protocol" }
 qsmxt-io = { path = "../qsmxt-io", features = ["testutils"] }
 regex.workspace = true
 tempfile.workspace = true

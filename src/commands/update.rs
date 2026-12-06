@@ -1,3 +1,6 @@
+// The browser build (WASI) has neither command: only its `execute`, which says so, is used there.
+#![cfg_attr(target_os = "wasi", allow(dead_code, unused_imports))]
+
 use crate::cli::UpdateArgs;
 use qsmxt_io::error::QsmxtError;
 pub use qsmxt_io::version::{describe_version, SOURCE_COMMIT};
@@ -293,7 +296,7 @@ fn install_binary(extracted: &std::path::Path) -> qsmxt_io::Result<std::path::Pa
     }
 
     // Ensure executable on Unix
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(meta) = fs_err::metadata(&dest) {
@@ -373,7 +376,7 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path, report: &mut dyn FnMu
         return;
     }
 
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         if let Ok(meta) = fs_err::metadata(&dest) {
@@ -386,6 +389,12 @@ fn install_bundled_dcm2niix(extract_dir: &std::path::Path, report: &mut dyn FnMu
     report(InstallEvent::Note(format!("Installed bundled dcm2niix to {}", dest.display())));
 }
 
+#[cfg(target_os = "wasi")]
+pub fn execute(_args: UpdateArgs) -> qsmxt_io::Result<()> {
+    Err(qsmxt_io::browser::unavailable("qsmxt update", "the page always runs the version it serves"))
+}
+
+#[cfg(not(target_os = "wasi"))]
 pub fn execute(args: UpdateArgs) -> qsmxt_io::Result<()> {
     if args.list {
         return version::list(current_version(), detect_target()?);

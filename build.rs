@@ -41,6 +41,11 @@ fn qsm_core_from_lock(lock: &str) -> Option<QsmCore> {
 }
 
 fn main() {
+    // WASI (feasibility): wasm32's full 4 GiB. wasip1-threads otherwise links a shared memory
+    // capped at rustc's default, and a 3D volume's working set overflows it.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("wasi") && std::env::var("CARGO_PKG_NAME").as_deref() == Ok("qsmxt") {
+        println!("cargo:rustc-link-arg-bins=--max-memory=4294967296");
+    }
     // The workspace's lockfile: this script builds both the binary and crates/qsmxt-io.
     let manifest_dir = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("build.rs: CARGO_MANIFEST_DIR"));
     let lock_path = manifest_dir.ancestors().map(|d| d.join("Cargo.lock")).find(|p| p.is_file())
@@ -109,6 +114,45 @@ fn main() {
 
     println!("cargo:rerun-if-changed={}", lock_path.display());
     println!("cargo:rerun-if-changed=Cargo.toml");
+
+    // `qsmxt web`'s page (native builds of the binary): the committed web/dist, packed and
+    // compressed into the binary.
+    if std::env::var("CARGO_PKG_NAME").as_deref() == Ok("qsmxt") && std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("wasi") {
+        pack_web(&manifest_dir.join("web").join("dist"));
+    }
+}
+
+/// web/dist as one gzip archive in OUT_DIR (`web.pack.gz`): each file as its path's length (u32
+/// LE), its path, its length (u64 LE) and its bytes, in path order. Empty when web/dist is missing
+/// (`qsmxt web` then says the page was not built).
+fn pack_web(dist: &std::path::Path) {
+    use std::io::Write;
+    println!("cargo:rerun-if-changed={}", dist.display());
+    let mut files = Vec::new();
+    let mut stack = vec![dist.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(rd) = fs::read_dir(&dir) else { continue };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                println!("cargo:rerun-if-changed={}", p.display());
+                stack.push(p);
+            } else if let Ok(rel) = p.strip_prefix(dist) {
+                files.push((rel.to_string_lossy().replace('\\', "/"), p));
+            }
+        }
+    }
+    files.sort();
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("build.rs: OUT_DIR")).join("web.pack.gz");
+    let file = fs::File::create(&out).expect("build.rs: cannot write web.pack.gz");
+    let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::best());
+    for (name, path) in files {
+        let bytes = fs::read(&path).expect("build.rs: cannot read a file of web/dist");
+        gz.write_all(&(name.len() as u32).to_le_bytes()).and_then(|_| gz.write_all(name.as_bytes()))
+            .and_then(|_| gz.write_all(&(bytes.len() as u64).to_le_bytes())).and_then(|_| gz.write_all(&bytes))
+            .expect("build.rs: cannot write web.pack.gz");
+    }
+    gz.finish().expect("build.rs: cannot write web.pack.gz");
 }
 
 /// `git <args>` in the source directory, trimmed; `None` when git or the repository is missing.

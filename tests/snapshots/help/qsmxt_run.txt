@@ -52,6 +52,9 @@ Options:
       --pipeline <PIPELINE>
           Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting
 
+      --from <NEED=SET>
+          Take what this pipeline needs from another results set of the dataset instead of computing it: chi (with its mask and fields), local-field, segmentation, r2star, r2prime or mask, then the set by name or slug, e.g. --from chi=medi-toolbox --from segmentation=seg, or compute to make it in this set (--from r2prime=compute). chi takes several sets, comma-separated, for an analysis over each. Repeatable; needs --variant (if omitted: a building-block pipeline takes the one set that has a need, else computes it when it can)
+
       --orientation-group <PATTERN>
           Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own)
 
@@ -1522,6 +1525,9 @@ Options:
 
       --no-dataset-steps
           Process each run and stop: skip the dataset-level steps (multi-orientation reconstruction, summary tables, cohort figures, provenance, dataset_description.json, pipeline_config.toml, methods.md, the pipeline graph, changes/) and log to logs/<run>.log instead of qsmxt.log. `qsmxt aggregate` does those steps once every run is done; `qsmxt slurm` uses the pair
+
+      --events <FILE>
+          Write what the run does as it happens to this file, one JSON object per line: the run starting, each step starting and finishing (with its time), each file written (its path and kind: mask, phase, field, chi, …), warnings and errors, and the run finishing. For front ends and scripts that follow a run. With --dry, the plan instead: each run's estimated memory, the settings and the output folder (a front end that runs each run on its own)
 
   -h, --help
           Print help (see a summary with '-h')

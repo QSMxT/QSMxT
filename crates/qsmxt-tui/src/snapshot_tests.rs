@@ -9,7 +9,7 @@ use crate::snapshot;
 
 use ratatui::{backend::TestBackend, Terminal};
 
-use super::app::{App, InputMode, Page, TAB_NAMES};
+use super::app::{App, InputMode, Page};
 
 const DIR: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/snapshots");
 
@@ -59,7 +59,7 @@ fn name(s: &str) -> String {
 fn every_tab_and_section() {
     for advanced in [false, true] {
         let mode = if advanced { "advanced" } else { "basic" };
-        for (tab, tab_name) in TAB_NAMES.iter().enumerate() {
+        for (tab, tab_name) in crate::task::Task::RUN.names().iter().enumerate() {
             let pages = app_on(tab, None, advanced).pages(tab);
             if pages.is_empty() {
                 let mut app = app_on(tab, None, advanced);
@@ -96,7 +96,7 @@ fn form_state(app: &App) -> String {
 #[test]
 fn drawing_changes_nothing_the_form_depends_on() {
     for advanced in [false, true] {
-        for tab in 0..TAB_NAMES.len() {
+        for tab in 0..crate::task::Task::RUN.tabs.len() {
             let pages = app_on(tab, None, advanced).pages(tab);
             let pages: Vec<Option<Page>> = if pages.is_empty() { vec![None] } else { pages.into_iter().map(Some).collect() };
             for page in pages {
@@ -152,4 +152,74 @@ fn the_design_task_and_its_finish() {
         app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char(c)));
     }
     snapshot::check(DIR, "task_design_save.txt", &screen(&mut app));
+}
+
+/// A screen with the test's temporary directory `tmp` named the same each time (its name has
+/// the same length, so nothing moves).
+fn screen_in(app: &mut App, tmp: &std::path::Path) -> String {
+    let tmp = tmp.to_string_lossy().to_string();
+    let fixed: String = "/tmp/qsmxt-snapshot".chars().chain(std::iter::repeat('x')).take(tmp.chars().count()).collect();
+    screen(app).replace(&tmp, &fixed)
+}
+
+#[test]
+fn the_dicom_convert_task() {
+    let dir = tempfile::tempdir().unwrap();
+    qsmxt_io::dicom::synth::write_fixture("swi_qsm_and_magnitude", dir.path());
+    let mut app = App::new_for_trial();
+    app.start_task(&super::task::TaskSpec::ConvertDicom { dir: dir.path().to_path_buf(), output: None, subjects: vec![], subject_map: None, keep_uids: false }).unwrap();
+    while app.dicom_state.scan_status == crate::app::ScanStatus::Scanning {
+        app.dicom_state.poll_scan();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    snapshot::check(DIR, "task_convert_dicom.txt", &screen_in(&mut app, dir.path()));
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('2')));
+    snapshot::check(DIR, "task_convert_dicom_series.txt", &screen_in(&mut app, dir.path()));
+}
+
+/// The full TUI's Input tab in DICOM mode, on two DICOM folders at once: the Convert task's
+/// Series table, the first series focused, then left out with `d`.
+#[test]
+fn the_input_tabs_dicom_series_table() {
+    let dir = tempfile::tempdir().unwrap();
+    let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+    qsmxt_io::dicom::synth::write_fixture("swi_qsm_and_magnitude", &a);
+    qsmxt_io::dicom::synth::write_fixture("repeat_same_settings", &b);
+    let mut app = app_on(0, None, false);
+    app.input_mode = InputMode::DicomToBids;
+    app.dicom_state.dicom_dir = format!("{}; {}", a.display(), b.display());
+    app.dicom_state.maybe_rescan();
+    while app.dicom_state.scan_status == crate::app::ScanStatus::Scanning {
+        app.dicom_state.poll_scan();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.active_field = App::INPUT_IO_FIELDS;
+    snapshot::check(DIR, "input_dicom_series.txt", &screen_in(&mut app, dir.path()));
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::Char('d')));
+    snapshot::check(DIR, "input_dicom_series_left_out.txt", &screen_in(&mut app, dir.path()));
+}
+
+#[test]
+fn the_nifti_convert_task_and_its_finish() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("loose");
+    std::fs::create_dir_all(&input).unwrap();
+    for e in 1..=2 {
+        qsmxt_io::testutils::write_magnitude(&input.join(format!("mag_e{e}.nii.gz")));
+        qsmxt_io::testutils::write_phase(&input.join(format!("phase_e{e}.nii.gz")));
+    }
+    let mut app = App::new_for_trial();
+    app.start_task(&super::task::TaskSpec::ConvertNifti { inputs: vec![input], output: None }).unwrap();
+    snapshot::check(DIR, "task_convert_nifti.txt", &screen_in(&mut app, dir.path()));
+    {
+        let ns = &mut app.nifti_state;
+        let m = ns.mapping.as_mut().unwrap();
+        for f in &mut m.files {
+            f.echo_time_ms = f.echo.map(|e| e as f64 * 5.0);
+        }
+        qsmxt_io::nifti::batch::set_field_strength(m, Some(3.0));
+        ns.refresh();
+    }
+    app.handle_key(crossterm::event::KeyEvent::from(crossterm::event::KeyCode::F(5)));
+    snapshot::check(DIR, "task_convert_nifti_done.txt", &screen_in(&mut app, dir.path()));
 }

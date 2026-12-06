@@ -1,36 +1,108 @@
-//! NIfTI to BIDS: the input files, their acquisition details, and the keys that edit them.
+//! NIfTI to BIDS: loose NIfTI images (files or folders of them) turned into a dataset through the
+//! mapping `qsmxt nifti-convert` uses ([`qsmxt_io::nifti::mapping`]): QSMxT proposes where each
+//! image goes (magnitude or phase, subject, session, run, echo) and its echo times, field strength
+//! and B0 direction, saying where each guess came from; the user changes what is wrong and fills
+//! in what is missing, sees what is still in the way, and converts.
+//!
+//! Many subjects are edited together ([`qsmxt_io::nifti::batch`]): images grouped under their
+//! subject (collapsed when there are many), marked and changed at once, filtered; echo times one
+//! row per acquisition; field strength and B0 one value for all; subject labels renumbered or
+//! taken from folders or names in one step. The keys are in `nifti_keys.rs`.
 
 use super::*;
+use qsmxt_io::nifti::batch::{self, EchoGroup};
+use qsmxt_io::nifti::mapping::{self, Issue, Mapping, Role, Source};
+use std::collections::BTreeSet;
 
-// ─── NIfTI input state ───
+/// Whether B0 is taken from each image's orientation unless the sidecars or the user give it
+/// (QSMxT's own default for images without `B0_dir`); otherwise 0, 0, 1.
+pub const B0_FROM_ORIENTATION_BY_DEFAULT: bool = true;
+
+/// More subjects than this start collapsed, one row each.
+const COLLAPSE_ABOVE: usize = 5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NiftiFocus {
-    AddMagnitude,
-    MagFile(usize),
-    AddPhase,
-    PhaseFile(usize),
-    EchoTimes,
+    /// The counts line, whose Enter edits the filter.
+    Filter,
+    /// A subject's header row (index into [`NiftiState::subjects`]).
+    Subject(usize),
+    /// An image's row in the table (its column is [`NiftiState::col`]).
+    File(usize),
+    /// A row of echo times: one per acquisition group, then one for all groups when there are
+    /// several.
+    EchoTimes(usize),
     FieldStrength,
+    /// Whether B0 comes from the images' orientation or is given.
+    B0Mode,
     B0Direction,
     ConvertButton,
 }
 
+/// The column of the image table that Enter edits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NiftiCol {
+    Role,
+    Sub,
+    Ses,
+    Run,
+    Echo,
+}
+
+impl NiftiCol {
+    pub const ALL: [NiftiCol; 5] = [NiftiCol::Role, NiftiCol::Sub, NiftiCol::Ses, NiftiCol::Run, NiftiCol::Echo];
+
+    /// The mapping's name for it (its source key).
+    pub fn key(self) -> &'static str {
+        match self {
+            NiftiCol::Role => "role",
+            NiftiCol::Sub => "sub",
+            NiftiCol::Ses => "ses",
+            NiftiCol::Run => "run",
+            NiftiCol::Echo => "echo",
+        }
+    }
+}
+
+/// A row of the image table.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NiftiRow {
+    Subject(usize),
+    File(usize),
+}
+
 pub struct NiftiState {
+    /// The images: files and folders, separated by `;`.
     pub input_dir: String,
     pub output_dir: String,
-    pub magnitude_files: Vec<std::path::PathBuf>,
-    pub phase_files: Vec<std::path::PathBuf>,
-    pub echo_times: String,
+    /// QSMxT's proposal, with the user's changes.
+    pub mapping: Option<Mapping>,
+    /// The guesses a person should check.
+    pub ambiguous: Vec<Issue>,
+    /// What is still missing or contradictory ([`mapping::check`]): nothing is written while
+    /// there is any.
+    pub issues: Vec<Issue>,
+    /// Why there is no proposal (no images found, a folder that is not there).
+    pub scan_error: Option<String>,
+    pub col: NiftiCol,
+    /// The images marked for changing together.
+    pub marked: BTreeSet<usize>,
+    /// Only images whose path or subject has this in it are listed.
+    pub filter: String,
+    /// The subjects shown as one row.
+    pub collapsed: BTreeSet<String>,
+    /// The echo-time groups, and the text of each row (the groups', then "all" when several).
+    pub echo_groups: Vec<EchoGroup>,
+    pub echo_texts: Vec<String>,
     pub field_strength: String,
+    pub b0_from_orientation: bool,
     pub b0_direction: String,
     pub focus: NiftiFocus,
     pub editing: bool,
+    /// The text of the cell or field being edited.
+    pub cell_text: String,
     pub cursor: usize,
     pub scroll_offset: usize,
-    pub add_pattern: String,
-    pub adding_to: Option<nifti::convert::NiftiPartType>,
-    pub scan_log: Vec<String>,
     pub convert_status: ConvertStatus,
     pub convert_log: Vec<String>,
 }
@@ -40,169 +112,221 @@ impl Default for NiftiState {
         Self {
             input_dir: String::new(),
             output_dir: String::new(),
-            magnitude_files: Vec::new(),
-            phase_files: Vec::new(),
-            echo_times: String::new(),
+            mapping: None,
+            ambiguous: Vec::new(),
+            issues: Vec::new(),
+            scan_error: None,
+            col: NiftiCol::Role,
+            marked: BTreeSet::new(),
+            filter: String::new(),
+            collapsed: BTreeSet::new(),
+            echo_groups: Vec::new(),
+            echo_texts: Vec::new(),
             field_strength: String::new(),
+            b0_from_orientation: B0_FROM_ORIENTATION_BY_DEFAULT,
             b0_direction: "0, 0, 1".to_string(),
-            focus: NiftiFocus::AddMagnitude,
+            focus: NiftiFocus::ConvertButton,
             editing: false,
+            cell_text: String::new(),
             cursor: 0,
             scroll_offset: 0,
-            add_pattern: String::new(),
-            adding_to: None,
-            scan_log: Vec::new(),
             convert_status: ConvertStatus::Idle,
             convert_log: Vec::new(),
         }
     }
 }
 
+pub(crate) fn ms_list(tes: &[Option<f64>]) -> String {
+    tes.iter().map(|t| t.map_or("?".to_string(), mapping::fmt_ms)).collect::<Vec<_>>().join(", ")
+}
+
+pub(crate) fn b0_text(b: [f64; 3]) -> String {
+    b.iter().map(|v| v.to_string()).collect::<Vec<_>>().join(", ")
+}
+
 impl NiftiState {
-    /// Scan input directory for NIfTI files, auto-classifying from JSON sidecars.
+    /// The images and folders given, `;`-separated, `~` expanded.
+    pub fn inputs(&self) -> Vec<std::path::PathBuf> {
+        self.input_dir.split(';').map(str::trim).filter(|s| !s.is_empty())
+            .map(qsmxt_io::home::expand_tilde).collect()
+    }
+
+    /// Ask QSMxT where the images go (`nifti-convert`'s proposal), replacing any changes.
     pub fn scan_input_directory(&mut self) {
-        let trimmed = self.input_dir.trim();
-        if trimmed.is_empty() {
-            return;
-        }
-        let dir_str = qsmxt_io::home::expand_tilde(trimmed).to_string_lossy().into_owned();
-        let dir = std::path::Path::new(&dir_str);
-        if !dir.is_dir() {
-            return;
-        }
-
-        let result = nifti::convert::scan_nifti_directory(dir);
-        self.magnitude_files = result.magnitude_files;
-        self.phase_files = result.phase_files;
-
-        // Auto-fill echo times from scan (convert seconds to ms for display)
-        if !result.echo_times_s.is_empty() {
-            self.echo_times = result
-                .echo_times_s
-                .iter()
-                .map(|et| {
-                    let ms = et * 1000.0;
-                    if ms == ms.round() {
-                        format!("{:.0}", ms)
-                    } else {
-                        format!("{:.2}", ms)
+        self.mapping = None;
+        self.ambiguous.clear();
+        self.issues.clear();
+        self.marked.clear();
+        self.collapsed.clear();
+        self.scan_error = None;
+        self.convert_status = ConvertStatus::Idle;
+        self.convert_log.clear();
+        let inputs = self.inputs();
+        if !inputs.is_empty() {
+            match qsmxt_io::nifti::propose::propose(&inputs) {
+                Ok(p) => {
+                    self.ambiguous = p.ambiguous;
+                    let mut m = p.mapping;
+                    // B0 from each image's orientation unless the sidecars give it.
+                    if !B0_FROM_ORIENTATION_BY_DEFAULT && batch::b0_directions(&m).iter().all(|b| b.value.is_none()) {
+                        batch::set_b0_direction(&mut m, Some([0.0, 0.0, 1.0]));
                     }
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
+                    self.mapping = Some(m);
+                }
+                Err(e) => self.scan_error = Some(e.to_string()),
+            }
         }
-        if let Some(fs) = result.field_strength {
-            self.field_strength = format!("{}", fs);
+        self.take_shared_values();
+        let subjects = self.subjects();
+        if subjects.len() > COLLAPSE_ABOVE {
+            self.collapsed = subjects.into_iter().collect();
         }
-        if let Some(b0) = result.b0_dir {
-            self.b0_direction = b0.iter().map(|v| format!("{}", v)).collect::<Vec<_>>().join(", ");
-        }
-
-        self.scan_log.clear();
-        for path in &result.unclassified {
-            self.scan_log.push(format!(
-                "Unclassified: {}",
-                path.file_name().and_then(|n| n.to_str()).unwrap_or("?")
-            ));
-        }
+        self.focus = if self.mapping.is_some() { NiftiFocus::Filter } else { NiftiFocus::ConvertButton };
+        self.refresh();
     }
 
-    /// Add files from a glob pattern or single path to the specified list.
-    pub fn add_files_from_pattern(&mut self, pattern: &str, part: nifti::convert::NiftiPartType) {
-        let expanded = qsmxt_io::home::expand_tilde(pattern.trim()).to_string_lossy().into_owned();
-
-        let list = match part {
-            nifti::convert::NiftiPartType::Magnitude => &mut self.magnitude_files,
-            nifti::convert::NiftiPartType::Phase => &mut self.phase_files,
+    /// The field strength and B0 fields from the mapping: its one value, when all images share it.
+    pub(crate) fn take_shared_values(&mut self) {
+        let Some(m) = &self.mapping else { return };
+        self.field_strength = match batch::field_strengths(m).as_slice() {
+            [one] => one.value.map(mapping::fmt_ms).unwrap_or_default(),
+            _ => String::new(),
         };
-
-        // Try glob expansion first
-        if let Ok(paths) = glob::glob(&expanded) {
-            let mut found = false;
-            for entry in paths.flatten() {
-                if entry.is_file() {
-                    list.push(entry);
-                    found = true;
+        match batch::b0_directions(m).as_slice() {
+            [one] => {
+                self.b0_from_orientation = one.value.is_none();
+                if let Some(b) = one.value {
+                    self.b0_direction = b0_text(b);
                 }
             }
-            if found {
-                // Try to auto-fill metadata from sidecars of newly added files
-                self.try_autofill_from_sidecars();
-                return;
-            }
-        }
-
-        // Fall back to treating as a single path
-        let path = std::path::PathBuf::from(&expanded);
-        if path.is_file() {
-            list.push(path);
-            self.try_autofill_from_sidecars();
+            _ => self.b0_from_orientation = false,
         }
     }
 
-    /// Try to auto-fill echo times, field strength, and B0 direction from sidecars.
-    fn try_autofill_from_sidecars(&mut self) {
-        let mut echo_times: Vec<(usize, f64)> = Vec::new();
-
-        for (i, path) in self.magnitude_files.iter().enumerate() {
-            let json_path = qsmxt_io::dicom::convert::nii_to_json_path(path);
-            if let Some(info) = nifti::convert::read_nifti_sidecar(&json_path) {
-                if let Some(et) = info.echo_time {
-                    echo_times.push((i, et));
-                }
-                if self.field_strength.is_empty() {
-                    if let Some(fs) = info.field_strength {
-                        self.field_strength = format!("{}", fs);
-                    }
-                }
-                if self.b0_direction == "0, 0, 1" {
-                    if let Some(ref b0) = info.b0_dir {
-                        if b0.len() == 3 {
-                            self.b0_direction = b0.iter().map(|v| format!("{}", v)).collect::<Vec<_>>().join(", ");
-                        }
-                    }
-                }
-            }
+    /// What is still in the way, and the rows, after a change.
+    pub fn refresh(&mut self) {
+        if let Some(m) = &mut self.mapping {
+            m.refresh();
+            self.issues = mapping::check(m);
+            self.echo_groups = batch::echo_groups(m);
+        } else {
+            self.echo_groups.clear();
         }
-
-        // Auto-fill echo times if we got them for all magnitude files
-        if echo_times.len() == self.magnitude_files.len() && !echo_times.is_empty() {
-            // Sort magnitude files by echo time
-            echo_times.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
-            let sorted_files: Vec<_> = echo_times.iter().map(|(i, _)| self.magnitude_files[*i].clone()).collect();
-            self.magnitude_files = sorted_files;
-
-            self.echo_times = echo_times
-                .iter()
-                .map(|(_, et)| {
-                    let ms = et * 1000.0;
-                    if ms == ms.round() {
-                        format!("{:.0}", ms)
-                    } else {
-                        format!("{:.2}", ms)
-                    }
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
+        self.echo_texts = self.echo_groups.iter().map(|g| ms_list(&g.echo_times_ms)).collect();
+        if self.echo_groups.len() > 1 {
+            self.echo_texts.push(String::new());
+        }
+        let items = self.focusable_items();
+        if !items.contains(&self.focus) {
+            self.focus = *items.first().unwrap_or(&NiftiFocus::ConvertButton);
         }
     }
 
-    /// Total number of focusable items in the NIfTI section.
+    /// The B0 direction the user gives: none (from the images) or the three numbers given.
+    pub(crate) fn b0(&self) -> Option<[f64; 3]> {
+        if self.b0_from_orientation {
+            return None;
+        }
+        let v: Vec<f64> = self.b0_direction.split(',').filter_map(|s| s.trim().parse().ok()).collect();
+        v.try_into().ok()
+    }
+
+    /// Every image, in the mapping's order.
+    pub fn files(&self) -> &[mapping::MappedFile] {
+        self.mapping.as_ref().map_or(&[], |m| m.files.as_slice())
+    }
+
+    /// The subjects, in the order of their first image.
+    pub fn subjects(&self) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for f in self.files() {
+            if !out.contains(&f.sub) {
+                out.push(f.sub.clone());
+            }
+        }
+        out
+    }
+
+    /// Whether image `i` passes the filter.
+    fn shown(&self, i: usize) -> bool {
+        let needle = self.filter.trim().to_lowercase();
+        needle.is_empty() || self.files().get(i).is_some_and(|f| {
+            f.path.to_string_lossy().to_lowercase().contains(&needle) || f.sub.to_lowercase().contains(&needle)
+        })
+    }
+
+    /// The images of subject `k` that the filter shows.
+    pub fn images_of(&self, k: usize) -> Vec<usize> {
+        let Some(sub) = self.subjects().get(k).cloned() else { return Vec::new() };
+        (0..self.files().len()).filter(|&i| self.files()[i].sub == sub && self.shown(i)).collect()
+    }
+
+    /// The table's rows: each subject's header (when there are several) and its images (unless
+    /// collapsed), as the filter leaves them.
+    pub fn rows(&self) -> Vec<NiftiRow> {
+        let subjects = self.subjects();
+        let headers = subjects.len() > 1;
+        let mut rows = Vec::new();
+        for (k, sub) in subjects.iter().enumerate() {
+            let images = self.images_of(k);
+            if images.is_empty() {
+                continue;
+            }
+            if headers {
+                rows.push(NiftiRow::Subject(k));
+            }
+            if !headers || !self.collapsed.contains(sub) {
+                rows.extend(images.into_iter().map(NiftiRow::File));
+            }
+        }
+        rows
+    }
+
+    /// A table cell's text.
+    pub fn cell(f: &mapping::MappedFile, col: NiftiCol) -> String {
+        match col {
+            NiftiCol::Role => match f.role {
+                Role::Magnitude => "magnitude",
+                Role::Phase => "phase",
+                Role::Other => "left out",
+            }.to_string(),
+            NiftiCol::Sub => f.sub.clone(),
+            NiftiCol::Ses => f.ses.clone().unwrap_or_default(),
+            NiftiCol::Run => f.run.clone().unwrap_or_default(),
+            NiftiCol::Echo => f.echo.map(|e| e.to_string()).unwrap_or_default(),
+        }
+    }
+
+    /// Whether a cell's value is a guess resting on little evidence.
+    pub fn weak(f: &mapping::MappedFile, col: NiftiCol) -> bool {
+        f.sources.get(col.key()).is_some_and(|s| s.confidence == mapping::Confidence::Low)
+    }
+
+    /// The first phase image (its sidecar says the manufacturer and readout, for the rules).
+    pub fn first_phase(&self) -> Option<&std::path::Path> {
+        self.files().iter().find(|f| f.role == Role::Phase).map(|f| f.path.as_path())
+    }
+
+    /// The rows of echo times: one per group, then "all groups" when there are several.
+    pub fn echo_rows(&self) -> usize {
+        self.echo_groups.len() + usize::from(self.echo_groups.len() > 1)
+    }
+
     pub fn focusable_items(&self) -> Vec<NiftiFocus> {
-        let mut items = vec![NiftiFocus::AddMagnitude];
-        for i in 0..self.magnitude_files.len() {
-            items.push(NiftiFocus::MagFile(i));
+        if self.mapping.is_none() {
+            return vec![NiftiFocus::ConvertButton];
         }
-        items.push(NiftiFocus::AddPhase);
-        for i in 0..self.phase_files.len() {
-            items.push(NiftiFocus::PhaseFile(i));
+        let mut items = vec![NiftiFocus::Filter];
+        items.extend(self.rows().into_iter().map(|r| match r {
+            NiftiRow::Subject(k) => NiftiFocus::Subject(k),
+            NiftiRow::File(i) => NiftiFocus::File(i),
+        }));
+        items.extend((0..self.echo_rows()).map(NiftiFocus::EchoTimes));
+        items.extend([NiftiFocus::FieldStrength, NiftiFocus::B0Mode]);
+        if !self.b0_from_orientation {
+            items.push(NiftiFocus::B0Direction);
         }
-        items.extend_from_slice(&[
-            NiftiFocus::EchoTimes,
-            NiftiFocus::FieldStrength,
-            NiftiFocus::B0Direction,
-            NiftiFocus::ConvertButton,
-        ]);
+        items.push(NiftiFocus::ConvertButton);
         items
     }
 
@@ -225,258 +349,120 @@ impl NiftiState {
         }
         false // at the top, caller should go back to IO fields
     }
-}
 
-impl App {
-    /// Run the NIfTI → BIDS conversion synchronously (fast — just file copies + optional 4D split).
-    fn run_nifti_conversion(&mut self) {
-        if self.nifti_state.magnitude_files.is_empty() {
-            self.error_message = Some("Add at least one magnitude file".to_string());
-            return;
+    /// The magnitude and phase images of the focused image's scan and echo, for the page's
+    /// viewer, with a label.
+    pub fn preview(&self) -> Option<(Option<String>, Option<String>, String)> {
+        let NiftiFocus::File(i) = self.focus else { return None };
+        let f = self.files().get(i)?;
+        if f.role == Role::Other {
+            return None;
         }
-        if self.nifti_state.phase_files.is_empty() {
-            self.error_message = Some("Add at least one phase file".to_string());
-            return;
+        let find = |role: Role| self.files().iter()
+            .find(|g| g.role == role && g.scan_key() == f.scan_key() && g.echo == f.echo)
+            .map(|g| g.path.to_string_lossy().into_owned());
+        let label = format!("{} echo {}", f.scan_key(), f.echo.map_or("?".into(), |e| e.to_string()));
+        Some((find(Role::Magnitude), find(Role::Phase), label))
+    }
+
+    /// The images a change on the focused row applies to: the marked ones when the row is one of
+    /// them (or a subject's header: its images), else that image alone.
+    pub(crate) fn targets(&self) -> Vec<usize> {
+        match self.focus {
+            NiftiFocus::File(i) if self.marked.contains(&i) => self.marked.iter().copied().collect(),
+            NiftiFocus::File(i) => vec![i],
+            NiftiFocus::Subject(k) => self.images_of(k),
+            _ => Vec::new(),
         }
-        if self.nifti_state.echo_times.trim().is_empty() {
-            self.error_message = Some("Echo times are required".to_string());
-            return;
-        }
-        if self.nifti_state.field_strength.trim().is_empty() {
-            self.error_message = Some("Field strength is required".to_string());
-            return;
-        }
-        let field_strength: f64 = match self.nifti_state.field_strength.trim().parse() {
-            Ok(v) => v,
-            Err(_) => {
-                self.error_message = Some("Field strength must be a number".to_string());
-                return;
+    }
+
+    /// Sets a cell of the images in `targets` from the user's text.
+    pub(crate) fn set_cell(&mut self, targets: &[usize], col: NiftiCol, text: &str) -> Result<(), String> {
+        let text = text.trim();
+        let label = |what: &str| -> Result<Option<String>, String> {
+            if text.is_empty() {
+                return Ok(None);
             }
+            if !text.chars().all(|c| c.is_ascii_alphanumeric()) {
+                return Err(format!("the {what} label is letters and digits only"));
+            }
+            Ok(Some(text.to_string()))
         };
-
-        if self.nifti_state.convert_status == ConvertStatus::Converting {
-            return;
-        }
-
-        let echo_times_s: Vec<f64> = self.nifti_state.echo_times
-            .split(',')
-            .filter_map(|s| s.trim().parse::<f64>().ok().map(|ms| ms / 1000.0))
-            .collect();
-
-        let b0_dir: Vec<f64> = self.nifti_state.b0_direction
-            .split(',')
-            .filter_map(|s| s.trim().parse::<f64>().ok())
-            .collect();
-        let b0_dir = if b0_dir.len() == 3 { b0_dir } else { vec![0.0, 0.0, 1.0] };
-
-        // Determine output directory
-        let output_dir_str = if self.nifti_state.output_dir.trim().is_empty() {
-            let input_dir = self.nifti_state.input_dir.trim();
-            if !input_dir.is_empty() {
-                let expanded = qsmxt_io::home::expand_tilde(input_dir).to_string_lossy().into_owned();
-                let p = std::path::Path::new(&expanded);
-                let parent = p.parent().unwrap_or(p);
-                parent.join("bids_output").to_string_lossy().to_string()
-            } else {
-                "bids_output".to_string()
-            }
+        let echo = if col == NiftiCol::Echo && !text.is_empty() {
+            Some(text.parse::<u32>().ok().filter(|&e| e > 0).ok_or("an echo is a number from 1")?)
         } else {
-            let d = self.nifti_state.output_dir.trim().to_string();
-            qsmxt_io::home::expand_tilde(&d).to_string_lossy().into_owned()
+            None
         };
-
-        self.nifti_state.convert_status = ConvertStatus::Converting;
-        self.nifti_state.convert_log.clear();
-        self.nifti_state.convert_log.push("Converting NIfTI files to BIDS...".to_string());
-
-        let params = nifti::convert::NiftiToBidsParams {
-            magnitude_files: self.nifti_state.magnitude_files.clone(),
-            phase_files: self.nifti_state.phase_files.clone(),
-            echo_times_s,
-            field_strength,
-            b0_dir,
-            output_dir: std::path::PathBuf::from(&output_dir_str),
+        let value = match col {
+            NiftiCol::Sub => Some(label("subject")?.ok_or("a subject label is needed")?),
+            NiftiCol::Ses => label("session")?,
+            NiftiCol::Run => label("run")?,
+            NiftiCol::Role | NiftiCol::Echo => None,
         };
-
-        match nifti::convert::convert_to_bids(&params) {
-            Ok(bids_dir) => {
-                self.nifti_state.convert_log.push(format!("Done! BIDS directory: {}", bids_dir.display()));
-                self.nifti_state.convert_status = ConvertStatus::Done;
-                // Switch to BIDS mode with the generated directory
-                self.form.bids_dir = bids_dir.to_string_lossy().to_string();
-                self.input_mode = InputMode::Bids;
-                self.form_scroll_offset = 0;
-                self.filter_state.scanned_bids_dir = None; // force rescan
+        let Some(m) = self.mapping.as_mut() else { return Ok(()) };
+        for &i in targets {
+            let Some(f) = m.files.get_mut(i) else { continue };
+            match col {
+                NiftiCol::Role => {}
+                NiftiCol::Sub => f.sub = value.clone().unwrap_or_default(),
+                NiftiCol::Ses => f.ses = value.clone(),
+                NiftiCol::Run => f.run = value.clone(),
+                NiftiCol::Echo => f.echo = echo,
             }
-            Err(e) => {
-                self.nifti_state.convert_log.push(format!("ERROR: {}", e));
-                self.nifti_state.convert_status = ConvertStatus::Error;
-                self.error_message = Some(format!("NIfTI conversion failed: {}", e));
+            f.sources.insert(col.key().into(), Source::new("user", mapping::Confidence::High));
+        }
+        Ok(())
+    }
+
+    /// The images in `targets` get `role`.
+    pub(crate) fn set_role(&mut self, targets: &[usize], role: Role) {
+        let Some(m) = self.mapping.as_mut() else { return };
+        for &i in targets {
+            if let Some(f) = m.files.get_mut(i) {
+                f.role = role;
+                f.sources.insert("role".into(), Source::new("user", mapping::Confidence::High));
             }
         }
     }
 
-    // ─── NIfTI tab key handling ───
-
-    pub(super) fn handle_nifti_tab_key(&mut self, key: KeyEvent) {
-        // Handle text editing mode
-        if self.nifti_state.editing {
-            self.handle_nifti_editing(key);
-            return;
+    /// Where the dataset goes: the output given, else `bids_output` next to the first input.
+    pub fn target(&self) -> std::path::PathBuf {
+        let given = self.output_dir.trim();
+        if !given.is_empty() {
+            return qsmxt_io::home::expand_tilde(given);
         }
-
-        match key.code {
-            KeyCode::Char('q') | KeyCode::Esc => self.quit(),
-
-            // 1..=N, Tab, Shift-Tab: one rule for every tab (see `switch_tab`).
-            _ if self.switch_tab(key) => {}
-
-            // Navigation
-            KeyCode::Up | KeyCode::Char('k')
-                if !self.nifti_state.focus_prev() =>
-            {
-                // At top of NIfTI section, go back to IO fields
-                self.active_field = Self::INPUT_IO_FIELDS - 1;
-            }
-            KeyCode::Down | KeyCode::Char('j') => self.nifti_state.focus_next(),
-
-            // Reorder files
-            KeyCode::Char('K') => {
-                match &self.nifti_state.focus {
-                    NiftiFocus::MagFile(i) if *i > 0 => {
-                        let i = *i;
-                        self.nifti_state.magnitude_files.swap(i, i - 1);
-                        self.nifti_state.focus = NiftiFocus::MagFile(i - 1);
-                    }
-                    NiftiFocus::PhaseFile(i) if *i > 0 => {
-                        let i = *i;
-                        self.nifti_state.phase_files.swap(i, i - 1);
-                        self.nifti_state.focus = NiftiFocus::PhaseFile(i - 1);
-                    }
-                    _ => {}
-                }
-            }
-            KeyCode::Char('J') => {
-                match &self.nifti_state.focus {
-                    NiftiFocus::MagFile(i) if *i + 1 < self.nifti_state.magnitude_files.len() => {
-                        let i = *i;
-                        self.nifti_state.magnitude_files.swap(i, i + 1);
-                        self.nifti_state.focus = NiftiFocus::MagFile(i + 1);
-                    }
-                    NiftiFocus::PhaseFile(i) if *i + 1 < self.nifti_state.phase_files.len() => {
-                        let i = *i;
-                        self.nifti_state.phase_files.swap(i, i + 1);
-                        self.nifti_state.focus = NiftiFocus::PhaseFile(i + 1);
-                    }
-                    _ => {}
-                }
-            }
-
-            // Delete file
-            KeyCode::Delete | KeyCode::Char('d') => {
-                match &self.nifti_state.focus {
-                    NiftiFocus::MagFile(i) => {
-                        let i = *i;
-                        self.nifti_state.magnitude_files.remove(i);
-                        if self.nifti_state.magnitude_files.is_empty() {
-                            self.nifti_state.focus = NiftiFocus::AddMagnitude;
-                        } else if i >= self.nifti_state.magnitude_files.len() {
-                            self.nifti_state.focus = NiftiFocus::MagFile(self.nifti_state.magnitude_files.len() - 1);
-                        }
-                    }
-                    NiftiFocus::PhaseFile(i) => {
-                        let i = *i;
-                        self.nifti_state.phase_files.remove(i);
-                        if self.nifti_state.phase_files.is_empty() {
-                            self.nifti_state.focus = NiftiFocus::AddPhase;
-                        } else if i >= self.nifti_state.phase_files.len() {
-                            self.nifti_state.focus = NiftiFocus::PhaseFile(self.nifti_state.phase_files.len() - 1);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-
-            // Enter: start editing text fields or add files
-            KeyCode::Enter | KeyCode::Char(' ') => self.activate_nifti_focus(),
-
-            KeyCode::F(5) => self.finish(),
-
-            _ => {}
-        }
+        let first = self.inputs().into_iter().next();
+        let base = first.as_deref().and_then(|p| if p.is_dir() { p.parent() } else { p.parent().and_then(|d| d.parent()) });
+        base.map_or_else(|| std::path::PathBuf::from("bids_output"), |b| b.join("bids_output"))
     }
 
-    /// Enter or Space on the NIfTI section: start editing a text field, add files, or convert.
-    fn activate_nifti_focus(&mut self) {
-        match &self.nifti_state.focus {
-            NiftiFocus::AddMagnitude => {
-                self.nifti_state.editing = true;
-                self.nifti_state.add_pattern.clear();
-                self.nifti_state.cursor = 0;
-                self.nifti_state.adding_to = Some(nifti::convert::NiftiPartType::Magnitude);
-            }
-            NiftiFocus::AddPhase => {
-                self.nifti_state.editing = true;
-                self.nifti_state.add_pattern.clear();
-                self.nifti_state.cursor = 0;
-                self.nifti_state.adding_to = Some(nifti::convert::NiftiPartType::Phase);
-            }
-            NiftiFocus::EchoTimes => {
-                self.nifti_state.editing = true;
-                self.nifti_state.cursor = char_len(&self.nifti_state.echo_times);
-                self.nifti_state.adding_to = None;
-            }
-            NiftiFocus::FieldStrength => {
-                self.nifti_state.editing = true;
-                self.nifti_state.cursor = char_len(&self.nifti_state.field_strength);
-                self.nifti_state.adding_to = None;
-            }
-            NiftiFocus::B0Direction => {
-                self.nifti_state.editing = true;
-                self.nifti_state.cursor = char_len(&self.nifti_state.b0_direction);
-                self.nifti_state.adding_to = None;
-            }
-            NiftiFocus::MagFile(_) | NiftiFocus::PhaseFile(_) => {}
-            NiftiFocus::ConvertButton => {
-                self.run_nifti_conversion();
-            }
+    /// How many images, of how many, subjects and marks: the table's counts line.
+    pub fn counts(&self) -> String {
+        let used = self.files().iter().filter(|f| f.role != Role::Other).count();
+        let subjects = self.subjects().len();
+        let mut s = format!("{used} of {} images used · {subjects} subject{}", self.files().len(), if subjects == 1 { "" } else { "s" });
+        if !self.marked.is_empty() {
+            s.push_str(&format!(" · {} marked", self.marked.len()));
         }
+        s
     }
 
-    fn handle_nifti_editing(&mut self, key: KeyEvent) {
-        let is_adding_file = self.nifti_state.adding_to.is_some();
-
-        // Get a mutable reference to the string being edited
-        let (text, cursor) = if is_adding_file {
-            (&mut self.nifti_state.add_pattern, &mut self.nifti_state.cursor)
-        } else {
-            match &self.nifti_state.focus {
-                NiftiFocus::EchoTimes => (&mut self.nifti_state.echo_times, &mut self.nifti_state.cursor),
-                NiftiFocus::FieldStrength => (&mut self.nifti_state.field_strength, &mut self.nifti_state.cursor),
-                NiftiFocus::B0Direction => (&mut self.nifti_state.b0_direction, &mut self.nifti_state.cursor),
-                _ => {
-                    self.nifti_state.editing = false;
-                    return;
-                }
-            }
+    /// What will be written, in one line.
+    pub fn summary(&self) -> Option<String> {
+        let m = self.mapping.as_ref()?;
+        let included: Vec<&mapping::MappedFile> = m.files.iter().filter(|f| f.role != Role::Other).collect();
+        let subjects: BTreeSet<&str> = included.iter().map(|f| f.sub.as_str()).collect();
+        let scans = m.acquisitions().len();
+        let field = match batch::field_strengths(m).as_slice() {
+            [one] => one.value.map_or("? T".to_string(), |b| format!("{} T", mapping::fmt_ms(b))),
+            many => format!("{} field strengths", many.len()),
         };
-
-        match key.code {
-            KeyCode::Esc => {
-                self.nifti_state.editing = false;
-                self.nifti_state.adding_to = None;
-            }
-            KeyCode::Enter => {
-                if is_adding_file {
-                    let pattern = self.nifti_state.add_pattern.clone();
-                    let part = self.nifti_state.adding_to.unwrap();
-                    self.nifti_state.add_files_from_pattern(&pattern, part);
-                    self.nifti_state.add_pattern.clear();
-                    self.nifti_state.adding_to = None;
-                }
-                self.nifti_state.editing = false;
-            }
-            _ => edit_line(text, cursor, key),
-        }
+        let b0 = match batch::b0_directions(m).as_slice() {
+            [one] if one.value.is_none() => "B0 from orientation",
+            [_] => "B0 given",
+            _ => "B0 differs",
+        };
+        Some(format!("{} images → {} subject{}, {} scan{} · {field} · {b0} → {}", included.len(), subjects.len(),
+            if subjects.len() == 1 { "" } else { "s" }, scans, if scans == 1 { "" } else { "s" }, self.target().display()))
     }
 }

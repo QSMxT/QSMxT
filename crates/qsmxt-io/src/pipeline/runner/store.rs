@@ -7,7 +7,7 @@ use qsm_core::io;
 
 use super::{
     find_custom_derivative, find_custom_mask, input_identity, load_mask, load_volume, prefetch_weights,
-    published_space, read_json_object, restore_working_grid, robust_fit_report_path, save_mask,
+    published_space, restore_working_grid, save_mask,
     validate_run_dims, write_step_provenance,
 };
 use crate::bids::derivatives::DerivativeOutputs;
@@ -57,6 +57,8 @@ pub(super) struct FileStore<'a> {
     /// A named variant's run: its steps in the store shared between variants
     /// ([`super::step_store`]), keyed on what they read. `None` for `derivatives/qsmxt/`.
     pub(super) shared: Option<super::step_store::StepStore>,
+    /// What the run takes from other results sets ([`crate::sources`]).
+    pub(super) sourced: crate::sources::Sourced,
 }
 
 /// What the scan supplies rather than a step writes: where it is never changes.
@@ -67,6 +69,17 @@ fn is_input(item: &Item) -> bool {
 }
 
 impl FileStore<'_> {
+    /// Where each item taken from another results set is, for the steps that read it.
+    pub(super) fn locate_sourced(&mut self) {
+        if let Some(shared) = self.shared.as_mut() {
+            for (item, path, _) in &self.sourced.items {
+                if !path.as_os_str().is_empty() {
+                    shared.locate(item, path.clone());
+                }
+            }
+        }
+    }
+
     /// Another step whose provenance names one of the files `step` now claims as its output no
     /// longer made what is there (its record is forgotten, or already was): it would be named
     /// their maker. `claimed` are the files `step` wrote and, in a variant's run, the maps
@@ -277,6 +290,21 @@ impl FileStore<'_> {
     }
 }
 
+/// The robust echo fit's per-echo report, next to the field map: `<field map>_robustfit.json`.
+pub(super) fn robust_fit_report_path(field_path: &Path) -> PathBuf {
+    let name = field_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = name.strip_suffix(".nii.gz").or_else(|| name.strip_suffix(".nii")).unwrap_or(&name);
+    field_path.with_file_name(format!("{stem}_robustfit.json"))
+}
+
+/// A JSON file's top-level object, or an empty one if it is absent or unreadable.
+pub(super) fn read_json_object(path: &Path) -> serde_json::Map<String, serde_json::Value> {
+    fs_err::read_to_string(path).ok()
+        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+        .and_then(|v| v.as_object().cloned())
+        .unwrap_or_default()
+}
+
 /// Copy a NIfTI file to `dest`, compressed as `dest`'s name says: a `.nii.gz` source copied to a
 /// `.nii` name is decompressed (and the other way round), so every file is what its name says;
 /// other readers (nibabel) refuse gzipped data under a `.nii` name.
@@ -358,6 +386,16 @@ impl StageStore for FileStore<'_> {
 
     fn begin(&mut self, meta: &RunMetadata) -> crate::Result<()> {
         self.meta = Some(meta.clone());
+        // A set's items are on its run's grid: a set building on it must have the same one.
+        if let Some(theirs) = &self.sourced.load_key {
+            let mine = self.state.completed_steps.get("load").and_then(|r| r.params_hash.as_ref());
+            if mine != Some(theirs) {
+                return Err(QsmxtError::Config(format!(
+                    "{}: results set '{}' was made from other input files or geometry settings than this run's \
+                     (its load step differs): run it again on these inputs first, or build on another set",
+                    self.run.key, self.sourced.sets.join("', '"))));
+            }
+        }
         // A variant's run never returns its outputs to the acquired grid in place: nothing to undo.
         if self.shared.is_none() {
             restore_working_grid(self.run, &self.output, &mut self.state, &self.state_path)?;
@@ -493,6 +531,10 @@ impl StageStore for FileStore<'_> {
         self.shared.is_some()
     }
 
+    fn sourced_producers(&mut self) -> Vec<(Item, String)> {
+        self.sourced.items.iter().map(|(i, _, p)| (*i, p.clone())).collect()
+    }
+
     fn start(&mut self, step: &str) {
         self.started = Some(Instant::now());
         self.step = Some(step.to_string());
@@ -560,6 +602,12 @@ impl StageStore for FileStore<'_> {
                 copy_nifti(&source, &path)?;
             }
         }
+        if crate::events::enabled() {
+            crate::events::emit(crate::events::RunEvent::Output(crate::events::OutputEvent {
+                run: self.run.key.to_string(), output_dir: crate::events::absolute(&self.output.output_dir),
+                output: crate::events::output_info(&path, self.step.as_deref(), &item.meta()),
+            }));
+        }
         if let (Item::RegionStats, Data::Text(table)) = (item, data) {
             log::info!(target: LOG_TARGET, "Per-structure statistics -> {}", path.display());
             self.draw_figures(table);
@@ -582,6 +630,9 @@ impl StageStore for FileStore<'_> {
 
     fn report(&mut self, item: &Item) -> Option<serde_json::Value> {
         if *item == Item::SegmentationVolumes {
+            if let Some(v) = self.sourced.metadata.get("segmentation").and_then(|m| m.get("volumes")) {
+                return Some(v.clone());
+            }
             return self.state.completed_steps.get("segmentation")?.metadata.as_ref()?.get("volumes").cloned();
         }
         let text = fs_err::read_to_string(self.path(item)?).ok()?;

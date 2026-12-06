@@ -210,7 +210,7 @@ impl App {
     /// or at once with `now` (on exit). Nothing is written while the restore offer is open.
     pub fn keep_session(&mut self, now: bool) {
         // Only `qsmxt tui`'s session is kept: a task's settings are not the next run's.
-        if self.session.offer_open || self.design.is_some() {
+        if self.session.offer_open || self.design.is_some() || self.convert.is_some() {
             return;
         }
         let Some((paths, config)) = current(self) else { return };

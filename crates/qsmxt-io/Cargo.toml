@@ -13,6 +13,8 @@ build = "../../build.rs"
 # Pinned once, in the root Cargo.toml's [workspace.dependencies].
 qsm-core = { workspace = true, features = ["parallel"] }
 qsmxt-engine = { path = "../qsmxt-engine" }
+# The page protocol's types: the events and status files this crate writes.
+qsmxt-protocol = { path = "../qsmxt-protocol" }
 serde.workspace = true
 serde_json.workspace = true
 rayon = "1"
@@ -47,6 +49,10 @@ png = "0.17"
 # The run options' flags (`run_options`), for the binary (`clap`).
 clap = { version = "4", features = ["derive"], optional = true }
 
+# The browser build's host imports (fetch, dcm2niix, opening a file in the page).
+[target.'cfg(target_os = "wasi")'.dependencies]
+qsmxt-browser-host = { path = "../qsmxt-browser-host" }
+
 [features]
 # Deep-learning weight download and inference (the binary's `dl`). Off here, so this crate's own
 # tests build without the ONNX engine; the binary turns it on.
@@ -61,3 +67,7 @@ tempfile.workspace = true
 
 [lints]
 workspace = true
+
+[build-dependencies]
+# The shared build.rs (it packs qsmxt web's page for the binary only).
+flate2 = "1"

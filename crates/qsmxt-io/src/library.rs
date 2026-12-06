@@ -72,8 +72,32 @@ pub fn sweeps_dir() -> crate::Result<PathBuf> {
         .ok_or_else(|| err(format!("No home directory to keep saved sweeps in: set {SWEEPS_DIR_VAR}")))
 }
 
-/// The user's library folder: `$QSMXT_PIPELINES_DIR`, else `~/.qsmxt/pipelines`.
+thread_local! {
+    /// The library this thread answers from, while [`with_library_dir`] sets one.
+    static SCOPED_DIR: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Runs `f` with [`library_dir`] answering `dir` on this thread (`None`: as before, from the
+/// environment). A server answering for a root (`qsmxt web`) uses the root's library this way,
+/// the one it gives its processes, without changing its own environment.
+pub fn with_library_dir<T>(dir: Option<&Path>, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<PathBuf>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            SCOPED_DIR.with(|d| *d.borrow_mut() = self.0.take());
+        }
+    }
+    let Some(dir) = dir else { return f() };
+    let _restore = Restore(SCOPED_DIR.with(|d| d.borrow_mut().replace(dir.to_path_buf())));
+    f()
+}
+
+/// The user's library folder: the one [`with_library_dir`] set on this thread, else
+/// `$QSMXT_PIPELINES_DIR`, else `~/.qsmxt/pipelines`.
 pub fn library_dir() -> crate::Result<PathBuf> {
+    if let Some(d) = SCOPED_DIR.with(|d| d.borrow().clone()) {
+        return Ok(d);
+    }
     if let Some(d) = std::env::var_os(DIR_VAR).filter(|d| !d.is_empty()) {
         return Ok(PathBuf::from(d));
     }
@@ -131,6 +155,9 @@ pub fn find(arg: &str, bids: Option<&Path>) -> crate::Result<Found> {
     // ("STI Suite · STAR-QSM" is `sti-suite-star`).
     if let Some(id) = qsmxt_engine::pipelines::id_of(arg) {
         return Ok(Found::BuiltIn(id));
+    }
+    if let Some(block) = qsmxt_engine::compose::Block::from_id(arg) {
+        return Ok(Found::BuiltIn(block.id()));
     }
     let slug = saved::slug(arg).map_err(err)?;
     if let Some(id) = qsmxt_engine::pipelines::ids().into_iter().find(|id| *id == slug) {

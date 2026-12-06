@@ -93,6 +93,6 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let items: Vec<Item> = published.iter().map(|(i, _)| *i).collect();
         self.complete(Done {
             stage: Stage::OutputSpace, algorithm: None, params: &params, outcome: None, key: &key, outputs: &items,
-        }, "Output space")
+        })
     }
 }

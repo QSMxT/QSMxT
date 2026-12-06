@@ -7,7 +7,7 @@ mod field_paths;
 mod fields;
 mod form;
 mod input;
-mod line_edit;
+pub(crate) mod line_edit;
 mod mask;
 mod modals;
 mod page;
@@ -42,7 +42,6 @@ use std::sync::LazyLock;
 use crossterm::event::{KeyCode, KeyEvent};
 
 use qsmxt_io::bids::discovery::{self, BidsTree};
-use qsmxt_io::nifti;
 
 use super::mask_builder::MaskRecipe;
 use super::settings_rows::{stored_path, stored_placeholder};
@@ -82,6 +81,13 @@ pub struct Announcements {
     /// Announcements still to pop up, in order (critical first, then newest first).
     pub queue: Vec<qsmxt_io::news::Announcement>,
 }
+
+// Why F5 is refused (`App::run_refusal`).
+const CONVERT_DICOM_FIRST: &str = "Convert DICOM to BIDS first (Enter on Convert button)";
+const CONVERT_NIFTI_FIRST: &str = "Convert NIfTI to BIDS first (Enter on Convert button)";
+const DOWNLOAD_EXAMPLE_FIRST: &str = "Download the example dataset first (Enter on Download)";
+const BIDS_DIR_REQUIRED: &str = "BIDS directory is required";
+const SLURM_ACCOUNT_REQUIRED: &str = "SLURM account is required";
 
 pub struct App {
     pub active_tab: usize,
@@ -175,10 +181,20 @@ pub struct App {
     /// changes the form then. At any other time the form may have changed since, so the config
     /// is built afresh.
     pub in_frame: bool,
+    /// The page's mask viewer, in the browser build ([`super::mask_viewer`]).
+    pub viewer: super::mask_viewer::MaskViewer,
+    /// The page's colours and where the mouse is, in the browser build ([`super::look`]).
+    pub look: super::look::Look,
+    /// The browser build's page runs what the TUI starts (`page_runs`, [`super::browser`]).
+    pub page_runs: bool,
+    /// The browser build's page shows the NIfTI image in focus (`previews`, [`super::browser`]).
+    pub page_previews: bool,
     /// The task the TUI was started for: its tabs and finish action ([`super::task`]).
     pub task: super::task::Task,
     /// A Design task's pipeline ([`super::task::Design`]).
     pub design: Option<super::task::Design>,
+    /// A Convert task's state ([`crate::convert_task`]).
+    pub convert: Option<crate::convert_task::Conversion>,
 }
 
 impl App {
@@ -244,55 +260,56 @@ impl App {
             visible_cache: Default::default(),
             config: None,
             in_frame: false,
+            viewer: Default::default(),
+            look: Default::default(),
+            page_runs: false,
+            page_previews: false,
             task: Default::default(),
             design: None,
+            convert: None,
         }
+    }
+
+    /// Why F5 would be refused now (the first thing missing), if it would: what the command
+    /// preview's Run button shows when it is greyed out, and what [`Self::try_run`] says.
+    pub fn run_refusal(&self) -> Option<&'static str> {
+        let converted = |status: &ConvertStatus| *status == ConvertStatus::Done;
+        if self.input_mode == InputMode::DicomToBids && !converted(&self.dicom_state.convert_status) {
+            return Some(CONVERT_DICOM_FIRST);
+        }
+        if self.input_mode == InputMode::NIfTI && !converted(&self.nifti_state.convert_status) {
+            return Some(CONVERT_NIFTI_FIRST);
+        }
+        // Example mode: the dataset has to exist before it can be run
+        if self.input_mode == InputMode::Example && !converted(&self.example_state.status) {
+            return Some(DOWNLOAD_EXAMPLE_FIRST);
+        }
+        if self.form.bids_dir.trim().is_empty() {
+            return Some(BIDS_DIR_REQUIRED);
+        }
+        if self.form.execution_mode == 1 && self.form.slurm_account.trim().is_empty() {
+            return Some(SLURM_ACCOUNT_REQUIRED);
+        }
+        None
     }
 
     /// Validate required fields and either set should_run or show error.
     pub fn try_run(&mut self) {
         self.error_message = None;
 
-        // If in DICOM mode, must convert first
-        if self.input_mode == InputMode::DicomToBids
-            && self.dicom_state.convert_status != ConvertStatus::Done
-        {
-            self.error_message = Some("Convert DICOM to BIDS first (Enter on Convert button)".to_string());
-            self.active_tab = 0;
-            return;
-        }
-
-        // NIfTI mode: must convert first
-        if self.input_mode == InputMode::NIfTI
-            && self.nifti_state.convert_status != ConvertStatus::Done
-        {
-            self.error_message = Some("Convert NIfTI to BIDS first (Enter on Convert button)".to_string());
-            self.active_tab = 0;
-            return;
-        }
-
-        // Example mode: the dataset has to exist before it can be run
-        if self.input_mode == InputMode::Example
-            && self.example_state.status != ConvertStatus::Done
-        {
-            self.error_message =
-                Some("Download the example dataset first (Enter on Download)".to_string());
-            self.active_tab = 0;
-            return;
-        }
-
-        // BIDS directory is always required
-        if self.form.bids_dir.trim().is_empty() {
-            self.error_message = Some("BIDS directory is required".to_string());
-            self.active_tab = 0;
-            self.active_field = 0;
-            return;
-        }
-
-        // SLURM mode requires account
-        if self.form.execution_mode == 1 && self.form.slurm_account.trim().is_empty() {
-            self.error_message = Some("SLURM account is required".to_string());
-            self.goto_field("slurm_account");
+        // Refused: said, and the place to fix it shown.
+        if let Some(why) = self.run_refusal() {
+            self.error_message = Some(why.to_string());
+            match why {
+                SLURM_ACCOUNT_REQUIRED => {
+                    self.goto_field("slurm_account");
+                }
+                BIDS_DIR_REQUIRED => {
+                    self.active_tab = 0;
+                    self.active_field = 0;
+                }
+                _ => self.active_tab = 0,
+            }
             return;
         }
 

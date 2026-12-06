@@ -59,6 +59,14 @@ check.
   [what QSMxT writes](/QSMxT/reference/configuration/#what-qsmxt-writes)).
   To keep them under a name and run them with `--pipeline <name>`, see
   [Save and reuse pipelines](/QSMxT/how-to/save-pipelines/).
+- **Follow a run from a script:** `qsmxt run study/bids --events run.jsonl` writes what the
+  run does as it happens, one JSON object per line: `run_started`, `step_started` and
+  `step_finished` (with `seconds`), `step_cached`, `output` (each file written, with its `path`,
+  `kind` such as `mask`, `field` or `chi`, and whether it is `published`), `warning`, `error`,
+  `run_done` (each run's end: `run`, `ok`, `error`) and `run_finished` (`ok`, `runs`,
+  `output_dir`, `methods`). Every event has `time`, in seconds since
+  the start. `qsmxt validate study/bids --json` describes a dataset the same way: its runs,
+  echoes, field strength, what each run can make and the pipelines that run on it.
 - **Start from a published toolbox's pipeline** (MEDI, STI Suite, QSMART, …): see
   [Toolbox pipelines](/QSMxT/toolbox-pipelines/).
 

@@ -522,12 +522,12 @@ fn test_draw_all_tabs() {
         a.form.settings.set("pipeline.do_chi_separation", true);
     }] {
         setup(&mut app);
-        for (tab, name) in crate::app::TAB_NAMES.iter().enumerate() {
+        for (tab, name) in crate::task::Task::RUN.names().iter().enumerate() {
             app.active_tab = tab;
             app.active_field = 0;
             let text = screen_text(&render_app(&mut app));
             assert!(text.contains(&format!("{} {name}", tab + 1)), "tab bar on tab {tab}:\n{text}");
-            assert!(text.contains(&format!("1-{}", crate::app::TAB_NAMES.len())), "help bar names every tab digit");
+            assert!(text.contains(&format!("1-{}", crate::task::Task::RUN.tabs.len())), "help bar names every tab digit");
         }
     }
 }
