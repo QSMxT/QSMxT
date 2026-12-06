@@ -268,6 +268,19 @@ export class Dock {
   }
 
   /**
+   * Opens a `define`d panel as a tab of the active group (where the button that asked is, e.g.
+   * the Welcome tab's), as a new tab opens; focused where it is when it is open already.
+   */
+  reopenHere(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    if (this.has(id)) return this.focus(id);
+    const active = this.api.activeGroup;
+    this.add({ ...entry.spec, position: active ? { referenceGroup: active.id, direction: "within" } : undefined });
+    this.focus(id);
+  }
+
+  /**
    * Opens a `define`d panel as a tab of the main area (the group files open in), full size and
    * focused: moved there when it is open in a split of its own (the terminal below), added there
    * when it is closed.
