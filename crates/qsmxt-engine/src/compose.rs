@@ -296,13 +296,13 @@ pub fn methods_sentences(config: &PipelineConfig) -> Vec<String> {
             out.push(format!("The segmentation was taken from results set {} in this dataset.", quoted(seg)));
         }
     }
-    let mask = sources(config, Need::Mask);
-    if !mask.is_empty() {
-        out.push(format!("The brain mask was taken from results set {} in this dataset.", quoted(mask)));
-    }
-    let r2s = sources(config, Need::R2star);
-    if !r2s.is_empty() {
-        out.push(format!("R2* and T2* maps were taken from results set {} in this dataset.", quoted(r2s)));
+    // Every other need, one sentence each.
+    for (need, what) in [(Need::LocalField, "The local field was"), (Need::R2star, "R2* and T2* maps were"),
+                         (Need::R2prime, "R2 and R2′ maps were"), (Need::Mask, "The brain mask was")] {
+        let from = sources(config, need);
+        if !from.is_empty() {
+            out.push(format!("{what} taken from results set {} in this dataset.", quoted(from)));
+        }
     }
     out
 }
@@ -368,5 +368,31 @@ mod tests {
         let out = plan.steps.iter().find(|s| s.name == "output_space").unwrap();
         assert!(!out.outputs.contains(&Item::Chi), "a sourced map is not published again");
         assert!(crate::methods::generate_methods(&c).contains("results set 'a'"));
+    }
+
+    /// Any need works the same way: χ-separation on a set's χ that takes R2′ (and R2) from
+    /// another set plans no R2 step, does not turn R2′ on, and says where R2′ came from; with
+    /// `compute` it makes R2′ itself.
+    #[test]
+    fn every_need_is_sourced_by_one_rule() {
+        use crate::store::Item;
+        let mut c = PipelineConfig::default();
+        Block::ChiSeparation.apply(&mut c);
+        c.separation.algorithm = crate::SeparationAlgorithm::ChiSepIlsqr;
+        add_from(&mut c, "chi=a").unwrap();
+        add_from(&mut c, "r2prime=b").unwrap();
+        let mut facts = crate::plan::tests::facts();
+        facts.sourced = vec![Item::BrainMask, Item::Chi, Item::ChiSupport, Item::LocalField(Pass::Main),
+                             Item::LocalFieldMask(Pass::Main), Item::R2, Item::R2prime];
+        let plan = crate::plan::plan(&c, &facts);
+        assert!(!plan.steps.iter().any(|s| s.stage == Stage::R2), "R2′ is not made again");
+        assert!(!plan.config.pipeline.do_r2primemap, "a sourced R2′ is not turned on");
+        let chisep = plan.steps.iter().find(|s| s.stage == Stage::ChiSeparation).expect("χ-separation");
+        assert!(chisep.reads.contains(&Item::R2prime));
+        assert!(methods_sentences(&c).iter().any(|s| s.contains("R2′ maps were taken from results set 'b'")));
+        add_from(&mut c, "r2prime=compute").unwrap();
+        facts.sourced.retain(|i| !matches!(i, Item::R2 | Item::R2prime));
+        let plan = crate::plan::plan(&c, &facts);
+        assert!(plan.steps.iter().any(|s| s.stage == Stage::R2), "computed in this set");
     }
 }
