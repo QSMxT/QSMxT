@@ -3561,7 +3561,7 @@ qsmxt web [OPTIONS]
 | `--port <PORT>` | The port to listen on. Default: `8080`. |
 | `--bind <BIND>` | The address to listen on: this computer only by default (reach it from elsewhere through an SSH tunnel) Default: `127.0.0.1`. |
 | `--root <ROOT>` | The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory) |
-| `--browse <BASE>` | Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none. |
+| `--browse <BASE>` | Where the page may move its root to: any folder under this one, home (your home folder), or none (default: folders under --root with the open policy; none with the others) |
 | `--ui <UI>` | The page's files from this folder instead of the ones built in (developing the page: web/dist) |
 | `--no-browser` | Do not open the address in a browser. |
 | `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation. |

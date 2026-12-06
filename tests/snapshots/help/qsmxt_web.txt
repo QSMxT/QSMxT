@@ -17,7 +17,7 @@ Options:
           The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory)
 
       --browse <BASE>
-          Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none
+          Where the page may move its root to: any folder under this one, home (your home folder), or none (default: folders under --root with the open policy; none with the others)
 
       --ui <UI>
           The page's files from this folder instead of the ones built in (developing the page: web/dist)
