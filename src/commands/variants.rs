@@ -72,8 +72,10 @@ pub fn execute(command: VariantsCommand) -> qsmxt_io::Result<()> {
                 println!("and {} unused step(s) from the step store", r.steps_freed.len());
             }
         }
-        VariantsCommand::Rm { dir, name, dry } => {
-            let path = variants::remove(&dir, &name, dry)?;
+        VariantsCommand::Rm { dir, name, dry, with_dependents, orphan } => {
+            let deps = if with_dependents { variants::Dependents::Remove }
+                else if orphan { variants::Dependents::Orphan } else { variants::Dependents::Refuse };
+            let path = variants::remove_with(&dir, &name, dry, deps)?;
             println!("{} {}", if dry { "Would remove" } else { "Removed" }, path.display());
         }
     }
@@ -107,7 +109,17 @@ pub(crate) fn list_text(dir: &Path) -> String {
         return format!("No variants in {}\n", variants::container(dir).display());
     }
     let rows: Vec<[String; 4]> = records.iter().map(|r| {
-        let runs = if r.runs_failed > 0 { format!("{} ok, {} failed", r.runs_ok, r.runs_failed) } else { format!("{} ok", r.runs_ok) };
+        let mut runs = if r.runs_failed > 0 { format!("{} ok, {} failed", r.runs_ok, r.runs_failed) } else { format!("{} ok", r.runs_ok) };
+        // The sets it builds on, and whether they still hold what it was made from.
+        let sources = qsmxt_io::sources::status(dir, r);
+        if !sources.is_empty() {
+            let on: Vec<String> = sources.iter().map(|s| match s.state {
+                qsmxt_io::sources::SourceState::Current => format!("{}: {}", s.need, s.set),
+                qsmxt_io::sources::SourceState::Stale => format!("{}: {} (stale)", s.need, s.set),
+                qsmxt_io::sources::SourceState::Orphaned => format!("{}: {} (removed)", s.need, s.set),
+            }).collect();
+            runs.push_str(&format!("  builds on {}", on.join(", ")));
+        }
         [r.slug.clone(), r.name.clone(), r.status.clone(), runs]
     }).collect();
     let width = |i: usize| rows.iter().map(|r| r[i].chars().count()).max().unwrap_or(0);

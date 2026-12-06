@@ -657,8 +657,12 @@ export class RunView implements View {
     return this.model.going().pop()?.controls;
   }
   switchTableTab: ((which: TableTab) => void) | undefined;
+  /** Shows the runs panel again if it was folded away (buildData). */
+  unfoldTable: (() => void) | undefined;
   /** The Log tab's panel. */
   logBox: HTMLElement | undefined;
+  /** The Log tab's process picker, in the panel's bar. */
+  logTools: HTMLElement | undefined;
 
   /** The Log tab: run log `id` (else the newest) of this dataset's runs. */
   renderLog(): void { tablePart.renderLog(this); }
@@ -741,6 +745,7 @@ export class RunView implements View {
       showProblems: () => this.showProblems(),
       ...(h.runOn ? { runPipeline: (anchor: HTMLElement) => h.runOn?.(s.bidsDir, [], anchor) } : {}),
       menu: (r, anchor) => this.reconMenu(r, anchor),
+      popup: (r, anchor, at) => this.openReconMenu(r, anchor, at),
       ...(h.dicompare ? { dicompare: h.dicompare } : {}),
     }, s.bidsDir, this.report(), this.recons());
     this.panels.overview.replaceChildren(this.overview.element);
@@ -756,6 +761,9 @@ export class RunView implements View {
 
   /** A reconstruction's menu: re-run (all, or the failed), download, rename or name, delete. */
   reconMenu(r: Recon, anchor: HTMLElement): MenuEntry[] { return menusPart.reconMenu(this, r, anchor); }
+
+  /** A reconstruction's menu shown, with its "Run on this…" entries. */
+  openReconMenu(r: Recon, anchor: HTMLElement, at?: MouseEvent): void { menusPart.openReconMenu(this, r, anchor, at); }
 
   /**
    * Renames a reconstruction (`qsmxt variants rename`): its new name asked, what moves shown first

@@ -19,6 +19,7 @@ pub mod executor;
 pub mod home;
 pub mod library;
 pub mod nifti;
+pub mod offers;
 pub mod news;
 pub mod page;
 pub mod pipeline;
@@ -26,6 +27,7 @@ pub mod release;
 pub mod results;
 pub mod run_options;
 pub mod settings;
+pub mod sources;
 pub mod status;
 pub mod variants;
 #[cfg(any(test, feature = "testutils"))]

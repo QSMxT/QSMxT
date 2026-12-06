@@ -77,7 +77,7 @@ pub fn is_query(request: &Request) -> bool {
     matches!(request,
         R::StatusGet { .. } | R::ResultsList { .. } | R::ResultsGet { .. } | R::ResultsRemove { .. } | R::VariantsList { .. } | R::VariantsRename { .. }
         | R::VariantsKeep { .. } | R::VariantsCheck { .. } | R::PipelinesList { .. } | R::PipelinesShow { .. } | R::PipelinesDiff { .. }
-        | R::DatasetInspect { .. } | R::ConvertPlan { .. } | R::ConvertSaveMapping { .. })
+        | R::DatasetInspect { .. } | R::ComposeOffers { .. } | R::ConvertPlan { .. } | R::ConvertSaveMapping { .. })
 }
 
 /// Answer a query method. Every lookup of the saved-pipelines library inside it (listing,
@@ -123,6 +123,10 @@ fn answer(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
             let (a, b) = (config_of(ctx, &a, bids.as_deref())?, config_of(ctx, &b, bids.as_deref())?);
             Reply::PipelinesDiff(qsmxt_engine::saved_pipeline::differences(&a, &b).into_iter()
                 .map(|d| SettingDiff { path: d.path.into(), label: d.label.into(), from: d.from, to: d.to }).collect())
+        }
+        R::ComposeOffers { dataset, sets } => {
+            let dir = ctx.existing(&dataset)?;
+            Reply::ComposeOffers(qsmxt_protocol::compose::Offers { offers: qsmxt_io::offers::offers(&dir, &sets), dataset })
         }
         R::DatasetInspect { dataset } => {
             let dir = ctx.existing(&dataset)?;

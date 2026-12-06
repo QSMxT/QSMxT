@@ -114,7 +114,12 @@ pub(crate) fn build_config(
     settings: &crate::cli_settings::SettingsArgs,
 ) -> qsmxt_io::Result<PipelineConfig> {
     let (config, settings, _) = qsmxt_io::library::run_base(config_file, bids_dir, settings)?;
-    crate::cli_settings::build_config(config, &settings)
+    let block = settings.given.iter().find(|g| g.flag.long == "pipeline").and_then(|g| g.values.first())
+        .and_then(|id| qsmxt_engine::compose::Block::from_id(id));
+    match bids_dir {
+        Some(base) => qsmxt_io::settings::build_config_in(config, &settings, base, block.is_some()),
+        None => crate::cli_settings::build_config(config, &settings),
+    }
 }
 
 /// The log of a `--no-dataset-steps` worker: `logs/<run>.log`, named after the run it processed
@@ -237,7 +242,7 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
         };
     // A variant's name keeps its results: other settings under it are refused before anything
     // is computed (a dry run checks, and writes nothing).
-    check_variant(variant.as_ref(), dataset.base_dir(), &config, replace, dry, &derivatives_dir)?;
+    check_variant(variant.as_ref(), dataset.base_dir(), &config, replace, dry, &derivatives_dir, (&runs, sweep.any()))?;
 
     // Count unique subjects
     let mut subjects: Vec<&str> = runs.iter().map(|r| r.key.subject.as_str()).collect();
@@ -309,8 +314,15 @@ pub fn execute(args: RunArgs) -> qsmxt_io::Result<()> {
 /// computed (a dry run checks, and writes nothing; a real one claims the name).
 fn check_variant(
     variant: Option<&qsmxt_io::variants::Variant>, base: &std::path::Path, config: &PipelineConfig, replace: bool, dry: bool,
-    derivatives_dir: &std::path::Path,
+    derivatives_dir: &std::path::Path, (runs, sweep): (&[discovery::QsmRun], bool),
 ) -> qsmxt_io::Result<()> {
+    // Results sets live in the variants' container: a set that builds on them is one too.
+    if !config.sources.is_empty() && variant.is_none() && !sweep {
+        let e = qsmxt_io::error::QsmxtError::Config(
+            "--from takes outputs from other results sets, so this run must be one too: give it a name with --variant".into());
+        run_finished_event(&Err(e.to_string()), derivatives_dir, &[], None, None);
+        return Err(e);
+    }
     let Some(v) = variant else { return Ok(()) };
     let checked = if dry {
         qsmxt_io::variants::check(base, v, config, replace)
@@ -323,6 +335,8 @@ fn check_variant(
     }
     if !dry {
         info!("Variant '{}': results in {}", v.name, derivatives_dir.display());
+        // The results sets it builds on, as they are now (what staleness compares).
+        qsmxt_io::variants::set_sources(base, v, qsmxt_io::sources::records(runs, config))?;
     }
     Ok(())
 }

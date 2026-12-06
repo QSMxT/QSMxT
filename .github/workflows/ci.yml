@@ -144,7 +144,7 @@ jobs:
         run: npm --prefix web run build
       - name: The page's state tests
         run: npm --prefix web test
-      - name: No WebAssembly QSMxT in web/dist (the native binary embeds it; /app/ adds its own)
+      - name: No WebAssembly QSMxT in web/dist (the native binary embeds it; a static host adds its own)
         run: |
           big=$(find web/dist -name '*.wasm' -size +2M)
           if [ -n "$big" ]; then echo "::error::web/dist holds a large .wasm: $big"; exit 1; fi

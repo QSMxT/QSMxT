@@ -3,12 +3,13 @@ import type { Candidate } from "../../compare.ts";
 import type { Plane } from "../../nifti.ts";
 import { CompareView } from "../../compare.ts";
 import { groupsNote, settingsBetween, type Recon } from "../../recon.ts";
-import { popupMenu, runLabel } from "../../runhead.ts";
+import { runLabel } from "../../runhead.ts";
 import { paintTile, percentileWindow } from "../../qcgrid.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import { NIFTI } from "./shared.ts";
+import { sourcePills } from "../../compose.ts";
 
 export function renderShowing(v: RunView): void {
   const s = v.state;
@@ -21,14 +22,14 @@ export function renderShowing(v: RunView): void {
     main.type = "button";
     const dot = el("span", "recon-dot");
     dot.style.background = colour;
-    main.append(dot, el("span", "showing-name", name), el("span", "showing-count", count));
+    main.append(dot, el("span", "showing-name", name), ...sourcePills(recon?.info), el("span", "showing-count", count));
     main.title = recon ? `${name} · ${recon.kind}\nClick: show it · right-click: its menu` : "The runs' input images";
     main.addEventListener("click", () => v.viewSource(deriv, false));
     li.append(main);
     if (recon) {
       main.addEventListener("contextmenu", (e) => {
         e.preventDefault();
-        popupMenu(main, v.reconMenu(recon, main), e);
+        v.openReconMenu(recon, main, e);
       });
       const on = v.comparing.includes(deriv);
       const cmp = el("button", `showing-compare${on ? " on" : ""}`, "⇄");

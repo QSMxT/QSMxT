@@ -284,7 +284,19 @@ pub fn reconstruction(root: &Root, folder: &Path, also_alive: &dyn Fn(&str) -> b
             provisional: std::fs::read_to_string(&methods).is_ok_and(|t| t.starts_with(crate::dataset::PROVISIONAL)),
         }),
         created: r.map(|r| r.created.clone()).filter(|c| !c.is_empty()),
+        sources: r.zip(folder.parent().and_then(Path::parent).and_then(Path::parent))
+            .map(|(r, base)| crate::sources::status(base, r).into_iter().map(source_info).collect()).unwrap_or_default(),
     })
+}
+
+/// A source's status, as the protocol says it.
+fn source_info(s: crate::sources::SourceStatus) -> qsmxt_protocol::compose::SourceInfo {
+    use crate::sources::SourceState as S;
+    use qsmxt_protocol::compose::SourceState as P;
+    qsmxt_protocol::compose::SourceInfo {
+        need: s.need, slug: s.set, name: s.name, detail: s.detail,
+        state: match s.state { S::Current => P::Current, S::Stale => P::Stale, S::Orphaned => P::Orphaned },
+    }
 }
 
 /// `results.list`: a dataset's reconstructions.

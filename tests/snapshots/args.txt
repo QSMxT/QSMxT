@@ -21,6 +21,7 @@
 --skip-invalid value=SKIP_INVALID num_args=0 action=SetTrue default=false
 --replace-variants value=REPLACE_VARIANTS num_args=0 action=SetTrue default=false
 --pipeline value=PIPELINE num_args=1 action=Set
+--from value=NEED=SET num_args=1 action=Append
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -490,6 +491,7 @@
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --config value=CONFIG num_args=1 action=Set
 --pipeline value=PIPELINE num_args=1 action=Set
+--from value=NEED=SET num_args=1 action=Append
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -975,6 +977,8 @@
 <dir> value=DIR num_args=1 action=Set required
 <name> value=NAME num_args=1 action=Set required
 --dry value=DRY num_args=0 action=SetTrue default=false
+--with-dependents value=WITH_DEPENDENTS num_args=0 action=SetTrue default=false
+--orphan value=ORPHAN num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt sweep
@@ -1050,6 +1054,7 @@
 --accept-recommendations value=ACCEPT_RECOMMENDATIONS num_args=0 action=SetTrue default=false
 --accept-reference-settings value=ACCEPT_REFERENCE_SETTINGS num_args=0 action=SetTrue default=false
 --pipeline value=PIPELINE num_args=1 action=Set
+--from value=NEED=SET num_args=1 action=Append
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
@@ -1476,6 +1481,7 @@
 --replace value=REPLACE num_args=0 action=SetTrue default=false
 --from-pipeline value=NAME num_args=1 action=Set hidden
 --pipeline value=PIPELINE num_args=1 action=Set
+--from value=NEED=SET num_args=1 action=Append
 --orientation-group value=PATTERN num_args=1 action=Set
 --axial-resampling value=AXIAL_RESAMPLING num_args=0 action=SetTrue default=false
 --no-axial-resampling value=NO_AXIAL_RESAMPLING num_args=0 action=SetTrue default=false

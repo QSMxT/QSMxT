@@ -2,8 +2,8 @@ import { rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
-// The WebAssembly QSMxT (public/qsmxt/, for development and the hosted /app/, which adds it at
-// deploy time) stays out of the built page: web/dist is committed and embedded in the native
+// The WebAssembly QSMxT (public/qsmxt/, for development; a static host such as QSMbly adds it
+// at deploy time) stays out of the built page: web/dist is committed and embedded in the native
 // binary, which never loads it.
 const noWasmInDist = {
   name: "qsmxt-no-wasm-in-dist",

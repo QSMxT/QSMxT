@@ -109,6 +109,8 @@ export function popupMenu(anchor: HTMLElement, items: MenuEntry[], at?: { client
     item.role = "menuitem";
     if (opts?.title) item.title = opts.title;
     if (opts?.disabled) item.disabled = true;
+    // Why it cannot run, under it, where there is no hover to show the title (phone.css).
+    if (opts?.disabled && opts.title) item.append(el("small", "menu-why", opts.title));
     item.addEventListener("click", () => {
       followUp = { box: item.getBoundingClientRect(), until: performance.now() + 2000 };
       close();

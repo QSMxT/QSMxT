@@ -97,6 +97,9 @@ pub struct Record {
     pub runs_failed: usize,
     /// When it was first made (RFC 3339).
     pub created: String,
+    /// The results sets it builds on ([`crate::sources`]), as they were when it was made.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sources: Vec<crate::sources::SourceRecord>,
 }
 
 /// A variant folder's record, if it has one.
@@ -282,6 +285,18 @@ pub fn finish(base: &Path, variant: &Variant, runs_ok: usize, runs_failed: usize
     write_index(base)
 }
 
+/// Record the results sets `variant` builds on, as they are now (`variant.json`'s `sources`).
+pub fn set_sources(base: &Path, variant: &Variant, sources: Vec<crate::sources::SourceRecord>) -> crate::Result<()> {
+    let dir = variant.dir(base);
+    let mut r = read(&dir).unwrap_or_default();
+    if r.sources == sources {
+        return Ok(());
+    }
+    r.sources = sources;
+    write(&dir, &r)?;
+    write_index(base)
+}
+
 /// Record that `variant` was made by sweep `sweep`, with the values its axes took (`variant.json`'s
 /// `sweep` and `axis_values`), and index it.
 pub fn tag_sweep(base: &Path, variant: &Variant, sweep: &str, axis_values: BTreeMap<String, serde_json::Value>) -> crate::Result<()> {
@@ -384,6 +399,8 @@ fn unreferenced_steps(base: &Path) -> Vec<PathBuf> {
     let steps = c.join(crate::pipeline::runner::step_store::STEPS);
     let mut referenced = std::collections::HashSet::new();
     for r in list(base) {
+        // What a set built on others took from them stays while it names it (`rm --orphan`).
+        referenced.extend(r.sources.iter().flat_map(|s| s.folders.iter().cloned()));
         for state in state_files(&c.join(&r.slug)) {
             let Ok(text) = fs_err::read_to_string(&state) else { continue };
             let Ok(s) = serde_json::from_str::<crate::pipeline::graph::PipelineState>(&text) else { continue };
@@ -421,10 +438,41 @@ pub fn gc(base: &Path, dry: bool) -> crate::Result<Vec<PathBuf>> {
 /// folders only it referred to ([`gc`]). Refused while a run holds it ([`in_use`]). With `dry`,
 /// only say what would go.
 pub fn remove(base: &Path, slug: &str, dry: bool) -> crate::Result<PathBuf> {
+    remove_with(base, slug, dry, Dependents::Refuse)
+}
+
+/// What [`remove_with`] does with the sets that build on the one removed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dependents {
+    /// Refuse, naming them.
+    Refuse,
+    /// Remove them too.
+    Remove,
+    /// Keep them, orphaned: their results stay, and the store keeps what they took.
+    Orphan,
+}
+
+/// [`remove`], with what to do with the sets that build on it (D7: refused unless asked).
+pub fn remove_with(base: &Path, slug: &str, dry: bool, dependents: Dependents) -> crate::Result<PathBuf> {
     let variant = Variant::new(slug)?;
     let dir = variant.dir(base);
     if read(&dir).is_none() {
         return Err(err(format!("No variant '{slug}' in {} (`qsmxt variants list`)", container(base).display())));
+    }
+    let deps = crate::sources::dependents(base, &variant.slug);
+    if !deps.is_empty() {
+        let names: Vec<String> = deps.iter().map(|d| format!("'{}'", d.name)).collect();
+        match dependents {
+            Dependents::Refuse => return Err(err(format!(
+                "Variant '{slug}' is built on by {}: remove them too with --with-dependents, or keep them \
+                 (orphaned) with --orphan", names.join(", ")))),
+            Dependents::Remove if !dry => {
+                for d in &deps {
+                    remove_with(base, &d.slug, false, Dependents::Remove)?;
+                }
+            }
+            _ => {}
+        }
     }
     if in_use(&dir) {
         return Err(err(format!("Variant '{slug}' is being run: remove it once the run has finished")));

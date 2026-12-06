@@ -216,6 +216,27 @@ interface Row {
 
 /** The columns compared with the other runs (a value unlike most runs' stands out). */
 const COMPARED = ["Echoes", "TE (ms)", "Field (T)", "B0 direction", "Matrix", "Voxel (mm)", "Protocol", "Scanner"];
+/** At most this many runs, all seen at a glance: no search or column filters offered (unless in use). */
+const FEW_RUNS = 3;
+
+const SEARCH_ICON = '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>';
+const FILTER_ICON = '<path d="M4 5h16l-6.2 7.4V19l-3.6-1.8v-4.8z"/>';
+
+/** A small button showing an icon (its label as its tooltip and accessible name). */
+function iconButton(paths: string, label: string): HTMLButtonElement {
+  const b = el("button", "dataset-tool");
+  b.type = "button";
+  b.title = label;
+  b.setAttribute("aria-label", label);
+  b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
+  return b;
+}
+
+/** "1 run", "4 runs". */
+function plural(n: number): string {
+  return `${n} run${n === 1 ? "" : "s"}`;
+}
+
 const COLUMNS = ["Subject", "Session", "Acq", "Run", ...COMPARED, "Results", "Mask", "Can run", "Problems"];
 
 export class DatasetView implements View {
@@ -250,6 +271,19 @@ export class DatasetView implements View {
   tableOnly(): HTMLElement {
     return this.body;
   }
+
+  /** The table's controls (search, count, column filters, Run pipeline…, Columns ▾), for its host's bar. */
+  tools(): HTMLElement {
+    return this.toolsEl;
+  }
+
+  /** Opens the search box and focuses it (the "/" key), when the table has one. */
+  openSearch: () => void = () => {};
+
+  private readonly toolsEl = el("div", "run-table-tools dataset-tools");
+  /** The search box opened (kept across the table drawn again), and the column filters' row. */
+  private searchOpen = false;
+  private filtersOpen = false;
 
   private buildRows(): Row[] {
     const results = this.host.results?.() ?? new Map<string, "done" | "failed">();
@@ -513,37 +547,40 @@ export class DatasetView implements View {
       banner.append(el("strong", "", "⚠ "), el("span", "", wide.join(" · ")));
       box.append(banner);
     }
-    const bar = el("div", "qc-bar dataset-table-bar");
-    // The selection, in the toolbar's row: "N selected · Run pipeline… on N runs · Clear".
+    // The panel's bar (its host puts it beside the tabs): search, the count, the column filters'
+    // toggle, Run pipeline… and Columns ▾. A few runs are seen at a glance: search and the filters
+    // come with more (or while one is in use), the checkboxes with two or more.
+    const total = this.rows.length;
+    const searchable = total > FEW_RUNS;
+    const ticks = !!this.host.runOn && total > 1;
     const selBar = el("span", "dataset-selbar");
-    const ticks = !!this.host.runOn;
     const headTick = el("input", "dataset-tick");
     headTick.type = "checkbox";
     headTick.title = "Select every run shown (the filters' rows)";
     headTick.setAttribute("aria-label", "Select every run shown");
     this.syncSelection = () => {
-      const chosen = this.selection;
-      const n = chosen.length;
-      headTick.checked = n > 0 && n === this.shownKeys.length;
-      headTick.indeterminate = n > 0 && n < this.shownKeys.length;
-      for (const box of this.tbody?.querySelectorAll<HTMLInputElement>("input.dataset-tick") ?? []) box.checked = this.picked.has(box.dataset.run ?? "");
-      // Nothing ticked: Run pipeline… on every run shown (all, or the filters' rows).
+      const n = this.selection.length;
       const shown = this.shownKeys.length;
-      const every = !n && shown === this.rows.length;
-      selBar.hidden = !n && (!ticks || !shown);
-      if (selBar.hidden) return selBar.replaceChildren();
-      const parts: (HTMLElement | string)[] = n ? [el("span", "", `${n} selected`)] : [];
-      if (ticks) {
-        const label = n ? `${n} run${n === 1 ? "" : "s"}` : every ? `all ${shown} run${shown === 1 ? "" : "s"}` : `the ${shown} run${shown === 1 ? "" : "s"} shown`;
-        const go = el("button", "run-head-button primary", `Run pipeline… on ${label}`);
+      headTick.checked = n > 0 && n === shown;
+      headTick.indeterminate = n > 0 && n < shown;
+      for (const box of this.tbody?.querySelectorAll<HTMLInputElement>("input.dataset-tick") ?? []) box.checked = this.picked.has(box.dataset.run ?? "");
+      const parts: HTMLElement[] = [];
+      if (this.host.runOn) {
+        // Nothing selected: every run shown (all, or the filters' rows).
+        const filtered = shown !== total;
+        const on = n && n !== total ? ` on ${n} selected` : !n && filtered && shown ? ` on ${shown} shown` : "";
+        const go = el("button", "run-head-button primary", `Run pipeline…${on}`);
         go.type = "button";
-        go.title = n ? `Choose a pipeline to run on the ${label} selected (--include)` : every ? "Choose a pipeline to run on every run of the dataset" : `Choose a pipeline to run on ${label} (the filters' rows, --include)`;
-        go.addEventListener("click", () => this.host.runOn?.(n ? this.selection : every ? [] : [...this.shownKeys], go));
+        go.disabled = !n && !shown;
+        go.title = n ? `Choose a pipeline to run on the ${plural(n)} selected (--include)` : filtered ? `Choose a pipeline to run on the ${plural(shown)} shown (the filters' rows, --include)` : "Choose a pipeline to run on every run of the dataset";
+        go.addEventListener("click", () => this.host.runOn?.(n ? this.selection : filtered ? [...this.shownKeys] : [], go));
         parts.push(go);
       }
       if (n) {
-        const clear = el("button", "run-copy", "Clear");
+        const clear = el("button", "run-copy dataset-clear", "✕");
         clear.type = "button";
+        clear.title = `Clear the selection (${n} selected; Esc)`;
+        clear.setAttribute("aria-label", "Clear the selection");
         clear.addEventListener("click", () => this.clearSelection());
         parts.push(clear);
       }
@@ -555,11 +592,7 @@ export class DatasetView implements View {
       this.marks();
       this.host.onSelect?.(this.selection);
     });
-    const search = el("input", "dataset-filter");
-    search.type = "search";
-    search.placeholder = "Search runs (any column)";
-    search.value = this.filter;
-    bar.append(search);
+    const chips: HTMLElement[] = [];
     if (this.only) {
       const chip = el("button", "dataset-filter-chip", `${this.only.label} · Show all ✕`);
       chip.type = "button";
@@ -569,7 +602,7 @@ export class DatasetView implements View {
         this.restrictTo(undefined);
         cleared?.();
       });
-      bar.append(chip);
+      chips.push(chip);
     }
     if (this.problemsOnly) {
       const chip = el("button", "dataset-filter-chip", "Runs with problems ✕");
@@ -579,9 +612,40 @@ export class DatasetView implements View {
         this.problemsOnly = false;
         this.render();
       });
-      bar.append(chip);
+      chips.push(chip);
     }
-    const differing = el("span", "qc-count");
+    // Search: a button that opens into the box (or "/"), open while it has text.
+    const search = el("input", "dataset-filter");
+    search.type = "search";
+    search.placeholder = "Search runs";
+    search.title = "Search runs: words found in any column";
+    search.setAttribute("aria-label", "Search runs");
+    search.value = this.filter;
+    const searchButton = iconButton(SEARCH_ICON, "Search runs (/)");
+    const showSearch = (open: boolean) => {
+      this.searchOpen = open;
+      search.hidden = !open;
+      searchButton.hidden = open || (!searchable && !this.filter);
+    };
+    showSearch(this.searchOpen || !!this.filter);
+    this.openSearch = () => {
+      if (searchButton.hidden && search.hidden) return;
+      showSearch(true);
+      search.focus();
+      search.select();
+    };
+    searchButton.addEventListener("click", () => this.openSearch());
+    search.addEventListener("blur", () => { if (!search.value) showSearch(false); });
+    search.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      if (search.value) {
+        search.value = this.filter = "";
+        fill();
+      }
+      search.blur();
+    });
+    const differing = el("span", "dataset-count");
     // Columns empty for every run are left out unless asked for (Columns ▾).
     const all = [...COLUMNS, ...(this.host.extra?.columns ?? [])];
     const blank = (t: string) => !t.trim() || t.trim() === "—";
@@ -597,12 +661,37 @@ export class DatasetView implements View {
       this.shownColumns.set(c, !visible.includes(c));
       this.render();
     }])));
-    bar.append(differing, el("span", "run-head-gap"), selBar, chooser);
+    // The column filters: a row under the headers, shown by the funnel, and always while one is in use.
+    const filterRow = el("tr", "dataset-filters");
+    const funnel = iconButton(FILTER_ICON, "Filter by column");
+    const badge = el("span", "dataset-tool-badge");
+    funnel.append(badge);
+    const inUse = () => [...this.columnFilters.values()].filter((f) => f.trim()).length;
+    const syncFilters = () => {
+      const k = inUse();
+      filterRow.hidden = !this.filtersOpen && !k;
+      funnel.hidden = !searchable && !k;
+      funnel.classList.toggle("on", !filterRow.hidden);
+      funnel.setAttribute("aria-pressed", String(!filterRow.hidden));
+      badge.textContent = k ? String(k) : "";
+      funnel.title = k ? `${k} column filter${k === 1 ? "" : "s"} in use: click to clear` : filterRow.hidden ? "Filter by column" : "Hide the column filters";
+      funnel.setAttribute("aria-label", funnel.title);
+    };
+    funnel.addEventListener("click", () => {
+      if (inUse()) {
+        this.columnFilters.clear();
+        for (const input of filterRow.querySelectorAll("input")) input.value = "";
+        this.filtersOpen = false;
+        fill();
+      } else this.filtersOpen = !this.filtersOpen;
+      syncFilters();
+      if (this.filtersOpen) filterRow.querySelector("input")?.focus();
+    });
+    this.toolsEl.replaceChildren(...chips, searchButton, search, differing, funnel, selBar, chooser);
     const wrap = el("div", "dataset-table-wrap");
     const table = el("table", "dataset-table");
     table.setAttribute("aria-multiselectable", "true");
     const headRow = el("tr");
-    const filterRow = el("tr", "dataset-filters");
     if (ticks) {
       const th = el("th", "dataset-tick-cell");
       th.append(headTick);
@@ -631,7 +720,10 @@ export class DatasetView implements View {
       input.value = this.columnFilters.get(c) ?? "";
       input.addEventListener("input", () => {
         this.columnFilters.set(c, input.value);
+        // Kept open while typed in (clearing the last filter does not hide the box being typed in).
+        this.filtersOpen = true;
         fill();
+        syncFilters();
       });
       cell.append(input);
       filterRow.append(cell);
@@ -746,7 +838,8 @@ export class DatasetView implements View {
       // Rows filtered out are not selected.
       this.picked.setShown(this.shownKeys);
       this.marks();
-      differing.textContent = `${rows.length} of ${this.rows.length} runs${odd ? ` · ${odd} differ from most` : ""}`;
+      differing.textContent = rows.length === total ? plural(total) : `${rows.length} of ${plural(total)}`;
+      differing.title = odd ? `${odd} differ from most (marked in the table)` : "";
       this.host.onRows?.(this.shownKeys);
       this.host.onSelect?.(this.selection);
       this.syncSelection();
@@ -757,9 +850,10 @@ export class DatasetView implements View {
     });
     this.refill = fill;
     fill();
+    syncFilters();
     table.append(thead, tbody);
     wrap.append(table);
-    box.append(bar, wrap);
+    box.append(wrap);
     // A drag over rows selects them (from the row pressed to the one under the pointer; with
     // Ctrl or Shift, added to the selection).
     let drag: { from: string; add: boolean; base: string[] } | undefined;
@@ -799,7 +893,7 @@ export class DatasetView implements View {
       // The click that ends a drag over rows (on the table body) is not a click on empty space.
       if (dragEnded) return void (dragEnded = false);
       if (!this.host.onSelect || !this.selection.length) return;
-      if ((e.target as HTMLElement).closest("tbody tr, thead, input, button, select, label, .qc-bar, .dataset-banner")) return;
+      if ((e.target as HTMLElement).closest("tbody tr, thead, input, button, select, label, .dataset-banner")) return;
       this.clearSelection();
     });
     return box;

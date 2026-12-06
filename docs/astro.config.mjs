@@ -130,10 +130,9 @@ export default defineConfig({
 			lastUpdated: true,
 			plugins: [
 				// Fails the build on a broken internal link or #heading. The 8.x site is copied
-				// into dist/v8 after this build (legacy/build.sh), and the browser QSMxT into dist/app
-				// (docs.yml), so links into them can't be checked.
+				// into dist/v8 after this build (legacy/build.sh), so links into it can't be checked.
 				// (A preview under another path skips it: the pages' links name /QSMxT.)
-				...(process.env.DOCS_BASE ? [] : [starlightLinksValidator({ exclude: [`${base}/v8/`, `${base}/v8/**`, `${base}/app/`, `${base}/app/**`] })]),
+				...(process.env.DOCS_BASE ? [] : [starlightLinksValidator({ exclude: [`${base}/v8/`, `${base}/v8/**`] })]),
 			],
 			sidebar: [
 				{

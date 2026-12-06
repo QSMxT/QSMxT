@@ -772,11 +772,12 @@ button.run-head-name:hover { background: var(--raised); }
 .qc-window .qc-number { flex: none; width: 10ch; }
 
 /* The Data view: the grid above, the runs table below, a splitter between */
-.run-data-split { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 12px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); cursor: row-resize; touch-action: none; }
+.run-data-split { position: relative; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; height: 8px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--panel); cursor: row-resize; touch-action: none; }
 .run-data-split:hover { background: var(--raised); }
-.run-data-grip { width: 36px; height: 3px; border-radius: 2px; background: var(--line); }
-.run-data-collapse { height: 12px; padding: 0 6px; border: 0; background: none; color: var(--muted); font-size: 10px; line-height: 12px; cursor: pointer; }
-.run-data-collapse:hover { color: var(--text); }
+/* The runs panel's tab on its sash (as the sidebar's .sidebar-edge-tab): hides it, and shows it again. */
+.run-data-edge-tab { position: absolute; left: 50%; top: -6px; z-index: 2; width: 44px; height: 16px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 11px; line-height: 1; cursor: pointer; }
+.run-data-edge-tab:hover, .run-data-edge-tab:focus-visible { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); outline: none; }
+.run-data.table-closed .run-data-edge-tab { top: auto; bottom: 0; border-radius: 4px 4px 0 0; border-bottom: 0; }
 .run-data-chosen { position: absolute; right: 12px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--brand-line); border-radius: 999px; background: var(--brand-tint); color: var(--brand-text); font-size: 12px; }
 .run-data-chosen[hidden] { display: none; }
 .qc-tile.linked { border-color: #f5c46b; }
@@ -786,8 +787,6 @@ button.run-head-name:hover { background: var(--raised); }
 .dataset-table tbody tr.chosen td:first-child { box-shadow: inset 2px 0 var(--brand); }
 .dataset-table .dataset-filters th { top: 29px; padding: 2px 6px 4px; cursor: default; }
 .dataset-column-filter { box-sizing: border-box; width: 100%; min-width: 0; height: 20px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: 11px var(--mono); }
-.dataset-table-bar { padding: 4px 10px; }
-.dataset-table-bar .dataset-filter { flex: 0 1 280px; width: 280px; height: 24px; }
 
 .run-data { flex: 1; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow: hidden; }
 .run-data-grid { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
@@ -801,7 +800,7 @@ button.run-head-name:hover { background: var(--raised); }
 .run-data.grid-closed .run-data-table { flex: 1 1 auto; max-height: none; }
 .run-data.table-closed .run-data-table { display: none; }
 .dataset-table td.long { max-width: 24ch; overflow: hidden; text-overflow: ellipsis; }
-.dataset-columns { margin-left: auto; height: 24px; }
+.dataset-columns { height: 24px; }
 .qc-controls .viewer-look-button { height: 28px; min-width: 28px; font-size: 12px; }
 .qc-controls .qc-range { width: 120px; height: 24px; }
 .run-grid-area { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -838,8 +837,21 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 /* The runs table's ticks: a narrow first column, and the bar that runs a pipeline on them. */
 .dataset-tick-cell { width: 22px; padding: 0 4px !important; text-align: center; }
 .dataset-tick { margin: 0; cursor: pointer; }
-/* The runs table's tabs: Metadata and Processing. */
-.run-table-tabs { display: flex; gap: 2px; padding: 2px 8px 0; border-bottom: 1px solid var(--line); flex: none; }
+/* The runs panel's one bar: its tabs (Metadata, Processing, Log), then the shown tab's controls. */
+.run-table-bar { display: flex; align-items: center; gap: 4px 10px; min-height: 32px; padding: 0 8px; border-bottom: 1px solid var(--line); flex: none; }
+.run-table-tabs { display: flex; gap: 2px; align-self: stretch; align-items: flex-end; flex: none; }
+.run-table-tools { margin-left: auto; display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--muted); }
+.run-table-tools[hidden], .run-table-tools:empty { display: none; }
+.dataset-tool { position: relative; flex: none; width: 26px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
+.dataset-tool svg { width: 15px; height: 15px; }
+.dataset-tool:hover, .dataset-tool:focus-visible { color: var(--text); background: var(--raised); outline: none; }
+.dataset-tool.on { color: var(--brand-text); border-color: var(--brand-line); background: var(--brand-fill); }
+.dataset-tool[hidden], .dataset-tools .dataset-filter[hidden], .dataset-table .dataset-filters[hidden] { display: none; }
+.dataset-tool-badge { position: absolute; top: -5px; right: -6px; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; border-radius: 7px; background: var(--brand); color: #fff; font-size: 10px; line-height: 14px; }
+.dataset-tool-badge:empty { display: none; }
+.dataset-tools .dataset-filter { flex: 0 1 220px; width: 220px; min-width: 80px; height: 24px; padding: 2px 8px; box-sizing: border-box; }
+.dataset-count { white-space: nowrap; }
+.dataset-clear { padding: 0 6px; }
 .run-table-tab { border: 0; background: none; color: var(--muted); font: inherit; font-size: 12px; padding: 3px 10px; border-bottom: 2px solid transparent; cursor: pointer; }
 .run-table-tab.on { color: var(--text); border-bottom-color: var(--accent); }
 .run-table-tab:disabled { opacity: .45; cursor: not-allowed; }
@@ -942,13 +954,6 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .overview-facts { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; font-size: 13.5px; color: var(--muted); }
 .overview-stat strong { color: var(--text); font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .overview-acq { color: var(--text); padding-left: 18px; border-left: 1px solid var(--line); }
-.overview-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.overview-chips-label { margin-right: 4px; color: var(--muted); font-size: 12px; }
-.overview-chip { display: inline-flex; align-items: center; gap: 6px; height: 22px; padding: 0 9px; border: 1px solid var(--line); border-radius: 11px; font-size: 12px; cursor: default; }
-.overview-chip.yes { border-color: var(--brand-line); background: var(--brand-wash); color: var(--brand-text); }
-.overview-chip.no { color: var(--muted); }
-.overview-chip-mark { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.overview-chip.yes .overview-chip-mark { color: var(--brand-pale); }
 .overview-problems { margin: 0; color: #f5c46b; font-size: 13px; }
 .overview-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .overview-table-scroll { overflow-x: auto; margin: 0 -16px -14px; border-top: 1px solid var(--line); }
@@ -990,7 +995,7 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .timeline-track { position: relative; height: 12px; background: var(--raised); border-radius: 6px; }
 .timeline-bar { position: absolute; top: 0; height: 12px; border: 0; border-radius: 6px; cursor: pointer; min-width: 4px; padding: 0; }
 .timeline-at { color: var(--muted); font-variant-numeric: tabular-nums; }
-.timeline-axis { display: flex; justify-content: space-between; margin-left: 230px; margin-right: 140px; font-size: 10px; color: var(--muted); }
+.timeline-axis { display: flex; justify-content: space-between; gap: 12px; overflow: hidden; white-space: nowrap; margin-left: 230px; margin-right: 140px; font-size: 10px; color: var(--muted); }
 /* The Data tab: Showing list, compare bar, Images | Analysis. */
 .run-showing { padding: 6px 10px 8px; border-bottom: 1px solid var(--line); }
 .run-showing[hidden] { display: none; }
@@ -1031,7 +1036,7 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 .qc-marquee { position: fixed; z-index: 30; pointer-events: none; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 15%, transparent); border-radius: 2px; }
 .qc-tiles { user-select: none; }
 .qc-shows { color: var(--muted); }
-/* The selection in the table's toolbar row: "N selected · Run pipeline… · Clear". */
+/* The selection in the panel's bar: "Run pipeline… on N selected ✕". */
 .dataset-selbar { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .dataset-selbar[hidden] { display: none; }
 .dataset-table tbody { user-select: none; }
@@ -1050,8 +1055,8 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
 /* The Data tab's Log: a QSM run's output (its job's terminal, jobs.ts) under the table's tabs. */
 .run-data-table:has(> .run-log-panel:not([hidden])) { min-height: min(320px, 45%); }
 .run-log-panel > .job-view { flex: 1 1 auto; min-height: 0; height: auto; }
-.run-log-pick { display: flex; align-items: center; gap: 6px; padding: 3px 8px; font-size: 12px; border-bottom: 1px solid var(--line); flex: none; }
-.run-log-pick select { font-size: 12px; max-width: 100%; }
+.run-log-pick { gap: 6px; }
+.run-log-pick select { font-size: 12px; max-width: 360px; min-width: 0; }
 .run-table-tab.live::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #f5c46b; vertical-align: middle; }
 
 /* A multi-orientation group (COSMOS / STI over several runs): its own tile and row, marked as a group, never a run. */
@@ -1065,3 +1070,24 @@ button.datasets-glyph { border: 0; background: none; padding: 0; cursor: pointer
   .timeline-track { grid-column: 1 / -1; grid-row: 2; }
   .timeline-axis { margin: 0; }
 }
+
+/* Results sets that build on others: their sources, the pills, the sheet that runs one. */
+.overview-sources { white-space: nowrap; }
+.source-chip { display: inline-block; margin: 1px 4px 1px 0; padding: 0 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font: inherit; font-size: 11px; line-height: 17px; }
+button.source-chip { cursor: pointer; }
+button.source-chip:hover { border-color: var(--brand-line); background: var(--brand-fill); }
+.source-pill { flex: none; display: inline-block; margin: 0 4px; padding: 0 6px; border-radius: 8px; font-size: 10.5px; line-height: 16px; font-weight: 600; }
+.source-pill.stale { background: color-mix(in srgb, #f5a524 25%, transparent); color: #f5c46b; border: 1px solid color-mix(in srgb, #f5a524 55%, transparent); }
+.source-pill.orphaned { background: var(--raised); color: var(--muted); border: 1px solid var(--line); }
+dialog.compose-sheet { min-width: 380px; max-width: 520px; }
+.compose-title { margin: 0 0 12px; font-size: 15px; }
+.compose-form { display: grid; gap: 10px; margin-bottom: 12px; }
+.compose-needs { margin-bottom: 0; }
+.compose-field { display: grid; grid-template-columns: 110px 1fr; align-items: start; gap: 10px; }
+.compose-label { color: var(--muted); line-height: 30px; }
+dialog.ask .compose-field .ask-input { margin: 0; }
+.compose-select { height: 30px; width: 100%; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
+.compose-text { line-height: 30px; }
+.compose-checks { display: grid; gap: 4px; padding-top: 6px; max-height: 180px; overflow: auto; }
+.compose-check { display: flex; align-items: center; gap: 6px; }
+.compose-command { display: block; margin: 0 0 14px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }

@@ -83,6 +83,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--skip-invalid` | Drop the variants the data cannot run, listing them, rather than refuse the sweep. |
 | `--replace-variants` | Replace variants of the same names made with other settings (their results are removed first) |
 | `--pipeline <PIPELINE>` | Start from a pipeline: qsmxt-defaults, an original toolbox's (medi-toolbox, sti-suite-ilsqr, sti-suite-star, qsmart, heidi, chi-sep-ilsqr, chi-sep-medi, chi-sepnet, decompose, uk-biobank), or a saved pipeline by name or file (`qsmxt pipelines list`). A toolbox's resets the stages it covers (masking, field mapping, background removal, inversion, referencing, χ-separation) to QSMxT's defaults and then takes the toolbox's settings. A saved pipeline gives the whole configuration, in place of --config. The other flags given then change any setting. |
+| `--from <NEED=SET>` | Take what this pipeline needs from another results set of the dataset instead of computing it: chi (with its mask and fields), local-field, segmentation, r2star, r2prime or mask, then the set by name or slug, e.g. --from chi=medi-toolbox --from segmentation=seg, or compute to make it in this set (--from r2prime=compute). chi takes several sets, comma-separated, for an analysis over each. Repeatable; needs --variant (if omitted: a building-block pipeline takes the one set that has a need, else computes it when it can) |
 | `--orientation-group <PATTERN>` | Group runs into multi-orientation sets and reconstruct each with COSMOS or STI. Takes an entity name (acq, run, rec, inv), a glob over the run key (`*acq-dir*`), `re:` and a regex with one capture group, or `runs:` and the groups' run keys (`,` between runs, `;` between groups, each group's reference first). Orientations are co-registered if they need it (if omitted: each run is reconstructed on its own) |
 | `--axial-resampling` | Resample oblique acquisitions onto an axial grid when their obliquity exceeds --obliquity-threshold. Off by default (methods that only work on axial data resample regardless) |
 | `--no-axial-resampling` | Do not resample oblique acquisitions to axial (overrides a config's axial_resampling) |
@@ -725,7 +726,7 @@ List, keep, rename and remove a dataset's named variants (`qsmxt run --variant <
 | [`rename`](#qsmxt-variants-rename) | Rename a variant: its folder moves to the new name's, and its records, the index and the sweeps that made it name it anew |
 | [`gc`](#qsmxt-variants-gc) | Remove the steps kept in derivatives/qsmxt-variants/steps/ that no variant uses any more |
 | [`rm-run`](#qsmxt-variants-rm-run) | Remove some runs from a variant: their results, workflow folders and records, and the shared steps only they used |
-| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used |
+| [`rm`](#qsmxt-variants-rm) | Remove a variant and its results, and the shared steps only it used. A variant other results sets build on is refused unless --with-dependents or --orphan says what becomes of them |
 
 <!-- generated:cli-variants end -->
 
@@ -805,7 +806,7 @@ qsmxt variants rm-run [OPTIONS] <DIR> <NAME> <RUNS>...
 
 ### `qsmxt variants rm`
 
-Remove a variant and its results, and the shared steps only it used
+Remove a variant and its results, and the shared steps only it used. A variant other results sets build on is refused unless --with-dependents or --orphan says what becomes of them
 
 ```sh
 qsmxt variants rm [OPTIONS] <DIR> <NAME>
@@ -816,6 +817,8 @@ qsmxt variants rm [OPTIONS] <DIR> <NAME>
 | `<DIR>` | The BIDS directory, or the output directory given to `qsmxt run`. Required. |
 | `<NAME>` | The variant's name. Required. |
 | `--dry` | Say what would be removed, and remove nothing. |
+| `--with-dependents` | Remove the results sets built on it too. |
+| `--orphan` | Keep the results sets built on it, marked orphaned (their results stay) |
 
 <!-- generated:cli-variants-subcommands end -->
 
@@ -3558,7 +3561,7 @@ qsmxt web [OPTIONS]
 | `--port <PORT>` | The port to listen on. Default: `8080`. |
 | `--bind <BIND>` | The address to listen on: this computer only by default (reach it from elsewhere through an SSH tunnel) Default: `127.0.0.1`. |
 | `--root <ROOT>` | The folder the page works in (its /data): its files, and where runs write (default: the last one used, else the current directory) |
-| `--browse <BASE>` | Where the page may move its root to: any folder under this one (default: your home folder with the open policy; none with the others), or none. |
+| `--browse <BASE>` | Where the page may move its root to: any folder under this one, home (your home folder), or none (default: folders under --root with the open policy; none with the others) |
 | `--ui <UI>` | The page's files from this folder instead of the ones built in (developing the page: web/dist) |
 | `--no-browser` | Do not open the address in a browser. |
 | `--policy <PRESET>` | What the page may do with the files: open (everything), restricted (no downloads, identifying sidecar fields hidden, an access log), outputs-only (restricted, and only derivatives are seen); default: open. The flags below change single parts. Only open is accepted for now: the others, and the flags that restrict, are refused until the server enforces them for every operation. |

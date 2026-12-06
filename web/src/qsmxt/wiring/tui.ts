@@ -49,6 +49,9 @@ export function createTui(page: Page) {
     handedOver: (args) => void page.commands.command(lineOf(args)),
   });
 
+  // The main terminal, when these open it, is a tab where the button was (beside the Welcome tab),
+  // not a split below the main area.
+
   /**
    * The TUI with `message` (a section to open): a dataset's (`set.bids_dir` one QSMxT has checked)
    * its own TUI in its Dataset tab; else the main terminal's, running or started with it.
@@ -56,7 +59,7 @@ export function createTui(page: Page) {
   function tuiOn(message: TuiMessage): void {
     const bids = message.set?.bids_dir ? datasetTuiFor(message.set.bids_dir) : undefined;
     if (bids) return onDataset(bids, message);
-    dock.reopen("terminal");
+    dock.reopenHere("terminal");
     if (page.shell.sendToTui(message)) {
       page.terminal.focus();
       return;
@@ -79,7 +82,7 @@ export function createTui(page: Page) {
   /** Hands the main TUI `message` and shows it; false when it is not running. */
   function sendTui(message: TuiMessage): boolean {
     if (!page.shell.sendToTui(message)) return false;
-    dock.reopen("terminal");
+    dock.reopenHere("terminal");
     return true;
   }
 
@@ -95,7 +98,7 @@ export function createTui(page: Page) {
     if (!page.module) return toast("QSMxT is still loading.", "info");
     // The main terminal starts it; while that is busy with something else, a new shell tab does.
     if (page.shell.busy) return page.jobs.newShell(undefined, line);
-    dock.reopen("terminal");
+    dock.reopenHere("terminal");
     page.shell.execute(line);
   }
 
@@ -244,7 +247,7 @@ export function createTui(page: Page) {
   }
 
   function openTui(): void {
-    dock.reopen("terminal");
+    dock.reopenHere("terminal");
     if (!page.shell.busy && page.module) page.shell.execute("qsmxt tui");
   }
 
@@ -254,7 +257,7 @@ export function createTui(page: Page) {
     if (backend.shell === "full") return page.jobs.newShell();
     if (backend.shell === "none") return toast(backend.refusal("shell"), "info");
     if (page.shell.busy) return page.jobs.newShell();
-    dock.reopen("terminal");
+    dock.reopenHere("terminal");
   }
   // The TUI's settings as a file (pipeline_config.toml): out of the running TUI (save_config), and
   // into it (load_config), starting it when it is not running.
