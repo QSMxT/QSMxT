@@ -1,0 +1,95 @@
+name: Release (browser build)
+
+# QSMxT for the browser, attached to a release: the page (web/dist, which `qsmxt web` also embeds)
+# and qsmxt.wasm, the qsmxt binary for wasm32-wasip1-threads with SIMD that the page runs when
+# served statically. A static host (QSMbly, Neurodesk's webapps) takes both from the release
+# instead of building Rust:
+#
+#   qsmxt-<tag>-web-dist.tar.gz               web/dist, files at the archive root
+#   qsmxt-<tag>-wasm32-wasip1-threads.wasm.gz qsmxt.wasm, gzip -9 (the page inflates it)
+#
+# Neither name is a `qsmxt-<tag>-<target>.tar.gz|.zip` of a native target, so `qsmxt update` and
+# the install scripts never pick them (tests/release_asset_contract.rs). release.yml calls this for
+# every release, before SHA256SUMS. Run it by hand (Actions, "Run workflow", a tag) to attach the
+# browser build to an earlier release: it then rewrites that release's SHA256SUMS to cover it.
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to build and attach to (e.g. v13.0.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  TAG: ${{ inputs.tag || github.ref_name }}
+
+jobs:
+  web:
+    name: Browser build (wasm32-wasip1-threads, web/dist)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ env.TAG }}
+
+      # As release.yml stamps the native binaries, so the page reports QSMxT X.Y.Z.
+      - name: Set version from release tag
+        run: |
+          VERSION="${TAG#v}"
+          sed -i "s/^version = .*/version = \"${VERSION}\"/" Cargo.toml crates/qsmxt-engine/Cargo.toml
+
+      # The toolchain rust-toolchain.toml pins, as for the native builds.
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add wasm32-wasip1-threads
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: wasm32-wasip1-threads
+
+      # The same build as `npm --prefix web run wasm`: SIMD and deep learning, custom sections
+      # stripped (and wasm-opt when binaryen is installed).
+      - name: Build qsmxt.wasm
+        run: bash web/scripts/build-qsmxt-wasm.sh
+
+      - name: Package
+        run: |
+          gzip -9nc web/public/qsmxt/qsmxt.wasm > "qsmxt-${TAG}-wasm32-wasip1-threads.wasm.gz"
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -C web/dist -cf - . \
+            | gzip -9n > "qsmxt-${TAG}-web-dist.tar.gz"
+          ls -l qsmxt-*
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" -R "$GITHUB_REPOSITORY" --clobber \
+            "qsmxt-${TAG}-wasm32-wasip1-threads.wasm.gz" "qsmxt-${TAG}-web-dist.tar.gz"
+
+  # Only when run by hand for an earlier release; release.yml publishes SHA256SUMS after this.
+  checksums:
+    name: Republish SHA256SUMS
+    needs: web
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute, verify and upload SHA256SUMS
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir dist
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D dist \
+            -p "qsmxt-${TAG}-*.tar.gz" -p "qsmxt-${TAG}-*.zip" -p "qsmxt-${TAG}-*.wasm.gz"
+          sh .github/scripts/sha256sums.sh dist > SHA256SUMS
+          cat SHA256SUMS
+          (cd dist && sha256sum -c ../SHA256SUMS)
+          gh release upload "$TAG" SHA256SUMS -R "$GITHUB_REPOSITORY" --clobber
