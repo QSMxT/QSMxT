@@ -16,35 +16,50 @@ export function buildData(v: RunView): void {
   // The table is docked to the bottom, as tall as its rows (at most 40%) until the splitter is
   // dragged (then that share, remembered); the grid takes the rest. Either can fold away.
   const KEY = "qsmxt-data-table";
+  const FOLD_KEY = "qsmxt-data-table-folded";
   let share: number | undefined;
-  // On a phone the images have the room: the table starts folded away.
-  let folded: "grid" | "table" | undefined = isPhone() ? "table" : undefined;
+  let folded: "grid" | "table" | undefined;
   try {
     share = Number(localStorage.getItem(KEY)) || undefined;
-  } catch {}
+    const kept = localStorage.getItem(FOLD_KEY);
+    // On a phone the images have the room: the panel starts folded away (unless chosen before).
+    folded = kept === null ? (isPhone() ? "table" : undefined) : kept === "table" ? "table" : undefined;
+  } catch {
+    folded = isPhone() ? "table" : undefined;
+  }
+  // The runs panel's tab on the sash (as the sidebar's on its edge): hides the panel, and shows it again.
+  const edgeTab = el("button", "run-data-edge-tab");
+  edgeTab.type = "button";
   const apply = () => {
     v.tablePane.style.height = share !== undefined && !folded ? `${share}%` : "";
     v.tablePane.style.maxHeight = share !== undefined || folded ? "none" : "";
     v.dataBox.classList.toggle("grid-closed", folded === "grid");
     v.dataBox.classList.toggle("table-closed", folded === "table");
+    edgeTab.textContent = folded === "table" ? "▴" : "▾";
+    edgeTab.title = folded === "table" ? "Show the runs panel" : "Hide the runs panel";
+    edgeTab.setAttribute("aria-label", edgeTab.title);
+    edgeTab.setAttribute("aria-expanded", String(folded !== "table"));
     try {
       if (share === undefined) localStorage.removeItem(KEY);
       else localStorage.setItem(KEY, String(share));
+      localStorage.setItem(FOLD_KEY, folded === "table" ? "table" : "");
     } catch {}
   };
-  const collapse = (which: "grid" | "table") => {
-    const b = el("button", "run-data-collapse", which === "grid" ? "▴" : "▾");
-    b.type = "button";
-    b.title = which === "grid" ? "Fold the images away (again: back)" : "Fold the table away (again: back)";
-    b.addEventListener("click", (e) => {
-      e.stopPropagation();
-      folded = folded === which ? undefined : which;
-      apply();
-    });
-    return b;
+  edgeTab.addEventListener("pointerdown", (e) => e.stopPropagation());
+  edgeTab.addEventListener("dblclick", (e) => e.stopPropagation());
+  edgeTab.addEventListener("click", (e) => {
+    e.stopPropagation();
+    folded = folded === "table" ? undefined : "table";
+    apply();
+  });
+  // A run starting (or Show log): the panel shows again (at the height it had).
+  v.unfoldTable = () => {
+    if (folded !== "table") return;
+    folded = undefined;
+    apply();
   };
-  v.splitter.title = "Drag: resize the images and the table · double-click: the table as tall as its rows";
-  v.splitter.append(collapse("grid"), el("span", "run-data-grip"), collapse("table"));
+  v.splitter.title = "Drag: resize the images and the runs panel · double-click: the panel as tall as its rows";
+  v.splitter.append(edgeTab);
   v.splitter.addEventListener("dblclick", () => {
     share = undefined;
     folded = undefined;
@@ -67,6 +82,13 @@ export function buildData(v: RunView): void {
     };
     v.splitter.addEventListener("pointermove", move);
     v.splitter.addEventListener("pointerup", up);
+  });
+  // "/" in the runs panel (not typing): its search.
+  v.tablePane.addEventListener("keydown", (e) => {
+    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || v.tableTab !== "metadata") return;
+    if ((e.target as HTMLElement).closest("input, textarea, select, [contenteditable]")) return;
+    e.preventDefault();
+    v.table?.openSearch();
   });
   v.detailBack.type = "button";
   v.detailBack.title = "Every run's tile (Esc)";
@@ -143,6 +165,7 @@ export function renderTable(v: RunView): void {
     };
   };
   // The old table goes (its observers); what it remembered (selection, ticks, filters) stays.
+  const first = !v.table;
   v.table?.dispose();
   v.table = new DatasetView({
     ui: v.tableUi,
@@ -181,9 +204,19 @@ export function renderTable(v: RunView): void {
   }, s.bidsDir, report);
   // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
   // opens on Processing.
-  v.tableTab ??= (!s.saved && !s.finished) || s.running?.length ? "processing" : "metadata";
+  const going = (!s.saved && !s.finished) || !!s.running?.length;
+  v.tableTab ??= going ? "processing" : "metadata";
+  // A run going when the dataset opens (a reload): its panel shown, even if folded away before.
+  if (first && going) v.unfoldTable?.();
+  // One row: the tabs, then the shown tab's own controls (Metadata's search, filters, Run
+  // pipeline… and Columns; Log's process picker).
+  const bar = el("div", "run-table-bar");
   const tabs = el("div", "run-table-tabs");
   tabs.role = "tablist";
+  const metaTools = v.table.tools();
+  const logTools = el("div", "run-table-tools run-log-pick");
+  v.logTools = logTools;
+  bar.append(tabs, metaTools, logTools);
   const meta = el("div", "run-table-panel");
   meta.append(v.table.tableOnly());
   const proc = el("div", "run-table-panel");
@@ -192,7 +225,11 @@ export function renderTable(v: RunView): void {
   // its own terminal.
   const log = el("div", "run-table-panel run-log-panel");
   v.logBox = log;
-  v.switchTableTab = (which) => show(which);
+  // Asked for a run's steps or output (a run starting, Show log): the panel shown if folded away.
+  v.switchTableTab = (which) => {
+    if (which !== "metadata") v.unfoldTable?.();
+    show(which);
+  };
   const show = (which: TableTab) => {
     if (which === "log" && !logsOf(v).length) which = "metadata";
     v.tableTab = which;
@@ -201,7 +238,8 @@ export function renderTable(v: RunView): void {
       b.classList.toggle("on", on);
       b.setAttribute("aria-selected", String(on));
     }
-    meta.hidden = which !== "metadata";
+    meta.hidden = metaTools.hidden = which !== "metadata";
+    logTools.hidden = which !== "log";
     proc.hidden = which !== "processing";
     log.hidden = which !== "log";
     if (which === "processing") v.renderProcessing();
@@ -215,7 +253,7 @@ export function renderTable(v: RunView): void {
     b.addEventListener("click", () => show(id));
     tabs.append(b);
   }
-  v.tablePane.replaceChildren(tabs, meta, proc, log);
+  v.tablePane.replaceChildren(bar, meta, proc, log);
   v.applyRunsFilter();
   show(v.tableTab);
   gateProcessing(v);
@@ -268,30 +306,30 @@ export function renderLog(v: RunView): void {
   const logs = logsOf(v);
   const shown = logs.find((l) => l.id === v.ui.logId) ?? logs[logs.length - 1];
   if (!shown) return box.replaceChildren();
-  const parts: HTMLElement[] = [];
-  if (logs.length > 1) {
-    const bar = el("div", "run-log-pick");
-    const pick = el("select");
-    pick.title = "Which process's output";
-    for (const l of [...logs].reverse()) {
-      const o = el("option", "", `${new Date(l.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${l.title} · ${l.statusText || (l.live ? "Running…" : "")}`);
-      o.value = l.id;
-      o.selected = l === shown;
-      pick.append(o);
+  // Several processes: which one, picked in the panel's bar.
+  const pickBar = v.logTools;
+  if (pickBar) {
+    pickBar.replaceChildren();
+    if (logs.length > 1) {
+      const pick = el("select");
+      pick.title = "Which process's output";
+      pick.setAttribute("aria-label", pick.title);
+      for (const l of [...logs].reverse()) {
+        const o = el("option", "", `${new Date(l.started).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${l.title} · ${l.statusText || (l.live ? "Running…" : "")}`);
+        o.value = l.id;
+        o.selected = l === shown;
+        pick.append(o);
+      }
+      pick.addEventListener("change", () => {
+        v.ui.logId = pick.value;
+        v.renderLog();
+      });
+      const live = logs.filter((l) => l.live).length;
+      pickBar.append(el("span", "muted", `${logs.length} processes${live ? ` (${live} going)` : ""}:`), pick);
     }
-    pick.addEventListener("change", () => {
-      v.ui.logId = pick.value;
-      v.renderLog();
-    });
-    const live = logs.filter((l) => l.live).length;
-    bar.append(el("span", "muted", `${logs.length} processes${live ? ` (${live} going)` : ""}:`), pick);
-    parts.push(bar);
   }
-  parts.push(shown.element);
   // Moved only when it changes (moving the terminal loses nothing, but redraws it).
-  const same = box.lastElementChild === shown.element && (logs.length > 1) === !!box.querySelector(".run-log-pick");
-  if (same && logs.length > 1) box.firstElementChild?.replaceWith(parts[0]);
-  else if (!same) box.replaceChildren(...parts);
+  if (box.lastElementChild !== shown.element || box.childElementCount !== 1) box.replaceChildren(shown.element);
   requestAnimationFrame(() => shown.shown());
 }
 

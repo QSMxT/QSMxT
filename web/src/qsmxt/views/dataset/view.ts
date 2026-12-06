@@ -657,8 +657,12 @@ export class RunView implements View {
     return this.model.going().pop()?.controls;
   }
   switchTableTab: ((which: TableTab) => void) | undefined;
+  /** Shows the runs panel again if it was folded away (buildData). */
+  unfoldTable: (() => void) | undefined;
   /** The Log tab's panel. */
   logBox: HTMLElement | undefined;
+  /** The Log tab's process picker, in the panel's bar. */
+  logTools: HTMLElement | undefined;
 
   /** The Log tab: run log `id` (else the newest) of this dataset's runs. */
   renderLog(): void { tablePart.renderLog(this); }

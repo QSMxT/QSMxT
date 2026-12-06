@@ -99,9 +99,12 @@ body.phone .run-side .run-timeline { flex: none; overflow: visible; }
 body.phone .run-side-head { position: static; }
 body.phone .run-main .view-niivue { min-height: 200px; }
 body.phone .showing-row button { min-height: 36px; }
-body.phone .run-data-split { height: 22px; }
-body.phone .run-data-collapse { height: 22px; padding: 0 12px; font-size: 13px; }
+body.phone .run-data-split { height: 14px; }
+body.phone .run-data-edge-tab { width: 64px; height: 24px; top: -5px; font-size: 14px; }
 body.phone .run-table-tab { min-height: 34px; }
+body.phone .run-table-bar { flex-wrap: wrap; padding-bottom: 2px; }
+body.phone .run-table-tools { flex-wrap: wrap; justify-content: flex-end; }
+body.phone .dataset-tool { width: 34px; height: 32px; }
 
 /* NiiVue takes every touch on its canvas (one finger: the crosshair; two: the slice); the
    browser does not scroll or zoom the page under it. */

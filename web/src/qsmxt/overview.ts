@@ -5,7 +5,6 @@
  * long, what it changes from the pipeline it was run with, and its actions), the dicompare
  * acquisition check and when each reconstruction ran, beside the dataset's README.
  */
-import { abilities } from "./capabilities.ts";
 import { ReadmePanel } from "./readme.ts";
 import { clock, groupsNote, whenRan, type Against, type Recon } from "./recon.ts";
 import type { ValidateReport } from "./recognise.ts";
@@ -114,8 +113,6 @@ export class OverviewPanel {
       if (r.runs.some((x) => !x.magnitude)) facts.append(el("span", "overview-stat muted", "some runs without magnitude"));
     }
     head.append(facts);
-    const chips = this.abilities(r);
-    if (chips) head.append(chips);
     if (r.problems.length) {
       const p = el("p", "overview-problems", `⚠ ${plural(r.problems.length, "problem")}: ${r.problems[0]}${r.problems.length > 1 ? " …" : ""} `);
       p.title = r.problems.join("\n");
@@ -123,30 +120,6 @@ export class OverviewPanel {
       head.append(p);
     }
     return head;
-  }
-
-  /** What the runs can make, a chip each: ✓ every run, k/N some, — none (QSMxT's validate decides). */
-  private abilities(r: ValidateReport): HTMLElement | undefined {
-    const n = r.runs.length;
-    const counts = new Map<string, { k: number; notes: Set<string> }>();
-    for (const run of r.runs) {
-      for (const a of abilities(run)) {
-        const c = counts.get(a.label) ?? { k: 0, notes: new Set<string>() };
-        if (a.ok) c.k++;
-        c.notes.add(a.note);
-        counts.set(a.label, c);
-      }
-    }
-    if (!counts.size) return undefined;
-    const chips = el("div", "overview-chips");
-    chips.append(el("span", "overview-chips-label", "Can run"));
-    for (const [label, { k, notes }] of counts) {
-      const chip = el("span", `overview-chip ${k === n ? "yes" : k ? "some" : "no"}`);
-      chip.append(el("span", "", label), el("span", "overview-chip-mark", k === n ? "✓" : k ? `${k}/${n}` : "—"));
-      chip.title = [...notes].join("\n");
-      chips.append(chip);
-    }
-    return chips;
   }
 
   /** When they ran: a bar per reconstruction on a shared time axis (approx. from file times). */
