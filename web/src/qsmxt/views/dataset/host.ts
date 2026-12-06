@@ -5,7 +5,7 @@ import type { Vfs } from "../../vfs.ts";
 import { type CustomMaskHost } from "../../custommasks.ts";
 import { type RunState } from "../../../model/types.ts";
 import type { Change, LiveInfo } from "../../../store/app.ts";
-import { type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff , type PipelineSummary } from "../../../protocol/index.ts";
+import { type Offers, type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff , type PipelineSummary } from "../../../protocol/index.ts";
 import { type Call } from "../../../backend/api.ts";
 import type { Feed } from "../../../store/store.ts";
 import type { DatasetUiState } from "../../../store/ui.ts";
@@ -63,6 +63,8 @@ export interface RunViewHost {
   results?(bids: string): ResultsList | undefined;
   /** A note with an action ("Re-run compare"). */
   noteAction?(text: string, label: string, run: () => void): void;
+  /** `compose.offers`: what can run on these results sets (their slugs) of dataset `bids`. */
+  offers?(bids: string, sets: string[]): Promise<Offers>;
   /** Runs a qsmxt command line in a job tab; its exit code. */
   command?(line: string): Promise<number | undefined>;
   /** Deletes a results folder (a reconstruction), asking first. */

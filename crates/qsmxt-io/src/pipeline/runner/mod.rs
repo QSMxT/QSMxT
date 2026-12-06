@@ -30,6 +30,8 @@ pub(crate) mod step_store;
 #[cfg(test)]
 use store::copy_nifti;
 use store::FileStore;
+#[cfg(test)]
+use store::{read_json_object, robust_fit_report_path};
 
 /// Provenance record written to each workflow step directory.
 #[derive(Serialize)]
@@ -335,6 +337,33 @@ pub fn run_pipeline_until(
     progress: &dyn Fn(&str),
     until: Option<&str>,
 ) -> crate::Result<()> {
+    // An analysis over several χ sets: once per χ set, each pass's table kept, then one table
+    // with a `source` column ([`crate::sources::stack_tables`]).
+    let passes = crate::sources::chi_passes(config);
+    if passes.len() == 1 || until.is_some() {
+        return run_one_pass(qsm_run, config, output, force, applied, progress, until);
+    }
+    let chis = qsmxt_engine::compose::sources(config, qsmxt_engine::compose::Need::Chi).to_vec();
+    let mut tables = Vec::new();
+    for (pass, slug) in passes.iter().zip(&chis) {
+        log::info!("{}: statistics of results set '{slug}'", qsm_run.key);
+        run_one_pass(qsm_run, pass, output, force, applied, progress, None)?;
+        tables.extend(crate::sources::pass_table(output, &qsm_run.key).map(|t| (slug.clone(), t)));
+    }
+    crate::sources::publish_stacked(output, &qsm_run.key, &tables)
+}
+
+/// [`run_pipeline_until`] for a configuration that takes at most one χ set.
+fn run_one_pass(
+    qsm_run: &QsmRun,
+    config: &PipelineConfig,
+    output: &DerivativeOutputs,
+    force: bool,
+    applied: &[qsmxt_engine::recommendations::Recommendation],
+    progress: &dyn Fn(&str),
+    until: Option<&str>,
+) -> crate::Result<()> {
+    let sourced = crate::sources::resolve(qsm_run, config).map_err(QsmxtError::Config)?;
     let (completed, facts, plan) = planned(qsm_run, config, true)?;
     let config = &completed;
     let state_path = output.state_path(&qsm_run.key);
@@ -347,7 +376,9 @@ pub fn run_pipeline_until(
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
         shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
+        sourced,
     };
+    store.locate_sourced();
     let mut observer = RunObserver {
         key: qsm_run.key.to_string(), output_dir: crate::events::absolute(&output.output_dir), progress, bar: None, started: None,
         state_path: output.state_path(&qsm_run.key),
@@ -688,14 +719,7 @@ const OWN_DERIVATIVES: [&str; 2] = ["qsmxt", "qsmxt-variants"];
 pub(crate) fn find_custom_derivative(
     run: &QsmRun, tool: &str, suffix_glob: &str, exclude: &[&str],
 ) -> Option<PathBuf> {
-    // BIDS root = strip <sub-X>[/ses-Y]/anat/<file> off the first echo's phase path.
-    let anat = run.echoes.first()?.phase_nifti.parent()?;   // .../sub-X[/ses-Y]/anat
-    let sub_or_ses = anat.parent()?;
-    let bids_root = if run.key.session.is_some() {
-        sub_or_ses.parent()?.parent()?
-    } else {
-        sub_or_ses.parent()?
-    };
+    let bids_root = crate::sources::bids_root(run)?;
     let deriv = bids_root.join("derivatives");
     if !deriv.is_dir() {
         return None;
@@ -761,21 +785,6 @@ pub(crate) fn find_custom_mask(run: &QsmRun, tool: &str) -> Option<PathBuf> {
     find_custom_derivative(run, tool, "*_mask.nii*", &["_desc-reliable_", "_desc-qsm_", "_desc-r2prime_"])
 }
 
-/// The robust echo fit's per-echo report, next to the field map: `<field map>_robustfit.json`.
-fn robust_fit_report_path(field_path: &Path) -> PathBuf {
-    let name = field_path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-    let stem = name.strip_suffix(".nii.gz").or_else(|| name.strip_suffix(".nii")).unwrap_or(&name);
-    field_path.with_file_name(format!("{stem}_robustfit.json"))
-}
-
-/// A JSON file's top-level object, or an empty one if it is absent or unreadable.
-fn read_json_object(path: &Path) -> serde_json::Map<String, serde_json::Value> {
-    fs_err::read_to_string(path).ok()
-        .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
-        .and_then(|v| v.as_object().cloned())
-        .unwrap_or_default()
-}
-
 /// Run one of the engine's steps on a run's files, as [`run_pipeline_cached`] does once the run's
 /// grid is `meta`, from a fresh state.
 #[cfg(test)]
@@ -789,7 +798,7 @@ fn run_engine_step(
     let mut store = FileStore {
         run, config, output: output.clone(), meta: Some(meta.clone()), state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
-        metadata: None, working_grid_kept: false, shared: None,
+        metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
     };
     let step = qsmxt_engine::plan::Step::new(stage, vec![]);
     qsmxt_engine::run::run_step(&plan, config, &facts, meta, &step, &mut store, &mut ()).map(|_| ())

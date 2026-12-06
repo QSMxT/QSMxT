@@ -20,13 +20,33 @@ pub struct RunSettings {
 
 /// The registry flags applied here rather than as one value of one setting.
 pub const APPLIED_HERE: &[&str] = &[
-    "pipeline", "qsm-algorithm", "qsm-reference", "romeo-template", "synthseg-version",
+    "pipeline", "from", "qsm-algorithm", "qsm-reference", "romeo-template", "synthseg-version",
     "qsmart-fit-threshold-mode", "qsmart-fit-percentile", "qsmart-fit-threshold", "laplacian-fft-pad",
 ];
 
 /// The configuration `settings` make of `config`, as `qsmxt run` takes it.
 pub fn build_config(mut config: PipelineConfig, settings: &RunSettings) -> crate::Result<PipelineConfig> {
     apply_normalised(&mut config, settings)?;
+    crate::pipeline::config::check_settings(&config)?;
+    crate::pipeline::config::validate_segmentation(&config)?;
+    qsmxt_engine::schema::check_ranges(&config).map_err(|e| QsmxtError::Config(e.to_string()))?;
+    Ok(config)
+}
+
+/// [`build_config`] for a run on the dataset at `base`: a configuration that builds on other
+/// results sets takes their grid ([`crate::sources::adopt_geometry`]), and with `pick` (a
+/// building-block `--pipeline`) each need it must take from another set and was not given one
+/// takes the only set that has it ([`crate::sources::autopick`]).
+pub fn build_config_in(mut config: PipelineConfig, settings: &RunSettings, base: &std::path::Path, pick: bool) -> crate::Result<PipelineConfig> {
+    for (path, value) in &settings.values {
+        qsmxt_engine::schema::set(&mut config, path, value.clone()).map_err(QsmxtError::Config)?;
+    }
+    apply(&mut config, &settings.given)?;
+    if pick {
+        crate::sources::autopick(base, &mut config).map_err(QsmxtError::Config)?;
+    }
+    crate::sources::adopt_geometry(base, &mut config);
+    crate::pipeline::config::normalise_logged(&mut config);
     crate::pipeline::config::check_settings(&config)?;
     crate::pipeline::config::validate_segmentation(&config)?;
     qsmxt_engine::schema::check_ranges(&config).map_err(|e| QsmxtError::Config(e.to_string()))?;
@@ -82,10 +102,18 @@ pub fn apply(config: &mut PipelineConfig, given: &[Given]) -> crate::Result<()> 
     let set = |c: &mut PipelineConfig, path: &str, v: serde_json::Value| qsmxt_engine::schema::set(c, path, v).map_err(err);
     let json = |s: &str| serde_json::Value::String(s.to_string());
 
-    // A pipeline first, so that every other flag changes its settings.
+    // A pipeline first, so that every other flag changes its settings. A building block
+    // (`segmentation`, `chi-separation`, `analysis`, …) switches its outputs only.
     if let Some(id) = one("pipeline") {
-        qsmxt_engine::pipelines::choose(config, id, &qsmxt_engine::schema::ViewFacts::default())
-            .map_err(|e| err(format!("--pipeline {id}: {e}")))?;
+        match qsmxt_engine::compose::Block::from_id(id) {
+            Some(block) => block.apply(config),
+            None => qsmxt_engine::pipelines::choose(config, id, &qsmxt_engine::schema::ViewFacts::default())
+                .map_err(|e| err(format!("--pipeline {id}: {e}")))?,
+        }
+    }
+    // The results sets it builds on.
+    for f in given.iter().filter(|g| g.flag.long == "from").flat_map(|g| g.values.iter()) {
+        qsmxt_engine::compose::add_from(config, f).map_err(err)?;
     }
     // `heidi` is LSQR with HEIDI on.
     match one("qsm-algorithm") {

@@ -60,6 +60,9 @@ fn command_for(config: &PipelineConfig, base: &PipelineConfig, pipeline: Option<
         match *long {
             // Said first, above.
             "pipeline" => {}
+            "from" => for a in crate::compose::from_args(config) {
+                say(&mut parts, &["--from", &a]);
+            },
             // The pattern is what switches grouping on, so it and the reconstruction are said
             // whenever it is on; the patterns are quoted so that a shell leaves their globs alone.
             "orientation-group" if m.enabled() => say(&mut parts, &["--orientation-group", &m.group_by]),

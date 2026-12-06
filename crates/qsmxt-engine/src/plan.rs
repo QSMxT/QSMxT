@@ -448,6 +448,7 @@ pub fn plan_for(config: &PipelineConfig, facts: &ScanFacts, profile: &MemoryProf
     // The steps nothing reads or publishes go first, so the inhomogeneity correction is planned
     // only for what the remaining steps ask of it.
     fill_details(&mut plan, config, facts);
+    drop_sourced(&mut plan, config, facts);
     prune(&mut plan, config, facts);
     // The inhomogeneity correction, for what the planned steps ask of it, before the first of them.
     let has = |stage: Stage| plan.steps.iter().any(|s| s.stage == stage);
@@ -587,6 +588,20 @@ fn fill_details(plan: &mut Plan, config: &PipelineConfig, facts: &ScanFacts) {
     }
 }
 
+/// Drop every step that makes something the run takes from another results set
+/// ([`ScanFacts::sourced`]): the load step writes it instead ([`crate::compose`]).
+fn drop_sourced(plan: &mut Plan, config: &PipelineConfig, facts: &ScanFacts) {
+    if facts.sourced.is_empty() {
+        return;
+    }
+    let before = plan.steps.len();
+    plan.steps.retain(|s| matches!(s.stage, Stage::Load | Stage::OutputSpace)
+        || !s.outputs.iter().any(|o| facts.sourced.contains(o)));
+    if plan.steps.len() != before {
+        fill_details(plan, config, facts);
+    }
+}
+
 /// Drop every step whose outputs no later step reads and the run does not publish
 /// ([`Item::published_in`]), working back from the last step so a step read only by a dropped
 /// one goes too. Loading, the return to the acquired grid, and a step that writes
@@ -676,7 +691,7 @@ pub(crate) mod tests {
             b0_dir: None,
             mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false,
-            custom_r2prime: false,
+            custom_r2prime: false, sourced: Vec::new(),
             manufacturer: None,
             readout_polarity: None,
             phase_in_radians: None,

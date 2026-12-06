@@ -143,6 +143,8 @@
     /inversion/ilsqr/precision: "double" -> "single"
     /qsm/reference: "mean" -> "none"
     /reference_pipeline: null -> "uk-biobank"
+--from 2
+    refused: Pipeline configuration error: --from 2: give the need and the results set, as NEED=SET (e.g. chi=medi-toolbox)
 --orientation-group 2
     /pipeline/do_magnitude: false -> true
     /multi_orientation/group_by: "" -> "2"

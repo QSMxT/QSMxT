@@ -59,7 +59,8 @@ pub enum VariantsCommand {
         #[arg(long)]
         dry: bool,
     },
-    /// Remove a variant and its results, and the shared steps only it used
+    /// Remove a variant and its results, and the shared steps only it used. A variant other
+    /// results sets build on is refused unless --with-dependents or --orphan says what becomes of them
     Rm {
         /// The BIDS directory, or the output directory given to `qsmxt run`
         dir: PathBuf,
@@ -68,6 +69,12 @@ pub enum VariantsCommand {
         /// Say what would be removed, and remove nothing
         #[arg(long)]
         dry: bool,
+        /// Remove the results sets built on it too
+        #[arg(long, conflicts_with = "orphan")]
+        with_dependents: bool,
+        /// Keep the results sets built on it, marked orphaned (their results stay)
+        #[arg(long)]
+        orphan: bool,
     },
 }
 

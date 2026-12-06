@@ -126,6 +126,42 @@ fn r2prime_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Opti
     }
 }
 
+/// A supplied derivative a step reads: its setting, and how the command line and a front end name
+/// it ([`not_supplied`]).
+struct Supplied {
+    path: &'static str,
+    flag: &'static str,
+    what: &'static str,
+    map: &'static str,
+}
+
+const SUPPLIED_DSEG: Supplied = Supplied {
+    path: "segmentation.custom_dseg_tool", flag: "--use-custom-dseg", what: "dseg", map: "segmentation",
+};
+const SUPPLIED_CHI: Supplied = Supplied {
+    path: "separation.custom_qsm_tool", flag: "--use-custom-qsm", what: "Chimap", map: "susceptibility map",
+};
+
+/// The rule for a map a step reads that the run makes only when its own step is on (`computed`):
+/// with that step off, the map can come only from the set supplied with `tool`, so a run the set
+/// has none for (`found`) cannot have it. Refused before any run starts, not skipped mid-run.
+fn only_supplied(w: &Words, s: &Supplied, tool: Option<&str>, computed: bool, found: bool) -> Option<String> {
+    let tool = tool.filter(|_| !computed && !found)?;
+    Some(if w.labels {
+        not_supplied(w, s.path, "", tool, "", s.map)
+    } else {
+        format!("needs a {}, and {}", s.map, not_supplied(w, s.path, s.flag, tool, s.what, ""))
+    })
+}
+
+/// Why a step that reads a segmentation (the statistics, a region reference) cannot have one
+/// for this run: with segmentation off it must be supplied; otherwise the run segments it.
+fn segmentation_read_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Option<String> {
+    only_supplied(w, &SUPPLIED_DSEG, config.segmentation.custom_dseg_tool.as_deref(),
+                  config.pipeline.do_segmentation, f.custom_dseg)
+        .or_else(|| segmentation_problem_in(f, w).map(|why| format!("needs a segmentation, which {why}")))
+}
+
 /// Why a segmentation cannot be had for this run, if it cannot.
 pub fn segmentation_problem(f: &ScanFacts) -> Option<String> {
     segmentation_problem_in(f, &Words::flags())
@@ -161,7 +197,7 @@ fn chisep_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Optio
         if !f.custom_qsm {
             return Some(not_supplied(w, "separation.custom_qsm_tool", "--use-custom-qsm", tool, "Chimap", "susceptibility map"));
         }
-    } else if !config.pipeline.do_qsm {
+    } else if !config.pipeline.do_qsm && !f.sourced.contains(&crate::store::Item::Chi) {
         return Some(if w.labels {
             format!("needs a susceptibility map: turn on {} or supply one ({})",
                 w.setting("pipeline.do_qsm", ""), w.setting("separation.custom_qsm_tool", ""))
@@ -179,6 +215,12 @@ fn chisep_problem_in(f: &ScanFacts, config: &PipelineConfig, w: &Words) -> Optio
     let local_field = || {
         if s.custom_qsm_tool.is_some() && !config.pipeline.do_qsm {
             Some("needs the local field, which a bring-your-own QSM does not come with".to_string())
+        } else if !config.pipeline.do_qsm && f.sourced.contains(&crate::store::Item::Chi)
+            && !f.sourced.contains(&crate::store::Item::LocalField(crate::plan::Pass::Main))
+        {
+            Some("needs the local field, which the χ results set it builds on did not make".to_string())
+        } else if !config.pipeline.do_qsm && f.sourced.contains(&crate::store::Item::Chi) {
+            None
         } else if crate::bridge::skips_bgremove(config) {
             let algorithm = config.inversion.algorithm.to_string();
             Some(format!("needs the local field, and {} has no background-field removal step to \
@@ -217,26 +259,21 @@ pub fn problem(f: &ScanFacts, config: &PipelineConfig, out: Output) -> Option<St
 
 /// [`problem`], naming settings in `w`'s words.
 pub fn problem_in(f: &ScanFacts, config: &PipelineConfig, out: Output, w: &Words) -> Option<String> {
+    let supplied_chi = || only_supplied(w, &SUPPLIED_CHI, config.separation.custom_qsm_tool.as_deref(),
+                                        config.pipeline.do_qsm, f.custom_qsm);
     match out {
         Output::Swi => (!f.has_magnitude)
             .then(|| "needs magnitude images, and this run has none".into()),
-        Output::Smwi => match config.separation.custom_qsm_tool.as_deref() {
-            _ if !f.has_magnitude => Some("needs magnitude images, and this run has none".into()),
-            Some(tool) if !config.pipeline.do_qsm && !f.custom_qsm => Some(if w.labels {
-                not_supplied(w, "separation.custom_qsm_tool", "", tool, "", "susceptibility map")
-            } else {
-                format!("needs a susceptibility map, and {}",
-                    not_supplied(w, "separation.custom_qsm_tool", "--use-custom-qsm", tool, "Chimap", ""))
-            }),
-            _ => None,
-        },
+        Output::Smwi if !f.has_magnitude => Some("needs magnitude images, and this run has none".into()),
+        Output::Smwi => supplied_chi(),
         Output::Segmentation => segmentation_problem_in(f, w),
         Output::T2star | Output::R2star => arlo_problem(f),
         Output::R2 => r2_problem_in(f, config, w),
         Output::R2prime => r2prime_problem_in(f, config, w),
         Output::ChiSeparation => chisep_problem_in(f, config, w),
-        Output::Analysis | Output::RegionReference => segmentation_problem_in(f, w)
-            .map(|why| format!("needs a segmentation, which {why}")),
+        // The statistics also summarise χ, which with QSM off is the supplied one.
+        Output::Analysis => segmentation_read_problem_in(f, config, w).or_else(supplied_chi),
+        Output::RegionReference => segmentation_read_problem_in(f, config, w),
     }
 }
 

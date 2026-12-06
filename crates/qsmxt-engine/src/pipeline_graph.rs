@@ -373,7 +373,8 @@ impl Ctx<'_> {
 
     /// The segmentation a region is measured on: the run's own, or the one supplied.
     fn segmentation(&self) -> Option<Item> {
-        if self.plan.has(Stage::Segmentation) {
+        // The run's own, or one taken from another results set.
+        if self.plan.has(Stage::Segmentation) || self.facts.sourced.contains(&Item::Segmentation) {
             Some(Item::Segmentation)
         } else if self.facts.custom_dseg && self.config.segmentation.custom_dseg_tool.is_some() {
             Some(Item::SuppliedSegmentation)
