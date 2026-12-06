@@ -40,7 +40,7 @@ curl -fsSL https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.sh | sh
 irm https://raw.githubusercontent.com/QSMxT/QSMxT/main/install.ps1 | iex
 ```
 
-No install needed to experiment — [try it in your browser](https://qsmbly.neurodesk.org/).
+No install needed to experiment — [try it in your browser](https://astewartau.github.io/qsmbly/).
 See the [installation guide](https://qsmxt.github.io/QSMxT/start/install/)
 for manual downloads, building from source, and details.
 

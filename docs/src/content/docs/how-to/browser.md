@@ -66,5 +66,5 @@ page through an SSH tunnel.
 ## Without installing QSMxT
 
 The same page also runs QSMxT built for WebAssembly, entirely in your browser, as
-[QSMbly](https://qsmbly.neurodesk.org/): your files stay on your computer, and runs are limited
+[QSMbly](https://astewartau.github.io/qsmbly/): your files stay on your computer, and runs are limited
 by the browser's memory (4 GB) and speed.
