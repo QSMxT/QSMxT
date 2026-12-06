@@ -40,7 +40,9 @@ body.phone.drawer-open .drawer-backdrop { display: block; position: fixed; inset
 @media (prefers-reduced-motion: reduce) { body.qsmxt.phone #explorer { transition: none; } }
 
 /* Menus as sheets from the bottom, over everything, whatever opened them. */
-body.phone .context-menu { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; z-index: 70; width: auto; min-width: 0; max-width: none; max-height: 75dvh; overflow-y: auto; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.6); }
+body.phone .context-menu, body.phone .fail-pop, body.phone .activity-popover, body.phone .run-selector-pop { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; z-index: 70; width: auto; min-width: 0; max-width: none; max-height: 75dvh; overflow-y: auto; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.6); }
+body.phone .fail-pop { border-top-width: 3px; }
+body.phone .fail-action, body.phone .fail-close, body.phone .activity-row, body.phone .activity-show { min-height: 40px; }
 body.phone .context-menu button { min-height: 44px; padding: 10px 14px; font-size: 15px; }
 body.phone .context-menu .menu-header { padding: 10px 14px 4px; }
 /* The open tabs, each with its close button. */
@@ -105,3 +107,7 @@ body.phone .run-table-tab { min-height: 34px; }
    browser does not scroll or zoom the page under it. */
 .niivue-canvas { touch-action: none; }
 body.phone #terminal-box .section-head > .muted:first-child { display: none; }
+/* Nothing in a dataset's tab (a wide table) may widen it past the screen: wide parts scroll. */
+body.phone .run-view, body.phone .run-images, body.phone .run-body, body.phone .run-grid, body.phone .run-data, body.phone .run-data-table, body.phone .run-table-panel { min-width: 0; max-width: 100%; }
+/* Nothing going: the activity indicator gives its room to the tab switcher (toasts say what ended). */
+body.phone .activity:not(.busy) { display: none; }
