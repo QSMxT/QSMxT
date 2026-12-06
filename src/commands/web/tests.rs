@@ -456,6 +456,20 @@ fn set_root_is_refused_during_a_run_and_ends_the_pages_tui() {
     assert!(s.procs.lock().unwrap().is_empty(), "the TUI ended with the change");
 }
 
+/// `--browse`: by default the page moves only to folders under the root; `home` widens it to the
+/// home folder, a path to that folder, and `none` keeps it in the root.
+#[test]
+fn browse_defaults_to_the_root_and_home_widens_it() {
+    let f = fixture();
+    assert_eq!(server(&f, |a| a.browse = None).browse.as_deref(), Some(f.root.as_path()));
+    assert_eq!(server(&f, |a| a.browse = Some("none".into())).browse, None);
+    let outside = f.outside.display().to_string();
+    assert_eq!(server(&f, |a| a.browse = Some(outside)).browse.as_deref(), Some(f.outside.as_path()));
+    if let Some(home) = std::env::var_os("HOME").and_then(|h| std::fs::canonicalize(h).ok()) {
+        assert_eq!(server(&f, |a| a.browse = Some("home".into())).browse, Some(home));
+    }
+}
+
 /// The picker warns before a root holding the home folder or network drives; FUSE and network
 /// mounts are read from mountinfo (escaped spaces too).
 #[test]
