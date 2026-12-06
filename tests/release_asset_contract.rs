@@ -156,3 +156,35 @@ fn windows_builds_are_full_featured_and_link_the_c_runtime_statically() {
     // A target dcm2niix is built for is not also downloaded.
     assert!(step_body("Bundle dcm2niix (Windows)").contains("matrix.dcm2niix_asset == 'win'"));
 }
+
+const RELEASE_WEB_YML: &str = include_str!("../.github/workflows/release-web.yml");
+const SHA256SUMS_SH: &str = include_str!("../.github/scripts/sha256sums.sh");
+
+#[test]
+fn the_browser_build_never_takes_a_native_archive_name() {
+    // release-web.yml's assets sit beside the native archives. Old and current updaters fetch
+    // qsmxt-<tag>-<target>.tar.gz|.zip by exact name, so the browser build's names must not be
+    // one of those, and its "target" must not be one release.yml builds.
+    let web_assets = ["qsmxt-${TAG}-wasm32-wasip1-threads.wasm.gz", "qsmxt-${TAG}-web-dist.tar.gz"];
+    for asset in web_assets {
+        assert!(RELEASE_WEB_YML.contains(asset), "release-web.yml no longer publishes {asset}");
+    }
+    for target in matrix_targets() {
+        for asset in web_assets {
+            for ext in ["tar.gz", "zip"] {
+                assert_ne!(asset, format!("qsmxt-${{TAG}}-{target}.{ext}"));
+            }
+        }
+    }
+    assert!(!matrix_targets().iter().any(|t| t == "wasm32-wasip1-threads" || t == "web-dist"));
+}
+
+#[test]
+fn the_browser_build_is_checksummed_with_the_archives() {
+    // SHA256SUMS covers the browser build: the release's checksums job waits for it and
+    // downloads it, and sha256sums.sh lists *.wasm.gz as well as the archives.
+    assert!(RELEASE_YML.contains("needs: [build, web]"));
+    assert!(RELEASE_YML.contains("uses: ./.github/workflows/release-web.yml"));
+    assert!(RELEASE_YML.contains("-p \"qsmxt-${GITHUB_REF_NAME}-*.wasm.gz\""));
+    assert!(SHA256SUMS_SH.contains("qsmxt-*.tar.gz qsmxt-*.zip qsmxt-*.wasm.gz"));
+}

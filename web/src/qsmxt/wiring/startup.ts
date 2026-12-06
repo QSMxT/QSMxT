@@ -8,13 +8,15 @@ import { setRealRoot } from "../../app/paths.ts";
 import { pickFolder } from "../folderpicker.ts";
 import type { NativeLink } from "../native.ts";
 import { gb } from "../split.ts";
+import { wasmBytes, wasmUrl } from "../wasmsource.ts";
 import { $, errorText, type Page } from "./page.ts";
 
 export type Startup = ReturnType<typeof createStartup>;
 
 export function createStartup(page: Page) {
   const { vfs, dock } = page;
-  const WASM_URL = page.params.get("wasm") ?? new URL("qsmxt/qsmxt.wasm", document.baseURI).href;
+  // A host can name another module, gzipped or not (wasmsource.ts): ?wasm=URL or <meta name="qsmxt-wasm">.
+  const WASM_URL = wasmUrl(page.params, document.querySelector<HTMLMetaElement>('meta[name="qsmxt-wasm"]')?.content, document.baseURI);
 
 
   // Cross-origin isolation, which shared wasm memory (threads) needs: a static host cannot set the
@@ -54,7 +56,7 @@ export function createStartup(page: Page) {
   let moduleSettled: (m: WebAssembly.Module | undefined) => void = () => {};
   const moduleReady = new Promise<WebAssembly.Module | undefined>((resolve) => { moduleSettled = resolve; });
 
-  /** Fetches and compiles qsmxt.wasm, showing how much has arrived. */
+  /** Fetches and compiles qsmxt.wasm (inflated when gzipped), showing how much has arrived. */
   async function loadModule(): Promise<WebAssembly.Module> {
     const response = await fetch(WASM_URL);
     if (!response.ok || !response.body) throw new Error(`HTTP ${response.status} fetching ${WASM_URL}`);
@@ -72,7 +74,7 @@ export function createStartup(page: Page) {
       },
     }));
     const started = performance.now();
-    const compiled = await WebAssembly.compileStreaming(new Response(counted, { headers: { "Content-Type": "application/wasm" } }));
+    const compiled = await WebAssembly.compileStreaming(new Response(wasmBytes(counted), { headers: { "Content-Type": "application/wasm" } }));
     page.status.hideProgress();
     console.info(`qsmxt.wasm: ${formatSize(loaded)} loaded and compiled in ${((performance.now() - started) / 1000).toFixed(1)} s`);
     return compiled;
