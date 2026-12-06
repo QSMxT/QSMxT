@@ -61,11 +61,7 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
             reason = Some(format!("{} needs {}, which the selected results don't have", block.label(), ch.need.label()));
         }
     }
-    let needs: Vec<NeedChoice> = choices.into_iter().map(|ch| NeedChoice {
-        need: ch.need.id().into(), label: ch.need.short().into(), required: ch.required, computable: ch.computable,
-        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { slug: c.slug, name: c.name }).collect(),
-        chosen: ch.chosen,
-    }).collect();
+    let needs = need_choices(choices);
     let first = runs.first();
     if reason.is_none() {
         reason = match first {
@@ -77,10 +73,19 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
         let setting = qsmxt_engine::schema::setting("separation.algorithm");
         let methods = setting.map(|s| s.value_type.options().into_iter().filter_map(|o| {
             let id = o.value.as_str()?.to_string();
-            let mut c = config.clone();
-            qsmxt_engine::schema::set(&mut c, "separation.algorithm", o.value.clone()).ok()?;
-            let why = first.and_then(|run| problem(run, &c, block));
-            Some(MethodChoice { id, label: o.name.clone(), available: why.is_none(), reason: why })
+            // Each method reads its own maps: its needs from a configuration with only the χ chosen.
+            let mut m = PipelineConfig::default();
+            block.apply(&mut m);
+            qsmxt_engine::schema::set(&mut m, "separation.algorithm", o.value.clone()).ok()?;
+            if let Some(chi) = config.sources.get(qsmxt_engine::compose::Need::Chi.id()) {
+                m.sources.insert(qsmxt_engine::compose::Need::Chi.id().into(), chi.clone());
+            }
+            let needs = first.map(|run| need_choices(crate::sources::choices(base, run, &m, selected))).unwrap_or_default();
+            for n in &needs {
+                m.sources.insert(n.need.clone(), n.chosen.clone());
+            }
+            let why = first.and_then(|run| problem(run, &m, block));
+            Some(MethodChoice { id, label: o.name.clone(), available: why.is_none(), reason: why, needs })
         }).collect()).unwrap_or_default();
         (Some("--chisep".to_string()), methods)
     } else {
@@ -98,4 +103,13 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
         pipeline: block.id().into(), label: block.label().into(), available: reason.is_none(), reason, needs,
         method_flag, methods, suggested_name,
     }
+}
+
+/// [`crate::sources::choices`] as the protocol says them.
+fn need_choices(choices: Vec<crate::sources::Choice>) -> Vec<NeedChoice> {
+    choices.into_iter().map(|ch| NeedChoice {
+        need: ch.need.id().into(), label: ch.need.short().into(), required: ch.required, computable: ch.computable,
+        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { slug: c.slug, name: c.name }).collect(),
+        chosen: ch.chosen,
+    }).collect()
 }

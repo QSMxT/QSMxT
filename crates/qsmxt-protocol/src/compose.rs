@@ -42,6 +42,9 @@ pub struct MethodChoice {
     pub label: String,
     pub available: bool,
     pub reason: Option<String>,
+    /// The pipeline's needs with this method (each method reads its own maps): what the sheet
+    /// shows once it is chosen, in place of [`Offer::needs`].
+    pub needs: Vec<NeedChoice>,
 }
 
 /// A building-block pipeline a front end can run on existing results.
