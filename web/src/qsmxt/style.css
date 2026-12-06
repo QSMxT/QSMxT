@@ -7,6 +7,11 @@
 
 body.qsmxt { grid-template-rows: auto 1fr; }
 body.qsmxt header h1 { display: flex; align-items: center; gap: 8px; }
+/* In a Neurodesk catalogue (neurodesk.ts): the catalogue's bar (its shell's .nd-app-bar, put into
+   this header) is the header's first row and carries the name; the page's own logo and title go. */
+body.qsmxt.neurodesk header h1 { display: none; }
+body.qsmxt.neurodesk header > .nd-app-bar { order: -1; flex: 1 0 100%; min-width: 0; }
+body.qsmxt.neurodesk.phone header { flex-wrap: wrap; }
 body.qsmxt main { grid-template-columns: var(--sidebar-width, 270px) 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden main { grid-template-columns: 0 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden #explorer { display: none; }

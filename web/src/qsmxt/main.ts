@@ -30,6 +30,7 @@ import { Splash } from "./splash.ts";
 import type { TuiMessage } from "./tuilink.ts";
 import { Vfs, VfsError } from "./vfs.ts";
 import { Welcome, welcomeOnStart } from "./welcome.ts";
+import { neurodeskHosted } from "./neurodesk.ts";
 import { createActivity, createSidebar, createSideTabs, createStatus, createTitle } from "./wiring/chrome.ts";
 import { conversions } from "./wiring/convert.ts";
 import { createDatasetViews } from "./wiring/datasets.ts";
@@ -348,7 +349,15 @@ Object.assign(window as unknown as Record<string, unknown>, { qsmxt: { results: 
 // A site with its own front door names it (`<meta name="qsmxt-home" content="../">`, qsmbly's
 // landing page): no splash here then, and the logo goes there.
 // "#example" opens the app and fetches the example data (a front door's "Try the example data").
-if (!nativeLink) {
+// In a Neurodesk catalogue (neurodesk.ts) its bar carries the branding: no splash, no logo here.
+const hosted = neurodeskHosted();
+if (hosted) document.body.classList.add("neurodesk");
+if (!nativeLink && hosted) {
+  if (location.hash === "#example") {
+    history.replaceState(null, "", `${location.pathname}${location.search}#app`);
+    $<HTMLButtonElement>("#example").click();
+  }
+} else if (!nativeLink) {
   const exampleWanted = location.hash === "#example";
   if (exampleWanted) history.replaceState(null, "", `${location.pathname}${location.search}#app`);
   const example = () => $<HTMLButtonElement>("#example").click();
