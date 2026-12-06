@@ -187,7 +187,7 @@ section (`[bet]`, `[n4]`, HEIDI, χ-separation, …) only where something in the
 The file starts with a comment naming the QSMxT that wrote it:
 
 ```toml
-# QSMxT settings, written by QSMxT 10.2.0.
+# QSMxT settings, written by QSMxT 13.0.0.
 # Only the settings this pipeline uses are listed; anything not listed takes QSMxT's defaults.
 ```
 
