@@ -7,7 +7,7 @@ the run and results views, and BIDS conversion through the TUI. One page, two ba
 - **Native** (`qsmxt web`): the release binary embeds the committed build (`dist/`) and runs
   QSMxT on the server's files. The page talks to it over protocol v1
   (`crates/qsmxt-protocol/PROTOCOL.md`).
-- **In the browser** (served statically, e.g. the docs site's `/QSMxT/app/`, or `?backend=wasm`):
+- **In the browser** (served statically, e.g. by [QSMbly](https://qsmbly.neurodesk.org/), or `?backend=wasm`):
   QSMxT built for WebAssembly (WASI with threads) runs in the page on files kept in the browser.
   One long-lived `qsmxt serve` answers the protocol's query methods there.
 
