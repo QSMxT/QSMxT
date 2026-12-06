@@ -1,5 +1,5 @@
   QSMxT   1 Pipeline   2 Reconstruction   3 Methods
-─────────━━━━━━━━━━━━── Pipeline: New pipeline (from QSMxT defaults) ──
+──━━━━━━━━━━━━── Pipeline: New pipeline (from QSMxT defaults) ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Pipeline ─────────────────────────────┬──────────────────────────────────────────────────────────────────────────────╮
 │   About                               │ QSMxT defaults                                                               │
 │                                       │                                                                              │

@@ -98,10 +98,11 @@ fn palette() -> Palette {
 }
 
 fn version() -> String {
-    // Development builds describe QSMxT and QSM.rs by a full commit hash: keep the line short.
+    // Development builds describe QSMxT and QSM.rs by a full commit hash: keep the line short. A
+    // tagged QSM.rs shows its tag alone (its commit is in every output's provenance).
     let short = |s: &str| if s.chars().count() > 16 { format!("{}…", s.chars().take(15).collect::<String>()) } else { s.to_string() };
     let qsmxt = qsmxt_io::version::describe_version();
-    format!("QSMxT {} · QSM.rs {}", short(qsmxt), short(qsmxt_io::version::QSM_CORE_DESCRIBE))
+    format!("QSMxT {} · QSM.rs {}", short(qsmxt), short(qsmxt_io::version::QSM_CORE_VERSION))
 }
 
 fn w(s: &str) -> usize {

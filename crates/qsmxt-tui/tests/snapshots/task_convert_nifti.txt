@@ -1,5 +1,5 @@
   QSMxT   1 Source   2 Images   3 Subjects & output
-─────────━━━━━━━━━━─────────── NIfTI → BIDS: /tmp/qsmxt-snap/loose ─ QSMxT <version> · QSM.rs <version> ──
+──━━━━━━━━━━── NIfTI → BIDS: /tmp/qsmxt-snap/loose ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Source ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  NIfTI images:         /tmp/qsmxt-snap/loose                                                                         │
 │                                                                                                                      │

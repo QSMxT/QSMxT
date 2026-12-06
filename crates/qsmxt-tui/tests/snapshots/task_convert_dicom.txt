@@ -1,5 +1,5 @@
   QSMxT   1 Source   2 Series   3 Subjects & output
-─────────━━━━━━━━━━───────────────── DICOM → BIDS: /tmp/qsmxt-snap ─ QSMxT <version> · QSM.rs <version> ──
+──━━━━━━━━━━── DICOM → BIDS: /tmp/qsmxt-snap ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Source ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  DICOM folder:         /tmp/qsmxt-snap                                                                               │
 │                                                                                                                      │
