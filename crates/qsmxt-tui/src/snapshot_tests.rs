@@ -18,8 +18,8 @@ const WIDTH: u16 = 120;
 const HEIGHT: u16 = 100;
 
 /// The screen as text, one line per row, trailing spaces trimmed. This machine's memory is
-/// `<memory>`, and the build's versions in the tab rule `<version>` (with the rule's padding before
-/// the label shortened, as its length follows theirs).
+/// `<memory>`, and the build's versions in the tab rule `<version>` (with the rule's runs of ─
+/// shortened, as their lengths follow the versions').
 fn screen(app: &mut App) -> String {
     let mut t = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
     app.prepare_frame();
@@ -35,8 +35,12 @@ fn screen(app: &mut App) -> String {
     let out = memory.replace_all(&out, "(<memory> available here) ");
     let versions = regex::Regex::new(r"QSMxT \S+ · QSM\.rs \S+").unwrap();
     let out = versions.replace_all(&out, "QSMxT <version> · QSM.rs <version>");
-    let padding = regex::Regex::new(r"─+ Pipeline:").unwrap();
-    padding.replace_all(&out, "── Pipeline:").into_owned()
+    let pipeline = regex::Regex::new(r"─+ Pipeline:").unwrap();
+    let out = pipeline.replace_all(&out, "── Pipeline:");
+    // The tab rule's other runs of ─ pad around the versions, so their lengths follow them too.
+    let padding = regex::Regex::new(r"─{2,}").unwrap();
+    out.lines().map(|line| if line.contains("QSMxT <version>") { padding.replace_all(line, "──").into_owned() } else { line.to_string() })
+        .map(|line| line + "\n").collect()
 }
 
 /// A fresh form on `tab`, at `page` when given.
