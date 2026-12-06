@@ -13,6 +13,7 @@ import { Terminal } from "@xterm/xterm";
 import type { QsmxtProcess } from "../backend/backend.ts";
 import type { View } from "../app/viewers.ts";
 import { fitWhole, terminalOptions, whenFontReady } from "./termstyle.ts";
+import { touchKeys } from "./touchkeys.ts";
 import type { TuiMask, TuiMessage } from "./tuilink.ts";
 import { TuiLink, type TuiLinkHost } from "./tuisession.ts";
 
@@ -65,6 +66,7 @@ export class DatasetTui {
     this.term = new Terminal(terminalOptions());
     this.term.loadAddon(this.fit);
     this.term.open(this.screen);
+    this.screen.after(touchKeys(this.term));
     whenFontReady(this.term, () => this.shown());
     host.decorate(this.term);
     new ResizeObserver(() => this.shown()).observe(this.screen);

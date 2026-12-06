@@ -41,7 +41,7 @@ export function createStatus() {
 }
 
 /** The file sidebar's size, and the Layout menu. */
-export function createSidebar(page: Page): void {
+export function createSidebar(page: Page): { layoutItems(): [string, () => void][] } {
   const { dock } = page;
   // The file sidebar: its edge drags to resize it, and a double-click (or the Layout menu) hides it.
   const SIDEBAR_KEY = "qsmxt-sidebar";
@@ -116,26 +116,12 @@ export function createSidebar(page: Page): void {
   });
 
   // The Layout menu: the sidebar, the terminal, and the default arrangement.
-  const layoutButton = $<HTMLButtonElement>("#layout-menu");
-  layoutButton.addEventListener("click", (event) => {
-    event.stopPropagation();
-    document.querySelector(".layout-popup")?.remove();
-    const menu = document.createElement("div");
-    menu.className = "context-menu layout-popup";
-    menu.role = "menu";
-    const item = (label: string, run: () => void) => {
-      const entry = button(label, "", () => {
-        menu.remove();
-        run();
-      });
-      entry.role = "menuitem";
-      menu.append(entry);
-    };
-    item(sidebar.hidden ? "Show the file sidebar" : "Hide the file sidebar", toggleSidebar);
-    item(dock.has("terminal") ? "Go to the terminal" : "Show the terminal", () => dock.reopen("terminal"));
-    item(dock.has("welcome") ? "Go to the welcome" : "Show welcome", () => page.showWelcome());
-    item("New terminal", () => page.jobs.newShell());
-    item("Reset layout", () => {
+  const layoutItems = (): [string, () => void][] => [
+    [sidebar.hidden ? "Show the file sidebar" : "Hide the file sidebar", toggleSidebar],
+    [dock.has("terminal") ? "Go to the terminal" : "Show the terminal", () => dock.reopen("terminal")],
+    [dock.has("welcome") ? "Go to the welcome" : "Show welcome", () => page.showWelcome()],
+    ["New terminal", () => page.jobs.newShell()],
+    ["Reset layout", () => {
       sidebar.hidden = false;
       sidebar.width = 270;
       applySidebar();
@@ -144,7 +130,23 @@ export function createSidebar(page: Page): void {
       if (!dock.has("terminal")) dock.reopen("terminal");
       if (!page.shell.busy && page.module) page.shell.execute("qsmxt tui");
       page.showWelcome();
-    });
+    }],
+  ];
+  const layoutButton = $<HTMLButtonElement>("#layout-menu");
+  layoutButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    document.querySelector(".layout-popup")?.remove();
+    const menu = document.createElement("div");
+    menu.className = "context-menu layout-popup";
+    menu.role = "menu";
+    for (const [label, run] of layoutItems()) {
+      const entry = button(label, "", () => {
+        menu.remove();
+        run();
+      });
+      entry.role = "menuitem";
+      menu.append(entry);
+    }
     const box = layoutButton.getBoundingClientRect();
     menu.style.top = `${box.bottom + 4}px`;
     menu.style.right = `${innerWidth - box.right}px`;
@@ -160,6 +162,7 @@ export function createSidebar(page: Page): void {
     addEventListener("pointerdown", dismiss, true);
     addEventListener("keydown", dismiss, true);
   });
+  return { layoutItems };
 }
 
 /** The sidebar's tabs: Files (the explorer), Datasets and Pipelines, kept for the session. */

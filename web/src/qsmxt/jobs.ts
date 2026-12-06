@@ -13,6 +13,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { shownPaths } from "../app/paths.ts";
 import { Terminal } from "@xterm/xterm";
 import { fitWhole, terminalOptions, whenFontReady } from "./termstyle.ts";
+import { touchKeys } from "./touchkeys.ts";
 import { toast } from "../app/ui.ts";
 import type { View } from "../app/viewers.ts";
 import type { Dock, PanelSpec } from "./dock.ts";
@@ -744,7 +745,7 @@ class ShellTab extends TermView {
     let shell: Shell | undefined;
     super(jobs, id, () => shell?.cwd ?? "/data");
     this.screen.classList.add("shell-screen");
-    this.element.append(this.screen);
+    this.element.append(this.screen, touchKeys(this.term));
     const host: ShellHost = {
       run: (args, cwd) => this.gated(args, cwd),
       open: (path) => jobs.host.open(path),
@@ -813,7 +814,7 @@ class RealShellTab extends TermView {
 
   constructor(jobs: Jobs, id: string) {
     super(jobs, id, () => "/data");
-    this.element.append(this.screen);
+    this.element.append(this.screen, touchKeys(this.term));
     this.process = jobs.host.startShell!((_fd, data) => this.term.write(data), () => [this.term.cols, this.term.rows]);
     this.term.onData((text) => this.process.writeStdin(new TextEncoder().encode(text)));
     void this.process.exited.then((code) => this.term.write(`\r\n\x1b[2m[the shell ended${code ? ` with ${code}` : ""}]${RESET}\r\n`));

@@ -1,0 +1,107 @@
+/*
+ * The page on a phone and on touch screens. `body.phone` (wiring/phone.ts, PHONE_QUERY: a narrow
+ * window, or a short one on a touch screen) lays it out one tab at a time, with the sidebar as a
+ * drawer and menus as sheets from the bottom; `pointer: coarse` (any touch screen, tablets too)
+ * makes the small controls big enough for a finger and shows the terminals' key row. Nothing here
+ * applies to a desktop window wider than a phone.
+ */
+
+.phone-only, .touch-keys, .menu-why { display: none; }
+
+/* The page never wider than the screen, whatever its header or panels hold. */
+body.phone { grid-template-columns: minmax(0, 1fr); }
+
+/* The header: ☰, the logo, the open tab (a tap lists them all), what runs. */
+body.phone header { flex-wrap: nowrap; gap: 6px; padding: max(4px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left)); }
+body.phone .phone-only { display: inline-flex; }
+body.phone header h1 { flex: none; font-size: 0; gap: 0; }
+body.phone header h1 .subtitle, body.phone #layout-menu, body.phone #runtime.native { display: none; }
+body.phone #drawer-toggle { flex: none; width: 40px; height: 40px; }
+body.phone #drawer-toggle svg { width: 22px; height: 22px; }
+.panel-switch { flex: 1 1 auto; min-width: 0; align-items: center; gap: 6px; height: 40px; padding: 0 8px 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--text); font-size: 14px; }
+.panel-switch-title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.panel-switch-count:not(:empty) { flex: none; padding: 0 7px; border-radius: 999px; background: var(--brand-fill); color: var(--brand-text); font-size: 12px; line-height: 20px; }
+.panel-switch svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.phone .header-status { flex: 0 1 auto; min-width: 0; max-width: 38vw; overflow: hidden; gap: 6px; }
+body.phone .activity { max-width: 100%; min-height: 36px; padding: 3px 8px; }
+body.phone #runtime { max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+body.phone #progress { width: 56px; }
+
+/* One tab at a time: the active tab's group fills the dock (dock.ts setSingle), without its tab strip. */
+body.qsmxt.phone main { grid-template-columns: 0 0 minmax(0, 1fr); }
+body.qsmxt.phone #sidebar-sash { display: none; }
+body.phone .dockview-theme-qsmxt .dv-groupview > .dv-tabs-and-actions-container { display: none; }
+
+/* The sidebar as a drawer over the page. */
+body.qsmxt.phone #explorer { display: flex !important; position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: min(88vw, 360px); padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); border-right: 1px solid var(--line); box-shadow: 8px 0 30px rgb(0 0 0 / 0.5); transform: translateX(-102%); visibility: hidden; transition: transform 0.2s ease, visibility 0s 0.2s; }
+body.qsmxt.phone.drawer-open #explorer { transform: none; visibility: visible; transition: transform 0.2s ease; }
+.drawer-backdrop { display: none; }
+body.phone.drawer-open .drawer-backdrop { display: block; position: fixed; inset: 0; z-index: 39; background: rgb(0 0 0 / 0.5); }
+@media (prefers-reduced-motion: reduce) { body.qsmxt.phone #explorer { transition: none; } }
+
+/* Menus as sheets from the bottom, over everything, whatever opened them. */
+body.phone .context-menu { left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; z-index: 70; width: auto; min-width: 0; max-width: none; max-height: 75dvh; overflow-y: auto; padding: 6px 6px calc(8px + env(safe-area-inset-bottom)); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 40px rgb(0 0 0 / 0.6); }
+body.phone .context-menu button { min-height: 44px; padding: 10px 14px; font-size: 15px; }
+body.phone .context-menu .menu-header { padding: 10px 14px 4px; }
+/* The open tabs, each with its close button. */
+.panel-sheet-row { display: flex; align-items: center; border-radius: 6px; }
+.panel-sheet-row.on { background: var(--brand-tint); }
+.panel-sheet-row.on .panel-sheet-go { color: var(--brand-text); font-weight: 600; }
+.context-menu .panel-sheet-go { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.context-menu .panel-sheet-close { flex: none; width: 48px; justify-content: center; color: var(--muted); font-size: 20px; }
+
+/* Dialogs (the run sheet, questions) fit the screen and scroll inside. */
+body.phone dialog.ask { min-width: 0; width: calc(100vw - 16px); max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; padding: 16px 14px 12px; }
+body.phone .ask-buttons { flex-wrap: wrap; }
+body.phone .ask-buttons button { min-height: 40px; }
+body.phone .toasts { left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-width: none; }
+
+/* The sidebar's rows and tabs, big enough for a finger in the drawer. */
+body.phone #tree .row { height: 40px; }
+body.phone .side-tab { padding: 12px 12px 10px; font-size: 12px; }
+body.phone .pane-head { height: 48px; }
+
+/* Any touch screen: controls a finger can hit, reasons shown (no hover), and the terminals' keys. */
+@media (pointer: coarse) {
+  .icon-button { width: 38px; height: 38px; }
+  .dockview-theme-dark.dockview-theme-qsmxt { --dv-tabs-and-actions-container-height: 40px; }
+  .dock-tab-close { visibility: visible; padding: 0 10px; }
+  .context-menu button { padding: 9px 12px; }
+  .context-menu button:disabled { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .menu-why { display: block; color: var(--muted); font-size: 12px; white-space: normal; text-align: left; }
+  /* Rows and tiles with a menu: a long press opens it, not the browser's text selection. */
+  tr, button, #tree, .dv-tab, .qc-tile { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+  .touch-keys { display: flex; flex: none; min-width: 0; gap: 4px; padding: 4px 6px calc(4px + env(safe-area-inset-bottom)); overflow-x: auto; border-top: 1px solid var(--line); background: var(--panel); scrollbar-width: none; }
+  .touch-keys button { flex: none; min-width: 42px; height: 38px; padding: 0 9px; font: 13px var(--mono); touch-action: manipulation; }
+  .touch-keys .touch-keys-keyboard { font-size: 17px; }
+  /* Under the TUI's screen, not beside it; the side panel (a mask preview) takes both rows. */
+  .dataset-tui { grid-template-rows: minmax(0, 1fr) auto; }
+  .dataset-tui > .touch-keys { grid-column: 1; grid-row: 2; }
+  .dataset-tui-side { grid-row: 1 / span 2; }
+}
+
+/* A dataset's tab: its toolbars wrap; the viewer (or the grid) on top and the Showing list and
+   steps under it, in a band of their own that scrolls. */
+body.phone .run-head { gap: 6px 8px; padding: 6px 8px; }
+body.phone .run-head > * { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+body.phone .run-head .run-head-gap { display: none; }
+body.phone .run-head .run-tab, body.phone .run-head-button, body.phone button.run-head-name { height: 36px; }
+body.phone .qc-controls, body.phone .viewer-look { flex-wrap: wrap; row-gap: 6px; }
+body.phone .qc-controls .viewer-look-button, body.phone .viewer-look-button { min-width: 36px; height: 36px; }
+body.phone .qc-controls .qc-range { width: 96px; }
+body.phone .run-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
+body.phone .run-body > .run-grid, body.phone .run-body > .run-main { flex: 0 0 calc(100% - 60px); min-height: 300px; }
+body.phone .run-side { flex: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
+body.phone .run-side .run-timeline { flex: none; overflow: visible; }
+body.phone .run-side-head { position: static; }
+body.phone .run-main .view-niivue { min-height: 200px; }
+body.phone .showing-row button { min-height: 36px; }
+body.phone .run-data-split { height: 22px; }
+body.phone .run-data-collapse { height: 22px; padding: 0 12px; font-size: 13px; }
+body.phone .run-table-tab { min-height: 34px; }
+
+/* NiiVue takes every touch on its canvas (one finger: the crosshair; two: the slice); the
+   browser does not scroll or zoom the page under it. */
+.niivue-canvas { touch-action: none; }
+body.phone #terminal-box .section-head > .muted:first-child { display: none; }

@@ -9,6 +9,7 @@ import type { RunView } from "./view.ts";
 import type { RunLog } from "../../jobs.ts";
 import type { TableTab } from "../../../store/ui.ts";
 import { pillPick } from "../../../model/pick.ts";
+import { isPhone } from "../../wiring/phone.ts";
 
 /** The Data view: the grid above, the table below, a splitter between (dragged, remembered). */
 export function buildData(v: RunView): void {
@@ -16,7 +17,8 @@ export function buildData(v: RunView): void {
   // dragged (then that share, remembered); the grid takes the rest. Either can fold away.
   const KEY = "qsmxt-data-table";
   let share: number | undefined;
-  let folded: "grid" | "table" | undefined;
+  // On a phone the images have the room: the table starts folded away.
+  let folded: "grid" | "table" | undefined = isPhone() ? "table" : undefined;
   try {
     share = Number(localStorage.getItem(KEY)) || undefined;
   } catch {}

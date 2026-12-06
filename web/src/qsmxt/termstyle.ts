@@ -68,6 +68,10 @@ export function terminalOptions(): ITerminalOptions {
  * there or its context is lost. Returns whether WebGL is in use.
  */
 export function useWebgl(term: Terminal, refit: () => void = () => {}): boolean {
+  // Touch screens keep the DOM renderer: in mobile Chrome (seen in its device emulation) the WebGL
+  // renderer drew every glyph scaled up by the pixel ratio a second time; the DOM renderer draws
+  // them right, and a phone's few WebGL contexts are left for NiiVue.
+  if (matchMedia("(pointer: coarse)").matches) return false;
   try {
     const webgl = new WebglAddon();
     // Back to the DOM renderer, whose cells may measure differently: fit again.

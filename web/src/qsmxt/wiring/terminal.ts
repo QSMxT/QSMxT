@@ -6,6 +6,7 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal, type ILink } from "@xterm/xterm";
 import { stopAndClose } from "../jobs.ts";
 import { fitWhole, terminalOptions, useWebgl, whenFontReady } from "../termstyle.ts";
+import { touchKeys } from "../touchkeys.ts";
 import { resolvePath } from "../vfs.ts";
 import { welcomeOnStart } from "../welcome.ts";
 import { $, dataPath, type Page } from "./page.ts";
@@ -48,6 +49,7 @@ export function createTerminal(page: Page) {
     parked.append($("#terminal-box"));
   }
   terminal.open(terminalElement);
+  terminalElement.after(touchKeys(terminal));
   const webgl = useWebgl(terminal, refit);
   terminalElement.dataset.renderer = webgl ? "webgl" : "dom";
   whenFontReady(terminal, refit);

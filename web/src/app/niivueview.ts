@@ -14,12 +14,18 @@
  */
 import { MULTIPLANAR_TYPE, Niivue, SHOW_RENDER } from "@niivue/niivue";
 
-/** Every view's options: the three planes in a row, no 3D render tile (a mesh still renders). */
+/**
+ * Every view's options: the three planes in a row, no 3D render tile (a mesh still renders). On a
+ * phone (body.phone: a tall, narrow panel) NiiVue lays the planes out by the panel's shape.
+ */
 export const NIIVUE_OPTIONS = {
   backColor: [0.08, 0.09, 0.11, 1] as [number, number, number, number], show3Dcrosshair: true,
   // QSMbly blue (--brand, #3b82f6).
   crosshairColor: [0.231, 0.510, 0.965, 1] as [number, number, number, number], dragAndDropEnabled: false,
-  multiplanarShowRender: SHOW_RENDER.NEVER, multiplanarLayout: MULTIPLANAR_TYPE.ROW,
+  multiplanarShowRender: SHOW_RENDER.NEVER,
+  get multiplanarLayout(): MULTIPLANAR_TYPE {
+    return document.body.classList.contains("phone") ? MULTIPLANAR_TYPE.AUTO : MULTIPLANAR_TYPE.ROW;
+  },
 };
 
 /** The WebGL contexts the page keeps live at most (a browser loses the oldest past about 16). */
@@ -107,6 +113,7 @@ export class NiivueView implements NiivueSource {
   /** `setup` runs once each NiiVue is attached (a slice type, interpolation). */
   constructor(className = "view-niivue", private readonly options: Record<string, unknown> = {}, private readonly setup?: (nv: Niivue) => void) {
     this.element.className = className;
+    this.canvas.className = "niivue-canvas";
     this.element.append(this.canvas);
     this.current = new Niivue({ ...NIIVUE_OPTIONS, ...options });
     // A parked view back on screen (scrolled to, its tab shown): attached again.
@@ -215,6 +222,7 @@ export class NiivueView implements NiivueSource {
     this.parked = true;
     this.attached = undefined;
     const canvas = document.createElement("canvas");
+    canvas.className = "niivue-canvas";
     this.canvas.replaceWith(canvas);
     this.canvas = canvas;
     this.current = new Niivue({ ...NIIVUE_OPTIONS, ...this.options });

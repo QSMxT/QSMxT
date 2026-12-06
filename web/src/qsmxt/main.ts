@@ -43,6 +43,8 @@ import { createRuns } from "./wiring/runs.ts";
 import { createStartup } from "./wiring/startup.ts";
 import { createStorage } from "./wiring/storage.ts";
 import { createTerminal } from "./wiring/terminal.ts";
+import { createPhone } from "./wiring/phone.ts";
+import { longPressMenus } from "../app/longpress.ts";
 import { createTasks } from "./wiring/tasks.ts";
 import { createTui } from "./wiring/tui.ts";
 
@@ -149,8 +151,11 @@ const files = createFiles(page);
 const xterm = createTerminal(page);
 const terminal = xterm.terminal;
 
-// The file sidebar's size and the Layout menu.
-createSidebar(page);
+// The file sidebar's size and the Layout menu; on a phone, the sidebar as a drawer and one tab at a
+// time; on a touch screen, a long press for a right-click.
+const sidebar = createSidebar(page);
+createPhone(page, sidebar.layoutItems);
+longPressMenus();
 
 // QSMxT itself: loading it, and asking it things out of sight.
 const startup = createStartup(page);
