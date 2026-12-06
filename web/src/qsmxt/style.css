@@ -1077,6 +1077,7 @@ button.source-chip:hover { border-color: var(--brand-line); background: var(--br
 dialog.compose-sheet { min-width: 380px; max-width: 520px; }
 .compose-title { margin: 0 0 12px; font-size: 15px; }
 .compose-form { display: grid; gap: 10px; margin-bottom: 12px; }
+.compose-needs { margin-bottom: 0; }
 .compose-field { display: grid; grid-template-columns: 110px 1fr; align-items: start; gap: 10px; }
 .compose-label { color: var(--muted); line-height: 30px; }
 dialog.ask .compose-field .ask-input { margin: 0; }

@@ -7,7 +7,7 @@ import { el } from "../app/dom.ts";
 import type { NeedChoice, Offer, Offers, Reconstruction } from "../protocol/index.ts";
 import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
 import { lineOf } from "./split.ts";
-import { composeArgs } from "./composeargs.ts";
+import { composeArgs, needsOf } from "./composeargs.ts";
 
 export interface ComposeHost {
   /** `compose.offers` on dataset `bids` for these sets (their slugs). */
@@ -80,10 +80,23 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
     }
     method = offer.methods.find((m) => m.available)?.id;
     if (method) select.value = method;
-    select.addEventListener("change", () => { method = select.value; update(); });
+    select.addEventListener("change", () => { method = select.value; needRows(); update(); });
     form.append(field("Method", select));
   }
-  for (const need of offer.needs) form.append(needRow(need, chosen, () => update()));
+  // The method's needs, a row each; a choice the user made is kept where the new rows offer it.
+  const needsBox = el("div", "compose-form compose-needs");
+  const touched = new Set<string>();
+  function needRows(): void {
+    const kept = new Map(chosen);
+    chosen.clear();
+    needsBox.replaceChildren(...needsOf(offer, method).map((need) => {
+      const was = kept.get(need.need);
+      const start = was && touched.has(need.need) ? { ...need, chosen: was } : need;
+      return needRow(start, chosen, () => { touched.add(need.need); update(); });
+    }));
+  }
+  needRows();
+  form.append(needsBox);
   if (runs.length) form.append(field("Runs", el("span", "compose-text", runs.map(runLabel).join(", "))));
   const command = el("code", "compose-command");
   const buttons = el("div", "ask-buttons");
@@ -95,7 +108,7 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
   dialog.append(el("h3", "compose-title", `Run ${lower(offer.label)}`), form, command, buttons);
   const args = () => composeArgs(bids, offer, name.value.trim(), method, chosen, runs);
   const ready = () => !!name.value.trim() && (!offer.method_flag || !offer.methods.length || !!method)
-    && offer.needs.every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length));
+    && needsOf(offer, method).every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length));
   function update(): void {
     command.textContent = lineOf(args());
     run.disabled = !ready();
