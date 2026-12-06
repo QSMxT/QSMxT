@@ -11,6 +11,9 @@ use crate::DataPath;
 pub struct SourceCandidate {
     pub slug: String,
     pub name: String,
+    /// Of the chain the pipeline builds on (the χ chosen, the sets it was built from or built on
+    /// it): a set of another chain is chosen only explicitly, and the sheet says so.
+    pub same_chain: bool,
 }
 
 /// One need of an offered pipeline, with the sets that can give it.

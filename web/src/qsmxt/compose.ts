@@ -151,7 +151,10 @@ const COMPUTE_LABEL = "Compute in this set";
  */
 function needRow(need: NeedChoice, chosen: Map<string, string[]>, changed: () => void): HTMLElement {
   const label = need.label;
-  const options = [...need.candidates.map((c) => ({ value: c.slug, name: c.name })), ...(need.computable ? [{ value: COMPUTE, name: COMPUTE_LABEL }] : [])];
+  // A set of another chain than the one this builds on is labelled so: it is used only when chosen.
+  // (χ itself is what the chain starts from: its sets are not labelled.)
+  const shown = (c: { name: string; same_chain: boolean }) => (c.same_chain || need.need === "chi" ? c.name : `from ${c.name} (another χ)`);
+  const options = [...need.candidates.map((c) => ({ value: c.slug, name: shown(c) })), ...(need.computable ? [{ value: COMPUTE, name: COMPUTE_LABEL }] : [])];
   const known = new Set(options.map((o) => o.value));
   const start = need.chosen.filter((x) => known.has(x));
   if (need.many && options.length > 1) {

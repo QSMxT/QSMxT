@@ -3,4 +3,9 @@
 /**
  * A results set a need can come from.
  */
-export type SourceCandidate = { slug: string, name: string, };
+export type SourceCandidate = { slug: string, name: string, 
+/**
+ * Of the chain the pipeline builds on (the χ chosen, the sets it was built from or built on
+ * it): a set of another chain is chosen only explicitly, and the sheet says so.
+ */
+same_chain: boolean, };

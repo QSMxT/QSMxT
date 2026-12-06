@@ -109,7 +109,7 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
 fn need_choices(choices: Vec<crate::sources::Choice>) -> Vec<NeedChoice> {
     choices.into_iter().map(|ch| NeedChoice {
         need: ch.need.id().into(), label: ch.need.short().into(), required: ch.required, computable: ch.computable,
-        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { slug: c.slug, name: c.name }).collect(),
+        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { same_chain: c.chain.is_some(), slug: c.slug, name: c.name }).collect(),
         chosen: ch.chosen,
     }).collect()
 }

@@ -329,6 +329,9 @@ pub fn stack_tables(tables: &[(String, String)]) -> Option<String> {
 pub struct Candidate {
     pub slug: String,
     pub name: String,
+    /// How far it is from the chain the pipeline builds on ([`chain`]): 0 for the chain's own set,
+    /// 1 for a set built directly on it or that it was built from, …; `None` for another chain.
+    pub chain: Option<usize>,
 }
 
 /// The sets under `base` whose own steps made `need` for `run` (found through the step store, so a
@@ -336,7 +339,33 @@ pub struct Candidate {
 pub fn candidates(base: &Path, need: Need, run: &QsmRun) -> Vec<Candidate> {
     crate::variants::list(base).into_iter()
         .filter(|r| resolve_one(base, &r.slug, need, &run.key).is_ok())
-        .map(|r| Candidate { slug: r.slug, name: r.name }).collect()
+        .map(|r| Candidate { slug: r.slug, name: r.name, chain: None }).collect()
+}
+
+/// The sets of `records` related to `anchors` by building on each other, each with its distance:
+/// the anchors (0), the sets they were built from and the sets built on them (1), and so on up
+/// and down. Siblings (another set built on the same source) are not related.
+pub fn chain(records: &[crate::variants::Record], anchors: &[String]) -> std::collections::BTreeMap<String, usize> {
+    let mut dist: std::collections::BTreeMap<String, usize> = anchors.iter().map(|a| (a.clone(), 0)).collect();
+    let sources_of = |slug: &str| -> Vec<String> {
+        records.iter().find(|r| r.slug == slug).map(|r| r.sources.iter().map(|s| s.set.clone()).collect()).unwrap_or_default()
+    };
+    let dependents_of = |slug: &str| -> Vec<String> {
+        records.iter().filter(|r| r.sources.iter().any(|s| s.set == slug)).map(|r| r.slug.clone()).collect()
+    };
+    // Up (ancestors) and down (descendants) separately, so siblings stay out.
+    for walk in [&sources_of as &dyn Fn(&str) -> Vec<String>, &dependents_of] {
+        let mut frontier: Vec<(String, usize)> = anchors.iter().map(|a| (a.clone(), 0)).collect();
+        while let Some((slug, d)) = frontier.pop() {
+            for next in walk(&slug) {
+                if dist.get(&next).is_none_or(|&old| old > d + 1) {
+                    dist.insert(next.clone(), d + 1);
+                    frontier.push((next, d + 1));
+                }
+            }
+        }
+    }
+    dist
 }
 
 /// How one need of a pipeline is to be had ([`choices`]).
@@ -352,21 +381,34 @@ pub struct Choice {
     pub chosen: Vec<String>,
     /// Chosen by the configuration (`--from`), not by the default rule.
     pub given: bool,
+    /// Why the default rule chose what it did, for the log.
+    pub why: String,
 }
 
 /// Every need of `config` on `run`, each with its options and what is chosen, in [`Need::ALL`]'s
 /// order. A need is what the plan's steps read that another set's steps can make (plus what the
 /// configuration must read and cannot make: [`compose::needs`]), unless an earlier choice already
-/// brings it. Not given by the configuration, it takes the sets in `prefer` that have it, else
-/// its only candidate set, else (when the pipeline can make it) is computed. One rule for every
-/// need: the page's sheet, `compose.offers` and `qsmxt run`'s defaults all come from here.
+/// brings it. One rule for every need (the page's sheet, `compose.offers` and `qsmxt run`'s
+/// defaults all come from here), when the configuration does not say:
+/// 1. the sets in `prefer` (what the user right-clicked) that have it;
+/// 2. else a set of the same chain as the χ chosen (or `prefer`): the χ set, the sets it was built
+///    from and the sets built on it ([`chain`]), the closest when several;
+/// 3. else, for a primary input of the block (what it must read: its χ, an analysis's
+///    segmentation), the only set that has it; with several, nothing: the user chooses;
+/// 4. else computed in this set, when the pipeline can make it;
+/// 5. else the only set that has it; with several, nothing: the user chooses. A set of another
+///    chain is otherwise used only when chosen.
 pub fn choices(base: &Path, run: &QsmRun, config: &PipelineConfig, prefer: &[String]) -> Vec<Choice> {
     let mut c = config.clone();
     let mut out = Vec::new();
+    let records = crate::variants::list(base);
     for need in Need::ALL {
         let facts = crate::pipeline::requirements::scan_facts(run, &c);
         let plan = qsmxt_engine::plan::plan(&c, &facts);
-        let steps = plan.steps.iter().filter(|s| s.stage != qsmxt_engine::plan::Stage::Load);
+        // What the steps read to make the outputs: not the load, nor the return of the outputs to
+        // the acquired grid (it reads every output).
+        use qsmxt_engine::plan::Stage;
+        let steps = plan.steps.iter().filter(|s| !matches!(s.stage, Stage::Load | Stage::OutputSpace));
         let (reads, writes): (Vec<Item>, Vec<Item>) = steps.fold((Vec::new(), Vec::new()), |(mut r, mut w), s| {
             r.extend(s.reads.iter().copied());
             w.extend(s.outputs.iter().copied());
@@ -380,24 +422,50 @@ pub fn choices(base: &Path, run: &QsmRun, config: &PipelineConfig, prefer: &[Str
             continue;
         }
         let computable = !read.is_empty() && read.iter().all(|i| writes.contains(i));
-        let candidates = candidates(base, need, run);
+        // The chain: the χ chosen so far, else what the user right-clicked.
+        let chi = compose::sources(&c, Need::Chi);
+        let anchors: Vec<String> = if chi.is_empty() { prefer.to_vec() } else { chi.to_vec() };
+        let related = chain(&records, &anchors);
+        let mut candidates = candidates(base, need, run);
+        for x in &mut candidates {
+            x.chain = related.get(&x.slug).copied();
+        }
         let preferred: Vec<String> = candidates.iter().filter(|x| prefer.contains(&x.slug)).map(|x| x.slug.clone())
             .take(if need.many() { usize::MAX } else { 1 }).collect();
-        let chosen = if given {
-            c.sources.get(need.id()).cloned().unwrap_or_default()
+        let mut in_chain: Vec<&Candidate> = candidates.iter().filter(|x| x.chain.is_some()).collect();
+        in_chain.sort_by_key(|x| (x.chain, x.slug.clone()));
+        let names = |v: &[&Candidate]| v.iter().map(|x| format!("'{}'", x.slug)).collect::<Vec<_>>().join(", ");
+        let on = if anchors.is_empty() { "what this set builds on".to_string() }
+            else { format!("the chain of {}", anchors.iter().map(|a| format!("'{a}'")).collect::<Vec<_>>().join(", ")) };
+        let (chosen, why) = if given {
+            (c.sources.get(need.id()).cloned().unwrap_or_default(), String::new())
         } else if !preferred.is_empty() {
-            preferred
-        } else if candidates.len() == 1 {
-            vec![candidates[0].slug.clone()]
+            (preferred, "the results set it was started from".into())
+        } else if let Some(first) = in_chain.first() {
+            let why = if in_chain.len() == 1 { format!("the one in {on}") }
+                else { format!("the closest in {on}, of {}", names(&in_chain)) };
+            (vec![first.slug.clone()], why)
+        } else if must && candidates.len() == 1 {
+            // A primary input of the block (its χ, an analysis's segmentation) has no chain of its
+            // own to follow: its only set is taken, as for a need the block cannot make.
+            (vec![candidates[0].slug.clone()], "the only one that has it".into())
+        } else if must && candidates.len() > 1 {
+            // Several sets could be what the block builds on: the user chooses.
+            (Vec::new(), String::new())
         } else if computable {
-            vec![compose::COMPUTE.to_string()]
+            let others = candidates.iter().collect::<Vec<_>>();
+            let why = if others.is_empty() { "no results set has it".to_string() }
+                else { format!("no results set in {on} has it; {} from another chain can be chosen with --from {}=SET", names(&others), need.id()) };
+            (vec![compose::COMPUTE.to_string()], why)
+        } else if candidates.len() == 1 {
+            (vec![candidates[0].slug.clone()], "the only one that has it".into())
         } else {
-            Vec::new()
+            (Vec::new(), String::new())
         };
         if !chosen.is_empty() {
             c.sources.insert(need.id().into(), chosen.clone());
         }
-        out.push(Choice { need, required: !computable, computable, candidates, chosen, given });
+        out.push(Choice { need, required: !computable, computable, candidates, chosen, given, why });
     }
     out
 }
@@ -420,13 +488,11 @@ pub fn autopick(base: &Path, config: &mut PipelineConfig) -> Result<(), String> 
             });
         }
         if !ch.given {
-            let all = ch.candidates.iter().map(|c| c.slug.as_str()).collect::<Vec<_>>().join(", ");
             if ch.chosen == [compose::COMPUTE] {
-                let why = if n == 0 { "no results set has it".to_string() } else { format!("{n} results sets have it ({all}); choose one with --from {}=SET", need.id()) };
-                log::info!("{}: computed in this set ({why})", need.short());
+                log::info!("{}: computed in this set ({})", need.short(), ch.why);
             } else {
-                log::info!("{} from results set '{}', the only one that has it (--from {}=compute computes it instead)",
-                    need.short(), ch.chosen.join("', '"), need.id());
+                log::info!("{} from results set '{}', {} (--from {}=compute computes it instead)",
+                    need.short(), ch.chosen.join("', '"), ch.why, need.id());
             }
         }
         config.sources.insert(need.id().into(), ch.chosen);
@@ -436,6 +502,27 @@ pub fn autopick(base: &Path, config: &mut PipelineConfig) -> Result<(), String> 
 
 #[cfg(test)]
 mod tests {
+    /// A set's chain is what it was built from and what was built on it, not its siblings nor an
+    /// unrelated set: χ-separation on `tkd` does not count `chisep on rts` (built on `rts`) as its
+    /// own, so it computes R2* rather than taking it from there by default.
+    #[test]
+    fn a_chain_is_ancestors_and_descendants_only() {
+        let rec = |slug: &str, on: &[&str]| crate::variants::Record {
+            slug: slug.into(), name: slug.into(),
+            sources: on.iter().map(|s| super::SourceRecord { need: "chi".into(), set: s.to_string(), ..Default::default() }).collect(),
+            ..Default::default()
+        };
+        let records = [rec("rts", &[]), rec("tkd", &[]), rec("chisep-on-rts", &["rts"]), rec("ilsqr", &["chisep-on-rts"]),
+                       rec("ana", &["tkd"])];
+        let tkd = super::chain(&records, &["tkd".into()]);
+        assert_eq!(tkd.keys().collect::<Vec<_>>(), ["ana", "tkd"], "another χ's chain is not tkd's");
+        let rts = super::chain(&records, &["rts".into()]);
+        assert_eq!((rts.get("rts"), rts.get("chisep-on-rts"), rts.get("ilsqr")), (Some(&0), Some(&1), Some(&2)));
+        let mid = super::chain(&records, &["chisep-on-rts".into()]);
+        assert_eq!(mid.get("rts"), Some(&1), "the set it was built from is in its chain");
+        assert!(!mid.contains_key("tkd"));
+    }
+
     /// Several χ sets' tables stack under one header with a leading `source` column.
     #[test]
     fn tables_stack_with_a_source_column() {
