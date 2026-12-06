@@ -152,8 +152,7 @@ fn read_source_template(dir: &Path) -> Option<DicomIdentity> {
 
 /// Read a string element, returning "" if absent or unreadable.
 fn str_tag(obj: &dicom::object::FileDicomObject<InMemDicomObject>, tag: dicom::core::Tag) -> String {
-    obj.element(tag)
-        .ok()
+    obj.get(tag)
         .and_then(|e| e.to_str().ok())
         .map(|s| s.trim().to_string())
         .unwrap_or_default()

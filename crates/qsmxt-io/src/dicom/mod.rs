@@ -46,11 +46,14 @@ pub fn target_label(t: &Target) -> String {
 }
 
 // ─── Reading values ───
+//
+// Elements are looked up with `get`, which returns `None` for a missing tag. dicom-rs's
+// `element`/`element_opt` build an error for one, and its errors capture a stack trace: on the
+// musl release build that costs tens of milliseconds and serialises the scan's threads, which
+// made a few thousand files take minutes.
 
 fn element_str(obj: &InMemDicomObject, tag: Tag) -> String {
-    obj.element_opt(tag)
-        .ok()
-        .flatten()
+    obj.get(tag)
         .and_then(|e| e.to_str().ok().map(|s| s.trim().trim_end_matches('\0').trim().to_string()))
         .unwrap_or_default()
 }
@@ -72,7 +75,7 @@ fn element_f64s(obj: &InMemDicomObject, tag: Tag) -> Vec<f64> {
 }
 
 fn element_i32(obj: &InMemDicomObject, tag: Tag) -> Option<i32> {
-    let e = obj.element_opt(tag).ok().flatten()?;
+    let e = obj.get(tag)?;
     if let Some(v) = e.to_str().ok().and_then(|s| s.trim().trim_end_matches('\0').trim().parse::<i32>().ok()) {
         return Some(v);
     }
@@ -82,11 +85,11 @@ fn element_i32(obj: &InMemDicomObject, tag: Tag) -> Option<i32> {
 }
 
 fn items(obj: &InMemDicomObject, tag: Tag) -> &[InMemDicomObject] {
-    obj.element_opt(tag).ok().flatten().and_then(|e| e.items()).unwrap_or(&[])
+    obj.get(tag).and_then(|e| e.items()).unwrap_or(&[])
 }
 
 fn first_item(obj: &InMemDicomObject, tag: Tag) -> Option<&InMemDicomObject> {
-    obj.element_opt(tag).ok().flatten()?.items()?.first()
+    obj.get(tag)?.items()?.first()
 }
 
 /// Seconds since midnight from a DICOM TM (`HHMMSS.frac`) or DT (`YYYYMMDDHHMMSS.frac`) value.
@@ -178,7 +181,7 @@ fn file_meta(obj: &InMemDicomObject, path: &Path) -> Option<FileMeta> {
 /// What an enhanced (multi-frame) MR's frames add to `m`; nothing for a single-frame file.
 fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
     // Enhanced (multi-frame) MR: what the frames say.
-    let per_frame = obj.element_opt(tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE).ok().flatten().and_then(|e| e.items());
+    let per_frame = obj.get(tags::PER_FRAME_FUNCTIONAL_GROUPS_SEQUENCE).and_then(|e| e.items());
     let shared = first_item(obj, tags::SHARED_FUNCTIONAL_GROUPS_SEQUENCE);
     if let Some(frames) = per_frame {
         m.is_enhanced = true;
@@ -232,7 +235,7 @@ fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
             if m.receive_coil.is_empty() {
                 m.receive_coil = element_str(coil, tags::RECEIVE_COIL_NAME);
             }
-            if let Some(items) = coil.element_opt(tags::MULTI_COIL_DEFINITION_SEQUENCE).ok().flatten().and_then(|e| e.items()) {
+            if let Some(items) = coil.get(tags::MULTI_COIL_DEFINITION_SEQUENCE).and_then(|e| e.items()) {
                 m.coil_elements = Some(items.len() as u32);
                 if items.len() == 1 && m.coil_string.is_empty() {
                     m.coil_string = element_str(&items[0], tags::MULTI_COIL_ELEMENT_NAME);
@@ -290,6 +293,28 @@ fn read_headerless(path: &Path, full: bool) -> Option<InMemDicomObject> {
     found
 }
 
+/// A file's first 132 bytes (the Part-10 preamble and magic), and how many it has.
+fn read_head(path: &Path) -> Option<([u8; 132], usize)> {
+    let mut head = [0u8; 132];
+    let mut f = fs_err::File::open(path).ok()?;
+    let mut n = 0;
+    while n < head.len() {
+        match f.read(&mut head[n..]) {
+            Ok(0) => break,
+            Ok(k) => n += k,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return None,
+        }
+    }
+    Some((head, n))
+}
+
+/// Whether a file starts like one dicom-rs opens: "DICM" after the 128-byte preamble, or at the
+/// start (no preamble).
+fn is_part10(head: &[u8]) -> bool {
+    head.get(128..132) == Some(b"DICM") || head.get(..4) == Some(b"DICM")
+}
+
 /// What reading one file found.
 enum Read1 {
     Dicom(Box<FileMeta>),
@@ -305,11 +330,19 @@ fn read_dicom_file(path: &Path) -> Read1 {
         Err(_) => return Read1::NotDicom,
         _ => {}
     }
-    if let Ok(obj) = OpenFileOptions::new().read_until(tags::PIXEL_DATA).open_file(path) {
-        return match file_meta(&obj, path) {
-            Some(m) => Read1::Dicom(Box::new(m)),
-            None => Read1::NotDicom,
-        };
+    // Only a file dicom-rs could open is handed to it (a failed open builds an error with a stack
+    // trace, see above), and only one that starts like a data set is read as a headerless one.
+    let Some((head, n)) = read_head(path) else { return Read1::NotDicom };
+    if is_part10(&head[..n]) {
+        if let Ok(obj) = OpenFileOptions::new().read_until(tags::PIXEL_DATA).open_file(path) {
+            return match file_meta(&obj, path) {
+                Some(m) => Read1::Dicom(Box::new(m)),
+                None => Read1::NotDicom,
+            };
+        }
+    }
+    if headerless_encoding(&head[..n]).is_none() {
+        return Read1::NotDicom;
     }
     match read_headerless(path, false).and_then(|o| file_meta(&o, path)) {
         Some(m) => Read1::Dicom(Box::new(m)),
@@ -323,7 +356,7 @@ fn pixel_bytes(path: &Path) -> Option<Vec<u8>> {
         Ok(o) => o.into_inner(),
         Err(_) => read_headerless(path, true)?,
     };
-    obj.element_opt(tags::PIXEL_DATA).ok().flatten()?.to_bytes().ok().map(|b| b.into_owned())
+    obj.get(tags::PIXEL_DATA)?.to_bytes().ok().map(|b| b.into_owned())
 }
 
 /// Whether two series hold the same pixel data, file by file in instance order.
@@ -416,6 +449,17 @@ mod read_tests {
         assert_eq!(parse_time_to_seconds("000100"), Some(60.0));
         assert_eq!(parse_time_to_seconds("20240101000100.5"), Some(60.5));
         assert_eq!(parse_time_to_seconds(""), None);
+    }
+
+    #[test]
+    fn part10_magic_after_the_preamble_or_at_the_start() {
+        let mut head = [0u8; 132];
+        head[128..].copy_from_slice(b"DICM");
+        assert!(is_part10(&head));
+        assert!(is_part10(b"DICM\x02\x00\x00\x00"));
+        assert!(!is_part10(&[0u8; 132]));
+        assert!(!is_part10(b"DIC"));
+        assert!(!is_part10(b""));
     }
 
     #[test]
