@@ -5,8 +5,8 @@
 #
 #   scripts/build-qsmxt-wasm.sh [path/to/QSMxT]     (default: $QSMXT_DIR, else this checkout)
 #
-# The wasm (~40 MB) is not committed (vite keeps it out of web/dist). The docs deploy builds it the
-# same way for the hosted page at /QSMxT/app/; ?wasm=URL loads another one.
+# The wasm (~40 MB) is not committed (vite keeps it out of web/dist). A static host of the page
+# builds it the same way; ?wasm=URL loads another one.
 set -euo pipefail
 here="$(cd "$(dirname "$0")/.." && pwd)"
 qsmxt="${1:-${QSMXT_DIR:-$here/..}}"

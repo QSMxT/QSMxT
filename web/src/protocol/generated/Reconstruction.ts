@@ -4,6 +4,7 @@ import type { DataPath } from "./DataPath.ts";
 import type { FolderStatus } from "./FolderStatus.ts";
 import type { MethodsRef } from "./MethodsRef.ts";
 import type { ReconKind } from "./ReconKind.ts";
+import type { SourceInfo } from "./SourceInfo.ts";
 
 /**
  * One results folder of a dataset: the plain results, or a variant's.
@@ -41,4 +42,8 @@ config: DataPath | null, methods: MethodsRef | null,
 /**
  * When the variant was made (RFC 3339).
  */
-created: string | null, };
+created: string | null, 
+/**
+ * The results sets it builds on, each as it stands now (empty for a set that builds on none).
+ */
+sources: Array<SourceInfo>, };

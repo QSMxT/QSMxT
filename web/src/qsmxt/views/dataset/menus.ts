@@ -1,14 +1,16 @@
 /** The Dataset tab's menus: a run's right-click menu, a reconstruction's menu, and renaming a reconstruction. */
 import { ask, askText } from "../../../app/ui.ts";
 import { quote } from "../../guide.ts";
+import { lineOf } from "../../split.ts";
 import { type Recon } from "../../recon.ts";
 import { popupMenu, type MenuEntry } from "../../runhead.ts";
 import { variantOf } from "../../datamodel.ts";
 import { chiMap, runStatus } from "../../../model/types.ts";
-import { fromPage, type Renamed } from "../../../protocol/index.ts";
+import { fromPage, toPage, type Renamed } from "../../../protocol/index.ts";
 import { ApiFailure } from "../../../backend/api.ts";
 import type { RunView } from "./view.ts";
 import { NIFTI } from "./shared.ts";
+import { isStale, offerEntries, popupWithOffers } from "../../compose.ts";
 
 /**
  * A run's right-click menu (a table row or a tile): on the selected runs when it is one
@@ -66,7 +68,29 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
   if (withResults.length && h.deleteRunResults && (st.saved || st.finished)) {
     items.push([`Delete ${withResults.length > 1 ? `${withResults.length} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(), { danger: true }]);
   }
-  popupMenu(anchor, items, at);
+  // Run on this…: the set shown, on these runs.
+  const slug = v.recons().find((r) => r.deriv === deriv)?.info?.slug;
+  popupWithOffers(anchor, items, at, slug && withResults.length ? offersOf(v, [slug], withResults) : undefined);
+}
+
+/** The "Run on this…" entries for these sets (their slugs), when QSMxT offers them. */
+function offersOf(v: RunView, slugs: string[], runs: string[] = []): Promise<MenuEntry[]> | undefined {
+  const h = v.host;
+  const offers = h.offers;
+  const command = h.command;
+  if (!offers || !command) return undefined;
+  return offerEntries({ offers, command }, v.state.bidsDir, slugs, runs);
+}
+
+/**
+ * A reconstruction's menu at `anchor` (or a right-click's cursor), with its "Run on this…"
+ * entries: on every set in the comparison when it is one of them, else on it alone.
+ */
+export function openReconMenu(v: RunView, r: Recon, anchor: HTMLElement, at?: MouseEvent): void {
+  const recons = v.recons();
+  const group = v.comparing.length > 1 && v.comparing.includes(r.deriv) ? recons.filter((x) => v.comparing.includes(x.deriv)) : [r];
+  const slugs = group.map((x) => x.info?.slug).filter((x): x is string => !!x);
+  popupWithOffers(anchor, reconMenu(v, r, anchor), at, r.info?.slug ? offersOf(v, slugs) : undefined);
 }
 
 /** A reconstruction's menu: re-run (all, or the failed), download, rename or name, delete. */
@@ -79,6 +103,11 @@ export function reconMenu(v: RunView, r: Recon, anchor: HTMLElement): MenuEntry[
   const failed = st.runs.filter((x) => runStatus(st, x) === "failed");
   if (h.rerun && ran.length) items.push([`Re-run (${ran.length} run${ran.length === 1 ? "" : "s"})`, () => h.rerun?.({ ...s, outputDir: r.deriv }, ran)]);
   if (h.rerun && failed.length) items.push([`Re-run failed (${failed.length})`, () => h.rerun?.({ ...s, outputDir: r.deriv }, failed)]);
+  // Its sources changed since it ran: the same pipeline again, on the same sources (its config's [sources]).
+  const config = r.info?.config;
+  if (isStale(r.info) && config && h.command) {
+    items.push(["Re-run with updated inputs", () => void h.command?.(lineOf(["run", s.bidsDir, "--config", toPage(config), "--variant", r.name]))]);
+  }
   items.push(["Download", () => h.download(r.deriv)]);
   if (r.unnamed && h.command) {
     items.push(["Name this…", () => void (async () => {

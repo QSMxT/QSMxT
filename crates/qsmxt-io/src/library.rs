@@ -156,6 +156,9 @@ pub fn find(arg: &str, bids: Option<&Path>) -> crate::Result<Found> {
     if let Some(id) = qsmxt_engine::pipelines::id_of(arg) {
         return Ok(Found::BuiltIn(id));
     }
+    if let Some(block) = qsmxt_engine::compose::Block::from_id(arg) {
+        return Ok(Found::BuiltIn(block.id()));
+    }
     let slug = saved::slug(arg).map_err(err)?;
     if let Some(id) = qsmxt_engine::pipelines::ids().into_iter().find(|id| *id == slug) {
         return Ok(Found::BuiltIn(id));

@@ -167,8 +167,8 @@ pub struct WebArgs {
     /// last one used, else the current directory)
     #[arg(long)]
     pub root: Option<PathBuf>,
-    /// Where the page may move its root to: any folder under this one (default: your home
-    /// folder with the open policy; none with the others), or none
+    /// Where the page may move its root to: any folder under this one, home (your home folder),
+    /// or none (default: folders under --root with the open policy; none with the others)
     #[arg(long, value_name = "BASE")]
     pub browse: Option<String>,
     /// The page's files from this folder instead of the ones built in (developing the page:

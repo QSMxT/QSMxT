@@ -8,6 +8,10 @@ pub(super) fn draft(config: &PipelineConfig, tool: &str, ran: Ran) -> Draft {
     let mut doc = Draft::default();
 
     describe_intro(config, tool, &mut doc);
+    // The results sets this one builds on, each in a sentence ([`crate::compose`]).
+    for sentence in crate::compose::methods_sentences(config) {
+        doc.say(&[], sentence);
+    }
     describe_supplied_maps(config, &mut doc);
 
     // Masking (inhomogeneity correction is described inline)

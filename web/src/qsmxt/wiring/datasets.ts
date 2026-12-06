@@ -50,6 +50,9 @@ export function createDatasetViews(page: Page) {
       diff: (a, b, dataset) => backend.call("pipelines.diff", { a, b, dataset: dataset ? fromPage(dataset) : null }),
       pipelines: (bids) => backend.call("pipelines.list", { dataset: fromPage(bids) }),
       call: backend.call,
+      // A server from before compose.offers does not list it: no "Run on this…" entries.
+      ...(page.nativeLink?.server && !page.nativeLink.server.capabilities.includes("compose.offers") ? {}
+        : { offers: (bids: string, sets: string[]) => backend.call("compose.offers", { dataset: fromPage(bids), sets }) }),
       results: (bids) => app.listOf(bids),
       command: (line) => page.commands.command(line),
       deleteData: (path) => void page.deleting.deleteData(path),

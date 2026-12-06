@@ -111,6 +111,9 @@ export class Dock {
   newTerminal: ((groupId: string) => void) | undefined;
   private readonly activeListeners = new Set<(id: string | undefined) => void>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  /** One panel at a time (a phone): the active panel's group is kept maximised. */
+  private single = false;
+  private readonly changeListeners = new Set<() => void>();
 
   constructor(root: HTMLElement) {
     root.classList.add("dock");
@@ -130,8 +133,14 @@ export class Dock {
     this.api.onDidActivePanelChange(({ panel }) => {
       if (panel && this.entries.get(panel.id)?.view.niivue) this.lastViewer = panel.id;
       for (const listener of this.activeListeners) listener(panel?.id);
+      this.keepSingle();
+      this.changed();
     });
     this.api.onDidRemovePanel((panel) => this.removed(panel.id));
+    this.api.onDidAddPanel(() => {
+      queueMicrotask(() => this.keepSingle());
+      this.changed();
+    });
     this.api.onDidLayoutChange(() => this.saveSoon());
     // Maximised: Esc (outside the terminals and editors, whose Esc is their own) and a double-click
     // on the tab strip restore it; a double-click there also maximises.
@@ -259,6 +268,19 @@ export class Dock {
   }
 
   /**
+   * Opens a `define`d panel as a tab of the active group (where the button that asked is, e.g.
+   * the Welcome tab's), as a new tab opens; focused where it is when it is open already.
+   */
+  reopenHere(id: string): void {
+    const entry = this.entries.get(id);
+    if (!entry) return;
+    if (this.has(id)) return this.focus(id);
+    const active = this.api.activeGroup;
+    this.add({ ...entry.spec, position: active ? { referenceGroup: active.id, direction: "within" } : undefined });
+    this.focus(id);
+  }
+
+  /**
    * Opens a `define`d panel as a tab of the main area (the group files open in), full size and
    * focused: moved there when it is open in a split of its own (the terminal below), added there
    * when it is closed.
@@ -326,6 +348,7 @@ export class Dock {
         const entry = this.entries.get(id);
         if (entry) entry.spec.title = title;
         this.api.getPanel(id)?.api.setTitle(title);
+        this.changed();
       },
       setDirty: (dirty) => {
         const entry = this.entries.get(id);
@@ -363,6 +386,45 @@ export class Dock {
   /** Every open panel's id, in the order they were opened. */
   ids(): string[] {
     return [...this.entries.keys()].filter((id) => this.has(id));
+  }
+
+  /** The open panels, for a list of them (the phone's panel switcher), in the order they were opened. */
+  panels(): { id: string; title: string; active: boolean; closable: boolean; dirty: boolean }[] {
+    return this.ids().map((id) => {
+      const entry = this.entries.get(id)!;
+      return { id, title: this.api.getPanel(id)?.title || entry.spec.title, active: this.activeId === id, closable: entry.spec.closable !== false, dirty: entry.dirty };
+    });
+  }
+
+  /** Calls `listener` when a panel opens, closes, becomes active or changes its title. */
+  onChange(listener: () => void): () => void {
+    this.changeListeners.add(listener);
+    return () => this.changeListeners.delete(listener);
+  }
+
+  private changed(): void {
+    for (const listener of this.changeListeners) listener();
+  }
+
+  /** Closes the panel as its tab's × does: asking first when it has unsaved changes or runs something. */
+  requestClose(id: string): Promise<void> {
+    return this.userClose(id);
+  }
+
+  /**
+   * One panel at a time (a phone): the active panel's group stays maximised, so it fills the dock;
+   * the layout itself (its splits) is kept, and comes back when this is turned off.
+   */
+  setSingle(on: boolean): void {
+    this.single = on;
+    if (on) this.keepSingle();
+    else if (this.api.hasMaximizedGroup()) this.api.exitMaximizedGroup();
+  }
+
+  private keepSingle(): void {
+    const group = this.api.activePanel?.group;
+    if (!this.single || !group || this.api.groups.length < 2 || group.api.isMaximized()) return;
+    group.api.maximize();
   }
 
   /** Lays the persistent panels out as saved (or `fallback` lays them out), at page load. */
@@ -485,6 +547,8 @@ export class Dock {
     queueMicrotask(() => {
       if (this.quiet || this.has(id)) return;
       this.dropEmptyGroups();
+      this.keepSingle();
+      this.changed();
       const entry = this.entries.get(id);
       if (!entry) return;
       entry.view.dispose?.();

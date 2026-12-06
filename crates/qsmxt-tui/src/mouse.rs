@@ -74,7 +74,7 @@ pub enum Hit {
     Page,
     /// The Methods tab's button (Copy methods text, Open graph): a click presses it.
     PageButton,
-    /// A task's finish button in its footer box (Save and exit, Convert and exit): F5.
+    /// A task's finish button in its footer box (Run, Save and exit, Convert and exit): F5.
     Finish,
     /// A task's quit button in its footer box (Discard, Quit): `q`.
     Quit,

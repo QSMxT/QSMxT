@@ -1,4 +1,4 @@
-Remove a variant and its results, and the shared steps only it used
+Remove a variant and its results, and the shared steps only it used. A variant other results sets build on is refused unless --with-dependents or --orphan says what becomes of them
 
 Usage: qsmxt variants rm [OPTIONS] <DIR> <NAME>
 
@@ -12,6 +12,12 @@ Arguments:
 Options:
       --dry
           Say what would be removed, and remove nothing
+
+      --with-dependents
+          Remove the results sets built on it too
+
+      --orphan
+          Keep the results sets built on it, marked orphaned (their results stay)
 
   -h, --help
           Print help

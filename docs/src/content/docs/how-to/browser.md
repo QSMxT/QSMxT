@@ -34,8 +34,9 @@ server you reach over SSH.
 
 The page sees one folder, `--root` (the last one used, else the current directory), shown on
 the page as `/data`. Runs write their results there, as `qsmxt run` does. The page can move to
-another folder under `--browse` (your home folder by default; `--browse none` keeps it in
-`--root`).
+another folder under `--browse`: by default only folders under `--root`. `--browse home` lets it
+move anywhere in your home folder, `--browse DIR` anywhere under `DIR`, and `--browse none` keeps
+it in `--root`.
 
 ## On a server
 
@@ -54,7 +55,7 @@ process list.
 ## Who can do what
 
 Anyone with the token can do on the page what you can do in a terminal as yourself: read and
-change files under `--browse`, run QSMxT, and, with `--shell full`, use a login shell. Keep the
+change files under `--root` (or `--browse`, when you widen it), run QSMxT, and, with `--shell full`, use a login shell. Keep the
 token private, and add a password (`qsmxt web --hash-password`, then `--password-file`) on a
 shared computer. The restricting policies (`--policy restricted`, `--policy outputs-only`,
 `--no-download` and the like) are refused for now.
@@ -64,6 +65,6 @@ page through an SSH tunnel.
 
 ## Without installing QSMxT
 
-The same page also runs QSMxT built for WebAssembly, entirely in your browser, at
-[/QSMxT/app/](/QSMxT/app/): your files stay on your computer, and runs are limited by the
-browser's memory (4 GB) and speed.
+The same page also runs QSMxT built for WebAssembly, entirely in your browser, as
+[QSMbly](https://qsmbly.neurodesk.org/): your files stay on your computer, and runs are limited
+by the browser's memory (4 GB) and speed.

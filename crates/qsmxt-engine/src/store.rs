@@ -18,6 +18,20 @@ mod memory_store;
 pub use item::{Contrast, Item};
 pub use memory_store::{InMemory, MemoryStore, Shadow};
 
+/// Items serialised by their keys ([`Item::key`]), for [`crate::scan::ScanFacts::sourced`].
+pub mod item_keys {
+    use super::Item;
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(items: &[Item], s: S) -> Result<S::Ok, S::Error> {
+        s.collect_seq(items.iter().map(Item::key))
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<Item>, D::Error> {
+        Ok(Vec::<String>::deserialize(d)?.iter().filter_map(|k| Item::from_key(k)).collect())
+    }
+}
+
 /// A grid other than the run's: its dimensions, voxel size and voxel-to-world affine.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Geometry {
@@ -214,6 +228,13 @@ pub trait StageStore {
     /// is keyed on its own parameters and the configuration it reads, as always.
     fn chained_keys(&self) -> bool {
         false
+    }
+
+    /// The items the run takes from other results sets ([`crate::scan::ScanFacts::sourced`]),
+    /// each with the hash of the chained key of the step that made it there: what a step that
+    /// reads one is keyed on. Empty for a store whose runs build on nothing.
+    fn sourced_producers(&mut self) -> Vec<(Item, String)> {
+        Vec::new()
     }
 
     /// Whether `step`'s outputs are kept under `key`. A step recorded under another key is stale,

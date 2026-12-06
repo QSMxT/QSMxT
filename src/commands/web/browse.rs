@@ -53,25 +53,25 @@ pub(super) fn remember(root: &Path) {
     let _ = std::fs::write(file, toml::to_string(&toml::Value::Table(table)).unwrap_or_default());
 }
 
-/// Where the page may move its root: `--browse <base>`, `none`; by default the home folder with
-/// the open policy, nowhere with the others.
+/// Where the page may move its root: `--browse <base>`, `home` (the home folder), `none`; by
+/// default the root itself (folders under it) with the open policy, nowhere with the others.
 pub(super) fn base(args: &WebArgs, policy: &Policy, root: &Path) -> Result<Option<PathBuf>, String> {
     let open = policy.name == "open";
     let given = match args.browse.as_deref() {
         Some("none") => return Ok(None),
-        Some(b) => PathBuf::from(b),
-        None if open => match std::env::var_os("HOME") {
+        Some("home") => match std::env::var_os("HOME") {
             Some(h) => PathBuf::from(h),
-            None => return Ok(None),
+            None => return Err("--browse home: HOME is not set".into()),
         },
+        Some(b) => PathBuf::from(b),
+        None if open => root.to_path_buf(),
         None => return Ok(None),
     };
     if !open && args.browse.is_some() {
         return Err(format!("--browse: the {} policy does not let the page change its folder", policy.name));
     }
-    let base = std::fs::canonicalize(&given).map_err(|e| format!("--browse {}: {e}", given.display()))?;
     // A root outside the base can stay (given by --root), but the page moves only inside it.
-    let _ = root;
+    let base = std::fs::canonicalize(&given).map_err(|e| format!("--browse {}: {e}", given.display()))?;
     Ok(Some(base))
 }
 
