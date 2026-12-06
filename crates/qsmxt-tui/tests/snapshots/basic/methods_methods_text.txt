@@ -1,5 +1,5 @@
   QSMxT   1 Input   2 Pipeline   3 Reconstruction   4 Variants   5 Execution   6 Methods
-── QSMxT <version> · QSM.rs <version> ──────────────────────────━━━━━━━━━━━── Pipeline: QSMxT defaults ──
+── QSMxT <version> · QSM.rs <version> ──━━━━━━━━━━━── Pipeline: QSMxT defaults ──
 ╭ Methods › Methods text ──────────────────────────────────────────────────────────────────────────────────────────────╮
 │ ▸ Methods text      │   Copy methods text   Enter or c                                                               │
 │   Graph             │                                                                                                │
