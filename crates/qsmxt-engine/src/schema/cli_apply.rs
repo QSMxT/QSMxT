@@ -3,6 +3,9 @@
 //! [`ValueType`]; the others are the opposites of registry switches and
 //! [`super::cli::OTHER_FLAGS`].
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use serde_json::Value;
 
 use super::cli::{Flag, FlagAction, FlagParse, PIPELINE_FLAGS};
@@ -19,14 +22,37 @@ pub struct Given {
 impl Given {
     /// The flag `long` (without `--`) with `values`.
     pub fn new(long: &str, values: Vec<String>) -> Option<Given> {
-        PIPELINE_FLAGS.iter().find(|f| f.long == long).map(|flag| Given { flag, values })
+        pipeline_flag(long).map(|flag| Given { flag, values })
     }
 }
 
 /// The registry setting a flag sets: the one whose flag it is (an opposite switch and the
 /// [`super::cli::OTHER_FLAGS`] set none).
 pub fn setting_of(flag: &Flag) -> Option<&'static Setting> {
-    settings().iter().find(|s| s.cli_flag.is_some_and(|f| f.trim_start_matches("--") == flag.long))
+    // Indexed once: building the command line looks up every flag, and a scan of the registry
+    // for each made up most of every invocation's start-up time.
+    static BY_FLAG: LazyLock<HashMap<&'static str, &'static Setting>> = LazyLock::new(|| {
+        let mut map = HashMap::new();
+        for s in settings() {
+            if let Some(f) = s.cli_flag {
+                map.entry(f.trim_start_matches("--")).or_insert(s);
+            }
+        }
+        map
+    });
+    BY_FLAG.get(flag.long).copied()
+}
+
+/// The flag of `PIPELINE_FLAGS` named `long` (without `--`).
+fn pipeline_flag(long: &str) -> Option<&'static Flag> {
+    static BY_LONG: LazyLock<HashMap<&'static str, &'static Flag>> = LazyLock::new(|| {
+        let mut map = HashMap::new();
+        for f in PIPELINE_FLAGS.iter() {
+            map.entry(f.long).or_insert(f);
+        }
+        map
+    });
+    BY_LONG.get(long).copied()
 }
 
 fn number(raw: &str) -> Result<Value, String> {
@@ -89,7 +115,7 @@ pub fn opposite_of(flag: &Flag) -> Option<(&'static Flag, &'static Setting)> {
         Some(on) => on.to_string(),
         None => format!("no-{}", flag.long),
     };
-    let f = PIPELINE_FLAGS.iter().find(|f| f.long == other)?;
+    let f = pipeline_flag(&other)?;
     setting_of(f).filter(|s| s.value_type == ValueType::Bool).map(|s| (f, s))
 }
 
