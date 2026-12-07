@@ -10,6 +10,11 @@ pub struct InvertRtsArgs {
     // The settings flags (`qsmxt run`'s, from the flag table).
     #[command(flatten)]
     pub settings: crate::cli_settings::SettingsOf<RtsFlags>,
+    /// Check convergence from the first ADMM iteration, as QSM.jl's rts does, for comparison with
+    /// it. That check can stop after one iteration and return the step-1 map without the TV step;
+    /// by default the check starts at iteration 2, so the TV step always runs
+    #[arg(long)]
+    pub rts_check_first_iteration: bool,
 }
 
 #[derive(Parser, Debug)]

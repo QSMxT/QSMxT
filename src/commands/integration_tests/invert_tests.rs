@@ -169,8 +169,30 @@ fn test_invert_rts() {
         common: common_invert(input, mask, output.clone()),
         // A loose tolerance for speed.
         settings: SettingsOf::from_flags(&["--rts-tol", "0.5", "--rts-pad", "-1", "2", "0"]),
+        rts_check_first_iteration: false,
     })).unwrap();
     assert!(output.exists());
+}
+
+/// `--rts-check-first-iteration` reaches qsm-core: with a tolerance any change meets, QSM.jl's check
+/// stops at ADMM iteration 1 and the default check one iteration later, so the maps differ.
+#[test]
+fn rts_check_first_iteration_reaches_the_inversion() {
+    let dir = tempfile::tempdir().unwrap();
+    let input = dir.path().join("field.nii");
+    let mask = dir.path().join("mask.nii");
+    testutils::write_field(&input);
+    testutils::write_mask(&mask);
+    let run = |first: bool| {
+        let output = dir.path().join(format!("chi-{first}.nii"));
+        super::invert::execute(InvertCommand::Rts(InvertRtsArgs {
+            common: common_invert(input.clone(), mask.clone(), output.clone()),
+            settings: SettingsOf::from_flags(&["--rts-tol", "1000"]),
+            rts_check_first_iteration: first,
+        })).unwrap();
+        std::fs::read(output).unwrap()
+    };
+    assert_ne!(run(true), run(false));
 }
 
 #[test]

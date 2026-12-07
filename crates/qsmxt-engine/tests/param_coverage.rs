@@ -60,7 +60,8 @@ fn qsmxt_engine_covers_qsm_core_inversion_params() {
     use qsmxt_engine as c;
 
     // Inversion algorithms
-    // `check_first_iteration`: QSM.jl's iteration-1 convergence check, kept in QSM.rs for parity.
+    // `check_first_iteration`: QSM.jl's iteration-1 convergence check, kept in QSM.rs for parity: not a
+    // setting, only `qsmxt invert rts --rts-check-first-iteration` (for comparison with QSM.jl).
     cover!(q::inversion::RtsParams => c::RtsConfig, ignore: ["check_first_iteration"]);
     cover!(q::inversion::TvParams => c::TvConfig);
     cover!(q::inversion::TkdParams => c::TkdConfig);

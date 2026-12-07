@@ -35,8 +35,16 @@ macro_rules! field_only {
     )*};
 }
 
+pub(super) fn rts(args: InvertRtsArgs) -> qsmxt_io::Result<Inverted> {
+    let cfg = config(&args.common, Q::Rts, &args.settings.0)?;
+    let mut config = inversion(&cfg);
+    // QSM.jl's iteration-1 convergence check, for comparison with it: not a setting.
+    config.rts.check_first_iteration = args.rts_check_first_iteration;
+    let out = invert_with(&args.common, f64::NAN, &[], Magnitude::None, config, "RTS")?;
+    Ok((args.common, out))
+}
+
 field_only! {
-    rts(InvertRtsArgs) = Rts, "RTS";
     tv(InvertTvArgs) = Tv, "TV";
     tkd(InvertTkdArgs) = Tkd, "TKD";
     tsvd(InvertTsvdArgs) = Tsvd, "TSVD";
