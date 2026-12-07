@@ -12,17 +12,20 @@ pub(super) fn open_browser(url: &str) {
     let _ = std::process::Command::new(opener).arg(url).stdout(std::process::Stdio::null()).stderr(std::process::Stdio::null()).spawn();
 }
 
-/// The page built in (web/dist, packed by build.rs): path → bytes, read once.
-fn pack() -> &'static HashMap<String, Vec<u8>> {
-    static PACK: std::sync::OnceLock<HashMap<String, Vec<u8>>> = std::sync::OnceLock::new();
+/// A file of the built-in page: its compressed bytes and, once a request asked for it, the file.
+type Packed = (&'static [u8], std::sync::OnceLock<Vec<u8>>);
+
+/// The page built in (web/dist, packed by build.rs): path → [`Packed`]. Reading the index
+/// decompresses nothing, so the server answers its first request without first unpacking the
+/// whole page.
+fn pack() -> &'static HashMap<String, Packed> {
+    static PACK: std::sync::OnceLock<HashMap<String, Packed>> = std::sync::OnceLock::new();
     PACK.get_or_init(|| {
-        let mut raw = Vec::new();
-        let gz: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/web.pack.gz"));
-        let _ = flate2::read::GzDecoder::new(gz).read_to_end(&mut raw);
+        let raw: &'static [u8] = include_bytes!(concat!(env!("OUT_DIR"), "/web.pack"));
         let mut out = HashMap::new();
         let mut at = 0usize;
-        let take = |at: &mut usize, n: usize| -> Option<&[u8]> {
-            let s = raw.get(*at..*at + n)?;
+        let take = |at: &mut usize, n: usize| -> Option<&'static [u8]> {
+            let s = raw.get(*at..at.checked_add(n)?)?;
             *at += n;
             Some(s)
         };
@@ -30,23 +33,32 @@ fn pack() -> &'static HashMap<String, Vec<u8>> {
             let Some(n) = take(&mut at, 4).map(|b| u32::from_le_bytes(b.try_into().unwrap_or_default()) as usize) else { break };
             let Some(name) = take(&mut at, n).map(|b| String::from_utf8_lossy(b).to_string()) else { break };
             let Some(len) = take(&mut at, 8).map(|b| u64::from_le_bytes(b.try_into().unwrap_or_default()) as usize) else { break };
-            let Some(bytes) = take(&mut at, len).map(<[u8]>::to_vec) else { break };
-            out.insert(name, bytes);
+            let Some(gz) = take(&mut at, len) else { break };
+            out.insert(name, (gz, std::sync::OnceLock::new()));
         }
         out
     })
+}
+
+/// The built-in page's file `path`, decompressed the first time it is asked for.
+fn packed_file(path: &str) -> Option<&'static Vec<u8>> {
+    let (gz, file) = pack().get(path)?;
+    Some(file.get_or_init(|| {
+        let mut bytes = Vec::new();
+        let _ = flate2::read::GzDecoder::new(*gz).read_to_end(&mut bytes);
+        bytes
+    }))
 }
 
 /// A file of the built-in page.
 pub(super) async fn embedded(req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/');
     let path = if path.is_empty() || path.ends_with('/') { format!("{path}index.html") } else { path.to_string() };
-    let pack = pack();
-    if pack.is_empty() {
+    if pack().is_empty() {
         return (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
             "<!doctype html><title>QSMxT web</title><p>This qsmxt was built without its web page: build it with <code>npm --prefix web ci &amp;&amp; npm --prefix web run build</code> before <code>cargo build</code>, use a release binary, or give <code>--ui web/dist</code>.").into_response();
     }
-    let Some(bytes) = pack.get(&path) else { return StatusCode::NOT_FOUND.into_response() };
+    let Some(bytes) = packed_file(&path) else { return StatusCode::NOT_FOUND.into_response() };
     let kind = match path.rsplit('.').next() {
         Some("html") => "text/html; charset=utf-8",
         Some("js") | Some("mjs") => "text/javascript",

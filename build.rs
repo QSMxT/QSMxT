@@ -122,9 +122,10 @@ fn main() {
     }
 }
 
-/// web/dist as one gzip archive in OUT_DIR (`web.pack.gz`): each file as its path's length (u32
-/// LE), its path, its length (u64 LE) and its bytes, in path order. Empty when web/dist is missing
-/// (`qsmxt web` then says the page was not built).
+/// web/dist in OUT_DIR (`web.pack`): each file as its path's length (u32 LE), its path, the
+/// length of its gzip-compressed bytes (u64 LE) and those bytes, in path order. Each file is
+/// compressed on its own so `qsmxt web` decompresses only the files a browser asks for, when it
+/// asks. Empty when web/dist is missing (`qsmxt web` then says the page was not built).
 fn pack_web(dist: &std::path::Path) {
     use std::io::Write;
     println!("cargo:rerun-if-changed={}", dist.display());
@@ -143,16 +144,19 @@ fn pack_web(dist: &std::path::Path) {
         }
     }
     files.sort();
-    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("build.rs: OUT_DIR")).join("web.pack.gz");
-    let file = fs::File::create(&out).expect("build.rs: cannot write web.pack.gz");
-    let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::best());
+    let out = std::path::PathBuf::from(std::env::var("OUT_DIR").expect("build.rs: OUT_DIR")).join("web.pack");
+    let mut pack = Vec::new();
     for (name, path) in files {
         let bytes = fs::read(&path).expect("build.rs: cannot read a file of web/dist");
-        gz.write_all(&(name.len() as u32).to_le_bytes()).and_then(|_| gz.write_all(name.as_bytes()))
-            .and_then(|_| gz.write_all(&(bytes.len() as u64).to_le_bytes())).and_then(|_| gz.write_all(&bytes))
-            .expect("build.rs: cannot write web.pack.gz");
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+        gz.write_all(&bytes).expect("build.rs: cannot compress a file of web/dist");
+        let gz = gz.finish().expect("build.rs: cannot compress a file of web/dist");
+        pack.extend_from_slice(&(name.len() as u32).to_le_bytes());
+        pack.extend_from_slice(name.as_bytes());
+        pack.extend_from_slice(&(gz.len() as u64).to_le_bytes());
+        pack.extend_from_slice(&gz);
     }
-    gz.finish().expect("build.rs: cannot write web.pack.gz");
+    fs::write(&out, pack).expect("build.rs: cannot write web.pack");
 }
 
 /// `git <args>` in the source directory, trimmed; `None` when git or the repository is missing.
