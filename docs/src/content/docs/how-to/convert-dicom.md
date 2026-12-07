@@ -88,6 +88,23 @@ Every series type the conversion recognises is in
 [How QSMxT reads your data](/QSMxT/background/input-handling/#what-it-handles), and the name each
 gets in [Input data layout](/QSMxT/reference/inputs/#what-qsmxt-dicom-convert-writes).
 
+## Scanning a folder again
+
+Every scan of a DICOM folder (`dicom-convert`, the TUI's Convert and Input tabs, and the web
+page) reads each file's header. QSMxT remembers what it found, so the next scan of the same
+folder reads only the files that are new or have changed (by size and modification time) and
+takes a moment even for thousands of files.
+
+What it remembers is kept in your cache folder, in `qsmxt/dicom-scan` (`~/.cache/qsmxt/dicom-scan`
+on Linux and macOS, `%LOCALAPPDATA%\qsmxt\dicom-scan` on Windows, or under `$XDG_CACHE_HOME`),
+never in the DICOM folder. It includes the header fields the conversion uses, such as patient
+IDs, series descriptions and UIDs. Deleting the folder is always safe. To read every file again,
+add `--no-scan-cache`; to never keep it, set the `QSMXT_NO_SCAN_CACHE` environment variable:
+
+```sh
+qsmxt dicom-convert /path/to/dicoms study/bids --no-scan-cache
+```
+
 ## Keeping the study's DICOM UIDs
 
 By default the conversion removes everything that identifies the patient or the study. If you
