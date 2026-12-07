@@ -9,6 +9,7 @@ import { pickFolder } from "../folderpicker.ts";
 import type { NativeLink } from "../native.ts";
 import { gb } from "../split.ts";
 import { wasmBytes, wasmUrl } from "../wasmsource.ts";
+import { neurodeskHosted } from "../neurodesk.ts";
 import { $, errorText, type Page } from "./page.ts";
 
 export type Startup = ReturnType<typeof createStartup>;
@@ -27,6 +28,13 @@ export function createStartup(page: Page) {
     // Native: no shared wasm memory needed.
     if (page.nativeLink) return true;
     if (!("serviceWorker" in navigator)) return crossOriginIsolated;
+    // In a Neurodesk catalogue the catalogue's own worker (coi-serviceworker.js, which its build
+    // adds to the page) isolates the page and reloads it once; a second worker for the same scope
+    // would replace it, so the page registers none and gives that reload time to happen.
+    if (neurodeskHosted()) {
+      if (!crossOriginIsolated) await new Promise((resolve) => setTimeout(resolve, 10_000));
+      return crossOriginIsolated;
+    }
     // Its own scope: qsmxt.html and qsmxt/ beside other pages (neurodesktop.wasm), or its folder
     // (qsmbly's terminal/), the longest scope there, so the site's other worker keeps its pages.
     const scope = /\/qsmxt\.html$/.test(location.pathname) ? "./qsmxt" : "./";

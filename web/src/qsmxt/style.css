@@ -7,6 +7,15 @@
 
 body.qsmxt { grid-template-rows: auto 1fr; }
 body.qsmxt header h1 { display: flex; align-items: center; gap: 8px; }
+/* In a Neurodesk catalogue (neurodesk.ts): the catalogue's bar replaces this header, and its shell
+   moves the header's data-neurodesk-utility controls into a row of their own under it
+   (.nd-app-utility-bar), so the page has three rows. */
+body.qsmxt.neurodesk { grid-template-rows: auto auto 1fr; }
+/* The catalogue's narrow-screen layout lets html and body grow and scroll; this page stays the
+   window, its panels scrolling inside it. */
+:root[data-neurodesk-app]:has(> body.qsmxt.neurodesk) { height: 100%; overflow: hidden; }
+:root[data-neurodesk-app] body.qsmxt.neurodesk { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+body.qsmxt.neurodesk header h1 { display: none; }
 body.qsmxt main { grid-template-columns: var(--sidebar-width, 270px) 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden main { grid-template-columns: 0 5px minmax(0, 1fr); }
 body.qsmxt.sidebar-hidden #explorer { display: none; }

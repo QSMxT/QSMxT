@@ -73,11 +73,13 @@
   </head>
   <body class="qsmxt">
     <div id="boot" aria-hidden="true"><img src="brand/qsmbly.svg" alt=""></div>
+    <!-- data-neurodesk-utility: in a Neurodesk catalogue (src/qsmxt/neurodesk.ts) its shell keeps
+         these in a row under its bar, which replaces the rest of this header. -->
     <header>
-      <button id="drawer-toggle" class="icon-button phone-only" type="button" title="Files, datasets and pipelines" aria-label="Files, datasets and pipelines" aria-controls="explorer" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button id="drawer-toggle" data-neurodesk-utility class="icon-button phone-only" type="button" title="Files, datasets and pipelines" aria-label="Files, datasets and pipelines" aria-controls="explorer" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
       <h1><img src="brand/qsmbly.svg" alt="" width="24" height="24"> QSMbly <span class="subtitle">in your browser</span></h1>
-      <button id="panel-switch" class="panel-switch phone-only" type="button" title="Open tabs" aria-haspopup="menu"><span class="panel-switch-title"></span><span class="panel-switch-count"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
-      <span class="header-status">
+      <button id="panel-switch" data-neurodesk-utility class="panel-switch phone-only" type="button" title="Open tabs" aria-haspopup="menu"><span class="panel-switch-title"></span><span class="panel-switch-count"></span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10l5 5 5-5"/></svg></button>
+      <span class="header-status" data-neurodesk-utility>
         <button id="activity" class="activity" type="button" hidden aria-haspopup="dialog"></button>
         <progress id="progress" hidden></progress>
         <span id="runtime" role="status">Starting…</span>
