@@ -2435,6 +2435,7 @@
 --rts-tau aliases=tau value=RTS_TAU num_args=1 action=Set
 --rts-gamma aliases=gamma value=RTS_GAMMA num_args=1 action=Set
 --rts-pad aliases=pad value=X,Y,Z num_args=3 action=Append
+--rts-check-first-iteration value=RTS_CHECK_FIRST_ITERATION num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt invert tv

@@ -2107,6 +2107,7 @@ qsmxt invert rts [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--rts-tau <RTS_TAU>` | RTS: rho is raised when the primal residual falls by less than this factor (tau) (default: 0.7) |
 | `--rts-gamma <RTS_GAMMA>` | RTS: the factor rho is raised by (gamma) (default: 5) |
 | `--rts-pad <X> <Y> <Z>` | RTS: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
+| `--rts-check-first-iteration` | Check convergence from the first ADMM iteration, as QSM.jl's rts does, for comparison with it. That check can stop after one iteration and return the step-1 map without the TV step; by default the check starts at iteration 2, so the TV step always runs. |
 
 ### `qsmxt invert tv`
 
