@@ -59,7 +59,7 @@ pub const TIPS: &[Tip] = &[
     ),
     tip(
         "You can run QSMxT's algorithms in your web browser, with nothing to install, using QSMbly.",
-        Some("https://qsmbly.neurodesk.org/"),
+        Some("https://astewartau.github.io/qsmbly/"),
     ),
     tip(
         "All of QSMxT's algorithms are benchmarked on QSM-CI, so you can see how they compare.",
