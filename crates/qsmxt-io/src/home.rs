@@ -12,6 +12,20 @@ pub fn qsmxt_dir() -> Option<PathBuf> {
     home_dir().map(|h| h.join(".qsmxt"))
 }
 
+/// QSMxT's folder in the platform's cache directory: `$XDG_CACHE_HOME/qsmxt`, else
+/// `%LOCALAPPDATA%\qsmxt` on Windows, else `~/.cache/qsmxt`. What is kept here can be deleted at
+/// any time (downloaded examples, the DICOM scan cache).
+pub fn cache_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("XDG_CACHE_HOME").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir).join("qsmxt"));
+    }
+    #[cfg(windows)]
+    if let Some(dir) = std::env::var_os("LOCALAPPDATA").filter(|d| !d.is_empty()) {
+        return Some(PathBuf::from(dir).join("qsmxt"));
+    }
+    home_dir().map(|h| h.join(".cache").join("qsmxt"))
+}
+
 /// `path` with a leading `~` (alone, or before a path separator: `/`, and `\` on Windows) replaced
 /// by the home directory. Anything else, or a `~` with no home directory, is left as it is.
 pub fn expand_tilde(path: &str) -> PathBuf {
