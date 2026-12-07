@@ -256,7 +256,7 @@ struct Dcm2niix<'a> {
 fn frame_of_reference_uid(files: &[PathBuf]) -> Option<String> {
     files.iter().find_map(|f| {
         let obj = dicom::object::OpenFileOptions::new().read_until(dicom::dictionary_std::tags::PIXEL_DATA).open_file(f).ok()?;
-        let uid = obj.element(dicom::dictionary_std::tags::FRAME_OF_REFERENCE_UID).ok()?.to_str().ok()?
+        let uid = obj.get(dicom::dictionary_std::tags::FRAME_OF_REFERENCE_UID)?.to_str().ok()?
             .trim_end_matches('\0').trim().to_string();
         (!uid.is_empty()).then_some(uid)
     })
@@ -277,7 +277,7 @@ fn readout_polarity(files: &[PathBuf]) -> Option<ReadoutPolarity> {
     files.iter().take(3).find_map(|f| {
         let obj = dicom::object::OpenFileOptions::new().read_until(dicom::dictionary_std::tags::PIXEL_DATA).open_file(f).ok()?;
         ASCCONV_TAGS.iter().find_map(|&tag| {
-            let bytes = obj.element(tag).ok()?.to_bytes().ok()?;
+            let bytes = obj.get(tag)?.to_bytes().ok()?;
             ReadoutPolarity::from_ascconv(&String::from_utf8_lossy(&bytes))
         })
     })

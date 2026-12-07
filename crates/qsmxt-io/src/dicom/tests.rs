@@ -284,6 +284,22 @@ fn not_dicom_files_are_counted() {
 }
 
 #[test]
+fn part10_files_without_their_preamble_are_read_the_same() {
+    let (_d, with) = scan("swi_qsm_and_magnitude");
+    let dir = tempfile::tempdir().unwrap();
+    write_fixture("swi_qsm_and_magnitude", dir.path());
+    for e in fs_err::read_dir(dir.path()).unwrap() {
+        let path = e.unwrap().path();
+        let bytes = fs_err::read(&path).unwrap();
+        assert_eq!(&bytes[128..132], b"DICM");
+        fs_err::write(&path, &bytes[128..]).unwrap();
+    }
+    let without = scan_dicom_directory(dir.path(), Arc::new(AtomicUsize::new(0))).unwrap();
+    assert_eq!(types(&without), types(&with));
+    assert_eq!(without.report.not_dicom, 0);
+}
+
+#[test]
 fn incomplete_export() {
     let (_d, s) = scan("incomplete_export");
     let w = &s.report.warnings;
