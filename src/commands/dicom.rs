@@ -22,6 +22,9 @@ pub(crate) fn plan_json(dicom_dir: &std::path::Path) -> serde_json::Value {
 /// every series (best guess — same logic the TUI uses), prints the result, and
 /// converts. Use `--dry-run` to preview the classification without converting.
 pub fn execute(args: DicomConvertArgs) -> qsmxt_io::Result<()> {
+    if args.no_scan_cache {
+        dicom::scan_cache::disable();
+    }
     if args.tui {
         let subject_map = match &args.subject_map {
             Some(path) => Some(std::fs::read_to_string(path).map_err(|e| QsmxtError::Config(format!("--subject-map {}: {e}", path.display())))?),

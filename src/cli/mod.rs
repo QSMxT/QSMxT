@@ -321,6 +321,12 @@ pub struct DicomConvertArgs {
     /// its label (and --subject still applies, after the file)
     #[arg(long, value_name = "FILE")]
     pub subject_map: Option<PathBuf>,
+
+    /// Read every file again instead of reusing what an earlier scan found in files that have
+    /// not changed since (kept in the user's cache folder, under qsmxt/dicom-scan). Setting
+    /// QSMXT_NO_SCAN_CACHE does the same for every scan
+    #[arg(long)]
+    pub no_scan_cache: bool,
 }
 
 /// `qsmxt nifti-convert`: guesses where each image goes, from sidecars, names, folders, headers

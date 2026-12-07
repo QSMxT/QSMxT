@@ -118,8 +118,9 @@ impl SeriesType {
 }
 
 /// The metadata of one DICOM file that grouping, classification and naming use. The qsmxt binary
-/// reads it with dicom-rs; a browser front end can fill it from its own reader.
-#[derive(Debug, Clone, Default)]
+/// reads it with dicom-rs; a browser front end can fill it from its own reader. Serialized for
+/// qsmxt-io's scan cache (`dicom::scan_cache`), which bumps its schema when the fields change.
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FileMeta {
     pub path: PathBuf,
     /// Cleaned PatientID, else the cleaned PatientName, else `unknown`.

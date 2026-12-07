@@ -8,10 +8,13 @@
 pub mod classification;
 pub mod convert;
 pub mod export;
+pub mod scan_cache;
 #[cfg(any(test, feature = "testutils"))]
 pub mod synth;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod scan_cache_tests;
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -107,7 +110,7 @@ fn parse_time_to_seconds(s: &str) -> Option<f64> {
 }
 
 /// The metadata grouping, classification and naming use, from a parsed header. `None` without a
-/// SeriesInstanceUID.
+/// SeriesInstanceUID. Bump [`scan_cache::SCHEMA`] when what this reads changes.
 fn file_meta(obj: &InMemDicomObject, path: &Path) -> Option<FileMeta> {
     let series_uid = element_str(obj, tags::SERIES_INSTANCE_UID);
     if series_uid.is_empty() {
@@ -322,14 +325,9 @@ enum Read1 {
     Empty,
 }
 
-/// Read one file's header: a Part-10 file up to its Pixel Data, or a data set without the Part-10
-/// header (which dcm2niix converts too).
+/// Read one non-empty file's header: a Part-10 file up to its Pixel Data, or a data set without
+/// the Part-10 header (which dcm2niix converts too).
 fn read_dicom_file(path: &Path) -> Read1 {
-    match fs_err::metadata(path) {
-        Ok(m) if m.len() == 0 => return Read1::Empty,
-        Err(_) => return Read1::NotDicom,
-        _ => {}
-    }
     // Only a file dicom-rs could open is handed to it (a failed open builds an error with a stack
     // trace, see above), and only one that starts like a data set is read as a headerless one.
     let Some((head, n)) = read_head(path) else { return Read1::NotDicom };
@@ -387,31 +385,66 @@ pub fn scan_dicom_directory(dir: &Path, progress: Arc<AtomicUsize>) -> Result<Di
 }
 
 /// [`scan_dicom_directory`] over several folders at once, as one session: a patient whose scans
-/// are in more than one of them is one subject.
+/// are in more than one of them is one subject. Files unchanged since an earlier scan are not
+/// read again ([`scan_cache`]).
 pub fn scan_dicom_directories(dirs: &[PathBuf], progress: Arc<AtomicUsize>) -> Result<DicomSession, String> {
-    let mut paths = Vec::new();
-    for dir in dirs {
+    scan_with_cache(dirs, progress, scan_cache::cache_dir().as_deref()).map(|(session, _)| session)
+}
+
+/// [`scan_dicom_directories`] with the scan cache in `cache` (`None`: none), and how many files
+/// it read.
+fn scan_with_cache(dirs: &[PathBuf], progress: Arc<AtomicUsize>, cache: Option<&Path>) -> Result<(DicomSession, usize), String> {
+    // Each file with the folder it was found in.
+    let mut paths: Vec<(PathBuf, usize)> = Vec::new();
+    for (i, dir) in dirs.iter().enumerate() {
         if !dir.is_dir() {
             return Err(format!("Not a directory: {}", dir.display()));
         }
-        collect_files(dir, &mut paths);
+        let mut found = Vec::new();
+        collect_files(dir, &mut found);
+        paths.extend(found.into_iter().map(|p| (p, i)));
     }
     paths.sort();
-    paths.dedup();
+    paths.dedup_by(|a, b| a.0 == b.0);
 
-    let results: Vec<(PathBuf, Read1)> = paths
+    let caches: Vec<Option<scan_cache::FolderCache>> =
+        dirs.iter().map(|d| cache.and_then(|c| scan_cache::FolderCache::open(c, d))).collect();
+    let reads = AtomicUsize::new(0);
+    let results: Vec<(PathBuf, usize, Option<scan_cache::Stamp>, Read1)> = paths
         .into_par_iter()
-        .map(|p| {
-            let r = read_dicom_file(&p);
+        .map(|(p, i)| {
+            let meta = std::fs::metadata(&p).ok();
+            let stamp = meta.as_ref().and_then(scan_cache::Stamp::of);
+            let r = match &meta {
+                None => Read1::NotDicom,
+                Some(m) if m.len() == 0 => Read1::Empty,
+                Some(_) => match caches[i].as_ref().and_then(|c| c.get(&p, stamp)) {
+                    Some(Some(m)) => Read1::Dicom(Box::new(m)),
+                    Some(None) => Read1::NotDicom,
+                    None => {
+                        reads.fetch_add(1, Ordering::Relaxed);
+                        read_dicom_file(&p)
+                    }
+                },
+            };
             progress.fetch_add(1, Ordering::Relaxed);
-            (p, r)
+            (p, i, stamp, r)
         })
         .collect();
+    for (i, c) in caches.into_iter().enumerate() {
+        let Some(c) = c else { continue };
+        c.save(results.iter().filter(|r| r.1 == i).filter_map(|(p, _, stamp, r)| match r {
+            Read1::Dicom(m) => Some((p.as_path(), *stamp, Some(&**m))),
+            Read1::NotDicom => Some((p.as_path(), *stamp, None)),
+            Read1::Empty => None,
+        }));
+    }
+    let reads = reads.into_inner();
 
     let mut files = Vec::new();
     let mut not_dicom = 0;
     let mut empty = Vec::new();
-    for (p, r) in results {
+    for (p, _, _, r) in results {
         match r {
             Read1::Dicom(m) => files.push(*m),
             Read1::NotDicom => not_dicom += 1,
@@ -436,7 +469,7 @@ pub fn scan_dicom_directories(dirs: &[PathBuf], progress: Arc<AtomicUsize>) -> R
     }
     session.report.not_dicom = not_dicom;
     session.report.empty_files = empty;
-    Ok(session)
+    Ok((session, reads))
 }
 
 #[cfg(test)]

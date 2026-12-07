@@ -43,15 +43,8 @@ pub fn cache_dir() -> PathBuf {
     if let Ok(dir) = std::env::var("QSMXT_EXAMPLE_CACHE") {
         return PathBuf::from(dir);
     }
-    if let Ok(dir) = std::env::var("XDG_CACHE_HOME") {
-        return PathBuf::from(dir).join("qsmxt").join("examples");
-    }
-    #[cfg(windows)]
-    if let Ok(dir) = std::env::var("LOCALAPPDATA") {
-        return PathBuf::from(dir).join("qsmxt").join("examples");
-    }
-    if let Some(home) = crate::home::home_dir() {
-        return home.join(".cache").join("qsmxt").join("examples");
+    if let Some(dir) = crate::home::cache_dir() {
+        return dir.join("examples");
     }
     PathBuf::from(".qsmxt-examples")
 }

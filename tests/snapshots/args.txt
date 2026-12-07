@@ -1010,6 +1010,7 @@
 --keep-dicom-uids value=KEEP_DICOM_UIDS num_args=0 action=SetTrue default=false
 --subject value=PATIENT=LABEL num_args=1 action=Append
 --subject-map value=FILE num_args=1 action=Set
+--no-scan-cache value=NO_SCAN_CACHE num_args=0 action=SetTrue default=false
 --help -h num_args=0 action=Help
 
 ## qsmxt nifti-convert
