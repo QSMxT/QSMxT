@@ -178,6 +178,28 @@ jobs:
       - name: Clippy (the qsmxt binary and its tests)
         run: cargo clippy --bin qsmxt --all-targets -- -D warnings
 
+  # The Linux release is the musl build, the only one with mimalloc as its allocator
+  # (src/main.rs), which no other job compiles. A check, not the tests.
+  musl:
+    name: Clippy (x86_64 musl)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust
+        run: rustup toolchain install && rustup target add x86_64-unknown-linux-musl
+
+      - name: Install musl tools
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: musl
+
+      - name: Clippy (the qsmxt binary)
+        run: cargo clippy --bin qsmxt --target x86_64-unknown-linux-musl -- -D warnings
+
   wasm:
     name: WebAssembly check (qsmxt-engine)
     runs-on: ubuntu-latest

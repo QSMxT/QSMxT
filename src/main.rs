@@ -18,6 +18,11 @@ mod standalone_flag_tests;
 mod tui_cli_tests;
 
 
+// The musl Linux release's allocator (see the mimalloc entry in Cargo.toml).
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use clap::Parser;
 use cli::{Cli, Command};
 

@@ -87,6 +87,12 @@ flate2 = "1"
 [target.'cfg(not(target_os = "wasi"))'.dependencies]
 toml.workspace = true
 
+# musl's malloc takes one lock for the whole process, so the musl Linux release ran its
+# multithreaded steps one thread at a time; mimalloc (src/main.rs) does not. glibc, macOS and
+# Windows keep their own allocators: on glibc mimalloc was no faster and held more memory.
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { version = "0.1", default-features = false }
+
 # `qsmxt web` (Unix only for now: Unix sockets, process groups, signals): its HTTP and WebSocket
 # server, terminals, file watching, sign-in, the page it packs (flate2), its own system calls
 # (signals, liveness, free space, the host name, a password typed unechoed: safe wrappers, as the
