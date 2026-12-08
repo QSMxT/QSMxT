@@ -124,11 +124,12 @@ jobs:
   # qsmbly builds qsmxt-engine (and, through its `qsm_core` re-export, qsm-core) for the browser.
   # Keep it WebAssembly-buildable: classical only, and with the deep-learning engine. The `onnx`
   # build needs SIMD128, as qsmbly's does (qsm-core refuses to compile wasm `onnx` without it).
-  # The web page (web/, served by `qsmxt web` and built into the binary): its committed build
-  # (web/dist) must be what its source builds to. Node only here and for page development; the
-  # Rust jobs never need it.
+  # The web page (web/, served by `qsmxt web` and built into the binary): it type-checks, builds
+  # and passes its tests. Its build (web/dist) is not committed; the release workflows build it
+  # and embed it. The Rust jobs build without it (`qsmxt web` then serves a page saying how to
+  # build it), so none of them waits for Node.
   web:
-    name: Web page (web/dist matches web/)
+    name: Web page (build and test)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -148,13 +149,6 @@ jobs:
         run: |
           big=$(find web/dist -name '*.wasm' -size +2M)
           if [ -n "$big" ]; then echo "::error::web/dist holds a large .wasm: $big"; exit 1; fi
-      - name: The committed web/dist is the build of web/
-        run: |
-          if ! git diff --quiet -- web/dist || [ -n "$(git ls-files --others --exclude-standard web/dist)" ]; then
-            git status --short web/dist | head -40
-            echo "::error::web/dist differs from what web/ builds: run \`npm --prefix web run build\` and commit web/dist"
-            exit 1
-          fi
 
   # The release builds Windows and macOS binaries, which the Linux job above never compiles:
   # `qsmxt web` (Unix only, with a "not on Windows yet" stand-in there) and anything else
