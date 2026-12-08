@@ -36,8 +36,9 @@ export function redraw(v: RunView): void {
     if (base) layers.push(base);
     if (token !== v.redraws) return;
     // Nothing to read: said so, never an endless "loading".
-    v.stageNote.hidden = !!base || !v.base;
-    v.viewer.element.hidden = !base && !!v.base;
+    // Panes side by side shown meanwhile (Inputs & outputs opened on a run): they keep the stage.
+    v.stageNote.hidden = !!base || !v.base || !!v.compare;
+    v.viewer.element.hidden = (!base && !!v.base) || !!v.compare;
     if (v.base && !base) {
       v.viewer.idle();
       const b = v.base;
@@ -104,6 +105,7 @@ export function toggleCompared(v: RunView, o: Output): void {
 }
 
 export function showCompared(v: RunView): void {
+  v.inout = undefined;
   // The panes before go entirely (their viewers and DOM), never left black under new ones.
   v.dropPanes();
   if (v.compared.length < 2) {
@@ -129,6 +131,7 @@ export function dropPanes(v: RunView): void {
 
 /** Back to one image. */
 export function leaveCompare(v: RunView): void {
+  v.inout = undefined;
   if (!v.compare && !v.compared.length && !v.stage.querySelector(":scope > .compare-view")) return;
   v.dropPanes();
   v.compared = [];

@@ -13,6 +13,7 @@
  * the viewer settings, linked crosshairs).
  */
 import { MULTIPLANAR_TYPE, Niivue, SHOW_RENDER } from "@niivue/niivue";
+import { Maximiser } from "./maximise.ts";
 
 /**
  * Every view's options: the three planes in a row, no 3D render tile (a mesh still renders). On a
@@ -109,12 +110,19 @@ export class NiivueView implements NiivueSource {
   private visible = false;
   /** Never parked (a view being edited by hand: the mask preview's painting would be lost). */
   pinned = false;
+  /**
+   * Its Maximise button, in its top-right corner: the view (or what a holder sets as `target`, a
+   * pane with its caption) fills the window, its NiiVue kept as it is.
+   */
+  readonly maximiser = new Maximiser(this.element, () => {
+    if (this.attached) this.current.resizeListener();
+  });
 
   /** `setup` runs once each NiiVue is attached (a slice type, interpolation). */
   constructor(className = "view-niivue", private readonly options: Record<string, unknown> = {}, private readonly setup?: (nv: Niivue) => void) {
     this.element.className = className;
     this.canvas.className = "niivue-canvas";
-    this.element.append(this.canvas);
+    this.element.append(this.canvas, this.maximiser.element);
     this.current = new Niivue({ ...NIIVUE_OPTIONS, ...options });
     // A parked view back on screen (scrolled to, its tab shown): attached again.
     if (typeof IntersectionObserver !== "undefined") {
@@ -244,6 +252,7 @@ export class NiivueView implements NiivueSource {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.maximiser.dispose();
     this.observer?.disconnect();
     this.listeners.clear();
     forget(this);

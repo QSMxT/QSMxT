@@ -242,6 +242,20 @@ pre {
 
 .view-niivue { position: relative; min-height: 0; }
 .view-niivue canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* A viewer's Maximise (and, maximised, Full screen) buttons (maximise.ts), in its top-right corner. */
+.maximise-tools { display: inline-flex; gap: 4px; }
+.view-niivue > .maximise-tools { position: absolute; top: 6px; right: 6px; z-index: 2; opacity: .6; transition: opacity .12s; }
+.view-niivue:hover > .maximise-tools, .view-niivue > .maximise-tools:focus-within, .maximised > .maximise-tools { opacity: 1; }
+@media (hover: none) { .view-niivue > .maximise-tools { opacity: 1; } }
+.maximise-button { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; padding: 0; border: 1px solid color-mix(in srgb, var(--line) 80%, transparent); border-radius: 5px; background: color-mix(in srgb, var(--bg) 75%, transparent); color: var(--text); cursor: pointer; }
+.maximise-button[hidden] { display: none; }
+.maximise-button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.maximise-button:hover, .maximise-button:focus-visible { border-color: var(--brand); background: var(--brand-fill); outline: none; }
+.maximise-button[aria-pressed="true"] { border-color: var(--brand); }
+/* Maximised: over the whole window (in the top layer where the browser has popovers), as it was. */
+.maximised, .maximised[popover] { position: fixed; inset: 0; z-index: 1000; width: auto; height: auto; max-width: none; max-height: none; min-height: 0; margin: 0; padding: 0; border: 0; overflow: hidden; background: var(--bg); color: var(--text); }
+.maximised::backdrop { background: transparent; }
+@media (prefers-reduced-motion: reduce) { .view-niivue > .maximise-tools { transition: none; } }
 .view-text { border-radius: 0; min-height: 0; }
 .view-frame { width: 100%; height: 100%; border: 0; background: #fff; }
 .view-image { max-width: 100%; max-height: 100%; margin: auto; object-fit: contain; min-height: 0; }

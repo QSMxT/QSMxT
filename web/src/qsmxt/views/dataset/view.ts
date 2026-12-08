@@ -46,6 +46,9 @@ import * as topviewPart from "./topview.ts";
 import * as stagePart from "./stage.ts";
 import * as extrasPart from "./extras.ts";
 import { isExtra, type ExtraKind, type ExtraView } from "./extras.ts";
+import { sidePanelSash } from "./sidepanel.ts";
+import * as inoutPart from "./inoutview.ts";
+import type { InOut } from "./inoutview.ts";
 
 
 export { seconds };
@@ -145,6 +148,10 @@ export class RunView implements View {
   /** Outputs side by side (Ctrl/Shift-click, or ⇆), when there are two or more. */
   compared: Output[] = [];
   compare: CompareView | undefined;
+  /** Inputs & outputs shown (inoutview.ts): the run, echo and images. */
+  inout: InOut | undefined;
+  /** The Steps and outputs panel's Inputs & outputs button. */
+  readonly inoutButton = el("button", "run-head-button run-side-inout", "Inputs & outputs");
   readonly probe: Probe | undefined;
 
   /** The run (subject, session, acquisition) shown, when there are several. */
@@ -242,7 +249,10 @@ export class RunView implements View {
     this.followBox.checked = true;
     this.followBox.addEventListener("change", () => { this.following = this.followBox.checked; });
     follow.append(this.followBox, el("span", "switch"), el("span", "", "Follow the run"));
-    head.append(el("h3", "", "Steps and outputs"), follow);
+    this.inoutButton.type = "button";
+    this.inoutButton.title = "Compare this run's inputs and outputs side by side: magnitude, phase, field and χ, crosshairs linked";
+    this.inoutButton.addEventListener("click", () => (this.inout ? this.showOne() : this.showInOut()));
+    head.append(el("h3", "", "Steps and outputs"), this.inoutButton, follow);
     if (this.state.saved) follow.hidden = true;
     this.details.hidden = true;
     side.append(this.showingBox, head, this.timeline, this.details);
@@ -252,9 +262,12 @@ export class RunView implements View {
     this.stageNote.hidden = true;
     this.stage.append(this.viewer.element, this.stageNote);
     main.append(this.caption, this.stage);
+    // The viewer's Maximise: the viewer with its caption (layout, value, masks) fills the window.
+    this.viewer.maximiser.target = main;
     // The grid takes the viewer's place; the steps sidebar stays (it chooses what the tiles show).
     this.mainEl = main;
-    this.body.append(this.gridBox, side);
+    // A sash between: drags to resize the panel, and its tab hides it (sidepanel.ts).
+    this.body.append(this.gridBox, sidePanelSash(this.body, side), side);
     this.compareBar.hidden = true;
     this.panels.images.append(this.compareBar, this.body);
     this.gridArea.hidden = true;
@@ -488,6 +501,15 @@ export class RunView implements View {
 
   /** Back to one image. */
   leaveCompare(): void { stagePart.leaveCompare(this); }
+
+  /** Run `run`'s inputs and outputs side by side (inoutview.ts); else the run shown's. */
+  showInOut(run?: string): void { inoutPart.showInOut(this, run); }
+
+  /** Back to one image (out of a comparison). */
+  showOne(): void {
+    this.leaveCompare();
+    this.redraw();
+  }
 
   /** A click on an output: shows it (a mask on or off); with Ctrl or Shift, side by side. */
   pick(output: Output, event?: MouseEvent): void { stagePart.pick(this, output, event); }
