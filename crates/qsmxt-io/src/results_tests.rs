@@ -67,10 +67,11 @@ fn a_datasets_results_are_listed_with_names_kinds_and_runs() {
         "slug": "sti-suite-star", "name": "sti-suite-star", "config_hash": "h", "base_pipeline": "sti-suite-star", "status": "running", "runs_ok": 0, "runs_failed": 0, "created": "2026-12-04T08:00:00+10:00",
     }).to_string()).unwrap();
     std::fs::write(plain.join("methods.md"), format!("{}\ntext", crate::dataset::PROVISIONAL)).unwrap();
+    std::fs::write(plain.join("pipeline_config.toml"), qsmxt_engine::PipelineConfig::default().to_toml().unwrap()).unwrap();
     let r = Root(root.path().to_path_buf());
     let list = list(&r, &DataPath::new("ds").unwrap(), &|_| false);
     let names: Vec<(&str, ReconKind)> = list.reconstructions.iter().map(|x| (x.name.as_str(), x.kind)).collect();
-    assert_eq!(names, [("QSMxT results (unnamed)", ReconKind::Unnamed), ("STI Suite · STAR-QSM", ReconKind::Toolbox)]);
+    assert_eq!(names, [("QSMxT defaults", ReconKind::Unnamed), ("STI Suite · STAR-QSM", ReconKind::Toolbox)]);
     let (p, v) = (&list.reconstructions[0], &list.reconstructions[1]);
     assert_eq!(p.folder.as_str(), "ds/derivatives/qsmxt");
     assert_eq!(p.status.state, qsmxt_protocol::FolderState::Done);
@@ -84,4 +85,23 @@ fn a_datasets_results_are_listed_with_names_kinds_and_runs() {
     assert_eq!((run.steps[0].step.as_str(), run.steps[0].short.name.as_str()), ("invert", "Inversion"));
     let vs = variants(&r, &DataPath::new("ds").unwrap(), &|_| false);
     assert_eq!((vs[0].slug.as_str(), vs[0].folder.as_str()), ("sti-suite-star", "ds/derivatives/qsmxt-variants/sti-suite-star"));
+}
+
+/// The plain results are called "QSMxT defaults" only when they were made with QSMxT's defaults:
+/// with any setting changed they are "QSMxT (custom settings)", and with no settings file to tell,
+/// "QSMxT results".
+#[test]
+fn the_plain_results_are_named_by_their_settings() {
+    let root = tempfile::tempdir().unwrap();
+    let plain = root.path().join("ds/derivatives/qsmxt");
+    std::fs::create_dir_all(plain.join("workflow/sub-1")).unwrap();
+    let r = Root(root.path().to_path_buf());
+    let name = || list(&r, &DataPath::new("ds").unwrap(), &|_| false).reconstructions[0].name.clone();
+    assert_eq!(name(), "QSMxT results");
+    let mut config = qsmxt_engine::PipelineConfig::default();
+    std::fs::write(plain.join("pipeline_config.toml"), config.to_toml().unwrap()).unwrap();
+    assert_eq!(name(), "QSMxT defaults");
+    config.bg_removal.algorithm = qsmxt_engine::enums::BfAlgorithm::Pdf;
+    std::fs::write(plain.join("pipeline_config.toml"), config.to_toml().unwrap()).unwrap();
+    assert_eq!(name(), "QSMxT (custom settings)");
 }

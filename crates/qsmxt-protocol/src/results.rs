@@ -12,7 +12,7 @@ use crate::{DataPath, SettingDiff};
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 #[serde(rename_all = "snake_case")]
 pub enum ReconKind {
-    /// The plain `derivatives/qsmxt`, which has no name.
+    /// The plain `derivatives/qsmxt` (a run without `--variant`), which has no name of its own.
     Unnamed,
     /// A variant of QSMxT's own defaults.
     BuiltIn,
@@ -49,7 +49,9 @@ pub struct Reconstruction {
     /// The variant's slug; null for the plain results.
     pub slug: Option<String>,
     /// What to call it: the variant's name, its pipeline's display name when it is named after
-    /// one, "QSMxT results (unnamed)" for the plain results.
+    /// one. The plain results: "QSMxT defaults" when their `pipeline_config.toml` holds QSMxT's
+    /// defaults, "QSMxT (custom settings)" when a setting differs, "QSMxT results" before they
+    /// have one.
     pub name: String,
     pub kind: ReconKind,
     /// The toolbox pipeline its settings follow (`reference_pipeline`), if any.

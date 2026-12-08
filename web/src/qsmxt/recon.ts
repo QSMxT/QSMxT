@@ -15,7 +15,7 @@ export interface Recon {
   name: string;
   colour: string;
   state: RunState;
-  /** The plain `derivatives/qsmxt`, which has no name yet. */
+  /** The plain `derivatives/qsmxt`, which has no name of its own (QSMxT calls it "QSMxT defaults" or "QSMxT (custom settings)"). */
   unnamed: boolean;
   /** Built in, Toolbox, Saved, Sweep · <name>, or Unnamed. */
   kind: string;
@@ -72,7 +72,7 @@ export function reconsOf(state: RunState, list: ResultsList | undefined): Recon[
     const running = statuses.some((x) => x === "running") || !!part.running?.length;
     const seconds = part.steps.filter((x) => !x.cached).reduce((n, x) => n + (x.seconds ?? 0), 0);
     return {
-      deriv: src.deriv, name: unnamed ? "QSMxT results (unnamed)" : info?.name ?? src.name, colour: RECON_COLOURS[i % RECON_COLOURS.length], state: part,
+      deriv: src.deriv, name: info?.name ?? (unnamed ? "QSMxT results" : src.name), colour: RECON_COLOURS[i % RECON_COLOURS.length], state: part,
       unnamed, kind, axes, ok, failed, total: state.runs.length, groups: groupLabels(part), seconds, running, info,
     };
   });
