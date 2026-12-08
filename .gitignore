@@ -1,6 +1,7 @@
 /target
 __pycache__/
 
-# The WebAssembly QSMxT never goes into the committed page (vite.config.ts removes it).
-web/dist/qsmxt/
+# The built page (`npm --prefix web run build`): CI and the release workflows build it, and
+# build.rs embeds it when it is there.
+web/dist/
 web/.tests/

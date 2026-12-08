@@ -115,8 +115,9 @@ fn main() {
     println!("cargo:rerun-if-changed={}", lock_path.display());
     println!("cargo:rerun-if-changed=Cargo.toml");
 
-    // `qsmxt web`'s page (native builds of the binary): the committed web/dist, packed and
-    // compressed into the binary.
+    // `qsmxt web`'s page (native builds of the binary): web/dist, built from web/ by
+    // `npm --prefix web ci && npm --prefix web run build` (not committed; CI and the release
+    // workflows build it), packed and compressed into the binary.
     if std::env::var("CARGO_PKG_NAME").as_deref() == Ok("qsmxt") && std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("wasi") {
         pack_web(&manifest_dir.join("web").join("dist"));
     }
@@ -125,10 +126,16 @@ fn main() {
 /// web/dist in OUT_DIR (`web.pack`): each file as its path's length (u32 LE), its path, the
 /// length of its gzip-compressed bytes (u64 LE) and those bytes, in path order. Each file is
 /// compressed on its own so `qsmxt web` decompresses only the files a browser asks for, when it
-/// asks. Empty when web/dist is missing (`qsmxt web` then says the page was not built).
+/// asks. Empty when web/dist is missing (`qsmxt web` then says the page was not built and how to
+/// build it).
 fn pack_web(dist: &std::path::Path) {
     use std::io::Write;
-    println!("cargo:rerun-if-changed={}", dist.display());
+    // A missing path counts as changed on every build, so cargo would rebuild qsmxt each time
+    // web/dist is not built: watch web/ instead, which building the page changes.
+    match dist.parent().filter(|_| !dist.is_dir()) {
+        Some(web) => println!("cargo:rerun-if-changed={}", web.display()),
+        None => println!("cargo:rerun-if-changed={}", dist.display()),
+    }
     let mut files = Vec::new();
     let mut stack = vec![dist.to_path_buf()];
     while let Some(dir) = stack.pop() {
