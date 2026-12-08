@@ -38,7 +38,7 @@ function needsIsolation(request) {
 function policy(path) {
   if (!path.startsWith(SCOPE)) return undefined;
   const rest = path.slice(SCOPE.length);
-  // Stable names now (web/dist is committed): revalidated like the page.
+  // Stable names (vite.config.ts): revalidated like the page.
   if (rest.startsWith("assets/")) return "fresh";
   if (rest === "" || rest === "index.html" || rest === "qsmxt.html" || rest === "qsmxt/qsmxt.wasm" || rest === "qsmxt/qsmxt.wasm.gz" || rest === "qsmxt.webmanifest"
     || rest === "isolation.js" || /^(brand|fonts)\/[\w.-]+$/.test(rest)) return "fresh";
