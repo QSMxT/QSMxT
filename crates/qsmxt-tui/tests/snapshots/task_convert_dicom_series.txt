@@ -1,14 +1,14 @@
   QSMxT   1 Source   2 Series   3 Subjects & output
 ──━━━━━━━━━━── DICOM → BIDS: /tmp/qsmxt-snap ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Series ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  Role         Series                        Echoes TE (ms)           Field  BIDS name                                │
+│  Role         QSM  Series                        Echoes TE (ms)           Field  BIDS name                           │
 │  acq-t2starSWIandQSM                                                                                                 │
-│▸ Magnitude    t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│▸ Magnitude    ✓    t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starS│
 │      → sub-synth01_ses-20240101_acq-t2starSWIandQSM_part-mag_T2starw  (4 images)                                     │
-│  Phase        t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  Scanner QSM  t2star_SWIandQSM_QSM          1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  mIP          mIP_Images(SW)                1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
-│  SWI          SWI_Images                    1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starSWIand│
+│  Phase        ✓    t2star_SWIandQSM              1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starS│
+│  Scanner QSM       t2star_SWIandQSM_QSM          1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starS│
+│  mIP               mIP_Images(SW)                1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starS│
+│  SWI               SWI_Images                    1      20.0              3 T    sub-synth01_ses-20240101_acq-t2starS│
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -91,8 +91,8 @@
 │                                                                                                                      │
 │                                                                                                                      │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│  Enter: choose the series' role · d: leave it out of the conversion, or bring it back. As qsmxt dicom-convert        │
-│  --dry-run --json classifies it                                                                                      │
+│  Enter: choose the series' role · d: leave it out of the conversion, or bring it back. ✓ QSM: qsmxt run reconstructs │
+│  QSM from it. As qsmxt dicom-convert --dry-run --json classifies it                                                  │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ┌ Converting ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │[ Convert and exit ]  [ Quit ]  F5 converts to /tmp/bids_output and exits; q quits without converting                 │
