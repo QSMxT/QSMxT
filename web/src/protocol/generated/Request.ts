@@ -25,7 +25,7 @@ variant: string, name: string, dry: boolean, force: boolean, } } | { "method": "
 /**
  * Plan on this run of the dataset (else a typical scan).
  */
-run: string | null, } } | { "method": "pipelines.diff", "params": { a: PipelineRef, b: PipelineRef, dataset: DataPath | null, } } | { "method": "dataset.inspect", "params": { dataset: DataPath, } } | { "method": "compose.offers", "params": { dataset: DataPath, sets: Array<string>, } } | { "method": "convert.plan", "params": { from: ConvertFrom, inputs: Array<DataPath>, target: DataPath, 
+run: string | null, } } | { "method": "pipelines.diff", "params": { a: PipelineRef, b: PipelineRef, dataset: DataPath | null, } } | { "method": "dataset.inspect", "params": { dataset: DataPath, } } | { "method": "compose.offers", "params": { dataset: DataPath, sets: Array<string>, runs: Array<string>, } } | { "method": "convert.plan", "params": { from: ConvertFrom, inputs: Array<DataPath>, target: DataPath, 
 /**
  * NIfTI: a mapping to check instead of proposing one (`--mapping`).
  */

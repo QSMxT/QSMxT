@@ -51,6 +51,10 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
       else v.show(mask);
     }]);
     items.push(["Tune mask", () => h.tuneMask?.(st, run)]);
+  } else if (n === 1 && h.tuneMask && !hasResults(run) && v.inputsOf(run).length) {
+    // No mask yet: the Mask preview makes one from the run's inputs (`qsmxt mask preview`), with
+    // the TUI's Masking section beside it to tune.
+    items.push(["Preview mask", () => h.tuneMask?.(st, run), { title: "Make this run's brain mask from its inputs in the Mask preview, with the masking settings beside it to tune" }]);
   }
   if (n === 1) {
     const magnitude = v.inputsOf(run).filter((o) => o.label === "Magnitude (input)").pop();
@@ -68,9 +72,11 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
   if (withResults.length && h.deleteRunResults && (st.saved || st.finished)) {
     items.push([`Delete ${withResults.length > 1 ? `${withResults.length} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(), { danger: true }]);
   }
-  // Run on this…: the set shown, on these runs.
+  // Run on this…: the set shown, on these runs; on runs with inputs only, their inputs, every
+  // need computed in the new set.
   const slug = v.recons().find((r) => r.deriv === deriv)?.info?.slug;
-  popupWithOffers(anchor, items, at, slug && withResults.length ? offersOf(v, [slug], withResults) : undefined);
+  const load = withResults.length ? (slug ? offersOf(v, [slug], withResults) : undefined) : offersOf(v, [], set);
+  popupWithOffers(anchor, items, at, load);
 }
 
 /** The "Run on this…" entries for these sets (their slugs), when QSMxT offers them. */

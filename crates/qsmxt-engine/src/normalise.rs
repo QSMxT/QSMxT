@@ -31,15 +31,15 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::config::{
-    enforce_analysis_dependencies, enforce_reference_dependencies, enforce_separation_dependencies,
-    enforce_smwi_dependencies, PipelineConfig,
+    enforce_analysis_dependencies, enforce_computed_chi_dependencies, enforce_reference_dependencies,
+    enforce_separation_dependencies, enforce_smwi_dependencies, PipelineConfig,
 };
 use crate::enums::SeparationAlgorithm;
 use crate::recommendations::{Allowed, Basis, Kind, Named, Recommendation, Strength, Trigger};
 
 /// The ids of the required changes [`PipelineConfig::normalised`] makes ([`Adjustment::rule`]).
 pub const REQUIRED_RULES: &[&str] = &[
-    "qsmxt.analysis-segmentation", "qsmxt.analysis-qsm", "qsmxt.smwi-qsm", "qsmxt.chisep-r2prime",
+    "qsmxt.analysis-segmentation", "qsmxt.analysis-qsm", "qsmxt.smwi-qsm", "qsmxt.chisep-qsm", "qsmxt.chisep-r2prime",
     "qsmxt.chisep-r2star", "qsmxt.r2prime-r2star", "qsmxt.r2prime-r2", "qsmxt.reference-segmentation",
     "qsmxt.grouping-magnitude", BIPOLAR_READOUT_RULE, BIPOLAR_OFFSET_REMOVAL_RULE,
 ];
@@ -239,6 +239,13 @@ impl PipelineConfig {
         if turned_on(&before, &c, |c| c.pipeline.do_qsm) {
             out.push(Adjustment::new("qsmxt.smwi-qsm", "pipeline.do_qsm", "pipeline.do_smwi",
                 "QSM", "SMWI", "SMWI weights the magnitude by the susceptibility map"));
+        }
+
+        let before = c.clone();
+        enforce_computed_chi_dependencies(&mut c);
+        if turned_on(&before, &c, |c| c.pipeline.do_qsm) {
+            out.push(Adjustment::new("qsmxt.chisep-qsm", "pipeline.do_qsm", "pipeline.do_chi_separation",
+                "QSM", "χ-separation", "it separates the susceptibility map computed in this set"));
         }
 
         separation_dependencies(&mut c, &mut out);
@@ -471,6 +478,14 @@ mod tests {
         c.pipeline.do_qsm = false;
         c.pipeline.do_smwi = true;
         assert_eq!(because(&c), [("pipeline.do_qsm", "pipeline.do_smwi")]);
+
+        // χ-separation on a χ computed in the set; with QSM off and no χ chosen it is refused instead.
+        let mut c = PipelineConfig::default();
+        crate::compose::Block::ChiSeparation.apply(&mut c);
+        c.separation.algorithm = SeparationAlgorithm::Decompose;
+        assert_eq!(because(&c), []);
+        crate::compose::add_from(&mut c, "chi=compute").unwrap();
+        assert_eq!(because(&c), [("pipeline.do_qsm", "pipeline.do_chi_separation")]);
 
         let mut c = PipelineConfig::default();
         c.pipeline.do_chi_separation = true;

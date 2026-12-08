@@ -63,8 +63,11 @@ export interface RunViewHost {
   results?(bids: string): ResultsList | undefined;
   /** A note with an action ("Re-run compare"). */
   noteAction?(text: string, label: string, run: () => void): void;
-  /** `compose.offers`: what can run on these results sets (their slugs) of dataset `bids`. */
-  offers?(bids: string, sets: string[]): Promise<Offers>;
+  /**
+   * `compose.offers`: what can run on these results sets (their slugs) of dataset `bids`, or on
+   * a run's inputs alone (no sets), worked out on the first of `runs` when given.
+   */
+  offers?(bids: string, sets: string[], runs?: string[]): Promise<Offers>;
   /** Runs a qsmxt command line in a job tab; its exit code. */
   command?(line: string): Promise<number | undefined>;
   /** Deletes a results folder (a reconstruction), asking first. */

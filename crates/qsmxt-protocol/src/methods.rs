@@ -128,13 +128,16 @@ pub enum Request {
     },
     #[serde(rename = "dataset.inspect")]
     DatasetInspect { dataset: DataPath },
-    /// The building-block pipelines that can run on existing results: on `sets` (slugs; empty for
-    /// the dataset as a whole), each with its needs and the sets that can give them.
+    /// The building-block pipelines that can run on existing results, or on a run's inputs alone:
+    /// on `sets` (slugs; empty for the dataset as a whole or a run with no results), for `runs`
+    /// (run keys; empty for every run), each with its needs and the sets that can give them.
     #[serde(rename = "compose.offers")]
     ComposeOffers {
         dataset: DataPath,
         #[serde(default)]
         sets: Vec<String>,
+        #[serde(default)]
+        runs: Vec<String>,
     },
     #[serde(rename = "convert.plan")]
     ConvertPlan {

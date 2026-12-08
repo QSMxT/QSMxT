@@ -52,7 +52,7 @@ export function createDatasetViews(page: Page) {
       call: backend.call,
       // A server from before compose.offers does not list it: no "Run on this…" entries.
       ...(page.nativeLink?.server && !page.nativeLink.server.capabilities.includes("compose.offers") ? {}
-        : { offers: (bids: string, sets: string[]) => backend.call("compose.offers", { dataset: fromPage(bids), sets }) }),
+        : { offers: (bids: string, sets: string[], runs: string[] = []) => backend.call("compose.offers", { dataset: fromPage(bids), sets, runs }) }),
       results: (bids) => app.listOf(bids),
       command: (line) => page.commands.command(line),
       deleteData: (path) => void page.deleting.deleteData(path),
