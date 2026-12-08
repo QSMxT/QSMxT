@@ -14,6 +14,7 @@ pub(super) fn draft(config: &PipelineConfig, tool: &str, ran: Ran) -> Draft {
     }
     describe_supplied_maps(config, &mut doc);
 
+    describe_magnitude_unused(ran, &mut doc);
     // Masking (inhomogeneity correction is described inline)
     describe_masking(config, ran, &mut doc);
 
@@ -106,6 +107,22 @@ fn describe_supplied_maps(config: &PipelineConfig, doc: &mut Draft) {
 }
 
 /// How QSM was reconstructed, by the route QSM.rs takes for the inversion.
+/// Magnitude images a run did not use ([`Topic::Magnitude`], [`Choice::NotApplied`]): they were on
+/// another grid than the phase, and the run was processed from the phase alone.
+fn describe_magnitude_unused(ran: Ran, doc: &mut Draft) {
+    let (unused, runs) = (ran.count(Topic::Magnitude, Choice::NotApplied), ran.runs());
+    let why = "as they were not on the phase images' voxel grid";
+    if unused > 0 && unused == runs {
+        doc.say(&[Stage::Load], format!(
+            "Magnitude images were not used, {why}: processing used the phase alone, with every voxel \
+             weighted equally where a step weights by the magnitude."));
+    } else if unused > 0 {
+        doc.say(&[Stage::Load], format!(
+            "For {unused} of {runs} runs, magnitude images were not used, {why}, and those runs were \
+             processed from the phase alone."));
+    }
+}
+
 fn describe_qsm_inversion(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
     match config.inversion.algorithm {
         QsmAlgorithm::Tgv => {

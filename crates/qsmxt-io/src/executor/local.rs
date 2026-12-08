@@ -319,6 +319,7 @@ mod tests {
             b0_dir: None,
             dims,
             has_magnitude: true,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         }
     }

@@ -66,6 +66,7 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
         n_echoes: run.echoes.len(),
         echo_times: run.echo_times.clone(),
         has_magnitude: run.has_magnitude,
+        magnitude_unused: run.magnitude_unused.clone(),
         n_coils: run.coils.as_ref().map_or(1, |c| c.len()),
         real_imaginary: run.echoes.first().is_some_and(|e| e.imaginary_nifti.is_some()),
         field_strength: qsmxt_engine::scan::working_field_strength(run.magnetic_field_strength, imaging_frequency),
@@ -130,6 +131,7 @@ mod tests {
             b0_dir: None,
             dims: (4, 4, 4),
             has_magnitude,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         }
     }

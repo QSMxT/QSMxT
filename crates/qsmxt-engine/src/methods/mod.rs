@@ -570,6 +570,13 @@ impl Ran<'_> {
         self.0.map_or(0, |r| r.count(topic, choice))
     }
 
+    /// Every run the text describes had no magnitude images, or did not use them
+    /// ([`Topic::Magnitude`]): each was processed from the phase alone.
+    fn without_magnitude(&self) -> bool {
+        let runs = self.runs();
+        runs > 0 && self.count(Topic::Magnitude, Choice::Unavailable) + self.count(Topic::Magnitude, Choice::NotApplied) == runs
+    }
+
     /// The runs whose final maps were exported as DICOM series.
     fn dicom_exported(&self) -> usize {
         self.0.map_or(0, |r| r.dicom_exported)

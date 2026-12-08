@@ -570,6 +570,15 @@ pub fn medi_csf_note(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
          this run has {}: MEDI runs without it", f.n_echoes))
 }
 
+/// The note for a scan whose magnitude images are on another grid than its phase
+/// ([`ScanFacts::magnitude_unused`]): they are not used, and the run goes ahead on the phase alone.
+pub fn magnitude_unused_note(f: &ScanFacts) -> Option<String> {
+    f.magnitude_unused.as_ref().map(|why| format!(
+        "The magnitude images are not used: they are not on the phase images' grid ({why}). The run is \
+         processed from the phase alone, as a scan without magnitude images is: steps that weight by the \
+         magnitude weight every voxel equally, and outputs made from the magnitude cannot be made"))
+}
+
 /// What a scan of `n_echoes` echoes lacks for motion correction, if anything: the echoes are
 /// co-registered on their magnitude, so it needs at least two echoes with magnitude images
 /// (#397). `None` when it can be corrected.
@@ -658,6 +667,7 @@ mod tests {
             n_echoes: echo_times.len(),
             echo_times: echo_times.to_vec(),
             has_magnitude,
+            magnitude_unused: None,
             n_coils: 1,
             field_strength: 3.0,
             nominal_field_strength: None,

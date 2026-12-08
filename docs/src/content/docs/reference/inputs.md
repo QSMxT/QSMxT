@@ -48,6 +48,16 @@ Multi-echo data uses the BIDS `echo-<N>` entity. Magnitude images sit alongside
 as `*_part-mag_*`, and are optional for a basic QSM run but required by most
 other outputs.
 
+A run is processed on its first phase echo's grid. Magnitude images stored on
+that grid in another voxel order (axes swapped or reversed, with affines that
+place each voxel where the phase's is, as some Bruker exports do) are reordered
+onto it exactly as they are read; the log says so. Magnitude images on another
+grid (another matrix, voxel size or position) are not used: the run is processed
+from the phase alone, as a scan without magnitude images, with a warning that
+says why and a sentence in the methods text. Uncombined coils need their
+magnitude for coil combination, so there a magnitude on another grid stops the
+run.
+
 Two further acquisitions are recognised when present:
 
 | Pattern | Provides |

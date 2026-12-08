@@ -115,6 +115,7 @@ impl ScanInputs {
                     n_echoes: n,
                     echo_times,
                     has_magnitude,
+                    magnitude_unused: None,
                     n_coils,
                     real_imaginary: encoding == Encoding::RealImaginary,
                     field_strength: crate::scan::working_field_strength(field_strength, imaging_frequency),
