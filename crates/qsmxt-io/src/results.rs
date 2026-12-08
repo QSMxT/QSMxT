@@ -239,6 +239,20 @@ fn steps_of(dir: &Path, state: &PipelineState, status: Option<&qsmxt_protocol::s
     steps
 }
 
+/// The plain results' name: "QSMxT defaults" when the settings they were made with
+/// (`pipeline_config.toml`) are QSMxT's defaults, "QSMxT (custom settings)" when any setting
+/// differs (a run given settings but no `--variant`), and "QSMxT results" while there is no
+/// settings file to tell. Settings are compared as `pipelines.diff` compares them.
+fn plain_name(folder: &Path) -> &'static str {
+    let Ok(config) = crate::pipeline::config::load_config(&folder.join("pipeline_config.toml")) else { return "QSMxT results" };
+    let defaults = qsmxt_engine::pipelines::target(&qsmxt_engine::PipelineConfig::default(), qsmxt_engine::pipelines::QSMXT_DEFAULTS, &Default::default());
+    match defaults {
+        Ok(d) if qsmxt_engine::saved_pipeline::differences(&d, &config).is_empty() => "QSMxT defaults",
+        Ok(_) => "QSMxT (custom settings)",
+        Err(_) => "QSMxT results",
+    }
+}
+
 /// One results folder as a reconstruction.
 pub fn reconstruction(root: &Root, folder: &Path, also_alive: &dyn Fn(&str) -> bool) -> Option<Reconstruction> {
     let data = root.data(folder)?;
@@ -246,7 +260,7 @@ pub fn reconstruction(root: &Root, folder: &Path, also_alive: &dyn Fn(&str) -> b
     let record = crate::variants::read(folder);
     let plain = record.is_none() && folder.file_name().is_some_and(|n| n == "qsmxt");
     let (slug, name, kind) = match &record {
-        None if plain => (None, "QSMxT results (unnamed)".to_string(), ReconKind::Unnamed),
+        None if plain => (None, plain_name(folder).to_string(), ReconKind::Unnamed),
         None => {
             let slug = folder.file_name()?.to_string_lossy().to_string();
             (Some(slug.clone()), pipeline_name(&slug).unwrap_or(slug), ReconKind::Saved)

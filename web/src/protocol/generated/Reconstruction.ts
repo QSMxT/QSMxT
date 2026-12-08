@@ -16,7 +16,9 @@ export type Reconstruction = { folder: DataPath,
 slug: string | null, 
 /**
  * What to call it: the variant's name, its pipeline's display name when it is named after
- * one, "QSMxT results (unnamed)" for the plain results.
+ * one. The plain results: "QSMxT defaults" when their `pipeline_config.toml` holds QSMxT's
+ * defaults, "QSMxT (custom settings)" when a setting differs, "QSMxT results" before they
+ * have one.
  */
 name: string, kind: ReconKind, 
 /**

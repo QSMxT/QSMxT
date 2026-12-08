@@ -277,8 +277,9 @@ polls and never guesses from file times.
 variants by slug).
 
 `Reconstruction` = `{folder, slug? (null for the plain results), name (display name: the
-variant's, its pipeline's display name when named after one, "QSMxT results (unnamed)" for
-plain), kind: "unnamed" | "built_in" | "toolbox" | "saved" | "sweep", base_pipeline?,
+variant's, its pipeline's display name when named after one; for plain, "QSMxT defaults" when
+its pipeline_config.toml holds QSMxT's defaults, "QSMxT (custom settings)" when a setting differs,
+"QSMxT results" before it has one), kind: "unnamed" | "built_in" | "toolbox" | "saved" | "sweep", base_pipeline?,
 from_pipeline?, sweep?, axes: {key, value}[], status: FolderStatus, seconds (computing time,
 cached steps not counted), started?, finished? (Unix seconds, from provenance), config?
 (pipeline_config.toml), methods?: {path, provisional}, created?}`.
