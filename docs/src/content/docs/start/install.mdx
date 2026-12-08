@@ -99,20 +99,14 @@ your download with `sha256sum -c SHA256SUMS --ignore-missing` (Linux),
 
 ## From source
 
-Requires a recent Rust toolchain (edition 2021+), and [Node.js](https://nodejs.org) 22 for the
-page `qsmxt web` serves.
+Requires a recent Rust toolchain (edition 2021+).
 
 ```sh
 git clone https://github.com/QSMxT/QSMxT
 cd QSMxT
-npm --prefix web ci && npm --prefix web run build   # the qsmxt web page (web/dist)
 cargo build --release
 # binary at target/release/qsmxt
 ```
-
-The page is not kept in git, so a build without that step (and `cargo install --git`) works
-except for `qsmxt web`, which then shows how to build its page. The release binaries above have
-it built in.
 
 ## Uninstall
 

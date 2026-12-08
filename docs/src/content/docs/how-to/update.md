@@ -52,9 +52,8 @@ qsmxt news
 - **The development version:** `qsmxt update --main` builds the latest commit of `main` from
   source. It needs [Rust](https://rustup.rs) and takes several minutes the first time; later
   updates reuse the build in `~/.qsmxt/build` (emptied when it passes 10 GB). `main` may hold
-  changes that are not yet released or documented. The build has no page for `qsmxt web` (the
-  page is built with Node, which this update does not run); use a release for `qsmxt web`.
-  `qsmxt update --force` goes back to the latest release.
+  changes that are not yet released or documented. `qsmxt update --force` goes back to the
+  latest release.
 - **A particular release:** `qsmxt update --list` lists the releases, newest first, and
   `qsmxt update --version 12.2.0` installs one, older or newer than yours. It asks first; add
   `--yes` to skip the question, which is needed when there is no terminal to ask on. Older
