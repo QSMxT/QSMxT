@@ -69,6 +69,17 @@ pub fn enforce_smwi_dependencies(config: &mut PipelineConfig) {
     }
 }
 
+/// χ-separation on a susceptibility map computed in the set itself (`--from chi=compute`, a
+/// building block run on a run's inputs alone) needs QSM to make that map. Without that choice,
+/// χ-separation with QSM off and no map is refused before the run ([`crate::requirements`]).
+pub fn enforce_computed_chi_dependencies(config: &mut PipelineConfig) {
+    if config.pipeline.do_chi_separation && config.separation.custom_qsm_tool.is_none()
+        && crate::compose::computes(config, crate::compose::Need::Chi)
+    {
+        config.pipeline.do_qsm = true;
+    }
+}
+
 /// χ-separation by χ-sepnet's toolbox route that may estimate its own R2′: with no R2′ supplied
 /// and R2′ not restricted to being measured. The route runs R2PRIMEnet on R2* itself, in the
 /// network's training frame, unless it is given an R2′ measured as R2* − R2. So it needs R2*, and

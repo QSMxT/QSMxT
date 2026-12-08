@@ -232,6 +232,7 @@ impl App {
         RowContext {
             qsm_forced_by: qsm_forced.map(|a| match a.because {
                 "pipeline.do_smwi" => "SMWI weights the magnitude by the χ map (QSM → SMWI)",
+                "pipeline.do_chi_separation" => "χ-separation separates the χ map computed in this set",
                 _ => "the per-structure statistics need a map to summarise (Other outputs → Segmentation)",
             }),
             orientation_group: group.is_some(),

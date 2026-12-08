@@ -124,9 +124,9 @@ fn answer(ctx: &Ctx<'_>, request: Request) -> Result<Reply> {
             Reply::PipelinesDiff(qsmxt_engine::saved_pipeline::differences(&a, &b).into_iter()
                 .map(|d| SettingDiff { path: d.path.into(), label: d.label.into(), from: d.from, to: d.to }).collect())
         }
-        R::ComposeOffers { dataset, sets } => {
+        R::ComposeOffers { dataset, sets, runs } => {
             let dir = ctx.existing(&dataset)?;
-            Reply::ComposeOffers(qsmxt_protocol::compose::Offers { offers: qsmxt_io::offers::offers(&dir, &sets), dataset })
+            Reply::ComposeOffers(qsmxt_protocol::compose::Offers { offers: qsmxt_io::offers::offers(&dir, &sets, &runs), dataset })
         }
         R::DatasetInspect { dataset } => {
             let dir = ctx.existing(&dataset)?;

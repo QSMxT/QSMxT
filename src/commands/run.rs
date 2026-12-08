@@ -316,8 +316,10 @@ fn check_variant(
     variant: Option<&qsmxt_io::variants::Variant>, base: &std::path::Path, config: &PipelineConfig, replace: bool, dry: bool,
     derivatives_dir: &std::path::Path, (runs, sweep): (&[discovery::QsmRun], bool),
 ) -> qsmxt_io::Result<()> {
-    // Results sets live in the variants' container: a set that builds on them is one too.
-    if !config.sources.is_empty() && variant.is_none() && !sweep {
+    // Results sets live in the variants' container: a set that builds on them is one too (one
+    // that computes every need itself builds on nothing).
+    let builds_on = qsmxt_engine::compose::Need::ALL.iter().any(|n| qsmxt_engine::compose::sourced(config, *n));
+    if builds_on && variant.is_none() && !sweep {
         let e = qsmxt_io::error::QsmxtError::Config(
             "--from takes outputs from other results sets, so this run must be one too: give it a name with --variant".into());
         run_finished_event(&Err(e.to_string()), derivatives_dir, &[], None, None);

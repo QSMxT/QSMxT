@@ -1097,6 +1097,8 @@ dialog.compose-sheet { min-width: 380px; max-width: 520px; }
 dialog.ask .compose-field .ask-input { margin: 0; }
 .compose-select { height: 30px; width: 100%; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }
 .compose-text { line-height: 30px; }
+.compose-computes { margin: 0; line-height: 1.4; color: var(--muted); }
+.compose-computes[hidden] { display: none; }
 .compose-checks { display: grid; gap: 4px; padding-top: 6px; max-height: 180px; overflow: auto; }
 .compose-check { display: flex; align-items: center; gap: 6px; }
 .compose-command { display: block; margin: 0 0 14px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }

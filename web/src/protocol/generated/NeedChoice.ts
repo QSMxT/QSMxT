@@ -26,6 +26,11 @@ computable: boolean,
  */
 many: boolean, candidates: Array<SourceCandidate>, 
 /**
+ * What computing it in the new set makes, as a phrase ("χ with the default QSM settings"),
+ * when it can: what the sheet says the run will also compute.
+ */
+computes: string | null, 
+/**
  * The sets chosen to start with (the selected sets that give it, else the only candidate set),
  * or `["compute"]` (several or no sets have it, and the pipeline can make it).
  */

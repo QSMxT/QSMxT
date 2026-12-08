@@ -31,6 +31,9 @@ pub struct NeedChoice {
     /// Several sets can be chosen (analysis over several χ maps).
     pub many: bool,
     pub candidates: Vec<SourceCandidate>,
+    /// What computing it in the new set makes, as a phrase ("χ with the default QSM settings"),
+    /// when it can: what the sheet says the run will also compute.
+    pub computes: Option<String>,
     /// The sets chosen to start with (the selected sets that give it, else the only candidate set),
     /// or `["compute"]` (several or no sets have it, and the pipeline can make it).
     pub chosen: Vec<String>,

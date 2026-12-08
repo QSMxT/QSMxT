@@ -32,19 +32,23 @@ fn problem(run: &QsmRun, config: &PipelineConfig, block: Block) -> Option<String
 }
 
 /// Every block's offer on the dataset at `base`, for the sets `selected` (slugs; empty: the
-/// dataset as a whole).
-pub fn offers(base: &Path, selected: &[String]) -> Vec<Offer> {
-    let runs = crate::bids::discovery::discover_runs(base, &Default::default()).unwrap_or_default();
+/// dataset as a whole, or a run's inputs alone) on the runs `runs` (keys; empty: every run). The
+/// needs and checks are worked out on the first of `runs` (a tile's run), else the dataset's
+/// first run. With no set selected and none that has a need for that run, every need the block
+/// can make is computed in the new set.
+pub fn offers(base: &Path, selected: &[String], runs: &[String]) -> Vec<Offer> {
+    let all = crate::bids::discovery::discover_runs(base, &Default::default()).unwrap_or_default();
+    let run = runs.iter().find_map(|r| all.iter().find(|x| x.key.to_string() == *r)).or(all.first());
     let names: std::collections::BTreeMap<String, String> =
         crate::variants::list(base).into_iter().map(|r| (r.slug, r.name)).collect();
-    Block::ALL.iter().map(|&block| offer(base, &runs, selected, &names, block)).collect()
+    Block::ALL.iter().map(|&block| offer(base, run, selected, &names, block)).collect()
 }
 
-fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collections::BTreeMap<String, String>, block: Block) -> Offer {
+fn offer(base: &Path, first: Option<&QsmRun>, selected: &[String], names: &std::collections::BTreeMap<String, String>, block: Block) -> Offer {
     let mut config = PipelineConfig::default();
     block.apply(&mut config);
     let mut reason = None;
-    let choices = runs.first().map(|run| crate::sources::choices(base, run, &config, selected)).unwrap_or_default();
+    let choices = first.map(|run| crate::sources::choices(base, run, &config, selected)).unwrap_or_default();
     for ch in &choices {
         if ch.required && ch.candidates.is_empty() && reason.is_none() {
             reason = Some(format!("{} needs {}, and no results set here has one yet", block.label(), ch.need.label()));
@@ -62,7 +66,6 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
         }
     }
     let needs = need_choices(choices);
-    let first = runs.first();
     if reason.is_none() {
         reason = match first {
             None => Some("This dataset has no runs to process".into()),
@@ -109,7 +112,53 @@ fn offer(base: &Path, runs: &[QsmRun], selected: &[String], names: &std::collect
 fn need_choices(choices: Vec<crate::sources::Choice>) -> Vec<NeedChoice> {
     choices.into_iter().map(|ch| NeedChoice {
         need: ch.need.id().into(), label: ch.need.short().into(), required: ch.required, computable: ch.computable,
-        many: ch.need.many(), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { same_chain: c.chain.is_some(), slug: c.slug, name: c.name }).collect(),
+        many: ch.need.many(), computes: ch.computable.then(|| ch.need.computes().to_string()), candidates: ch.candidates.into_iter().map(|c| SourceCandidate { same_chain: c.chain.is_some(), slug: c.slug, name: c.name }).collect(),
         chosen: ch.chosen,
     }).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use qsmxt_engine::compose::COMPUTE;
+    use qsmxt_protocol::compose::Offer;
+
+    fn of<'a>(offers: &'a [Offer], id: &str) -> &'a Offer {
+        offers.iter().find(|o| o.pipeline == id).unwrap()
+    }
+
+    /// On a run's inputs alone (no results set yet), every building block is offered, and every
+    /// need is computed in the new set, with what that computes said.
+    #[test]
+    fn a_run_with_inputs_only_is_offered_every_block_computing_its_needs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bids = crate::testutils::create_multi_echo_bids(tmp.path());
+        let offers = super::offers(&bids, &[], &["sub-1".into()]);
+        let ids: Vec<&str> = offers.iter().map(|o| o.pipeline.as_str()).collect();
+        assert_eq!(ids, ["segmentation", "r2star", "swi", "smwi", "chi-separation", "analysis"]);
+        for o in &offers {
+            assert!(o.available, "{}: {:?}", o.pipeline, o.reason);
+            for n in o.needs.iter().chain(o.methods.iter().flat_map(|m| &m.needs)) {
+                assert!(n.candidates.is_empty() && n.computable && !n.required, "{}: {n:?}", o.pipeline);
+                assert_eq!(n.chosen, [COMPUTE], "{}: {}", o.pipeline, n.need);
+                assert!(n.computes.is_some(), "{}: {}", o.pipeline, n.need);
+            }
+        }
+        let needs = |id: &str| of(&offers, id).needs.iter().map(|n| n.need.clone()).collect::<Vec<_>>();
+        assert_eq!(needs("smwi"), ["chi"]);
+        assert_eq!(needs("analysis"), ["chi", "segmentation"]);
+        assert_eq!(of(&offers, "smwi").needs[0].computes.as_deref(), Some("χ with the default QSM settings"));
+        assert_eq!(of(&offers, "smwi").suggested_name, "SMWI");
+    }
+
+    /// A block the data cannot make is offered greyed, saying why: R2*/T2* on a single echo.
+    #[test]
+    fn a_block_the_inputs_cannot_make_says_why() {
+        let tmp = tempfile::tempdir().unwrap();
+        let bids = crate::testutils::create_single_echo_bids(tmp.path());
+        let offers = super::offers(&bids, &[], &[]);
+        let r2star = of(&offers, "r2star");
+        assert!(!r2star.available);
+        assert!(r2star.reason.as_deref().is_some_and(|r| r.starts_with("R2*/T2*") && r.contains("echo")), "{:?}", r2star.reason);
+        assert!(of(&offers, "smwi").available, "{:?}", of(&offers, "smwi").reason);
+    }
 }

@@ -21,3 +21,14 @@ export function composeArgs(bids: string, offer: Offer, name: string, method: st
   if (runs.length) args.push("--include", ...runs);
   return args;
 }
+
+/**
+ * What a run also computes in the new set, as a sentence ("Also computes χ with the default QSM
+ * settings and a segmentation with the default segmentation settings."); empty when nothing is.
+ */
+export function alsoComputes(needs: NeedChoice[], chosen: Map<string, string[]>): string {
+  const what = needs.filter((n) => n.computes && (chosen.get(n.need) ?? []).includes("compute")).map((n) => n.computes as string);
+  if (!what.length) return "";
+  const list = what.length === 1 ? what[0] : `${what.slice(0, -1).join(", ")} and ${what[what.length - 1]}`;
+  return `Also computes ${list}.`;
+}

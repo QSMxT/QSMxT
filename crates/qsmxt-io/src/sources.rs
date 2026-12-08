@@ -388,7 +388,8 @@ pub struct Choice {
 /// Every need of `config` on `run`, each with its options and what is chosen, in [`Need::ALL`]'s
 /// order. A need is what the plan's steps read that another set's steps can make (plus what the
 /// configuration must read and cannot make: [`compose::needs`]), unless an earlier choice already
-/// brings it. One rule for every need (the page's sheet, `compose.offers` and `qsmxt run`'s
+/// brings it: a χ source brings its local field and mask, and computing χ in the set computes
+/// them with it. One rule for every need (the page's sheet, `compose.offers` and `qsmxt run`'s
 /// defaults all come from here), when the configuration does not say:
 /// 1. the sets in `prefer` (what the user right-clicked) that have it;
 /// 2. else a set of the same chain as the χ chosen (or `prefer`): the χ set, the sets it was built
@@ -404,24 +405,25 @@ pub fn choices(base: &Path, run: &QsmRun, config: &PipelineConfig, prefer: &[Str
     let records = crate::variants::list(base);
     for need in Need::ALL {
         let facts = crate::pipeline::requirements::scan_facts(run, &c);
-        let plan = qsmxt_engine::plan::plan(&c, &facts);
-        // What the steps read to make the outputs: not the load, nor the return of the outputs to
-        // the acquired grid (it reads every output).
-        use qsmxt_engine::plan::Stage;
-        let steps = plan.steps.iter().filter(|s| !matches!(s.stage, Stage::Load | Stage::OutputSpace));
-        let (reads, writes): (Vec<Item>, Vec<Item>) = steps.fold((Vec::new(), Vec::new()), |(mut r, mut w), s| {
-            r.extend(s.reads.iter().copied());
-            w.extend(s.outputs.iter().copied());
-            (r, w)
-        });
+        let (reads, _) = reads_and_writes(&c, &facts);
         let read: Vec<Item> = need.items().into_iter().filter(|i| reads.contains(i)).collect();
         let must = compose::needs(&c).iter().any(|(n, required)| *n == need && *required);
         let given = compose::decided(&c, need);
         let brought = !read.is_empty() && read.iter().all(|i| facts.sourced.contains(i));
-        if !given && (brought || (read.is_empty() && !must)) {
+        let with_chi = matches!(need, Need::LocalField | Need::Mask) && compose::computes(&c, Need::Chi);
+        if !given && (brought || with_chi || (read.is_empty() && !must)) {
             continue;
         }
-        let computable = !read.is_empty() && read.iter().all(|i| writes.contains(i));
+        // Whether the set can make it when told to (`--from need=compute`, which may turn on the
+        // output that makes it: χ for χ-separation): what it reads, or for a primary input it
+        // does not read directly (χ-separation that reconstructs its own QSM), the need's items.
+        let computable = {
+            let mut t = c.clone();
+            t.sources.insert(need.id().into(), vec![compose::COMPUTE.to_string()]);
+            let (_, writes) = reads_and_writes(&t, &crate::pipeline::requirements::scan_facts(run, &t));
+            let made = if read.is_empty() { need.items() } else { read.clone() };
+            !made.is_empty() && made.iter().all(|i| writes.contains(i))
+        };
         // The chain: the χ chosen so far, else what the user right-clicked.
         let chi = compose::sources(&c, Need::Chi);
         let anchors: Vec<String> = if chi.is_empty() { prefer.to_vec() } else { chi.to_vec() };
@@ -468,6 +470,19 @@ pub fn choices(base: &Path, run: &QsmRun, config: &PipelineConfig, prefer: &[Str
         out.push(Choice { need, required: !computable, computable, candidates, chosen, given, why });
     }
     out
+}
+
+/// What `config`'s planned steps read and write on the scan `facts`: not the load, nor the return
+/// of the outputs to the acquired grid (it reads every output).
+fn reads_and_writes(config: &PipelineConfig, facts: &qsmxt_engine::scan::ScanFacts) -> (Vec<Item>, Vec<Item>) {
+    use qsmxt_engine::plan::Stage;
+    let plan = qsmxt_engine::plan::plan(config, facts);
+    plan.steps.iter().filter(|s| !matches!(s.stage, Stage::Load | Stage::OutputSpace))
+        .fold((Vec::new(), Vec::new()), |(mut r, mut w), s| {
+            r.extend(s.reads.iter().copied());
+            w.extend(s.outputs.iter().copied());
+            (r, w)
+        })
 }
 
 /// What [`choices`] decides for `config` on the dataset at `base` (on its first run), set in

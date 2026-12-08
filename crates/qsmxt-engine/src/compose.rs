@@ -93,6 +93,19 @@ impl Need {
         }
     }
 
+    /// What computing it in a new set makes, as a phrase ("χ with the default QSM settings"): a
+    /// building block run without `--config` starts from QSMxT's defaults.
+    pub fn computes(self) -> &'static str {
+        match self {
+            Need::Chi => "χ with the default QSM settings",
+            Need::LocalField => "the local field with the default QSM settings",
+            Need::Segmentation => "a segmentation with the default segmentation settings",
+            Need::R2star => "R2* and T2* maps from the echoes",
+            Need::R2prime => "R2 and R2′ maps",
+            Need::Mask => "a brain mask with the default masking settings",
+        }
+    }
+
     /// Whether several sets can be given (analysis over several χ maps).
     pub fn many(self) -> bool {
         self == Need::Chi
@@ -139,6 +152,11 @@ pub fn sources(config: &PipelineConfig, need: Need) -> &[String] {
 /// Whether `config` says how to have `need`: from sets, or computed itself ([`COMPUTE`]).
 pub fn decided(config: &PipelineConfig, need: Need) -> bool {
     config.sources.get(need.id()).is_some_and(|v| !v.is_empty())
+}
+
+/// Whether `config` computes `need` itself (`--from need=compute`).
+pub fn computes(config: &PipelineConfig, need: Need) -> bool {
+    config.sources.get(need.id()).is_some_and(|v| v.iter().any(|s| s == COMPUTE))
 }
 
 /// Whether `config` takes `need` from another set.

@@ -7,11 +7,11 @@ import { el } from "../app/dom.ts";
 import type { NeedChoice, Offer, Offers, Reconstruction } from "../protocol/index.ts";
 import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
 import { lineOf } from "./split.ts";
-import { composeArgs, needsOf } from "./composeargs.ts";
+import { alsoComputes, composeArgs, needsOf } from "./composeargs.ts";
 
 export interface ComposeHost {
-  /** `compose.offers` on dataset `bids` for these sets (their slugs). */
-  offers(bids: string, sets: string[]): Promise<Offers>;
+  /** `compose.offers` on dataset `bids` for these sets (their slugs; none: a run's inputs), on these runs. */
+  offers(bids: string, sets: string[], runs?: string[]): Promise<Offers>;
   /** Runs a qsmxt command line (its job, its variant clash asked about). */
   command(line: string): Promise<number | undefined>;
 }
@@ -21,12 +21,13 @@ const lower = (label: string) => label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCa
 
 /**
  * A set's (or several sets') "Run on this…" entries: one `compose.offers` call, an entry per
- * pipeline, those that cannot run greyed with why. `runs`: only these runs (a tile's).
+ * pipeline, those that cannot run greyed with why. `runs`: only these runs (a tile's). With no
+ * sets, a run's inputs alone: what each pipeline needs is computed in the new set.
  */
 export async function offerEntries(host: ComposeHost, bids: string, sets: string[], runs: string[] = []): Promise<MenuEntry[]> {
   let got: Offers;
   try {
-    got = await host.offers(bids, sets);
+    got = await host.offers(bids, sets, runs);
   } catch (error) {
     console.warn("compose.offers", error);
     return [];
@@ -98,6 +99,9 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
   needRows();
   form.append(needsBox);
   if (runs.length) form.append(field("Runs", el("span", "compose-text", runs.map(runLabel).join(", "))));
+  // What the run makes besides the pipeline's own outputs, said plainly.
+  const computes = el("p", "compose-text compose-computes");
+  form.append(computes);
   const command = el("code", "compose-command");
   const buttons = el("div", "ask-buttons");
   const cancel = el("button", "", "Cancel");
@@ -111,6 +115,8 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
     && needsOf(offer, method).every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length));
   function update(): void {
     command.textContent = lineOf(args());
+    computes.textContent = alsoComputes(needsOf(offer, method), chosen);
+    computes.hidden = !computes.textContent;
     run.disabled = !ready();
   }
   update();

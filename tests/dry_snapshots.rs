@@ -77,3 +77,14 @@ fn every_pipeline() {
         snapshot::check(DIR, &format!("pipeline_{id}.txt"), &dry(&["--pipeline", id]));
     }
 }
+
+/// Every building block on a dataset with no results yet: each need is computed in the set
+/// (`--from need=compute` taken by default), so SMWI, χ-separation and the analysis reconstruct
+/// χ (and the analysis segments) themselves.
+#[test]
+fn every_building_block_on_inputs_alone() {
+    for block in qsmxt_engine::compose::Block::ALL {
+        let id = block.id();
+        snapshot::check(DIR, &format!("block_{id}.txt"), &dry(&["--pipeline", id]));
+    }
+}

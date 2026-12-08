@@ -1,10 +1,10 @@
 // npm --prefix web test
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { composeArgs } from "./composeargs.ts";
+import { alsoComputes, composeArgs } from "./composeargs.ts";
 import type { Offer } from "../protocol/index.ts";
 
-const need = (n: string, required: boolean, many = false, computable = !required) => ({ need: n, label: n, required, computable, many, candidates: [], chosen: [] });
+const need = (n: string, required: boolean, many = false, computable = !required) => ({ need: n, label: n, required, computable, many, candidates: [], chosen: [], computes: computable ? `${n} computed` : null });
 
 test("an offer's run: its pipeline, variant and every need's choice, sets or compute", () => {
   const offer: Offer = {
@@ -37,4 +37,11 @@ test("χ-separation's method brings its own needs: R2*-QSM reads R2*, iLSQR read
   const chosen = new Map([["chi", ["rts"]], ["r2star", ["compute"]], ["r2prime", ["compute"]]]);
   assert.deepEqual(composeArgs("/data/ds", offer, "x", "ilsqr", chosen, []).slice(-4), ["--from", "chi=rts", "--from", "r2prime=compute"]);
   assert.deepEqual(composeArgs("/data/ds", offer, "x", "r2star-qsm", chosen, []).slice(-4), ["--from", "chi=rts", "--from", "r2star=compute"]);
+});
+
+test("a run on inputs alone says what it also computes, as the choices stand", () => {
+  const needs = [need("chi", false), need("segmentation", false)];
+  assert.equal(alsoComputes(needs, new Map([["chi", ["compute"]], ["segmentation", ["compute"]]])), "Also computes chi computed and segmentation computed.");
+  assert.equal(alsoComputes(needs, new Map([["chi", ["rts"]], ["segmentation", ["compute"]]])), "Also computes segmentation computed.");
+  assert.equal(alsoComputes(needs, new Map([["chi", ["rts"]], ["segmentation", ["seg"]]])), "");
 });
