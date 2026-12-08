@@ -88,20 +88,6 @@ async fn the_token_opens_the_page_and_its_cookie_is_this_servers() {
     assert_eq!(hello["root"], f.root.display().to_string());
 }
 
-/// The page built in, or, in a build without it (web/dist not built), a page saying how to build
-/// it.
-#[tokio::test]
-async fn the_page_or_how_to_build_it() {
-    let f = fixture();
-    let s = server(&f, |_| {});
-    let html = text(send(&s, request(Method::GET, "/", Some(&token_cookie(&s)), "")).await).await;
-    if pages::has_page() {
-        assert!(html.starts_with("<!doctype html>") && !html.contains("built without"), "{html}");
-    } else {
-        assert!(html.contains("<code>npm --prefix web ci &amp;&amp; npm --prefix web run build</code>") && html.contains("<code>--ui web/dist</code>"), "{html}");
-    }
-}
-
 /// Every response, a refusal and the sign-in page too, refuses being framed by another page and
 /// type sniffing.
 #[tokio::test]

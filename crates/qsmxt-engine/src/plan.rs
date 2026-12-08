@@ -683,6 +683,7 @@ pub(crate) mod tests {
             n_echoes: 5,
             echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
             has_magnitude: true,
+            magnitude_unused: None,
             n_coils: 1,
             real_imaginary: false,
             field_strength: 3.0,

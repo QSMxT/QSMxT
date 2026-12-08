@@ -432,7 +432,17 @@ impl StageStore for FileStore<'_> {
     }
 
     fn real(&mut self, item: &Item) -> crate::Result<Vec<f64>> {
-        load_volume(&self.existing(item)?)
+        let path = self.existing(item)?;
+        // A magnitude stored in another voxel order than the phase: onto the phase's grid.
+        let phase = match *item {
+            Item::AcquiredMagnitude(n) => Some(Item::AcquiredPhase(n)),
+            Item::CoilMagnitude(c, n) => Some(Item::CoilPhase(c, n)),
+            _ => None,
+        };
+        match (self.run.magnitude_reorientation, phase) {
+            (Some(r), Some(phase)) => super::grid::reoriented_magnitude(&path, &self.existing(&phase)?, r),
+            _ => load_volume(&path),
+        }
     }
 
     fn mask(&mut self, item: &Item) -> crate::Result<Vec<u8>> {

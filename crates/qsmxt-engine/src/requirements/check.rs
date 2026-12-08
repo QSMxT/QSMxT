@@ -187,8 +187,16 @@ fn required_rules_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check) 
     }
 }
 
-/// MEDI's CSF term and motion correction, where this run goes without them.
+/// MEDI's CSF term and motion correction, where this run goes without them, and magnitude images
+/// it does not use.
 fn notes_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check) {
+    if let Some(note) = magnitude_unused_note(f) {
+        out.warnings.push(note.clone());
+        out.problems.push(Problem {
+            severity: Severity::Warning, setting: None, implied_by: None, settings: vec![],
+            reason: note.clone(), message: note,
+        });
+    }
     if let Some(note) = medi_csf_note(f, config) {
         out.warnings.push(note.clone());
         out.problems.push(Problem {

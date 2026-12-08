@@ -85,6 +85,7 @@ fn facts_on(fx: &Value, echoes: usize, dims: &Value) -> ScanFacts {
         n_echoes: echoes,
         echo_times: tes[..echoes].to_vec(),
         has_magnitude: true,
+        magnitude_unused: None,
         n_coils: 1,
         real_imaginary: false,
         field_strength: s["field_strength"].as_f64().unwrap(),

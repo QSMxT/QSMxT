@@ -3,6 +3,7 @@ mod oblique_run;
 mod real_imag_input;
 mod reference_support;
 mod chisep_support;
+mod magnitude_grid;
 
 /// A copy is compressed as its name says, so other readers can open it (nibabel refuses
 /// gzipped data under a `.nii` name).
@@ -444,6 +445,7 @@ fn test_find_custom_mask() {
         }],
         magnetic_field_strength: 3.0, echo_times: vec![0.004], b0_dir: None,
         dims: (2, 2, 2), has_magnitude: false,
+        magnitude_reorientation: None, magnitude_unused: None,
         mese: None,
     };
     assert_eq!(super::find_custom_mask(&run, "bet"), Some(mask.clone()));
@@ -469,7 +471,7 @@ pub(super) fn run_with_echoes(echoes: Vec<(std::path::PathBuf, Option<std::path:
         magnetic_field_strength: 3.0,
         echo_times: (0..n).map(|i| 0.004 + i as f64 * 0.004).collect(),
         b0_dir: None,
-        dims: (4, 4, 4), has_magnitude: true, mese: None,
+        dims: (4, 4, 4), has_magnitude: true, magnitude_reorientation: None, magnitude_unused: None, mese: None,
     }
 }
 

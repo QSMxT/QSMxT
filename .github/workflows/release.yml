@@ -71,32 +71,9 @@ jobs:
             exit 1
           fi
 
-  # `qsmxt web`'s page (web/dist), built once: every native binary embeds this build (build.rs)
-  # and release-web.yml attaches it as qsmxt-<tag>-web-dist.tar.gz. web/dist is not in git.
-  page:
-    name: Web page (web/dist)
-    needs: guard
-    if: needs.guard.outputs.is_rust == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Build
-        run: npm --prefix web ci && npm --prefix web run build
-      - uses: actions/upload-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
-          if-no-files-found: error
-
   build:
     name: Build (${{ matrix.target }})
-    needs: [coverage-gate, page]
+    needs: coverage-gate
     runs-on: ${{ matrix.os }}
     strategy:
       # Don't let one target's failure cancel the others — publish every binary that builds.
@@ -157,12 +134,6 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
-
-      # The page build.rs embeds; without it the binary's `qsmxt web` would only say how to build it.
-      - uses: actions/download-artifact@v4
-        with:
-          name: web-dist
-          path: web/dist
 
       - name: Build release binary
         if: runner.os != 'Windows'
@@ -259,14 +230,11 @@ jobs:
             qsmxt-${{ github.ref_name }}-${{ matrix.target }}.tar.gz
             qsmxt-${{ github.ref_name }}-${{ matrix.target }}.zip
 
-  # The browser build (qsmxt.wasm and web/dist) for static hosts: release-web.yml, with the
-  # page the native binaries embed.
+  # The browser build (qsmxt.wasm and web/dist) for static hosts: release-web.yml.
   web:
     name: Browser build
-    needs: [coverage-gate, page]
+    needs: coverage-gate
     uses: ./.github/workflows/release-web.yml
-    with:
-      page-artifact: web-dist
 
   # Publish SHA256SUMS covering every archive attached to the release, the browser build's too.
   # `qsmxt update`, install.sh and install.ps1 refuse to install an archive that has no entry here or

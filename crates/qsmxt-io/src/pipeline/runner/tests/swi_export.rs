@@ -31,6 +31,7 @@ fn run_for(key: crate::bids::entities::AcquisitionKey) -> crate::bids::discovery
         b0_dir: None,
         dims: (0, 0, 0),
         has_magnitude: true,
+        magnitude_reorientation: None, magnitude_unused: None,
         mese: None,
     }
 }

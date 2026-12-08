@@ -701,6 +701,7 @@ mod tests {
             b0_dir: None,
             dims: (4, 4, 4),
             has_magnitude: false,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         };
 

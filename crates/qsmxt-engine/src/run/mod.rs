@@ -279,6 +279,7 @@ fn load<S: StageStore + ?Sized>(
     let key = crate::cache::step_params_hash(None, &geometry);
     let done = |meta: &RunMetadata, state: StepState, mut decisions: Vec<Decision>| {
         decisions.extend(crate::scan::grid_decision(meta, facts, config));
+        decisions.extend(magnitude_decision(facts));
         StepRecord { id: Stage::Load.name(), label: Stage::Load.label(), state, decisions }
     };
     if let Some(meta) = store.cached_scan(&key) {
@@ -683,6 +684,21 @@ pub(crate) fn motion_decision(applied: bool) -> Decision {
         Decision::new(Topic::MotionCorrection, Choice::NotApplied,
             "Motion correction was not applied: it needs at least two echoes with magnitude images.")
     }
+}
+
+/// What the run takes in place of magnitude images it has none of ([`Topic::Magnitude`]): the
+/// phase alone. `None` for a run with magnitude images (or real and imaginary parts).
+pub(crate) fn magnitude_decision(facts: &ScanFacts) -> Option<Decision> {
+    if facts.has_magnitude {
+        return None;
+    }
+    Some(match &facts.magnitude_unused {
+        Some(why) => Decision::new(Topic::Magnitude, Choice::NotApplied,
+            "The magnitude images were not used: they are not on the phase images' grid, so the run used the phase alone.")
+            .with_detail(why.clone()),
+        None => Decision::new(Topic::Magnitude, Choice::Unavailable,
+            "The scan has no magnitude images, so the run used the phase alone."),
+    })
 }
 
 /// The χ bound DECOMPOSE's search takes from the field strength `b0` (T) and `echo_times` (s),
