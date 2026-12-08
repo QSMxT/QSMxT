@@ -19,6 +19,9 @@ import { explain, groupOutputs, MASK_COLOURS, NIFTI, type OutputGroup } from "./
  */
 export function renderSteps(v: RunView): void {
   const s = v.state;
+  v.inoutButton.setAttribute("aria-pressed", String(!!v.inout));
+  v.inoutButton.textContent = v.inout ? "One image" : "Inputs & outputs";
+  v.inoutButton.hidden = !v.inout && !v.state.runs.length;
   const shown = new Set([v.base?.path, ...v.masks.map((m) => m.path)].filter(Boolean));
   const compared = new Set(v.compared.map((o) => o.path));
   const grid = v.mode === "grid" && !v.gridArea.hidden;

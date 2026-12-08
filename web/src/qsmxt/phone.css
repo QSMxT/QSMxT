@@ -94,6 +94,8 @@ body.phone .qc-controls .viewer-look-button, body.phone .viewer-look-button { mi
 body.phone .qc-controls .qc-range { width: 96px; }
 body.phone .run-body { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; }
 body.phone .run-body > .run-grid, body.phone .run-body > .run-main { flex: 0 0 calc(100% - 60px); min-height: 300px; }
+body.phone .run-side-sash { display: none; }
+body.phone .run-body.side-hidden > .run-side { display: flex; }
 body.phone .run-side { flex: none; overflow: visible; border-left: 0; border-top: 1px solid var(--line); }
 body.phone .run-side .run-timeline { flex: none; overflow: visible; }
 body.phone .run-side-head { position: static; }

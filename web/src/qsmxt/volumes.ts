@@ -4,6 +4,7 @@
  */
 import { NiivueView, type NiivueSource, type VolumeLayer } from "../app/niivueview.ts";
 import type { View } from "../app/viewers.ts";
+import type { Maximiser } from "../app/maximise.ts";
 
 export type Layer = VolumeLayer;
 
@@ -25,6 +26,8 @@ export interface LayeredView extends View {
   ready(work: (nv: import("@niivue/niivue").Niivue) => void): void;
   /** Its NiiVue view, for holders (the probe): its NiiVue may change (the context pool). */
   readonly source: NiivueSource;
+  /** Its Maximise button (its target: the view, or what holds it with its controls). */
+  readonly maximiser: Maximiser;
 }
 
 export function layeredView(initial: Layer[] = []): LayeredView {
@@ -34,6 +37,7 @@ export function layeredView(initial: Layer[] = []): LayeredView {
     element: view.element,
     get niivue() { return view.nv; },
     source: view,
+    maximiser: view.maximiser,
     shown: () => {
       view.shown();
       // The first layers wait for the first show (a hidden canvas has no size).

@@ -170,7 +170,17 @@ body.qsmxt #terminal[data-cursor="default"] .xterm-screen, body.qsmxt #terminal[
 
 /* A run's tab */
 .run-view { display: flex; flex-direction: column; height: 100%; min-height: 0; --mask-red: #ff6b6b; --mask-green: #5fd38d; --mask-blue: #5aa9ff; --mask-violet: #b98cff; --mask-warm: #f5a25b; }
-.run-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); min-height: 280px; }
+.run-body { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 5px var(--run-side-width, 300px); min-height: 280px; }
+/* The side panel hidden (sidepanel.ts): the viewer takes its room; the sash and its tab stay. */
+.run-body.side-hidden { grid-template-columns: minmax(0, 1fr) 5px 0; }
+.run-body.side-hidden > .run-side { display: none; }
+.run-side-sash { position: relative; z-index: 3; min-height: 0; cursor: col-resize; background: var(--panel); border-left: 1px solid var(--line); touch-action: none; }
+.run-side-sash:hover, .run-side-sash.dragging, .run-side-sash:focus-visible { background: var(--accent); outline: none; }
+.run-body.side-hidden > .run-side-sash { background: var(--raised); }
+/* Its tab: as the file sidebar's (.sidebar-edge-tab), on the right-hand edge. */
+.run-side-edge-tab { position: absolute; top: 50%; right: -6px; width: 16px; height: 44px; transform: translateY(-50%); display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--panel); color: var(--muted); font-size: 13px; line-height: 1; cursor: pointer; }
+.run-side-edge-tab:hover, .run-side-edge-tab:focus-visible { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); outline: none; }
+.run-body.side-hidden .run-side-edge-tab { right: 0; border-radius: 4px 0 0 4px; }
 .run-body[hidden], .run-tab-panel[hidden] { display: none; }
 .run-main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
 .run-main .view-niivue { min-height: 260px; }
@@ -206,7 +216,7 @@ body.qsmxt #terminal[data-cursor="default"] .xterm-screen, body.qsmxt #terminal[
 .mask-control.off .mask-control-slider, .mask-control.off .mask-control-value { opacity: 0.4; }
 .mask-control-value { min-width: 3ch; color: var(--muted); font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .mask-control-switch, .mask-control-switch::after { transition: none; } }
-.run-side { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); overflow: hidden; font-size: 12.5px; background: var(--bg); }
+.run-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; font-size: 12.5px; background: var(--bg); }
 .run-side .run-timeline { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: 12px; }
 .run-details { flex: none; padding: 8px 12px 10px; border-top: 1px solid var(--line); background: var(--panel); }
 .run-details strong { display: block; margin-bottom: 2px; font-size: 12px; color: var(--text); }
@@ -451,6 +461,21 @@ dialog.choose .choose-list button { text-align: left; font: 12px var(--mono); }
 .compare-view { display: flex; flex-direction: column; height: 100%; min-height: 0; }
 .compare-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 6px 10px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .compare-note { flex: 1 1 260px; }
+.compare-bar > .maximise-tools { margin-left: auto; }
+/* Inputs & outputs' controls (inoutview.ts): the echo, and the images as toggles. */
+.inout-echo { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.inout-echo select { height: 24px; padding: 0 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--raised); color: var(--text); font: inherit; }
+.inout-images { display: flex; flex-wrap: wrap; gap: 4px; flex: 1 1 100%; }
+.inout-chip { height: 22px; padding: 0 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--muted); font: inherit; font-size: 11.5px; cursor: pointer; }
+.inout-chip:hover:not(:disabled), .inout-chip:focus-visible { border-color: var(--brand); color: var(--text); outline: none; }
+.inout-chip.on { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); }
+.inout-chip:disabled { cursor: default; opacity: .5; }
+.inout-chip.on:disabled { opacity: 1; }
+.run-side-inout { flex: none; height: 22px; padding: 0 8px; white-space: nowrap; font-size: 11.5px; }
+.run-side-inout[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-fill); color: var(--brand-text); }
+.run-side-inout[hidden] { display: none; }
+/* The viewer maximised: no way off it but Restore (← All runs would leave it over nothing). */
+.run-main.maximised .run-detail-back { display: none; }
 .compare-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--compare-columns, 2), minmax(0, 1fr)); grid-auto-rows: minmax(220px, 1fr); gap: 1px; background: var(--line); overflow: auto; }
 .compare-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; margin: 0; background: var(--panel); }
 .compare-caption { display: flex; flex-wrap: wrap; gap: 2px 8px; padding: 4px 8px; font-size: 12px; color: var(--text); }

@@ -61,6 +61,7 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
     if (magnitude) items.push(["View inputs", () => { v.openDetail(run); v.show(magnitude); }]);
     const chi = chiMap(st, run);
     if (chi) items.push(["View results", () => { v.openDetail(run); v.show(chi); }]);
+    if (magnitude || chi) items.push(["Compare inputs & outputs", () => v.showInOut(run), { title: "This run's magnitude, phase, field and χ side by side, crosshairs linked" }]);
   }
   const failed = set.filter((r) => runStatus(st, r) === "failed");
   if (failed.length && h.rerun && (st.saved || st.finished)) items.push([`Re-run${failed.length > 1 ? ` (${failed.length} failed)` : ""}`, () => h.rerun?.({ ...s, outputDir: deriv }, failed)]);

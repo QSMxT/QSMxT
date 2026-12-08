@@ -14,6 +14,8 @@ import type { Vfs } from "./vfs.ts";
 import { layerStyle } from "./volumes.ts";
 import { differenceNifti } from "./nifti.ts";
 import { el } from "../app/dom.ts";
+import { Maximiser } from "../app/maximise.ts";
+import { paneColumns, paneWindow } from "./panewindow.ts";
 
 
 /** An output to offer, with where it is from (the run or results view's name). */
@@ -37,6 +39,10 @@ export interface CompareOptions {
   placeholder?(output: Output): Promise<HTMLCanvasElement | undefined>;
   /** A pane's viewer has its image (the run view's viewer settings go on it). */
   ready?(nv: import("@niivue/niivue").Niivue): void;
+  /** Controls for the bar, before the ROI control (Inputs & outputs: its echo and images). */
+  tools?: HTMLElement[];
+  /** The bar's note, in place of what is linked. */
+  note?: string;
 }
 
 
@@ -68,6 +74,8 @@ export class CompareView implements View {
   private readonly sameKind: boolean;
   private readonly maxLive: number;
   private linkTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Every pane at once fills the window (each pane has its own button too). */
+  readonly maximiser = new Maximiser(this.element, () => this.shown());
 
   /**
    * `options.lazy`: a pane's viewer exists only while it is near the view (at most `maxLive` at
@@ -81,10 +89,12 @@ export class CompareView implements View {
     this.sameKind = plain.every((c) => c.output!.kind === plain[0]?.output!.kind && c.output!.units === plain[0]?.output!.units);
     this.maxLive = options.maxLive ?? 12;
     bar.append(
-      el("span", "compare-note", this.sameKind ? "Crosshairs and window/level are linked." : "Crosshairs are linked (different kinds of image: each keeps its window/level)."),
+      el("span", "compare-note", options.note ?? (this.sameKind ? "Crosshairs and window/level are linked." : "Crosshairs are linked (different kinds of image: each keeps its window/level).")),
+      ...(options.tools ?? []),
       this.control.element,
+      this.maximiser.element,
     );
-    this.grid.style.setProperty("--compare-columns", String(options.columns ?? (picked.length <= 3 ? picked.length : Math.ceil(picked.length / 2))));
+    this.grid.style.setProperty("--compare-columns", String(options.columns ?? paneColumns(picked.length)));
     for (const c of picked) {
       const fig = el("figure", "compare-pane");
       const caption = el("figcaption", "compare-caption");
@@ -144,6 +154,8 @@ export class CompareView implements View {
     }, this.control);
     p.view = view;
     p.probe = probe;
+    // Its Maximise button: the pane with its caption and value fills the window.
+    view.maximiser.target = p.fig;
     // Its image, read once more if the first read fails; else said so, with Retry (never blank).
     const note = el("div", "compare-missing");
     note.hidden = true;
@@ -167,6 +179,14 @@ export class CompareView implements View {
         // Loaded again on a new NiiVue, should the context pool park the pane.
         await view.show(async (nv) => {
           await loadLayers(nv, layers);
+          // Its own starting window, by kind (a wrapped phase over its range, χ symmetric in ppm).
+          const vol = nv.volumes[0];
+          const w = !c.minus && vol?.img ? paneWindow(output.kind, vol.img as ArrayLike<number>, vol.hdr?.scl_slope, vol.hdr?.scl_inter) : undefined;
+          if (vol && w) {
+            vol.cal_min = w[0];
+            vol.cal_max = w[1];
+            nv.updateGLVolume();
+          }
           // A difference: blue (B larger) through black (the same) to red (A larger).
           if (c.minus) {
             nv.addColormap("qsmxt-diff", { R: [70, 0, 255], G: [130, 0, 70], B: [255, 0, 40], A: [255, 255, 255], I: [0, 128, 255] });
@@ -250,6 +270,7 @@ export class CompareView implements View {
   }
 
   dispose(): void {
+    this.maximiser.dispose();
     this.observer?.disconnect();
     clearTimeout(this.linkTimer);
     for (const p of this.panes) {
