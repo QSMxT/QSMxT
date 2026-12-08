@@ -93,10 +93,13 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
   qsm-core/simd` builds the `qsmxt.wasm` the web page runs (`.cargo/config.toml` adds the
   target's `+simd128`); the page's host imports are `crates/qsmxt-browser-host`, the only crate
   allowed `unsafe` (calling an import is unsafe).
-- **The web page** (`web/`, TypeScript) is built into `web/dist`, which is committed: `build.rs`
-  packs it into the binary for `qsmxt web`, so `cargo build` needs no Node. After changing
-  `web/`, run `npm --prefix web run build` and commit `web/dist` in the same PR (CI checks they
-  match). The page talks to QSMxT through the protocol in `crates/qsmxt-protocol/PROTOCOL.md`;
+- **The web page** (`web/`, TypeScript) is built into `web/dist`, which is not committed:
+  `npm --prefix web ci && npm --prefix web run build` (Node 22) builds it, and `build.rs` packs it
+  into the binary for `qsmxt web` when it is there. `cargo build` needs no Node; without the page,
+  `qsmxt web` serves one saying how to build it (the Rust tests pass either way). While working
+  on the page, `qsmxt web --ui web/dist` serves it from disk. CI builds and tests the page; the
+  release workflow builds it once and every binary and the `qsmxt-<tag>-web-dist.tar.gz` asset
+  get that build. The page talks to QSMxT through the protocol in `crates/qsmxt-protocol/PROTOCOL.md`;
   its TypeScript types are generated from that crate into `web/src/protocol/generated/`
   (`QSMXT_UPDATE_PROTOCOL=1 cargo test -p qsmxt-protocol --features ts`).
 - **Formatting.** The code is not rustfmt-clean: don't reformat code you are not changing.

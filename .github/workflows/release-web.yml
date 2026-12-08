@@ -1,6 +1,7 @@
 name: Release (browser build)
 
-# QSMxT for the browser, attached to a release: the page (web/dist, which `qsmxt web` also embeds)
+# QSMxT for the browser, attached to a release: the page (web/dist, which `qsmxt web` also embeds;
+# from release.yml the very build the native binaries embed, run by hand built here from the tag)
 # and qsmxt.wasm, the qsmxt binary for wasm32-wasip1-threads with SIMD that the page runs when
 # served statically. A static host (QSMbly, Neurodesk's webapps) takes both from the release
 # instead of building Rust:
@@ -15,6 +16,11 @@ name: Release (browser build)
 
 on:
   workflow_call:
+    inputs:
+      page-artifact:
+        description: 'The run artifact holding the built web/dist (release.yml builds it once)'
+        required: true
+        type: string
   workflow_dispatch:
     inputs:
       tag:
@@ -52,6 +58,27 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: wasm32-wasip1-threads
+
+      # The page: the caller's build (the one the native binaries embed), else built from the tag.
+      - name: Get the page (release.yml's build)
+        if: inputs.page-artifact != ''
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.page-artifact }}
+          path: web/dist
+
+      - uses: actions/setup-node@v4
+        if: inputs.page-artifact == ''
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Build the page
+        if: inputs.page-artifact == ''
+        run: |
+          rm -rf web/dist
+          npm --prefix web ci && npm --prefix web run build
 
       # The same build as `npm --prefix web run wasm`: SIMD and deep learning, custom sections
       # stripped (and wasm-opt when binaryen is installed).
