@@ -201,14 +201,28 @@ fn build_series(uid: String, files: &[&FileMeta]) -> Built {
     coils.sort_unstable();
     coils.dedup();
     let enhanced_single = files.iter().any(|f| f.coil_elements == Some(1));
-    let coil_type = if (coils.len() >= 2 && coils.iter().all(|c| single_element(c))) || (enhanced_single && !coils.is_empty()) {
+    // Every coil in each file, its frames one coil after another (ParaVision): one group per coil,
+    // each of every file, that conversion takes apart by volume.
+    let frame_coils = &first.frame_coils;
+    let coils_in_frames = !frame_coils.is_empty() && files.iter().all(|f| f.frame_coils == *frame_coils);
+    let coil_type = if coils_in_frames
+        || (coils.len() >= 2 && coils.iter().all(|c| single_element(c)))
+        || (enhanced_single && !coils.is_empty())
+    {
         CoilType::Uncombined
     } else if !coils.is_empty() {
         CoilType::Combined
     } else {
         CoilType::Unknown
     };
-    let coil_groups = if coil_type == CoilType::Uncombined {
+    let coil_groups = if coils_in_frames {
+        let all: Vec<_> = files.iter().map(|f| f.path.clone()).collect();
+        frame_coils
+            .iter()
+            .enumerate()
+            .map(|(k, name)| CoilGroup { coil_num: extract_coil_num(name).or(Some(k as u32 + 1)), files: all.clone() })
+            .collect()
+    } else if coil_type == CoilType::Uncombined {
         let mut groups: Vec<CoilGroup> = Vec::new();
         for f in files {
             let num = extract_coil_num(&f.coil_string);
@@ -223,14 +237,7 @@ fn build_series(uid: String, files: &[&FileMeta]) -> Built {
         Vec::new()
     };
 
-    let facts = SeriesFacts {
-        image_type: &first.image_type,
-        component,
-        description: &first.series_description,
-        protocol: &first.protocol_name,
-        scanning_sequence: &first.scanning_sequence,
-        inversion_time: first.inversion_time,
-    };
+    let facts = SeriesFacts { component, ..SeriesFacts::of(first) };
     let series_type = classify_series(&facts);
 
     let acq_base = [first.protocol_name.as_str(), description.as_str(), first.sequence_name.as_str()]
@@ -258,6 +265,7 @@ fn build_series(uid: String, files: &[&FileMeta]) -> Built {
             manufacturer: first.manufacturer.clone(),
             coil_type,
             coil_groups,
+            coils_in_frames,
             original: first.image_type.first().is_some_and(|t| t == "ORIGINAL"),
             inversion_times,
             acquisition_time,
@@ -279,14 +287,7 @@ fn split_uid(uid: &str, files: &[FileMeta]) -> Vec<Built> {
     type Key = (SeriesType, Vec<String>);
     let mut groups: Vec<(Key, Vec<&FileMeta>)> = Vec::new();
     for f in files {
-        let facts = SeriesFacts {
-            image_type: &f.image_type,
-            component: file_component(f),
-            description: &f.series_description,
-            protocol: &f.protocol_name,
-            scanning_sequence: &f.scanning_sequence,
-            inversion_time: f.inversion_time,
-        };
+        let facts = SeriesFacts::of(f);
         let key: Key = (classify_series(&facts), recon_tokens(&f.image_type));
         match groups.iter_mut().find(|(k, _)| *k == key) {
             Some((_, g)) => g.push(f),

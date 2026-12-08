@@ -2,7 +2,9 @@
 //!
 //! The decision runs in this order, first match wins:
 //! 1. Series that are clearly not for QSM (scouts, reformats and projections, diffusion, Dixon,
-//!    summed images, mosaics) go to `extra_data/`.
+//!    summed images, mosaics, ParaVision's fitted parameter maps, scanner field maps in Hz) go to
+//!    `extra_data/`. Diffusion is known from ImageType, the Enhanced MR Diffusion Sequence or
+//!    dimension, or the pulse sequence's name.
 //! 2. The scanner's QSM-related reconstructions: its susceptibility map, SWI, minimum-intensity
 //!    projection, T2*/R2* maps and T1 map. From ImageType markers (`QSM`, `SWI`, `MNIP`,
 //!    `T2_STAR MAP`, `T1 MAP`, …), or, for a series whose description is the scanner's name for
@@ -15,7 +17,8 @@
 //!    (`M`/`P`/`REAL`/`IMAGINARY`; Philips `R`/`I`), GE's private image type (0043,102F), the
 //!    Enhanced `ComplexImageComponent`, then the description; an ORIGINAL image with no marker
 //!    is a magnitude. Only for gradient-echo sequences: a spin-echo series (TSE, HASTE, FLAIR,
-//!    SE-EPI) goes to `extra_data/`.
+//!    SE-EPI; an Enhanced file whose EchoPulseSequence is SPIN or BOTH, such as ParaVision's RARE)
+//!    goes to `extra_data/`.
 //! 6. Anything else goes to `extra_data/`.
 
 use super::{normalize_series_description, FileMeta, SeriesType};
@@ -135,6 +138,32 @@ pub struct SeriesFacts<'a> {
     pub protocol: &'a str,
     pub scanning_sequence: &'a [String],
     pub inversion_time: Option<f64>,
+    /// EchoPulseSequence (Enhanced MR): `GRADIENT`, `SPIN`, `BOTH` or empty.
+    pub echo_pulse: &'a str,
+    /// PulseSequenceName (Enhanced MR).
+    pub pulse_sequence: &'a str,
+    /// Diffusion-weighted images or maps made from them ([`FileMeta::diffusion`]).
+    pub diffusion: bool,
+    /// The pixels' units from the Real World Value Mapping ([`FileMeta::pixel_units`]).
+    pub pixel_units: &'a str,
+}
+
+impl<'a> SeriesFacts<'a> {
+    /// What classification looks at in `f`, with the part its markers name.
+    pub fn of(f: &'a FileMeta) -> Self {
+        SeriesFacts {
+            image_type: &f.image_type,
+            component: file_component(f),
+            description: &f.series_description,
+            protocol: &f.protocol_name,
+            scanning_sequence: &f.scanning_sequence,
+            inversion_time: f.inversion_time,
+            echo_pulse: &f.echo_pulse_sequence,
+            pulse_sequence: &f.pulse_sequence_name,
+            diffusion: f.diffusion,
+            pixel_units: &f.pixel_units,
+        }
+    }
 }
 
 fn has(tokens: &[String], wanted: &[&str]) -> bool {
@@ -198,6 +227,13 @@ pub fn classify_series(f: &SeriesFacts) -> SeriesType {
             .iter()
             .any(|k| names.contains(k))
         || desc_l.starts_with('<')
+        // ParaVision's fitted maps ("Parameter maps T2 relaxation, …"): a stack of fit parameters
+        // (signal, T2*, their errors, the fit's χ²), marked as real images.
+        || (scanner_named && desc_l.starts_with("parameter map"))
+        || f.diffusion
+        || ["dti", "dwi", "diff"].iter().any(|k| f.pulse_sequence.to_lowercase().contains(k))
+        // A field map in Hz (or rad/s) the scanner computed: not an image QSM is made from.
+        || matches!(f.pixel_units.trim(), "Hz" | "rad/s")
     {
         return SeriesType::Extra;
     }
@@ -263,7 +299,7 @@ pub fn classify_series(f: &SeriesFacts) -> SeriesType {
         }
     });
     match component {
-        Some(c) if gradient_echo(f.scanning_sequence) => c.series_type(),
+        Some(c) if gradient_echo(f.scanning_sequence) && matches!(f.echo_pulse.trim(), "" | "GRADIENT") => c.series_type(),
         _ => SeriesType::Extra,
     }
 }
@@ -287,6 +323,30 @@ mod tests {
         let mut f = facts(&it, desc, prot, &ss);
         f.component = file_component(&meta);
         classify_series(&f)
+    }
+
+    /// Enhanced MR headers tell what an image is when the names do not (ParaVision's): a spin
+    /// echo, a diffusion scan, a field map in Hz and a fitted parameter map are not for QSM; a
+    /// gradient echo's parts are.
+    #[test]
+    fn enhanced_headers_keep_what_is_not_a_gradient_echo_part_out() {
+        let it = s(&["ORIGINAL", "PRIMARY", "VOLUME", "NONE"]);
+        let base = |echo_pulse: &'static str| SeriesFacts {
+            image_type: &it, component: Some(Component::Magnitude), description: "T2_cor", protocol: "T2_cor",
+            echo_pulse, pulse_sequence: "Bruker:FLASH", ..Default::default()
+        };
+        assert_eq!(classify_series(&base("GRADIENT")), SeriesType::Magnitude);
+        assert_eq!(classify_series(&base("")), SeriesType::Magnitude);
+        assert_eq!(classify_series(&base("SPIN")), SeriesType::Extra);
+        assert_eq!(classify_series(&base("BOTH")), SeriesType::Extra);
+        assert_eq!(classify_series(&SeriesFacts { diffusion: true, ..base("GRADIENT") }), SeriesType::Extra);
+        assert_eq!(classify_series(&SeriesFacts { pulse_sequence: "Bruker:DtiEpi", ..base("GRADIENT") }), SeriesType::Extra);
+        // A field map in Hz whose description is another protocol's (`…_QSM`): not a scanner QSM.
+        let field = SeriesFacts { pixel_units: "Hz", description: "T2star_map_3D_QSM", protocol: "B0Map-ADJ_B0MAP", ..base("GRADIENT") };
+        assert_eq!(classify_series(&field), SeriesType::Extra);
+        let fit = SeriesFacts { component: Some(Component::Real), description: "Parameter maps T2 relaxation, bg: Otsu.",
+            protocol: "T2star_map_3D_QSM", ..base("GRADIENT") };
+        assert_eq!(classify_series(&fit), SeriesType::Extra);
     }
 
     #[test]
@@ -344,7 +404,7 @@ mod tests {
             let ss = s(&["GR", "IR"]);
             let meta = FileMeta { image_type: it.clone(), ..Default::default() };
             classify_series(&SeriesFacts { image_type: &it, component: file_component(&meta), description: d, protocol: p,
-                scanning_sequence: &ss, inversion_time: ti })
+                scanning_sequence: &ss, inversion_time: ti, ..Default::default() })
         };
         assert_eq!(c(&["ORIGINAL", "PRIMARY", "M", "DIS3D"], "MP2RAGE_wip925b_0p75mm_RR_INV1", Some(840.0)), SeriesType::Inversion);
         assert_eq!(c(&["ORIGINAL", "PRIMARY", "M", "DIS3D"], "MP2RAGE_wip925b_0p75mm_RR_INV2", Some(2370.0)), SeriesType::Inversion);

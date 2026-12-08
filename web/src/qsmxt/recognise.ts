@@ -49,6 +49,8 @@ export interface DicomReport {
     subjects: number;
     images: number;
     bids_name: string | null;
+    /** Whether `qsmxt run` reconstructs QSM from it (absent from older versions). */
+    qsm?: boolean;
   }[];
   warnings: string[];
   notes?: string[];
@@ -229,7 +231,10 @@ function summarise(dir: DirNode, skipDerivatives: boolean): Summary {
 /** Plain words for a DICOM folder's main acquisition: "5-echo GRE at 3 T". */
 export function dicomSummary(report: DicomReport | undefined): string | undefined {
   if (!report?.series.length) return undefined;
-  const gre = report.series.filter((s) => /phase|magnitude/i.test(s.type)).sort((a, b) => b.echoes - a.echoes)[0];
+  // The series QSM is made from, else any gradient-echo part (a version that does not mark them).
+  const parts = report.series.filter((s) => /phase|magnitude/i.test(s.type));
+  const forQsm = parts.filter((s) => s.qsm);
+  const gre = (forQsm.length ? forQsm : parts).sort((a, b) => b.echoes - a.echoes)[0];
   const main = gre ?? report.series[0];
   const field = main.field_strength_t ? ` at ${+main.field_strength_t.toFixed(1)} T` : "";
   const what = gre ? `${main.echoes > 1 ? `${main.echoes}-echo ` : "single-echo "}GRE` : main.type.toLowerCase();

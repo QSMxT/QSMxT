@@ -6,11 +6,13 @@
 //! decides the same way; [`convert`] runs dcm2niix and moves its outputs into BIDS.
 
 pub mod classification;
+mod coils;
 pub mod convert;
 pub mod export;
 pub mod scan_cache;
 #[cfg(any(test, feature = "testutils"))]
 pub mod synth;
+pub mod synth_enhanced;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
@@ -152,6 +154,11 @@ fn file_meta(obj: &InMemDicomObject, path: &Path) -> Option<FileMeta> {
         receive_coil: element_str(obj, tags::RECEIVE_COIL_NAME),
         coil_string: element_str(obj, Tag(0x0051, 0x100F)),
         coil_elements: None,
+        frame_coils: Vec::new(),
+        echo_pulse_sequence: element_str(obj, tags::ECHO_PULSE_SEQUENCE).to_uppercase(),
+        pulse_sequence_name: element_str(obj, tags::PULSE_SEQUENCE_NAME),
+        diffusion: false,
+        pixel_units: String::new(),
         manufacturer: element_str(obj, tags::MANUFACTURER),
         magnetic_field_strength: element_f64(obj, tags::MAGNETIC_FIELD_STRENGTH),
         acquisition_time: None,
@@ -208,12 +215,21 @@ fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
                     m.echo_times.push(te);
                 }
             }
+            m.diffusion |= fr.get(tags::MR_DIFFUSION_SEQUENCE).is_some();
+            if let Some(name) = frame_coil(fr) {
+                if !m.frame_coils.contains(&name) {
+                    m.frame_coils.push(name);
+                }
+            }
             if m.acquisition_time.is_none() {
                 m.acquisition_time = first_item(fr, tags::FRAME_CONTENT_SEQUENCE)
                     .and_then(|c| parse_time_to_seconds(&element_str(c, tags::FRAME_ACQUISITION_DATE_TIME)));
             }
         }
         m.echo_times.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        if m.frame_coils.len() < 2 {
+            m.frame_coils.clear();
+        }
         if m.complex_component.is_empty() {
             m.complex_component = if components.len() == 1 { components[0].clone() } else if components.len() > 1 { "MIXED".into() } else { String::new() };
         }
@@ -222,6 +238,9 @@ fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
                 m.image_type = t.clone();
             }
         }
+        m.diffusion |= items(obj, tags::DIMENSION_INDEX_SEQUENCE)
+            .iter()
+            .any(|d| element_str(d, tags::DIMENSION_DESCRIPTION_LABEL).to_lowercase().contains("diffusion"));
         let first = frames.first();
         let group = |tag: Tag| first.and_then(|f| first_item(f, tag)).or_else(|| shared.and_then(|s| first_item(s, tag)));
         if let Some(t) = group(tags::MR_TIMING_AND_RELATED_PARAMETERS_SEQUENCE) {
@@ -233,6 +252,9 @@ fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
                 m.pixel_spacing = element_f64s(px, tags::PIXEL_SPACING);
             }
             m.slice_thickness = m.slice_thickness.or_else(|| element_f64(px, tags::SLICE_THICKNESS));
+        }
+        if let Some(units) = group(tags::REAL_WORLD_VALUE_MAPPING_SEQUENCE).and_then(|r| first_item(r, tags::MEASUREMENT_UNITS_CODE_SEQUENCE)) {
+            m.pixel_units = element_str(units, tags::CODE_VALUE);
         }
         if let Some(coil) = group(tags::MR_RECEIVE_COIL_SEQUENCE) {
             if m.receive_coil.is_empty() {
@@ -246,6 +268,19 @@ fn enhanced_meta(obj: &InMemDicomObject, m: &mut FileMeta) {
             }
         }
     }
+}
+
+/// The one coil element a frame of an Enhanced file comes from, from its own MR Receive Coil
+/// Sequence: the element its MultiCoilDefinitionSequence marks used, when exactly one is.
+fn frame_coil(frame: &InMemDicomObject) -> Option<String> {
+    let coil = first_item(frame, tags::MR_RECEIVE_COIL_SEQUENCE)?;
+    let items = coil.get(tags::MULTI_COIL_DEFINITION_SEQUENCE)?.items()?;
+    let mut used = items.iter().filter(|i| element_str(i, tags::MULTI_COIL_ELEMENT_USED).eq_ignore_ascii_case("YES"));
+    let one = used.next()?;
+    if used.next().is_some() {
+        return None;
+    }
+    Some(element_str(one, tags::MULTI_COIL_ELEMENT_NAME))
 }
 
 /// The first bytes of a DICOM data set written without the Part-10 preamble and file meta group

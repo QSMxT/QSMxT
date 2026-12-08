@@ -118,11 +118,11 @@ pub(in crate::ui) fn subject_lines(ds: &crate::app::DicomConvertState, session: 
 }
 
 /// The table's columns: header and width (the BIDS name takes the rest).
-const SERIES_COLUMNS: [(&str, usize); 5] = [("Role", 13), ("Series", 30), ("Echoes", 7), ("TE (ms)", 18), ("Field", 7)];
+const SERIES_COLUMNS: [(&str, usize); 6] = [("Role", 13), ("QSM", 5), ("Series", 30), ("Echoes", 7), ("TE (ms)", 18), ("Field", 7)];
 
 /// The help line of a focused series, in the Input tab and the Convert task's Series tab.
 pub(in crate::ui) const SERIES_HELP: &str =
-    "Enter: choose the series' role · d: leave it out of the conversion, or bring it back. As qsmxt dicom-convert --dry-run --json classifies it";
+    "Enter: choose the series' role · d: leave it out of the conversion, or bring it back. ✓ QSM: qsmxt run reconstructs QSM from it. As qsmxt dicom-convert --dry-run --json classifies it";
 
 /// The Series table: the classification `dicom-convert --dry-run --json` prints
 /// ([`qsmxt_io::dicom::classification`]), one row per unique series under a header per
@@ -166,6 +166,7 @@ pub(in crate::ui) fn series_table(session: &qsmxt_engine::dicom::DicomSession, f
         lines.push(Line::from(vec![
             Span::styled(if focused { "▸ " } else { "  " }, text),
             Span::styled(format!("{:13}", role), if focused { role_style.add_modifier(Modifier::BOLD | Modifier::REVERSED) } else { role_style }),
+            Span::styled(format!("{:5}", if s.qsm { "✓" } else { "" }), Style::default().fg(Color::Green)),
             Span::styled(format!("{name:30}"), text),
             Span::styled(format!("{:<7}", s.echoes), text),
             Span::styled(format!("{tes:18}"), text),

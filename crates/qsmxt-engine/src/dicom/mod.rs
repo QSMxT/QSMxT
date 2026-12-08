@@ -20,7 +20,7 @@ use std::path::PathBuf;
 pub use classify::{classify_series, file_component, recon_tokens, Component, SeriesFacts};
 pub use group::build_session;
 pub use naming::{
-    find_collisions, parse_dcm2niix_suffix, plan_session, BidsStem, Dcm2niixSuffix, SeriesPlan, Target,
+    find_collisions, for_qsm, parse_dcm2niix_suffix, plan_session, BidsStem, Dcm2niixSuffix, SeriesPlan, Target,
 };
 
 /// What a DICOM series is, and so where `qsmxt dicom-convert` puts it.
@@ -156,6 +156,26 @@ pub struct FileMeta {
     pub coil_string: String,
     /// Number of coil elements an Enhanced file's MultiCoilDefinitionSequence lists, if any.
     pub coil_elements: Option<u32>,
+    /// The coil elements an Enhanced file's frames come from, in order of first appearance, when
+    /// its frames come from more than one: uncombined coils stored in one file, as ParaVision
+    /// exports them (each frame's MultiCoilDefinitionSequence marks one element used). Empty
+    /// otherwise.
+    #[serde(default)]
+    pub frame_coils: Vec<String>,
+    /// An Enhanced file's EchoPulseSequence (0018,9008): `GRADIENT`, `SPIN` or `BOTH`.
+    #[serde(default)]
+    pub echo_pulse_sequence: String,
+    /// An Enhanced file's PulseSequenceName (0018,9005), e.g. ParaVision's `Bruker:MGE`.
+    #[serde(default)]
+    pub pulse_sequence_name: String,
+    /// An Enhanced file holds diffusion-weighted images or maps made from them: its frames carry
+    /// an MR Diffusion Sequence, or one of its dimensions is named for diffusion.
+    #[serde(default)]
+    pub diffusion: bool,
+    /// The units an Enhanced file's Real World Value Mapping gives its pixels (UCUM code, e.g.
+    /// `Hz` for a field map), if any.
+    #[serde(default)]
+    pub pixel_units: String,
     pub manufacturer: String,
     pub magnetic_field_strength: Option<f64>,
     /// Seconds since midnight.
@@ -199,6 +219,10 @@ pub struct DicomSeries {
     pub coil_type: CoilType,
     /// Per-coil file grouping for uncombined acquisitions; empty otherwise.
     pub coil_groups: Vec<CoilGroup>,
+    /// Each file holds every coil, its frames one coil after another ([`FileMeta::frame_coils`]):
+    /// every coil group lists every file, and conversion takes the coils apart by volume, in the
+    /// order of `coil_groups`.
+    pub coils_in_frames: bool,
     /// ImageType starts with ORIGINAL.
     pub original: bool,
     /// Distinct inversion times (ms), sorted.

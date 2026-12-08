@@ -502,6 +502,37 @@ pub fn plan_session(session: &DicomSession) -> Vec<SeriesPlan> {
     plans
 }
 
+/// Whether each plan's series is an input of a run `qsmxt run` reconstructs QSM from: a phase (with
+/// its coils' magnitudes, for uncombined coils), a real or imaginary image whose partner is in the
+/// same run, or a magnitude beside such a phase or pair. Every other series (structurals, maps, a magnitude on its own, `extra_data/`) is converted
+/// but not used for QSM.
+pub fn for_qsm(plans: &[SeriesPlan]) -> Vec<bool> {
+    // A run: subject, session, acquisition, reconstruction, run, coils and suffix; the part apart.
+    let key = |p: &SeriesPlan| match &p.target {
+        Target::Bids(b) if b.allows_part => Some(((p.r.sub, p.r.study), b.acq.clone(), b.rec.clone(), b.run, b.uncombined, b.suffix)),
+        _ => None,
+    };
+    let has = |k: &Option<_>, part: &str| plans.iter().any(|p| key(p) == *k && matches!(&p.target, Target::Bids(b) if b.part == Some(part)));
+    plans
+        .iter()
+        .map(|p| {
+            let k = key(p);
+            let Target::Bids(b) = &p.target else { return false };
+            if k.is_none() {
+                return false;
+            }
+            let complex = has(&k, "real") && has(&k, "imag");
+            match b.part {
+                // Uncombined coils are combined from every coil's magnitude and phase.
+                Some("phase") => !b.uncombined || has(&k, "mag"),
+                Some("real") | Some("imag") => complex,
+                Some("mag") => has(&k, "phase") || complex,
+                _ => false,
+            }
+        })
+        .collect()
+}
+
 /// Names claimed twice: `(name, first owner, second owner)`. `entries` are `(name, owner)` pairs,
 /// e.g. a BIDS path and the series it comes from.
 pub fn find_collisions(entries: &[(String, String)]) -> Vec<(String, String, String)> {

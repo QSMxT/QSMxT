@@ -268,6 +268,7 @@ pub const FIXTURES: &[&str] = &[
     "uncombined_coils",
     "same_echo_tags",
     "philips_radian_phase",
+    "paravision_study",
 ];
 
 /// Write fixture `name` into `dir`.
@@ -407,6 +408,7 @@ fn write_quirk_fixture(name: &str, dir: &Path) {
             // Philips scales its phase to radians: values 0…4000 → −π…3.0.
             write_series(dir, &mk("301p", &["ORIGINAL", "PRIMARY", "PHASE MAP", "P", "FFE"]).rescale(std::f64::consts::TAU / 4096.0, -std::f64::consts::PI).first_instance(100));
         }
+        "paravision_study" => super::synth_enhanced::write_paravision_study(dir),
         other => panic!("no fixture {other}"),
     }
 }

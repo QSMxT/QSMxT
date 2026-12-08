@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use qsmxt_engine::dicom::{plan_session, CoilType, DicomSession, SeriesType, UniqueSeries};
+use qsmxt_engine::dicom::{for_qsm, plan_session, CoilType, DicomSession, SeriesType, UniqueSeries};
 
 use super::unique_target_label;
 
@@ -27,6 +27,9 @@ pub struct SeriesRow {
     pub bids_name: Option<String>,
     /// Why it was classified so, or what to check.
     pub note: Option<String>,
+    /// Whether `qsmxt run` reconstructs QSM from it ([`for_qsm`]): the phase of a run, its
+    /// magnitude, or a real/imaginary pair. Other series are converted but not used for QSM.
+    pub qsm: bool,
 }
 
 /// A patient and the subject label its scans get.
@@ -52,7 +55,8 @@ pub struct Classification {
 pub fn classify(session: &DicomSession) -> Classification {
     let unique = session.unique_series();
     let plans = plan_session(session);
-    let series = unique.iter().map(|g| row(session, g, &plans)).collect();
+    let qsm = for_qsm(&plans);
+    let series = unique.iter().map(|g| row(session, g, &plans, &qsm)).collect();
     let r = &session.report;
     Classification {
         series,
@@ -64,7 +68,7 @@ pub fn classify(session: &DicomSession) -> Classification {
     }
 }
 
-fn row(session: &DicomSession, g: &UniqueSeries, plans: &[qsmxt_engine::dicom::SeriesPlan]) -> SeriesRow {
+fn row(session: &DicomSession, g: &UniqueSeries, plans: &[qsmxt_engine::dicom::SeriesPlan], qsm: &[bool]) -> SeriesRow {
     let s = session.series_ref(&g.refs[0]);
     SeriesRow {
         acquisition: g.acq_name.clone(),
@@ -79,6 +83,7 @@ fn row(session: &DicomSession, g: &UniqueSeries, plans: &[qsmxt_engine::dicom::S
         images: s.num_images,
         bids_name: plans.iter().find(|p| p.r == g.refs[0]).map(|p| unique_target_label(g, &p.target)),
         note: s.note.clone(),
+        qsm: plans.iter().zip(qsm).any(|(p, &q)| q && g.refs.contains(&p.r)),
     }
 }
 

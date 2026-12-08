@@ -41,6 +41,16 @@ pub(super) fn validate_run_dims(run: &QsmRun, reference: &NiftiData) -> crate::R
             inputs.push(("magnitude", mag.as_path()));
         }
         for (kind, path) in inputs {
+            let volumes = crate::nifti::geometry::volume_count(path).map_err(QsmxtError::NiftiIo)?;
+            if volumes > 1 {
+                return Err(QsmxtError::DimensionMismatch(format!(
+                    "echo {} {kind} ({}) holds {volumes} volumes, but each echo's {kind} must be one 3D image. \
+                     A 4D image is several echoes, or several coils, in one file: convert the data with \
+                     qsmxt dicom-convert, which writes one image per echo (and per coil, as coil- files), or \
+                     split it into one file per echo with qsmxt nifti-convert",
+                    i + 1, path.display(),
+                )));
+            }
             let stored = io::read_nifti_dims(path).map_err(QsmxtError::NiftiIo)?;
             let dims = match (kind, run.magnitude_reorientation) {
                 ("magnitude", Some(r)) => r.dims(stored),

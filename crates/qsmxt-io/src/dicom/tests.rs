@@ -435,3 +435,52 @@ fn dicom_bids_validator_fixture() {
         assert!(errors.is_empty(), "{name}: {errors:?}\n{}", log.join("\n"));
     }
 }
+
+/// A ParaVision study: each coil's magnitude and phase, stored coil after coil in one Enhanced
+/// file each, are uncombined coils; the scanner's combined magnitude is a magnitude no phase goes
+/// with; the fitted map, the field map in Hz, the spin-echo structural and the diffusion scan are
+/// not for QSM.
+#[test]
+fn paravision_study_is_classified_by_its_enhanced_headers() {
+    let (_d, s) = scan("paravision_study");
+    let by_number = |n: i32| s.flat_series().iter().map(|r| s.series_ref(r).clone()).find(|x| x.series_number == n).unwrap();
+    for (n, t) in [(60001, SeriesType::Magnitude), (60002, SeriesType::Extra), (60003, SeriesType::Magnitude), (60004, SeriesType::Phase),
+                   (70001, SeriesType::Extra), (30001, SeriesType::Extra), (130001, SeriesType::Extra)] {
+        assert_eq!(by_number(n).series_type, t, "series {n}");
+    }
+    for n in [60003, 60004] {
+        let x = by_number(n);
+        assert_eq!((x.coil_type, x.coils_in_frames), (CoilType::Uncombined, true), "series {n}");
+        assert_eq!(x.coil_groups.iter().map(|g| g.coil_num).collect::<Vec<_>>(), [Some(1), Some(2)]);
+    }
+    assert_ne!(by_number(60001).coil_type, CoilType::Uncombined);
+    let table = classification::classify(&s);
+    let qsm: Vec<(&str, bool)> = table.series.iter().filter(|r| r.kind != "Extra").map(|r| (r.bids_name.as_deref().unwrap_or(""), r.qsm)).collect();
+    assert!(qsm.iter().all(|(name, q)| *q == name.contains("uncombined")), "{qsm:#?}");
+    assert_eq!(qsm.iter().filter(|(_, q)| *q).count(), 2, "{qsm:#?}");
+}
+
+/// dcm2niix writes each echo of a file holding every coil as one 4D image; conversion takes it
+/// apart into one 3D image per coil, each beside its sidecar.
+#[test]
+fn paravision_coils_become_coil_images() {
+    let (_d, s) = scan("paravision_study");
+    let Some(c) = convert(&s) else { return };
+    let mut want = Vec::new();
+    for e in 1..=3 {
+        want.push(format!("acq-T2starmap3DQSM_echo-{e}_part-mag_MEGRE"));
+        for coil in 1..=2 {
+            for part in ["mag", "phase"] {
+                want.push(format!("acq-T2starmap3DQSM_rec-uncombined_coil-{coil:02}_echo-{e}_part-{part}_MEGRE"));
+            }
+        }
+    }
+    want.sort();
+    assert_images(&c, &anat(&want.iter().map(String::as_str).collect::<Vec<_>>()));
+    let image = |coil: u32| c.root.join(format!("sub-synth01/ses-20240101/anat/{PREFIX}_acq-T2starmap3DQSM_rec-uncombined_coil-{coil:02}_echo-2_part-phase_MEGRE.nii.gz"));
+    let (one, two) = (qsm_core::io::read_nifti_file(&image(1)).unwrap(), qsm_core::io::read_nifti_file(&image(2)).unwrap());
+    assert_eq!((one.dims, crate::nifti::geometry::volume_count(&image(1)).unwrap()), ((8, 8, 4), 1));
+    assert_ne!(one.data, two.data, "the coils are different volumes");
+    assert!(image(2).with_extension("").with_extension("json").exists());
+    assert!(c.root.join("sub-synth01/ses-20240101/extra_data").exists());
+}

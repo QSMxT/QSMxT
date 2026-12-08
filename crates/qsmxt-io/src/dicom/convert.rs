@@ -213,7 +213,7 @@ fn write_dataset_files(output_dir: &Path, has_extra: bool) -> std::io::Result<()
 }
 
 /// The extension of a dcm2niix output that goes into the dataset, and the name without it.
-fn split_extension(file_name: &str) -> Option<(&str, &'static str)> {
+pub(super) fn split_extension(file_name: &str) -> Option<(&str, &'static str)> {
     for ext in [".nii.gz", ".nii", ".json", ".bval", ".bvec"] {
         if let Some(stem) = file_name.strip_suffix(ext) {
             return Some((stem, ext));
@@ -230,7 +230,7 @@ struct Known {
     volume: Option<usize>,
 }
 
-fn is_nifti(p: &Path) -> bool {
+pub(super) fn is_nifti(p: &Path) -> bool {
     let s = p.to_string_lossy();
     s.ends_with(".nii.gz") || s.ends_with(".nii")
 }
@@ -247,7 +247,7 @@ pub struct ConvertOptions {
 }
 
 /// dcm2niix, and the options it runs with.
-struct Dcm2niix<'a> {
+pub(super) struct Dcm2niix<'a> {
     exe: &'a Path,
     keep_uids: bool,
 }
@@ -308,7 +308,7 @@ fn add_to_sidecar(json_path: &Path, key: &str, value: serde_json::Value) -> Resu
 }
 
 /// Run dcm2niix once on `files` in `work`; its outputs (`<base>…`), sorted.
-fn dcm2niix_once(d: &Dcm2niix, files: &[PathBuf], work: &Path, base: &str, log: &mut Vec<String>) -> Result<Vec<PathBuf>, String> {
+pub(super) fn dcm2niix_once(d: &Dcm2niix, files: &[PathBuf], work: &Path, base: &str, log: &mut Vec<String>) -> Result<Vec<PathBuf>, String> {
     let input = work.join("in");
     let out = work.join("out");
     fs::create_dir_all(&input).map_err(|e| format!("cannot create {}: {e}", input.display()))?;
@@ -563,18 +563,29 @@ pub fn convert_session_streaming(
                         if let Some(note) = is_ge_manufacturer(&series.manufacturer).then(|| ge_note(series.series_type)).flatten() {
                             log.push(note.to_string());
                         }
-                        let groups: Vec<(Option<u32>, &[PathBuf])> = if series.coil_type == CoilType::Uncombined && !series.coil_groups.is_empty() {
-                            series.coil_groups.iter().map(|g| (g.coil_num, g.files.as_slice())).collect()
-                        } else {
-                            vec![(None, series.files.as_slice())]
-                        };
+                        // Coils in every file's frames: converted together, taken apart by volume.
+                        let in_frames: Option<Vec<Option<u32>>> =
+                            series.coils_in_frames.then(|| series.coil_groups.iter().map(|g| g.coil_num).collect());
+                        let groups: Vec<(Option<u32>, &[PathBuf])> =
+                            if in_frames.is_none() && series.coil_type == CoilType::Uncombined && !series.coil_groups.is_empty() {
+                                series.coil_groups.iter().map(|g| (g.coil_num, g.files.as_slice())).collect()
+                            } else {
+                                vec![(None, series.files.as_slice())]
+                            };
                         let base = "qsmxt";
                         for (coil, files) in groups {
                             counter += 1;
-                            match run_dcm2niix(&runner, files, &info, &work_root.join(counter.to_string()), base, &mut log) {
+                            let work = work_root.join(counter.to_string());
+                            let converted = match &in_frames {
+                                Some(coils) => super::coils::dcm2niix_coils(&runner, files, coils, &work, base, &mut log)
+                                    .map(|o| o.into_iter().map(|(p, c)| (p, Known::default(), c)).collect::<Vec<_>>()),
+                                None => run_dcm2niix(&runner, files, &info, &work, base, &mut log)
+                                    .map(|o| o.into_iter().map(|(p, k)| (p, k, coil)).collect()),
+                            };
+                            match converted {
                                 Ok(outputs) => {
-                                    let images = outputs.iter().filter(|(p, _)| is_nifti(p)).count();
-                                    for (out, known) in outputs {
+                                    let images = outputs.iter().filter(|(p, _, c)| is_nifti(p) && *c == outputs[0].2).count();
+                                    for (out, known, coil) in outputs {
                                         let Some(name) = out.file_name().and_then(|n| n.to_str()).map(str::to_string) else { continue };
                                         let Some(bids_name) = bids_name(&name, &known, images, stem, coil, base) else { continue };
                                         staged.push(Staged { from: out.clone(), rel: format!("{}/{}", stem.dir().join("/"), bids_name), owner: owner.clone() });

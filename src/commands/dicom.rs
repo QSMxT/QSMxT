@@ -121,9 +121,10 @@ fn set_subjects(session: &mut qsmxt_engine::dicom::DicomSession, given: &[String
     Ok(())
 }
 
-/// One line per unique series: acquisition, description, type, echoes, coils, subjects, and the
-/// name it gets.
+/// One line per unique series: acquisition, description, type (marked `for QSM` when `qsmxt run`
+/// reconstructs QSM from it), echoes, coils, subjects, and the name it gets.
 pub fn classification_lines(session: &qsmxt_engine::dicom::DicomSession, unique: &[qsmxt_engine::dicom::UniqueSeries], plans: &[qsmxt_engine::dicom::SeriesPlan]) -> Vec<String> {
+    let qsm = qsmxt_engine::dicom::for_qsm(plans);
     unique
         .iter()
         .map(|g| {
@@ -142,9 +143,10 @@ pub fn classification_lines(session: &qsmxt_engine::dicom::DicomSession, unique:
             };
             let target = plans.iter().find(|p| p.r == g.refs[0]).map(|p| unique_target_label(g, &p.target)).unwrap_or_default();
             let note = s.note.as_ref().map(|n| format!(" ({n})")).unwrap_or_default();
+            let for_qsm = plans.iter().zip(&qsm).any(|(p, &q)| q && g.refs.contains(&p.r));
             format!(
-                "  acq-{:<22} {:<26} [{}]{}{}{} -> {}{}",
-                g.acq_name, s.description, s.series_type.label(), echo, coil, subjects, target, note
+                "  acq-{:<22} {:<26} [{}{}]{}{}{} -> {}{}",
+                g.acq_name, s.description, s.series_type.label(), if for_qsm { ", for QSM" } else { "" }, echo, coil, subjects, target, note
             )
         })
         .collect()
