@@ -26,6 +26,11 @@ pub struct ScanFacts {
     pub echo_times: Vec<f64>,
     /// Magnitude images, or real/imaginary input (which gives them).
     pub has_magnitude: bool,
+    /// Why the scan's magnitude images are not used, when it has some on another grid than the
+    /// phase's ([`crate::magnitude_grid::MagnitudeGrid::Different`]): the run then goes ahead on
+    /// the phase alone, as a scan without magnitude (`has_magnitude` false).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub magnitude_unused: Option<String>,
     /// Uncombined receive-coil channels; 1 for combined data.
     pub n_coils: usize,
     /// Given as real and imaginary parts rather than magnitude and phase.
@@ -166,6 +171,7 @@ impl ScanFacts {
             n_echoes: sidecars.len(),
             echo_times: sidecars.iter().map(|sc| sc.echo_time).collect(),
             has_magnitude,
+            magnitude_unused: None,
             n_coils: 1,
             real_imaginary: false,
             field_strength: last.working_field_strength(),
@@ -301,6 +307,7 @@ pub fn typical_scan() -> ScanFacts {
         n_echoes: 5,
         echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
         has_magnitude: true,
+        magnitude_unused: None,
         n_coils: 1,
         real_imaginary: false,
         field_strength: 3.0,

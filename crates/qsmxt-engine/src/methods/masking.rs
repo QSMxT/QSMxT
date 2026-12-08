@@ -48,14 +48,16 @@ pub(super) fn describe_refinements(ops: &[MaskOp], doc: &mut Draft) -> Vec<Strin
 /// phase quality map", and so on. Shared by the main mask and the two-pass reliable mask, so the
 /// same recipe never gets described two different ways.
 pub(super) fn describe_generator(
-    section: &MaskSection, config: &PipelineConfig, doc: &mut Draft,
+    section: &MaskSection, config: &PipelineConfig, ran: Ran, doc: &mut Draft,
 ) -> String {
     // Input description — clarify which magnitude goes into ROMEO
     let corrected = config.masking.inhomogeneity_correction;
     let input_desc = match section.input {
         MaskingInput::PhaseQuality => {
             doc.cite_method(MethodStage::Unwrapping, "romeo");
-            if corrected {
+            if ran.without_magnitude() {
+                "the ROMEO phase quality map (computed from phase data alone)"
+            } else if corrected {
                 "the ROMEO phase quality map (computed from phase data and the inhomogeneity-corrected RSS-combined magnitude)"
             } else {
                 "the ROMEO phase quality map (computed from phase data and the RSS-combined magnitude)"
@@ -188,7 +190,7 @@ pub(super) fn describe_masking(config: &PipelineConfig, ran: Ran, doc: &mut Draf
     let mut section_descs = Vec::new();
 
     for section in &config.masking.sections {
-        let mut parts = vec![describe_generator(section, config, doc)];
+        let mut parts = vec![describe_generator(section, config, ran, doc)];
 
         // Refinements
         let refinement_descs = describe_refinements(&section.refinements, doc);

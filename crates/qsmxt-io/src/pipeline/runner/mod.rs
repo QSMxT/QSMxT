@@ -3,7 +3,9 @@ use std::time::Instant;
 
 use glob::glob;
 use indicatif::{MultiProgress, ProgressBar, ProgressStyle};
-use qsm_core::io::{self, NiftiData};
+use qsm_core::io;
+#[cfg(test)]
+use qsm_core::io::NiftiData;
 use serde::Serialize;
 
 use crate::bids::derivatives::DerivativeOutputs;
@@ -23,8 +25,10 @@ use crate::pipeline::requirements;
 use crate::nifti::write::write_volume;
 use crate::error::QsmxtError;
 
+mod grid;
 mod preview;
 mod store;
+use grid::validate_run_dims;
 pub use preview::MaskPreviewSession;
 pub(crate) mod step_store;
 #[cfg(test)]
@@ -589,51 +593,6 @@ impl Observer for RunObserver<'_> {
 }
 
 // ─── Stage functions ───
-
-/// Check every input volume of a run against the reference matrix size.
-///
-/// The whole run is processed on one grid, taken from the first phase echo, and that grid is
-/// used to index every other volume — so an echo or a magnitude with a different matrix size
-/// only surfaces much later as an out-of-bounds panic inside qsm-core (issue #184). Reading the
-/// 348-byte header of each file up front is free and lets us name the file that is at fault.
-fn validate_run_dims(run: &QsmRun, reference: &NiftiData) -> crate::Result<()> {
-    let phase0 = run.echoes[0].phase_nifti.as_path();
-    let reference_dims = io::read_nifti_dims(phase0).map_err(QsmxtError::NiftiIo)?;
-    let (rx, ry, rz) = reference_dims;
-
-    // The grid comes from the loaded volume, so the header has to agree with what was read.
-    if reference.data.len() != rx * ry * rz {
-        return Err(QsmxtError::DimensionMismatch(format!(
-            "{} declares {}x{}x{} ({} voxels) in its header but {} voxels were read",
-            phase0.display(), rx, ry, rz, rx * ry * rz, reference.data.len(),
-        )));
-    }
-
-    let coil_echoes = run.coils.iter().flatten().flat_map(|c| c.echoes.iter().enumerate());
-    for (i, echo) in run.echoes.iter().enumerate().chain(coil_echoes) {
-        let mut inputs: Vec<(&str, &Path)> = vec![("phase", echo.phase_nifti.as_path())];
-        if let Some(ref mag) = echo.magnitude_nifti {
-            inputs.push(("magnitude", mag.as_path()));
-        }
-        for (kind, path) in inputs {
-            let dims = io::read_nifti_dims(path).map_err(QsmxtError::NiftiIo)?;
-            if dims != reference_dims {
-                return Err(QsmxtError::DimensionMismatch(format!(
-                    concat!(
-                        "echo {} {} ({}) is {}x{}x{} but the run is processed on the {}x{}x{} grid ",
-                        "of {}. Every echo of a run, phase and magnitude alike, must share one ",
-                        "matrix size — check the BIDS conversion, and that the magnitude and phase ",
-                        "come from the same acquisition",
-                    ),
-                    i + 1, kind, path.display(), dims.0, dims.1, dims.2,
-                    rx, ry, rz, phase0.display(),
-                )));
-            }
-        }
-    }
-
-    Ok(())
-}
 
 /// The `space-` label of a run's published outputs: [`naming::WORKING_SPACE`] when the run was
 /// resampled to an axial grid and `--output-space working` leaves its outputs there, `None` when

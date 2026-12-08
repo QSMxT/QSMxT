@@ -759,6 +759,7 @@ mod tests {
             b0_dir: None,
             dims: (2, 2, 2),
             has_magnitude: true,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         };
 
@@ -798,7 +799,7 @@ mod tests {
                 magnitude_nifti: None, magnitude_json: None, imaginary_nifti: None,
             }],
             coils: None, magnetic_field_strength: 3.0, echo_times: vec![0.004], b0_dir: None,
-            dims: (2, 2, 2), has_magnitude: false, mese: None,
+            dims: (2, 2, 2), has_magnitude: false, magnitude_reorientation: None, magnitude_unused: None, mese: None,
         };
         let id = build_identity(&run, None);
         assert_eq!((id.repetition_time.as_str(), id.echo_train_length.as_str()), ("28", "4"));
@@ -905,6 +906,7 @@ mod tests {
             b0_dir: None,
             dims: (nx, ny, nz),
             has_magnitude: true,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         };
 
@@ -990,7 +992,7 @@ mod tests {
         }
         let run = crate::bids::discovery::QsmRun {
             key, echoes: vec![], coils: None, magnetic_field_strength: 3.0, echo_times: vec![0.02],
-            b0_dir: None, dims, has_magnitude: true, mese: None,
+            b0_dir: None, dims, has_magnitude: true, magnitude_reorientation: None, magnitude_unused: None, mese: None,
         };
         (tmp, output, run)
     }

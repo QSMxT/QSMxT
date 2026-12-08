@@ -88,3 +88,68 @@ fn every_building_block_on_inputs_alone() {
         snapshot::check(DIR, &format!("block_{id}.txt"), &dry(&["--pipeline", id]));
     }
 }
+
+/// The magnitude of [`dataset`]'s scan: as the phase, stored in another voxel order, or on
+/// another grid.
+#[derive(Clone, Copy)]
+enum Magnitude {
+    Reordered,
+    OtherGrid,
+}
+
+/// A 3-echo scan whose phase is 8x6x4 (1 mm, identity affine) and whose magnitude is stored as
+/// `magnitude` says: with its second and third axes swapped and the first reversed (8x4x6, its
+/// affine placing each voxel where the phase's is), or 8x6x3 (a slice short).
+fn dataset_with(root: &Path, magnitude: Magnitude) {
+    let anat = root.join("sub-1/anat");
+    std::fs::create_dir_all(&anat).unwrap();
+    let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let (dims, affine) = match magnitude {
+        // Axis 0 reversed (from x = 7), axis 1 along z, axis 2 along y.
+        Magnitude::Reordered => ((8, 4, 6), [-1.0, 0.0, 0.0, 7.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0]),
+        Magnitude::OtherGrid => ((8, 6, 3), identity),
+    };
+    for (echo, te) in [0.004, 0.008, 0.012].into_iter().enumerate() {
+        for (part, value, dims, affine) in [("phase", 0.5, (8, 6, 4), identity), ("mag", 100.0, dims, affine)] {
+            let stem = anat.join(format!("sub-1_echo-{}_part-{part}_MEGRE", echo + 1));
+            qsmxt_engine::qsm_core::io::save_nifti_to_file(
+                &stem.with_extension("nii"), &vec![value; dims.0 * dims.1 * dims.2], dims, (1.0, 1.0, 1.0), &affine,
+            ).unwrap();
+            let sidecar = serde_json::json!({ "EchoTime": te, "MagneticFieldStrength": 3.0 });
+            std::fs::write(stem.with_extension("json"), sidecar.to_string()).unwrap();
+        }
+    }
+}
+
+/// What `qsmxt run --dry` prints on [`dataset_with`]'s scan, its log (what it says about the
+/// magnitude) first.
+fn dry_with(magnitude: Magnitude) -> String {
+    let tmp = tempfile::tempdir().unwrap();
+    let bids = tmp.path().join("bids");
+    dataset_with(&bids, magnitude);
+    let out = Command::new(env!("CARGO_BIN_EXE_qsmxt"))
+        .arg("run").arg(&bids).arg(tmp.path().join("out"))
+        .args(["--dry", "--n-procs", "1", "--mem-limit-gb", "4"])
+        .env_remove("RUST_LOG")
+        .output()
+        .unwrap();
+    let log: String = String::from_utf8_lossy(&out.stderr).lines()
+        .filter(|l| l.contains("magnitude")).map(|l| format!("{l}\n")).collect();
+    let text = format!("exit {:?}\n{log}\n{}", out.status.code(), String::from_utf8_lossy(&out.stdout));
+    let text = text.replace(&tmp.path().display().to_string(), "<tmp>");
+    text.lines().map(str::trim_end).collect::<Vec<_>>().join("\n") + "\n"
+}
+
+/// A magnitude stored in another voxel order is reordered onto the phase's grid: the plan is
+/// the one for a magnitude stored as the phase, and the log says what was reordered.
+#[test]
+fn a_magnitude_in_another_voxel_order() {
+    snapshot::check(DIR, "magnitude_reordered.txt", &dry_with(Magnitude::Reordered));
+}
+
+/// A magnitude on another grid is not used: the run is planned from the phase alone, with a
+/// warning that says why.
+#[test]
+fn a_magnitude_on_another_grid() {
+    snapshot::check(DIR, "magnitude_other_grid.txt", &dry_with(Magnitude::OtherGrid));
+}

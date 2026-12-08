@@ -76,6 +76,10 @@ pub enum Topic {
     MediCsf,
     /// Whether motion correction was applied: it needs at least two echoes with magnitude images.
     MotionCorrection,
+    /// A run without magnitude images, processed from the phase alone: the scan has none
+    /// ([`Choice::Unavailable`]), or has some on another grid than the phase, which are not used
+    /// ([`Choice::NotApplied`]). Decided by the load step; nothing is recorded for a run with them.
+    Magnitude,
     /// DECOMPOSE's χ bound, computed from the scan's field strength and echo spacing.
     ChiBound,
     /// Part of the mask without a field: the phase offset could not be estimated there
@@ -118,7 +122,7 @@ pub enum Choice {
     Measured,
     /// Predicted by a network (R2′ by R2PRIMEnet).
     Predicted,
-    /// Not made: nothing to make it from.
+    /// Not made: nothing to make it from; for [`Topic::Magnitude`], none given.
     Unavailable,
     /// Over part of the brain mask only ([`Topic::R2Coverage`], [`Topic::R2primeCoverage`],
     /// [`Topic::FieldMask`]).
@@ -127,7 +131,7 @@ pub enum Choice {
     Uncalibrated,
     /// Off the network's training distribution ([`Topic::R2primenetGrid`]).
     OffDistribution,
-    /// Not applied ([`Topic::TwoPass`]).
+    /// Not applied ([`Topic::TwoPass`]), or not used ([`Topic::Magnitude`]).
     NotApplied,
     /// A box around the mask ([`Topic::ReconstructionBox`]).
     Cropped,

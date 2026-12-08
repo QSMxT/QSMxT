@@ -50,26 +50,13 @@ fn packed_file(path: &str) -> Option<&'static Vec<u8>> {
     }))
 }
 
-/// Whether this binary has its page built in: web/dist is not committed, so a `cargo build` of a
-/// checkout where the page was never built (and `cargo install --git`) has none.
-pub(super) fn has_page() -> bool {
-    !pack().is_empty()
-}
-
-/// What a binary without its page says, in the terminal and as the page.
-pub(super) const NO_PAGE: &str = "This qsmxt was built without its web page (web/dist is not in git). In the QSMxT checkout, build the page with `npm --prefix web ci && npm --prefix web run build` (Node 22) and then `cargo build` again, give `--ui web/dist`, or use a release binary, which has it built in.";
-
 /// A file of the built-in page.
 pub(super) async fn embedded(req: Request) -> Response {
     let path = req.uri().path().trim_start_matches('/');
     let path = if path.is_empty() || path.ends_with('/') { format!("{path}index.html") } else { path.to_string() };
-    if !has_page() {
-        // The message's `quoted` parts as <code>.
-        let html: String = NO_PAGE.split('`').enumerate()
-            .map(|(i, part)| { let part = part.replace('&', "&amp;"); if i % 2 == 1 { format!("<code>{part}</code>") } else { part } })
-            .collect();
+    if pack().is_empty() {
         return (StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            format!("<!doctype html><title>QSMxT web</title><p>{html}")).into_response();
+            "<!doctype html><title>QSMxT web</title><p>This qsmxt was built without its web page: build it with <code>npm --prefix web ci &amp;&amp; npm --prefix web run build</code> before <code>cargo build</code>, use a release binary, or give <code>--ui web/dist</code>.").into_response();
     }
     let Some(bytes) = packed_file(&path) else { return StatusCode::NOT_FOUND.into_response() };
     let kind = match path.rsplit('.').next() {

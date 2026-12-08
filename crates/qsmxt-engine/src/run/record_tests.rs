@@ -427,3 +427,38 @@ fn the_methods_text_describes_only_planned_steps_and_names_supplied_maps() {
     let text = methods_structured(&c, &plan, "qsmxt").to_markdown();
     assert!(text.contains("SynthSeg") && !text.contains("brain mask") && !text.contains("Otsu"), "{text}");
 }
+
+/// A run without magnitude records it at the load step, with why when its magnitude images were
+/// on another grid; the methods text says the phase quality map was computed from phase alone,
+/// and that the magnitude was not used for every run, or for how many of them.
+#[test]
+fn a_run_without_magnitude_is_recorded_and_said() {
+    use crate::methods::methods_for_dataset;
+    use crate::record::merge;
+    let mut c = config();
+    c.masking.sections[0].input = crate::MaskingInput::PhaseQuality;
+    let record = |magnitude: bool, unused: Option<&str>| {
+        let (mut facts, mut store) = phantom();
+        facts.has_magnitude = magnitude;
+        facts.magnitude_unused = unused.map(str::to_string);
+        run_recorded(&c, &facts, &mut store).1
+    };
+    let decision = |r: &RunRecord| r.steps.iter().find(|s| s.id == "load").unwrap().decisions.iter()
+        .find(|d| d.topic == Topic::Magnitude).map(|d| (d.choice, d.detail.clone()));
+    let (with, none, unused) = (record(true, None), record(false, None), record(false, Some("the magnitude is 8x8x7")));
+    assert_eq!(decision(&with), None);
+    assert_eq!(decision(&none), Some((Choice::Unavailable, None)));
+    assert_eq!(decision(&unused), Some((Choice::NotApplied, Some("the magnitude is 8x8x7".into()))));
+
+    let text = |records: &[RunRecord]| methods_for_dataset(&c, &merge(records), "qsmxt").to_markdown();
+    let all = text(&[unused.clone(), unused.clone()]);
+    assert!(all.contains("Magnitude images were not used, as they were not on the phase images' voxel grid: \
+                          processing used the phase alone"), "{all}");
+    assert!(all.contains("phase quality map (computed from phase data alone)"), "{all}");
+    let some = text(&[unused.clone(), with.clone()]);
+    assert!(some.contains("For 1 of 2 runs, magnitude images were not used"), "{some}");
+    assert!(!some.contains("computed from phase data alone"), "{some}");
+    let phase_only = text(std::slice::from_ref(&none));
+    assert!(!phase_only.contains("Magnitude images were not used") && phase_only.contains("computed from phase data alone"),
+            "{phase_only}");
+}

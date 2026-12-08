@@ -536,6 +536,7 @@ pub mod slurm {
             b0_dir: None,
             dims: (64, 64, 64),
             has_magnitude: false,
+            magnitude_reorientation: None, magnitude_unused: None,
             mese: None,
         }
     }

@@ -52,6 +52,7 @@ pub(crate) fn phantom_on(affine: [f64; 16]) -> (ScanFacts, MemoryStore) {
     }
     let facts = ScanFacts {
         dims: (N, N, N), n_echoes: TES.len(), echo_times: TES.to_vec(), has_magnitude: true,
+        magnitude_unused: None,
         voxel_size: None,
         n_coils: 1, real_imaginary: false, field_strength: 3.0, nominal_field_strength: Some(3.0),
         // 3 T exactly: an ordinary scan converts with its centre frequency and records nothing.

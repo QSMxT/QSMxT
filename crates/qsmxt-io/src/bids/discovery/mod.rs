@@ -53,6 +53,13 @@ pub struct QsmRun {
     pub dims: (usize, usize, usize),
     /// Whether magnitude is available for this run: magnitude files, or real/imaginary input.
     pub has_magnitude: bool,
+    /// The reordering that puts the magnitude files' voxels on the phase's grid, when they store
+    /// the same grid in another axis order or direction ([`reconcile_magnitude`]). Applied as each
+    /// magnitude is read.
+    pub magnitude_reorientation: Option<qsmxt_engine::magnitude_grid::Reorientation>,
+    /// Why the magnitude files are not used, when they are on another grid than the phase
+    /// ([`reconcile_magnitude`]): the run is then processed from the phase alone.
+    pub magnitude_unused: Option<String>,
     /// Matching multi-echo spin-echo (`MESE`) acquisition, if present in the dataset
     /// (same subject/session). Used to compute R2 (EPG) → R2' for chi-separation.
     pub mese: Option<MeseRun>,
@@ -248,8 +255,13 @@ pub fn discover_runs(bids_dir: &Path, filter: &DiscoveryFilter) -> crate::Result
             b0_dir,
             dims,
             has_magnitude,
+            magnitude_reorientation: None,
+            magnitude_unused: None,
             mese: None,
         });
+        if let Some(run) = runs.last_mut() {
+            reconcile_magnitude(run);
+        }
     }
 
     drop_shadowed_combined(&mut runs);
@@ -347,6 +359,45 @@ fn per_coil_echoes(
 }
 
 /// Drop each scanner-combined run whose acquisition was also exported per coil.
+/// Reconcile `run`'s magnitude files with its phase, from the first echo's headers
+/// ([`qsmxt_engine::magnitude_grid::magnitude_grid`]):
+/// - the same grid stored in another voxel order or direction: reordered onto the phase's as each
+///   magnitude is read ([`QsmRun::magnitude_reorientation`]), which changes no value;
+/// - another grid: not used ([`QsmRun::magnitude_unused`]), and the run is processed from the
+///   phase alone, as a run without magnitude files. Uncombined coils keep theirs: coil
+///   combination needs them, so the run's own check refuses the run, naming both sizes.
+///
+/// A header that cannot be read is left to the run, which reads it again and says why.
+pub(crate) fn reconcile_magnitude(run: &mut QsmRun) {
+    use qsmxt_engine::magnitude_grid::{magnitude_grid, MagnitudeGrid};
+    let first = &run.echoes[0];
+    let Some(magnitude) = first.magnitude_nifti.as_deref() else { return };
+    let read = crate::nifti::geometry::read_grid;
+    let (Ok(phase), Ok(magnitude)) = (read(&first.phase_nifti), read(magnitude)) else { return };
+    match magnitude_grid(phase, magnitude) {
+        MagnitudeGrid::Same => {}
+        MagnitudeGrid::Reoriented(r) => {
+            log::info!(
+                "{}: the magnitude images store the phase images' grid in another voxel order; they \
+                 are reordered onto it as they are read (the phase's axes are {}), which changes no value",
+                run.key, r.describe()
+            );
+            run.magnitude_reorientation = Some(r);
+        }
+        MagnitudeGrid::Different(_) if run.coils.is_some() => {}
+        MagnitudeGrid::Different(why) => {
+            // The plan's check says so, as a warning ([`qsmxt_engine::requirements::magnitude_unused_note`]).
+            log::debug!("{}: magnitude images not on the phase images' grid ({why}); not used", run.key);
+            for echo in &mut run.echoes {
+                echo.magnitude_nifti = None;
+                echo.magnitude_json = None;
+            }
+            run.has_magnitude = false;
+            run.magnitude_unused = Some(why);
+        }
+    }
+}
+
 fn drop_shadowed_combined(runs: &mut Vec<QsmRun>) {
     // When an acquisition was exported both scanner-combined and per coil (Siemens SWI with
     // "save uncombined"), prefer the per-coil channels: the scanner's phase combination is not

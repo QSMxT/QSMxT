@@ -16,7 +16,7 @@ pub(super) fn describe_two_pass(config: &PipelineConfig, ran: Ran, doc: &mut Dra
     let sections = config.masking.resolved_two_pass_sections();
     let mut descs = Vec::new();
     for section in &sections {
-        let mut parts = vec![describe_generator(section, config, doc)];
+        let mut parts = vec![describe_generator(section, config, ran, doc)];
         let refinements = describe_refinements(&section.refinements, doc);
         if !refinements.is_empty() {
             parts.push(format!("followed by {}", join_list(&refinements)));

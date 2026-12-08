@@ -3,8 +3,8 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 // The WebAssembly QSMxT (public/qsmxt/, for development; a static host such as QSMbly adds it
-// at deploy time) stays out of the built page: web/dist is embedded in the native binary, which
-// never loads it, and attached to releases.
+// at deploy time) stays out of the built page: web/dist is committed and embedded in the native
+// binary, which never loads it.
 const noWasmInDist = {
   name: "qsmxt-no-wasm-in-dist",
   closeBundle() {
@@ -20,8 +20,8 @@ const isolation = { "Cross-Origin-Opener-Policy": "same-origin", "Cross-Origin-E
 export default defineConfig({
   base: "./",
   plugins: [noWasmInDist],
-  // Stable file names (no content hashes): qsmxt web embeds web/dist and serves it with
-  // no-cache, and the service worker revalidates them.
+  // Stable file names (no content hashes): web/dist is committed, and a change then shows as a
+  // diff of the files it touched (qsmxt web embeds it; the service worker revalidates them).
   build: {
     target: "esnext",
     rollupOptions: {

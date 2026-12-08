@@ -165,9 +165,6 @@ pub fn execute(args: WebArgs) -> qsmxt_io::Result<()> {
         let host = if loopback { "127.0.0.1".to_string() } else { args.bind.clone() };
         let url = format!("http://{host}:{}/?token={}", args.port, server.token);
         println!("QSMxT web: {} as /data\n\n    {url}\n", server.roots().root.display());
-        if args.ui.is_none() && !pages::has_page() {
-            log::warn!("{}", pages::NO_PAGE);
-        }
         if !args.no_browser {
             open_browser(&url);
         }
