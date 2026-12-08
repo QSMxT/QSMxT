@@ -17,13 +17,15 @@ dataset, which is what QSMxT runs on. This is the same for every scanner.
    Each line is one series and the name it will get, for example:
 
    ```
-   acq-SWI3mm   SWI_3mm   [Magnitude] 2×TEs=[9.4…19.7]ms -> sub-01_acq-SWI3mm_echo-<N>_part-mag_MEGRE
-   acq-SWI3mm   SWI_3mm   [Phase]     2×TEs=[9.4…19.7]ms -> sub-01_acq-SWI3mm_echo-<N>_part-phase_MEGRE
+   acq-SWI3mm   SWI_3mm   [Magnitude, for QSM] 2×TEs=[9.4…19.7]ms -> sub-01_acq-SWI3mm_echo-<N>_part-mag_MEGRE
+   acq-SWI3mm   SWI_3mm   [Phase, for QSM]     2×TEs=[9.4…19.7]ms -> sub-01_acq-SWI3mm_echo-<N>_part-phase_MEGRE
    acq-t1scout  t1_scout  [Extra] TE=2.0ms -> extra_data/1_t1scout
    ```
 
    Your gradient-echo scan should appear as `part-mag` and `part-phase` images (`MEGRE` for
-   several echoes, `T2starw` for one). Anything else goes to `extra_data/`. Warnings after the
+   several echoes, `T2starw` for one), marked **for QSM**: those are what `qsmxt run`
+   reconstructs QSM from. A series that is converted but not marked (a magnitude with no phase,
+   a structural) is not used for QSM. Anything else goes to `extra_data/`. Warnings after the
    list point out incomplete exports.
 
 2. Convert:
@@ -51,8 +53,9 @@ The TUI opens on three tabs:
 
 - **Source**: the folder, and what QSMxT found there (patients, studies, series).
 - **Series**: one row per series, as `--dry-run --json` classifies it: its role (Magnitude,
-  Phase, Real, Imaginary, T1w, …), echoes, echo times, field strength and BIDS name, with any
-  warning under it. `Enter` changes a series' role; `d` leaves it out of the conversion (or
+  Phase, Real, Imaginary, T1w, …), a ✓ in the QSM column for the series `qsmxt run`
+  reconstructs QSM from, echoes, echo times, field strength and BIDS name, with any warning
+  under it. `Enter` changes a series' role; `d` leaves it out of the conversion (or
   brings it back).
 - **Subjects & output**: the subject label each patient's scans get (as `--subject`; `n`
   numbers them 01, 02, …), the output directory (if not given: `bids_output` next to the DICOM
@@ -80,6 +83,9 @@ Most data converts with no changes. These pages say what QSMxT does for particul
 
 - [GE and real/imaginary data](/QSMxT/data/ge-real-imaginary/)
 - [Uncombined coil data](/QSMxT/data/uncombined-coils/)
+- [Rodent and other non-human data](/QSMxT/data/non-human/), including Bruker ParaVision
+  exports: give `dicom-convert` the whole study's DICOM; it finds the multi-echo gradient echo
+  among the other scans.
 - [Source separation and MESE](/QSMxT/data/source-separation/): the conversion does not name a
   spin-echo scan for you.
 - [NIfTI files, not DICOM](/QSMxT/data/non-bids/)

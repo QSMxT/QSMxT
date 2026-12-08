@@ -10,7 +10,11 @@ millimetres.
 
 - The default mask (a threshold of the phase quality) does not assume a human brain.
 - The dipole inversion uses your voxel size and field direction, whatever the species.
-- `qsmxt dicom-convert` reads Bruker DICOM exports, including their parametric maps.
+- `qsmxt dicom-convert` reads Bruker DICOM exports, including ParaVision's Enhanced DICOM: it
+  marks the multi-echo gradient echo it can reconstruct QSM from, takes reconstructions that keep
+  each coil's image apart into [uncombined coils](/QSMxT/data/uncombined-coils/), and puts
+  spin-echo, diffusion and localiser scans, field maps and fitted parameter maps in
+  `extra_data/`.
 
 ## What it doesn't do / limits
 

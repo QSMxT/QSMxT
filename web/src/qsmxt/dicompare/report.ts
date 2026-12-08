@@ -58,14 +58,16 @@ const norm = (s: string | undefined) => (s ?? "").toLowerCase().replace(/^acq-/,
 
 /**
  * The acquisitions to check: those QSMxT uses for QSM (matched by acquisition name or series
- * description to a series `dicom-convert --dry-run` calls Phase, Real or Imaginary, or a magnitude
- * of the same acquisition). Every acquisition when QSMxT's classification is not known or matches
+ * description to a series `dicom-convert --dry-run` marks as used for QSM, or, from a version that
+ * does not mark them, calls Phase, Real or Imaginary, or a magnitude of the same acquisition). Every acquisition when QSMxT's classification is not known or matches
  * none.
  */
 export function qsmAcquisitions(reports: (DicomReport | undefined)[]): { keep: (all: Acquisition[]) => Acquisition[]; how: () => string; skipped: (all: Acquisition[]) => { name: string; reason: string }[] } {
   const series = reports.flatMap((r) => r?.series ?? []);
-  const qsm = new Set(series.filter((s) => /^(phase|real|imaginary)$/i.test(s.type)).map((s) => norm(s.acquisition)));
-  const descriptions = new Set(series.filter((s) => qsm.has(norm(s.acquisition)) && /^(magnitude|phase|real|imaginary)$/i.test(s.type)).map((s) => norm(s.description)));
+  // QSMxT marks the series it reconstructs QSM from; an older version's classification does not.
+  const used = (s: DicomReport["series"][number], parts: RegExp) => s.qsm ?? parts.test(s.type);
+  const qsm = new Set(series.filter((s) => used(s, /^(phase|real|imaginary)$/i)).map((s) => norm(s.acquisition)));
+  const descriptions = new Set(series.filter((s) => qsm.has(norm(s.acquisition)) && used(s, /^(magnitude|phase|real|imaginary)$/i)).map((s) => norm(s.description)));
   const typeOf = new Map(series.map((s) => [norm(s.description), s.type]));
   const isQsm = (a: Acquisition) => qsm.has(norm(a.protocolName)) || descriptions.has(norm(a.seriesDescription));
   let all = false;

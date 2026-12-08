@@ -23,7 +23,7 @@ use sha2::{Digest, Sha256};
 
 /// What a cache file holds. Bump it when what the scan extracts from a file changes
 /// (`file_meta`, `FileMeta`'s fields, which files count as DICOM): older caches are then ignored.
-pub const SCHEMA: u32 = 1;
+pub const SCHEMA: u32 = 2;
 
 /// A cache file not used for this long is deleted.
 const MAX_AGE: Duration = Duration::from_secs(60 * 24 * 3600);

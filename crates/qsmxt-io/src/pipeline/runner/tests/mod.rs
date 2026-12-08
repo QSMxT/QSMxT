@@ -537,6 +537,24 @@ fn test_validate_run_dims_rejects_mismatched_later_echo() {
     assert!(msg.contains(&phase2.display().to_string()), "got: {}", msg);
 }
 
+/// A 4D echo image (several coils, or echoes, in one file) is refused by name before anything is
+/// read from it: only its first volume would otherwise be used.
+#[test]
+fn test_validate_run_dims_rejects_a_4d_echo_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let phase = dir.path().join("echo1_phase.nii");
+    let mag = dir.path().join("echo1_mag.nii.gz");
+    write_vol(&phase, (4, 4, 4));
+    let identity = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let (one, two) = ([1.0; 64], [2.0; 64]);
+    crate::nifti::write::write_volumes_4d(&mag, &[&one[..], &two[..]], (4, 4, 4), (1.0, 1.0, 1.0), &identity).unwrap();
+    let run = run_with_echoes(vec![(phase, Some(mag.clone()))]);
+    let reference = qsm_core::io::read_nifti_file(&run.echoes[0].phase_nifti).unwrap();
+    let msg = super::validate_run_dims(&run, &reference).unwrap_err().to_string();
+    assert!(msg.contains("echo 1 magnitude") && msg.contains("holds 2 volumes"), "{msg}");
+    assert!(msg.contains(&mag.display().to_string()), "{msg}");
+}
+
 // --- resolve_geometry: how an oblique acquisition is handled ---
 
 /// A real UK Biobank SWI affine: 0.8 x 0.8 x 3 mm, header "Tra>Cor(-22.9)".

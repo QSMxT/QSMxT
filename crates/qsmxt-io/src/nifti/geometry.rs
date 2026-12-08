@@ -44,6 +44,27 @@ pub fn read_grid(path: &Path) -> Result<Grid, String> {
     Ok(Grid { dims, affine: nifti.affine })
 }
 
+/// How many volumes `path` holds: the product of its header's dimensions past the third (1 for a
+/// 3D image), read from the header alone.
+pub fn volume_count(path: &Path) -> Result<usize, String> {
+    let mut header = [0u8; HEADER];
+    let file = fs_err::File::open(path).map_err(|e| e.to_string())?;
+    let gz = path.extension().is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+    let read = if gz {
+        flate2::read::MultiGzDecoder::new(file).read_exact(&mut header)
+    } else {
+        std::io::BufReader::new(file).read_exact(&mut header)
+    };
+    read.map_err(|e| format!("{}: the NIfTI header could not be read: {e}", path.display()))?;
+    let little = i32::from_le_bytes([header[0], header[1], header[2], header[3]]) == HEADER as i32;
+    let dim = |k: usize| {
+        let b = [header[40 + 2 * k], header[41 + 2 * k]];
+        if little { i16::from_le_bytes(b) } else { i16::from_be_bytes(b) }
+    };
+    let ndim = dim(0).clamp(0, 7) as usize;
+    Ok((4..=ndim).map(|k| dim(k).max(1) as usize).product())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
