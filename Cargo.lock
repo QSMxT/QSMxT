@@ -2282,7 +2282,7 @@ dependencies = [
 [[package]]
 name = "qsm-core"
 version = "0.0.0"
-source = "git+https://github.com/astewartau/QSM.rs.git?rev=7bb23ccdac716d89d27053c6668af1b197e64f54#7bb23ccdac716d89d27053c6668af1b197e64f54"
+source = "git+https://github.com/astewartau/QSM.rs.git?rev=2828152bfb75ed67e665c4db0bb3ac38e51b6724#2828152bfb75ed67e665c4db0bb3ac38e51b6724"
 dependencies = [
  "bytemuck",
  "delaunator",
@@ -2307,7 +2307,7 @@ dependencies = [
 
 [[package]]
 name = "qsmxt"
-version = "0.0.0"
+version = "11.0.0+g625b9f3.qsmrs2828152"
 dependencies = [
  "chrono",
  "clap",
@@ -2339,7 +2339,7 @@ dependencies = [
 
 [[package]]
 name = "qsmxt-engine"
-version = "0.0.0"
+version = "11.0.0+g625b9f3.qsmrs2828152"
 dependencies = [
  "flate2",
  "getrandom 0.4.2",
