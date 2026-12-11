@@ -241,6 +241,32 @@ pub fn create_multi_coil_bids(root: &Path, n_coils: u32) -> PathBuf {
     root.to_path_buf()
 }
 
+/// Per-coil BIDS dataset as `qsmxt dicom-convert` names a coils-only export: MEGRE, 2 echoes,
+/// `n_coils` channels with a `coil-NN` entity and no `rec-` label, and no scanner-combined
+/// echoes. Tilted `tilt_deg` degrees about x (0 for an axial acquisition).
+pub fn create_coil_only_bids(root: &Path, n_coils: u32, tilt_deg: f64) -> PathBuf {
+    let anat = root.join("sub-1/ses-1/anat");
+    fs_err::create_dir_all(&anat).unwrap();
+    let (c, s) = (tilt_deg.to_radians().cos(), tilt_deg.to_radians().sin());
+    let affine = [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, c, -s, 0.0,
+        0.0, s, c, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ];
+    for (i, &te) in [0.009, 0.020].iter().enumerate() {
+        for coil in 1..=n_coils {
+            for (part, data) in [("phase", phase_data()), ("mag", magnitude_data())] {
+                let base = format!("sub-1_ses-1_acq-swi_coil-{coil:02}_echo-{}_part-{part}_MEGRE", i + 1);
+                qsm_core::io::save_nifti_to_file(&anat.join(format!("{base}.nii")), &data, (NX, NY, NZ), VOXEL_SIZE, &affine)
+                    .expect("write coil echo");
+                write_sidecar(&anat.join(format!("{base}.json")), te, 3.0);
+            }
+        }
+    }
+    root.to_path_buf()
+}
+
 /// Echo times of the [`create_real_imag_bids`] / [`create_mag_phase_twin_bids`] fixtures.
 const COMPLEX_ECHO_TIMES: [f64; 3] = [0.004, 0.008, 0.012];
 

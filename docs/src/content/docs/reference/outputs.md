@@ -35,7 +35,7 @@ Below, `<run>` is the run's BIDS basename: its `sub-`, `ses-`, `acq-`, `rec-`,
 | `<run>_desc-paramagnetic_Chimap.nii`, `<run>_desc-diamagnetic_Chimap.nii`, `<run>_desc-total_Chimap.nii` | χ-separation | `--do-chisep` |
 | `<run>_dseg.nii`, `<run>_dseg.tsv` | SynthSeg parcellation and its label table | `--do-segmentation` |
 | `<run>_desc-segmentation_stats.tsv`, `<run>_desc-<map>_stats.png` | Per-structure statistics and figures | `--do-analysis` |
-| `<run>_rec-mcpc3ds_echo-<N>_part-{phase,mag}_<suffix>.nii` | MCPC-3D-S combined echoes of per-coil (`rec-uncombined`) data | per-coil input |
+| `<run>_rec-mcpc3ds_echo-<N>_part-{phase,mag}_<suffix>.nii` | MCPC-3D-S combined echoes of per-coil (`coil-<NN>`) data; `rec-mcpc3ds` takes the place of the run's own `rec-` label | per-coil input |
 
 ## Field map (`sub-<X>/[ses-<Y>/]fmap/`)
 

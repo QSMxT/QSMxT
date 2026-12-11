@@ -112,13 +112,14 @@ impl DerivativeOutputs {
         if naming::FMAP_SUFFIXES.contains(&suffix) { self.fmap_dir(key) } else { self.anat_dir(key) }
     }
 
-    /// This run's published NIfTIs, across [`Self::published_dirs`], sorted.
-    pub fn run_published_niftis(&self, key: &AcquisitionKey) -> Vec<PathBuf> {
+    /// This run's published NIfTIs, across [`Self::published_dirs`], sorted. `multi_coil`: the run
+    /// is uncombined coils (see [`Self::is_run_output`]).
+    pub fn run_published_niftis(&self, key: &AcquisitionKey, multi_coil: bool) -> Vec<PathBuf> {
         let mut files: Vec<PathBuf> = self.published_dirs(key).iter()
             .filter_map(|d| fs_err::read_dir(d).ok())
             .flat_map(|rd| rd.filter_map(|e| e.ok().map(|e| e.path())))
             .filter(|p| p.extension().is_some_and(|e| e == "nii"))
-            .filter(|p| self.is_run_output(key, p))
+            .filter(|p| self.is_run_output(key, multi_coil, p))
             .collect();
         files.sort();
         files
@@ -138,13 +139,18 @@ impl DerivativeOutputs {
     /// Every run of a subject/session writes into the same `anat/` directory, and one run's
     /// basename can be a prefix of another's (`acq-a` and `acq-a_run-2`), so the file's run
     /// entities are compared one by one rather than its name by prefix.
-    pub fn is_run_output(&self, key: &AcquisitionKey, path: &Path) -> bool {
+    ///
+    /// `multi_coil`: the run is uncombined coils (`coil-NN` files), whose combined echoes carry
+    /// `rec-mcpc3ds` in place of the run's own `rec-` label, or beside a run that has none. A
+    /// `rec-uncombined` run is taken to be one whatever `multi_coil` says, for a caller that
+    /// cannot tell.
+    pub fn is_run_output(&self, key: &AcquisitionKey, multi_coil: bool, path: &Path) -> bool {
         let Some(name) = path.file_name().map(|n| n.to_string_lossy().into_owned()) else { return false };
         // `fmap/` files carry the run's `rec-`/`inv-` folded into `acq-` (see `naming::fmap_key`).
         if path.parent().and_then(|p| p.file_name()).is_some_and(|d| d == "fmap") {
             let fk = naming::fmap_key(key);
             if fk != *key {
-                return self.is_run_output(&fk, path);
+                return self.is_run_output(&fk, multi_coil, path);
             }
         }
         let of = |e: &str| naming::entity_of(&name, e);
@@ -152,8 +158,8 @@ impl DerivativeOutputs {
             && of("ses") == key.session
             && of("acq") == key.acquisition
             && (of("rec") == key.reconstruction
-                // The combined echoes of a per-coil run replace its `rec-uncombined`.
-                || (of("rec").as_deref() == Some("mcpc3ds") && key.reconstruction.as_deref() == Some("uncombined")))
+                || (of("rec").as_deref() == Some("mcpc3ds")
+                    && (multi_coil || key.reconstruction.as_deref() == Some("uncombined"))))
             && of("inv") == key.inversion
             && of("run") == key.run
     }
@@ -375,8 +381,8 @@ impl DerivativeOutputs {
 
     // Per-echo intermediates of the phase steps
     /// MCPC-3D-S combined phase of one echo, exported next to the other derivatives
-    /// (`<basename>_rec-mcpc3ds_echo-N_part-phase_MEGRE.nii`; `rec-mcpc3ds` replaces the run's
-    /// `rec-uncombined`).
+    /// (`<basename>_rec-mcpc3ds_echo-N_part-phase_MEGRE.nii`; `rec-mcpc3ds` replaces the run's own
+    /// `rec-` label, if it has one).
     pub fn combined_phase_path(&self, key: &AcquisitionKey, echo: usize) -> PathBuf {
         self.published_item(key, Item::CombinedEchoPhase(echo))
     }
@@ -705,7 +711,7 @@ mod tests {
         // Intermediates and the state are where they always were.
         assert_eq!(o.field_ppm_path(&k), output().field_ppm_path(&k));
         assert_eq!(o.state_path(&k), output().state_path(&k));
-        assert!(o.is_run_output(&k, &o.qsm_path(&k)));
+        assert!(o.is_run_output(&k, false, &o.qsm_path(&k)));
     }
 
     #[test]
@@ -737,9 +743,9 @@ mod tests {
         let o = output();
         let a = AcquisitionKey { acquisition: Some("a".into()), ..key_no_session() };
         let a2 = AcquisitionKey { run: Some("2".into()), ..a.clone() };
-        assert!(o.is_run_output(&a, &o.qsm_path(&a)));
-        assert!(!o.is_run_output(&a, &o.qsm_path(&a2)));
-        assert!(!o.is_run_output(&a2, &o.qsm_path(&a)));
+        assert!(o.is_run_output(&a, false, &o.qsm_path(&a)));
+        assert!(!o.is_run_output(&a, false, &o.qsm_path(&a2)));
+        assert!(!o.is_run_output(&a2, false, &o.qsm_path(&a)));
         let inv = AcquisitionKey { run: Some("1".into()), inversion: Some("2".into()), ..key_no_session() };
         assert_eq!(o.qsm_path(&inv), PathBuf::from("/out/sub-01/anat/sub-01_run-1_inv-2_Chimap.nii"));
         // The combined echoes of a rec-uncombined run belong to it, and echo- sorts before inv-.
@@ -747,12 +753,32 @@ mod tests {
         let p = o.combined_phase_path(&unc, 1);
         assert_eq!(p.file_name().unwrap().to_string_lossy(),
                    "sub-01_rec-mcpc3ds_run-1_echo-1_inv-2_part-phase_MEGRE.nii");
-        assert!(o.is_run_output(&unc, &p));
+        assert!(o.is_run_output(&unc, false, &p));
         // BIDS allows no `rec-`/`inv-` on a field map, so they fold into `acq-` there.
         let f = o.total_field_path(&unc);
         assert_eq!(f, PathBuf::from("/out/sub-01/fmap/sub-01_acq-recuncombinedinv2_run-1_desc-total_fieldmap.nii"));
-        assert!(o.is_run_output(&unc, &f));
-        assert!(!o.is_run_output(&inv, &f));
-        assert!(o.is_run_output(&inv, &o.total_field_path(&inv)));
+        assert!(o.is_run_output(&unc, false, &f));
+        assert!(!o.is_run_output(&inv, false, &f));
+        assert!(o.is_run_output(&inv, false, &o.total_field_path(&inv)));
+    }
+
+    /// A per-coil run named by its `coil-NN` entity alone (no `rec-`): its combined echoes are its
+    /// own, but not those of a combined run with the same entities.
+    #[test]
+    fn combined_echoes_belong_to_a_coil_run_without_a_rec_label() {
+        let o = output();
+        let k = key_no_session();
+        let p = o.combined_phase_path(&k, 2);
+        assert_eq!(p.file_name().unwrap().to_string_lossy(), "sub-01_rec-mcpc3ds_echo-2_part-phase_MEGRE.nii");
+        assert!(o.is_run_output(&k, true, &p));
+        assert!(o.is_run_output(&k, true, &o.qsm_path(&k)));
+        assert!(!o.is_run_output(&k, false, &p));
+        // A coil run with a `rec-` label of another name: `rec-mcpc3ds` replaces it.
+        let r = AcquisitionKey { reconstruction: Some("norm".into()), ..k.clone() };
+        assert!(o.is_run_output(&r, true, &o.combined_mag_path(&r, 1)));
+        assert!(!o.is_run_output(&r, false, &o.combined_mag_path(&r, 1)));
+        // Another run's combined echoes are not.
+        let k2 = AcquisitionKey { run: Some("2".into()), ..k.clone() };
+        assert!(!o.is_run_output(&k, true, &o.combined_phase_path(&k2, 1)));
     }
 }
