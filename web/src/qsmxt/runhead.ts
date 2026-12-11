@@ -85,14 +85,19 @@ export type MenuEntry = [string, (() => void) | null, { title?: string; disabled
  * start something in the accent colour, no repeats.
  */
 /**
- * The menu item clicked last, for a menu its action opens (Run pipeline…'s pipelines): that menu
+ * The menu item clicked last, for a menu its action opens (Copy to dataset…'s datasets): that menu
  * opens beside the item, where the pointer is, not at the first menu's anchor. Kept a moment, for
  * an action that asks something first.
  */
 let followUp: { box: DOMRect; until: number } | undefined;
 
+/** The element the last menu was opened on: where focus goes back to after what its item opened (a modal). */
+let lastAnchor: HTMLElement | undefined;
+export const menuAnchor = () => (lastAnchor?.isConnected ? lastAnchor : undefined);
+
 export function popupMenu(anchor: HTMLElement, items: MenuEntry[], at?: { clientX: number; clientY: number }): void {
   document.querySelector(".layout-popup")?.remove();
+  lastAnchor = anchor;
   const from = !at && followUp && performance.now() < followUp.until ? followUp.box : undefined;
   followUp = undefined;
   const menu = el("div", "context-menu layout-popup");

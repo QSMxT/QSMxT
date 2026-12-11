@@ -254,6 +254,12 @@ export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | un
   const row = el("li", `run-output${current && !v.compared.length ? " current" : ""}${inCompare ? " compared" : ""}${final ? " final" : ""}`);
   row.dataset.kind = main.kind;
   row.dataset.label = label;
+  // Right-click: its run's menu (Run… and the rest), as on the run's tile.
+  row.addEventListener("contextmenu", (event) => {
+    if (!main.run) return;
+    event.preventDefault();
+    v.runContext(main.run, row, event);
+  });
   const open = el("button", "run-output-main");
   open.type = "button";
   open.title = `${shownPaths(main.path)}${NIFTI.test(main.path) ? `\n${isMask ? "Click: on or off over the image" : "Click: show"} · Ctrl/Shift-click: side by side` : ""}`;

@@ -12,7 +12,6 @@ import type { CustomMaskHost } from "../custommasks.ts";
 import { datasetOf, variantOf } from "../datamodel.ts";
 import { PRESETS, quote, runQsm } from "../guide.ts";
 import { PipelineView } from "../pipelineview.ts";
-import { runMenu } from "../pipelines.ts";
 import type { MenuEntry } from "../runhead.ts";
 import { chooseIn } from "../tuilink.ts";
 import { RunView, type RunState, type RunViewHost, type ViewModel } from "../views/dataset/view.ts";
@@ -50,9 +49,6 @@ export function createDatasetViews(page: Page) {
       diff: (a, b, dataset) => backend.call("pipelines.diff", { a, b, dataset: dataset ? fromPage(dataset) : null }),
       pipelines: (bids) => backend.call("pipelines.list", { dataset: fromPage(bids) }),
       call: backend.call,
-      // A server from before compose.offers does not list it: no "Run on this…" entries.
-      ...(page.nativeLink?.server && !page.nativeLink.server.capabilities.includes("compose.offers") ? {}
-        : { offers: (bids: string, sets: string[], runs: string[] = []) => backend.call("compose.offers", { dataset: fromPage(bids), sets, runs }) }),
       results: (bids) => app.listOf(bids),
       command: (line) => page.commands.command(line),
       deleteData: (path) => void page.deleting.deleteData(path),
@@ -61,10 +57,7 @@ export function createDatasetViews(page: Page) {
       tuiOn: (bids, runs) => page.tui.tuiOn({ ...chooseIn(bids), include: runs }),
       deleteRunResults: (deriv, run) => page.deleting.deleteRunResults(deriv, run),
       logs: { of: (bids) => page.jobs.logsOf(bids), subscribe: (listener) => page.jobs.onLogs(listener) },
-      runOn: (bids, runs, anchor) => {
-        const found = page.recogniser.found.get(bids);
-        runMenu(page.pipelinesHost, anchor, bids, runs, found?.kind === "bids" ? found.report : undefined);
-      },
+      runOn: (target) => page.pipelinesHost.run(target),
       report: (bids) => { const f = page.recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
       slice: nativeSlicer,
       save: (bytes, name, type) => {

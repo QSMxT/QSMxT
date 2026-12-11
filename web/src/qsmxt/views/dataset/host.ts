@@ -1,11 +1,12 @@
 /** What a Dataset tab needs: its model in the store, and the page's services (main.ts). */
+import type { RunTarget } from "../../runmodal.ts";
 import type { NativeSlice } from "../../native.ts";
 import type { Plane } from "../../nifti.ts";
 import type { Vfs } from "../../vfs.ts";
 import { type CustomMaskHost } from "../../custommasks.ts";
 import { type RunState } from "../../../model/types.ts";
 import type { Change, LiveInfo } from "../../../store/app.ts";
-import { type Offers, type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff , type PipelineSummary } from "../../../protocol/index.ts";
+import { type PipelineDetail, type PipelineRef, type ResultsList, type SettingDiff , type PipelineSummary } from "../../../protocol/index.ts";
 import { type Call } from "../../../backend/api.ts";
 import type { Feed } from "../../../store/store.ts";
 import type { DatasetUiState } from "../../../store/ui.ts";
@@ -49,8 +50,8 @@ export interface RunViewHost {
   /** Saves bytes as a file (the Analysis tab's exports); refused when downloads are off. */
   save?(bytes: Uint8Array, name: string, type: string): void;
   /** Shows the run's log (its job's tab, or the terminal), while it is followed. */
-  /** Run pipeline… on runs `runs` of dataset `bids` (the table's ticked rows), its menu at `anchor`. */
-  runOn?(bids: string, runs: string[], anchor: HTMLElement): void;
+  /** The Run modal (runmodal.ts) on these runs or results sets. */
+  runOn?(target: RunTarget): void;
   /** `pipelines.show` (the Pipeline tab: the one in front first, `urgent`). */
   show?(pipeline: PipelineRef, dataset: string | undefined, run: string | undefined, urgent?: boolean): Promise<PipelineDetail>;
   /** `pipelines.diff`: the settings `b` changes from `a` (a reconstruction's against the pipeline it was run with). */
@@ -63,11 +64,6 @@ export interface RunViewHost {
   results?(bids: string): ResultsList | undefined;
   /** A note with an action ("Re-run compare"). */
   noteAction?(text: string, label: string, run: () => void): void;
-  /**
-   * `compose.offers`: what can run on these results sets (their slugs) of dataset `bids`, or on
-   * a run's inputs alone (no sets), worked out on the first of `runs` when given.
-   */
-  offers?(bids: string, sets: string[], runs?: string[]): Promise<Offers>;
   /** Runs a qsmxt command line in a job tab; its exit code. */
   command?(line: string): Promise<number | undefined>;
   /** Deletes a results folder (a reconstruction), asking first. */
