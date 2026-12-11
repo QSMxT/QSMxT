@@ -22,7 +22,8 @@ import { Guide } from "./guide.ts";
 import { Jobs } from "./jobs.ts";
 import { linkingSupported } from "./linked.ts";
 import { NativeLink, probeNative } from "./native.ts";
-import { runMenu, type PipelinesHost } from "./pipelines.ts";
+import { type PipelinesHost } from "./pipelines.ts";
+import { openRunModal, type RunModalHost } from "./runmodal.ts";
 import { PipelinesPanel } from "./pipelinespanel.ts";
 import { Recogniser } from "./recognise.ts";
 import { Shell } from "./shell.ts";
@@ -212,10 +213,7 @@ const guide = new Guide({
   createBids: (from, inputs, target) => from === "dicom" ? void dicompare.createBids(inputs, target, () => tasks.convert(from, inputs, target)) : tasks.convert(from, inputs, target),
   viewResults: (deriv) => views.viewResults(deriv),
   tui: tui.tui,
-  runPipeline: (bids, anchor) => {
-    const found = recogniser.found.get(bids);
-    runMenu(pipelinesHost, anchor ?? $("#tree"), bids, [], found?.kind === "bids" ? found.report : undefined);
-  },
+  runPipeline: (bids, slug) => pipelinesHost.run({ bids, ...(slug ? { sets: [slug] } : {}) }),
   deleteData: (path) => void deleting.deleteData(path),
   rerun: (state, runs) => views.rerunRuns(state, runs),
   viewDataset: (bids, run) => views.viewDataset(bids, run),
@@ -229,7 +227,7 @@ const dicompare = createDicompare(page);
 const deleting = createDelete(page);
 
 // The sidebar's tabs: Files (the explorer) and Datasets (datasets.ts), kept for the session.
-/** What the saved pipelines' section and Run pipeline… need (pipelines.ts). */
+/** What the saved pipelines' section and the Run modal need (pipelines.ts). */
 const pipelinesHost: PipelinesHost = {
   vfs, quiet: checks.quiet, call: backend.call,
   command: (line) => void commands.command(line),
@@ -246,6 +244,18 @@ const pipelinesHost: PipelinesHost = {
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);
   },
   changed: () => datasetsSoon(),
+  run: (target) => openRunModal(runModalHost, target),
+};
+/** What the Run modal needs (runmodal.ts). */
+const runModalHost: RunModalHost = {
+  call: backend.call,
+  command: (line) => commands.command(line),
+  newPipeline: (bids) => tasks.newPipeline(bids),
+  // A server from before compose.offers does not list it: no building blocks.
+  ...(nativeLink?.server && !nativeLink.server.capabilities.includes("compose.offers") ? {}
+    : { offers: (bids: string, sets: string[], runs: string[] = []) => backend.call("compose.offers", { dataset: fromPage(bids), sets, runs }) }),
+  report: (bids) => { const f = recogniser.found.get(bids); return f?.kind === "bids" ? f.report : undefined; },
+  datasets: () => [...recogniser.found.values()].filter((f) => f.kind === "bids" && f.status === "done").map((f) => f.path).sort(),
 };
 const datasets = new DatasetsView({
   results: (bids) => app.listOf(bids),

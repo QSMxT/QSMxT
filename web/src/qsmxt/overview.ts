@@ -41,11 +41,11 @@ export interface OverviewHost {
   toggleCompare(deriv: string): void;
   /** The runs with problems in the Data tab's table. */
   showProblems(): void;
-  /** Run pipeline… (the sectioned menu) at `anchor`. */
-  runPipeline?(anchor: HTMLElement): void;
+  /** The Run modal on the dataset. */
+  runPipeline?(): void;
   /** A reconstruction's ⋯ menu (Re-run, Re-run failed, Download, Rename, Delete; Name this…). */
   menu(recon: Recon, anchor: HTMLElement): MenuEntry[];
-  /** That menu shown (with its "Run on this…" entries), at `anchor` or a right-click's cursor. */
+  /** That menu shown (Run… first), at `anchor` or a right-click's cursor. */
   popup?(recon: Recon, anchor: HTMLElement, at?: MouseEvent): void;
   /** The dataset's dicompare report card (dicompare/), shown after the reconstructions. */
   dicompare?(bids: string): HTMLElement;
@@ -190,7 +190,7 @@ export class OverviewPanel {
     const head = el("div", "overview-card-head");
     head.append(el("h3", "overview-h", "Reconstructions"));
     if (this.recons.length) head.append(el("span", "overview-count", String(this.recons.length)));
-    const run = this.host.runPipeline && button("Run pipeline…", "Run a pipeline on this dataset's runs", (b) => this.host.runPipeline?.(b), "run-head-button primary");
+    const run = this.host.runPipeline && button("Run…", "Choose what to run on this dataset's runs", () => this.host.runPipeline?.(), "run-head-button primary");
     if (!this.recons.length) {
       const empty = el("div", "overview-empty");
       empty.append(el("p", "", "No reconstructions yet. A pipeline run on this dataset's runs makes one."));

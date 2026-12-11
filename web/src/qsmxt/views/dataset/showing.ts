@@ -3,7 +3,7 @@ import type { Candidate } from "../../compare.ts";
 import type { Plane } from "../../nifti.ts";
 import { CompareView } from "../../compare.ts";
 import { groupsNote, settingsBetween, type Recon } from "../../recon.ts";
-import { runLabel } from "../../runhead.ts";
+import { popupMenu, runLabel } from "../../runhead.ts";
 import { paintTile, percentileWindow } from "../../qcgrid.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
 import { el } from "../../../app/dom.ts";
@@ -37,6 +37,12 @@ export function renderShowing(v: RunView): void {
       cmp.title = on ? "Out of the comparison" : "Into the comparison: side by side with the others (two or more)";
       cmp.addEventListener("click", () => v.toggleCompare(deriv));
       li.append(cmp);
+    } else if (v.host.runOn) {
+      // The runs' inputs: Run… on them (each need computed in the new set).
+      main.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        popupMenu(main, [["Run…", () => v.host.runOn?.({ bids: v.state.bidsDir })]], e);
+      });
     }
     return li;
   };

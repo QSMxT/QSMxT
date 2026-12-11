@@ -3,13 +3,14 @@
  * (QSMxT's), Custom pipelines (the library's, and the datasets' own, tagged), and Toolbox
  * pipelines (the built-in reproductions of published toolboxes; those no dataset here can run
  * dimmed, with why). A click shows what a pipeline is (its description and the settings it
- * changes from QSMxT's defaults); a double-click opens it in the TUI; ⋯ runs it on a dataset,
+ * changes from QSMxT's defaults); a double-click opens it in the TUI; ⋯ runs it on a dataset (the Run modal),
  * or renames, duplicates, exports, deletes or copies it to a dataset. Import pipeline… (or a
  * .toml dropped on the tab) and New pipeline… are in the header.
  */
 import { askText } from "../app/ui.ts";
 import { importPipeline, savedPipelines, shortNames, type PipelinesHost, type SavedPipeline } from "./pipelines.ts";
 import { popupMenu, type MenuEntry } from "./runhead.ts";
+import { DEFAULTS_KEY } from "./runchoices.ts";
 import type { Found } from "./recognise.ts";
 import type { TuiState } from "./tuilink.ts";
 import type { Vfs } from "./vfs.ts";
@@ -271,9 +272,9 @@ export class PipelinesPanel {
     const done = () => h.changed();
     const datasets = this.bidsDatasets();
     const items: MenuEntry[] = [
-      ["Run on…", () => popupMenu(anchor, datasets.length
-        ? datasets.map((f): MenuEntry => [`Run on ${f.path.replace(/^\/data\//, "")}`, () => h.command(`qsmxt run ${quoteArg(f.path)}${item.kind === "default" ? "" : ` --pipeline ${quoteArg(item.arg)} --variant`}`)])
-        : [["No BIDS dataset in /data yet", null]]), { disabled: !!item.unavailable && !datasets.length }],
+      // The Run modal with this pipeline chosen, on a dataset chosen there (its own, for a dataset's copy).
+      ["Run…", () => h.run({ bids: item.dataset ?? datasets[0].path, pick: item.kind === "default" ? DEFAULTS_KEY : item.dataset ? `qsm:dataset:${item.arg}` : `qsm:${item.arg}`, chooseDataset: !item.dataset }),
+        datasets.length ? undefined : { disabled: true, title: "No BIDS dataset in /data yet" }],
       ["Open in TUI", () => this.open(item)],
     ];
     // A saved pipeline (the library's or a dataset's): changed in a TUI tab of its own.

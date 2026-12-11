@@ -36,8 +36,8 @@ export interface GuideHost {
    * folders) and `target` as the output, scanned and ready to check and convert.
    */
   createBids(from: "nifti" | "dicom", inputs: string[], target: string): void;
-  /** Run pipeline…: the pipelines menu for `bids`, at `anchor` (pipelines.ts). */
-  runPipeline?(bids: string, anchor?: HTMLElement): void;
+  /** Run…: the Run modal (runmodal.ts) on `bids`, or on its results set `slug`. */
+  runPipeline?(bids: string, slug?: string): void;
   /** A dataset's problems: the Dataset view, its table on the runs with problems. */
   viewProblems?(bids: string): void;
   /** View dataset: its runs' inputs (datasetview.ts), or one run's. */
@@ -180,7 +180,11 @@ export class Guide {
     if (found?.kind === "nifti" || (!found && images.length && !inDataset)) return [["Create BIDS dataset…", "", () => h.createBids("nifti", [abs], niftiTarget(h.vfs, abs))]];
     if (!found) return [];
     if (found.kind === "results") {
-      return [["View results", "", () => h.viewResults(abs)], ["Download results (zip)", "", () => h.download(abs)]];
+      // A dataset's results set (derivatives/qsmxt, or a named one in qsmxt-variants/<slug>).
+      const of = abs.match(/^(.*)\/derivatives\/qsmxt(?:-variants\/([^/]+))?$/);
+      return [["View results", "", () => h.viewResults(abs)],
+        ...(of && h.runPipeline ? [["Run…", "", () => h.runPipeline?.(of[1], of[2])] as MenuItem] : []),
+        ["Download results (zip)", "", () => h.download(abs)]];
     }
     if (found.kind === "dicom") {
       const target = bidsTarget(h.vfs, abs);
@@ -188,10 +192,11 @@ export class Guide {
         ["Create BIDS dataset…", "", () => h.createBids("dicom", [abs], target)],
       ];
     }
+    // A dataset's items in the order its Datasets tab menu shows them.
     return [
-      ["Open in TUI", "", () => h.tui(abs)],
-      ...(h.runPipeline ? [["Run pipeline…", "", () => h.runPipeline?.(abs, document.querySelector<HTMLElement>(`#tree [data-path="${CSS.escape(entry.path)}"]`) ?? undefined)] as MenuItem] : []),
       ...(found.report?.runs.length && h.viewDataset ? [["Open dataset", "", () => h.viewDataset?.(abs)] as MenuItem] : []),
+      ...(h.runPipeline ? [["Run…", "", () => h.runPipeline?.(abs)] as MenuItem] : []),
+      ["Open in TUI", "", () => h.tui(abs)],
       ...(found.report?.problems.length && h.viewProblems ? [[`Problems (${found.report.problems.length})`, "", () => h.viewProblems?.(abs)] as MenuItem] : []),
     ];
   }
@@ -258,9 +263,9 @@ export class Guide {
       const open = !!(f.report?.runs.length && h.viewDataset);
       const actions: CardAction[] = [
         ...(open ? [{ label: "Open dataset", run: () => h.viewDataset?.(f.path), primary: true }] : []),
-        { label: this.tuiState?.bids_dir === f.path ? "Back to the TUI" : "Open in TUI", run: () => h.tui(f.path), primary: !open },
         // In the Datasets tab's ⋯ menu; not on Welcome's cards for now.
-        ...(f.status !== "failed" && h.runPipeline ? [{ label: "Run pipeline…", run: (anchor?: HTMLElement) => h.runPipeline?.(f.path, anchor), menuOnly: true }] : []),
+        ...(f.status !== "failed" && h.runPipeline ? [{ label: "Run…", run: () => h.runPipeline?.(f.path), menuOnly: true }] : []),
+        { label: this.tuiState?.bids_dir === f.path ? "Back to the TUI" : "Open in TUI", run: () => h.tui(f.path), primary: !open },
         ...(problems && details ? [{ label: `Problems (${problems})`, run: details, menuOnly: true }] : []),
         ...remove,
       ];

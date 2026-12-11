@@ -2,22 +2,19 @@
  * Saved pipelines on the page: the library (`QSMXT_PIPELINES_DIR`, kept in /data/.qsmxt so it is
  * stored with the files), read from its folder as the TUI and `qsmxt pipelines` read it, and
  * changed through `qsmxt pipelines` itself. A Pipelines section (the Datasets tab) lists them with
- *  Load in TUI, Rename, Duplicate, Export, Delete, and Import / Save the TUI's settings; Run pipeline… runs
- * a dataset, or the subjects and runs chosen, with one of them (`--pipeline`), or a built-in, or
- * the TUI's settings, at once.
+ *  Load in TUI, Rename, Duplicate, Export, Delete, and Import / Save the TUI's settings. The Run
+ * modal (runmodal.ts) runs a dataset, or the subjects and runs chosen, with one of them.
  */
 import type { Call } from "../backend/api.ts";
 import { fromPage } from "../protocol/index.ts";
 import { askText } from "../app/ui.ts";
-import { popupMenu, type MenuEntry } from "./runhead.ts";
-import type { QuietResult, ValidateReport } from "./recognise.ts";
+import type { QuietResult } from "./recognise.ts";
+import type { RunTarget } from "./runmodal.ts";
 import type { Vfs } from "./vfs.ts";
 
 /** Where the page keeps the library (stored with /data). */
 export const LIBRARY = "/data/.qsmxt/pipelines";
 
-
-const quoteArg = (s: string) => (/^[\w./@=+:,-]+$/.test(s) ? s : `'${s.replace(/'/g, "'\\''")}'`);
 
 export interface SavedPipeline {
   slug: string;
@@ -58,6 +55,8 @@ export interface PipelinesHost {
   download(bytes: Uint8Array, name: string): void;
   /** Lists changed: redraw what shows them. */
   changed(): void;
+  /** The Run modal (runmodal.ts) on these runs or results sets. */
+  run(target: RunTarget): void;
 }
 
 /** `qsmxt pipelines <args>`, saying what went wrong; whether it worked. */
@@ -111,83 +110,4 @@ export function shortNames(names: string[]): Map<string, string> {
     if (!h || (counts.get(h) ?? 0) < 2) return [n, n];
     return [n, `${h.replace(/\s+toolbox$/i, "")}${n.slice(h.length)}`];
   }));
-}
-
-/**
- * Run pipeline…: the pipelines to run `bids` (its runs `includes`, or all) with, in sections:
- * the custom ones (the library's, and the dataset's tagged) and New pipeline…, QSMxT's defaults, and the toolbox
- * pipelines this dataset can run (the others dimmed, with why). One goes at once.
- */
-export async function runMenu(host: PipelinesHost, anchor: HTMLElement, bids: string, includes: string[], report?: ValidateReport): Promise<void> {
-  // While a run writes into the dataset its check is redone, so it has no report for a while: the
-  // last one known for it stands in (which toolbox pipelines it can run does not change with a run).
-  if (report?.runs?.length) lastReports.set(bids, report);
-  else report = lastReports.get(bids) ?? report;
-  const problems: string[] = [];
-  // Each lookup gives up after a few seconds (a lost connection queues requests until it is back):
-  // the menu shows what is known, and says what is missing.
-  const saved = (dataset?: string) => withTimeout(savedPipelines(host.call, dataset, true), LOOKUP_MS).catch((e: unknown) => {
-    problems.push(`${dataset ? "this dataset's" : "your"} saved pipelines (${e instanceof Error ? e.message : String(e)})`);
-    return [] as SavedPipeline[];
-  });
-  let items: MenuEntry[];
-  try {
-    const [library, own] = await Promise.all([saved(), saved(bids)]);
-    items = runMenuItems(host, bids, includes, library, own, report, problems);
-  } catch (error) {
-    console.error("Run pipeline… menu", error);
-    problems.push(error instanceof Error ? error.message : String(error));
-    items = runMenuItems(host, bids, includes, [], [], undefined, problems);
-  }
-  popupMenu(anchor, items);
-  if (problems.length) {
-    console.warn("Run pipeline…: could not list", problems);
-    host.note(`Run pipeline…: could not list ${problems.join("; ")}.`, "error");
-  }
-}
-
-/** How long Run pipeline… waits for a lookup before showing the menu without it. */
-const LOOKUP_MS = 4000;
-/** The last validate report each dataset's Run pipeline… had (by its page path). */
-const lastReports = new Map<string, ValidateReport>();
-
-function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`no answer from QSMxT within ${ms / 1000} s`)), ms);
-    p.then((v) => { clearTimeout(timer); resolve(v); }, (e) => { clearTimeout(timer); reject(e); });
-  });
-}
-
-/** Run pipeline…'s entries from what is known (a section that failed is skipped, not fatal). */
-function runMenuItems(host: PipelinesHost, bids: string, includes: string[], library: SavedPipeline[], own: SavedPipeline[], report: ValidateReport | undefined, problems: string[]): MenuEntry[] {
-  const include = includes.length ? ` --include ${includes.map(quoteArg).join(" ")}` : "";
-  const run = (pipeline: string[]) => host.command(`qsmxt run ${quoteArg(bids)} ${pipeline.join(" ")}${include}`.replace(/\s+/g, " ").trim());
-  const items: MenuEntry[] = [];
-  const custom = [...library.map((p) => ({ p, tag: "" })), ...own.map((p) => ({ p, tag: " · this dataset" }))];
-  items.push(["Custom pipelines", null]);
-  // A pipeline's results are its variant's (derivatives/qsmxt-variants/<its name>), beside the others.
-  for (const { p, tag } of custom) items.push([`Run ${p.name}${tag}`, () => run(["--pipeline", quoteArg(p.slug), "--variant"]), { title: p.description }]);
-  // As the Pipelines tab's New pipeline…, planned on this dataset.
-  items.push(["New pipeline…", () => host.newPipeline(bids),
-    { title: "A new pipeline of your own, designed in a TUI tab of its own (planned on this dataset): Save and exit names it and saves it to your library" }]);
-  items.push(["Defaults", null], ["Run QSMxT defaults", () => run([])]);
-  try {
-    const builtIns = new Map<string, { name: string; ok: boolean; reason?: string }>();
-    for (const r of report?.runs ?? []) {
-      for (const p of r.pipelines ?? []) {
-        if (p.name === "QSMxT defaults") continue;
-        const was = builtIns.get(p.id);
-        builtIns.set(p.id, { name: p.name, ok: p.ok || !!was?.ok, reason: p.ok ? undefined : was?.reason ?? p.reason });
-      }
-    }
-    if (builtIns.size) {
-      items.push(["Toolbox pipelines", null]);
-      const short = shortNames([...builtIns.values()].map((b) => b.name));
-      for (const [id, b] of builtIns) items.push([`Run ${short.get(b.name) ?? b.name}`, () => run(["--pipeline", quoteArg(id), "--variant"]), { disabled: !b.ok, title: b.ok ? b.name : `${b.name}: ${b.reason}` }]);
-    }
-  } catch (error) {
-    console.error("Run pipeline…: toolbox pipelines", error);
-    problems.push(`the toolbox pipelines (${error instanceof Error ? error.message : String(error)})`);
-  }
-  return items;
 }

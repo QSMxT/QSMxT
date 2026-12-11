@@ -1,6 +1,6 @@
 /**
  * The runs selected in the Data view: one list, shared by its table (rows marked, their
- * checkboxes), tiles (marked), the toolbar's "N selected · Run pipeline… · Clear" and the
+ * checkboxes), tiles (marked), the toolbar's "N selected · Run… · Clear" and the
  * right-click menus. Selecting opens nothing: Open (a double-click, Enter, or the menu's Open)
  * shows the selection, one run's viewer or several side by side (`viewMode`). Selected runs are
  * always among those shown (the table's filtered rows), in their order.

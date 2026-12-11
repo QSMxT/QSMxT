@@ -10,7 +10,7 @@ import { fromPage, toPage, type Renamed } from "../../../protocol/index.ts";
 import { ApiFailure } from "../../../backend/api.ts";
 import type { RunView } from "./view.ts";
 import { NIFTI } from "./shared.ts";
-import { isStale, offerEntries, popupWithOffers } from "../../compose.ts";
+import { isStale } from "../../compose.ts";
 
 /**
  * A run's right-click menu (a table row or a tile): on the selected runs when it is one
@@ -37,75 +37,79 @@ export function runContext(v: RunView, run: string, anchor: HTMLElement, at?: Mo
   const set = chosen.length > 1 && chosen.includes(run) ? chosen : [run];
   const n = set.length;
   const on = n > 1 ? ` on ${n} runs` : "";
+  const hasResults = (r: string) => st.steps.some((x) => x.run === r);
+  const withResults = set.filter(hasResults);
+  const noResults = "No results yet: Run… makes them";
+  // The same items in the same order on every run; those that need results greyed until it has them.
   const items: MenuEntry[] = [];
   items.push([n > 1 ? `Open ${n} side by side` : "Open", () => v.openRuns(set)]);
-  if (h.runOn) items.push([`Run pipeline…${on}`, () => h.runOn?.(s.bidsDir, set, anchor)]);
+  // The set shown, when it is a named one (the plain results are not a source): what builds on it.
+  const recon = withResults.length ? v.recons().find((r) => r.deriv === deriv) : undefined;
+  const slug = recon?.info?.slug;
+  if (h.runOn) items.push([`Run…${on}`, () => h.runOn?.({ bids: s.bidsDir, runs: set, ...(slug ? { sets: [slug], setNames: [] } : {}) })]);
   if (h.tuiOn) items.push([`Open in TUI${on}`, () => h.tuiOn?.(s.bidsDir, set)]);
-  const hasResults = (r: string) => st.steps.some((x) => x.run === r);
-  const mask = n === 1 ? st.outputs.find((o) => o.run === run && o.kind === "mask" && o.step === "mask" && NIFTI.test(o.path)) : undefined;
-  if (mask && h.tuneMask) {
-    items.push(["Preview mask", () => {
-      // The run's image with its brain mask over it.
-      v.openDetail(run);
-      if (v.base?.run === run) v.toggleMask(mask, true);
-      else v.show(mask);
-    }]);
-    items.push(["Tune mask", () => h.tuneMask?.(st, run)]);
-  } else if (n === 1 && h.tuneMask && !hasResults(run) && v.inputsOf(run).length) {
-    // No mask yet: the Mask preview makes one from the run's inputs (`qsmxt mask preview`), with
-    // the TUI's Masking section beside it to tune.
-    items.push(["Preview mask", () => h.tuneMask?.(st, run), { title: "Make this run's brain mask from its inputs in the Mask preview, with the masking settings beside it to tune" }]);
-  }
   if (n === 1) {
     const magnitude = v.inputsOf(run).filter((o) => o.label === "Magnitude (input)").pop();
-    if (magnitude) items.push(["View inputs", () => { v.openDetail(run); v.show(magnitude); }]);
     const chi = chiMap(st, run);
-    if (chi) items.push(["View results", () => { v.openDetail(run); v.show(chi); }]);
-    if (magnitude || chi) items.push(["Compare inputs & outputs", () => v.showInOut(run), { title: "This run's magnitude, phase, field and χ side by side, crosshairs linked" }]);
+    items.push(["View inputs", () => { if (!magnitude) return; v.openDetail(run); v.show(magnitude); }, magnitude ? undefined : { disabled: true, title: "No input images found for this run" }]);
+    items.push(["View results", () => { if (!chi) return; v.openDetail(run); v.show(chi); }, chi ? undefined : { disabled: true, title: noResults }]);
+    items.push(["Compare inputs & outputs", () => v.showInOut(run), magnitude || chi ? { title: "This run's magnitude, phase, field and χ side by side, crosshairs linked" } : { disabled: true, title: "No images for this run yet" }]);
+    if (h.tuneMask) {
+      const mask = st.outputs.find((o) => o.run === run && o.kind === "mask" && o.step === "mask" && NIFTI.test(o.path));
+      if (mask) {
+        items.push(["Preview mask", () => {
+          // The run's image with its brain mask over it.
+          v.openDetail(run);
+          if (v.base?.run === run) v.toggleMask(mask, true);
+          else v.show(mask);
+        }]);
+      } else {
+        // No mask yet: the Mask preview makes one from the run's inputs (`qsmxt mask preview`), with
+        // the TUI's Masking section beside it to tune.
+        items.push(["Preview mask", () => h.tuneMask?.(st, run), v.inputsOf(run).length
+          ? { title: "Make this run's brain mask from its inputs in the Mask preview, with the masking settings beside it to tune" }
+          : { disabled: true, title: "No input images found for this run" }]);
+      }
+      items.push(["Tune mask", () => h.tuneMask?.(st, run), mask ? undefined : { disabled: true, title: "No mask yet: Preview mask makes one from the inputs" }]);
+    }
   }
   const failed = set.filter((r) => runStatus(st, r) === "failed");
   if (failed.length && h.rerun && (st.saved || st.finished)) items.push([`Re-run${failed.length > 1 ? ` (${failed.length} failed)` : ""}`, () => h.rerun?.({ ...s, outputDir: deriv }, failed)]);
   items.push([n > 1 ? `Copy ${n} run keys` : "Copy run key", () => void navigator.clipboard?.writeText(set.join(n > 1 ? "\n" : "")).then(() => h.note?.(n > 1 ? `${n} run keys copied` : "Run key copied"), () => h.note?.("Could not copy"))]);
   const first = v.inputsOf(run)[0]?.path;
-  if (n === 1 && first && h.reveal) items.push(["Show in Files", () => h.reveal?.(first.replace(/\/[^/]*$/, ""))]);
-  const withResults = set.filter(hasResults);
-  if (withResults.length && h.downloadRun) items.push([`Download results${withResults.length > 1 ? ` (${withResults.length} runs)` : ""}`, () => { for (const r of withResults) h.downloadRun?.({ ...st, outputDir: deriv }, r); }]);
-  if (withResults.length && h.deleteRunResults && (st.saved || st.finished)) {
-    items.push([`Delete ${withResults.length > 1 ? `${withResults.length} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(), { danger: true }]);
+  if (n === 1 && h.reveal) items.push(["Show in Files", () => { if (first) h.reveal?.(first.replace(/\/[^/]*$/, "")); }, first ? undefined : { disabled: true, title: "No input images found for this run" }]);
+  if (h.downloadRun) {
+    items.push([`Download results${withResults.length > 1 ? ` (${withResults.length} runs)` : ""}`, () => { for (const r of withResults) h.downloadRun?.({ ...st, outputDir: deriv }, r); },
+      withResults.length ? undefined : { disabled: true, title: noResults }]);
   }
-  // Run on this…: the set shown, on these runs; on runs with inputs only, their inputs, every
-  // need computed in the new set.
-  const slug = v.recons().find((r) => r.deriv === deriv)?.info?.slug;
-  const load = withResults.length ? (slug ? offersOf(v, [slug], withResults) : undefined) : offersOf(v, [], set);
-  popupWithOffers(anchor, items, at, load);
-}
-
-/** The "Run on this…" entries for these sets (their slugs), when QSMxT offers them. */
-function offersOf(v: RunView, slugs: string[], runs: string[] = []): Promise<MenuEntry[]> | undefined {
-  const h = v.host;
-  const offers = h.offers;
-  const command = h.command;
-  if (!offers || !command) return undefined;
-  return offerEntries({ offers, command }, v.state.bidsDir, slugs, runs);
+  if (h.deleteRunResults && (st.saved || st.finished || !withResults.length)) {
+    const many = withResults.length > 1 || (!withResults.length && n > 1);
+    items.push([`Delete ${many ? `${withResults.length || n} runs'` : "this run's"} results…`, () => void (async () => { for (const r of withResults) await h.deleteRunResults?.(deriv, r); })(),
+      withResults.length ? { danger: true } : { danger: true, disabled: true, title: noResults }]);
+  }
+  popupMenu(anchor, items, at);
 }
 
 /**
- * A reconstruction's menu at `anchor` (or a right-click's cursor), with its "Run on this…"
- * entries: on every set in the comparison when it is one of them, else on it alone.
+ * A reconstruction's menu at `anchor` (or a right-click's cursor), Run… first: on every set in
+ * the comparison when it is one of them, else on it alone.
  */
 export function openReconMenu(v: RunView, r: Recon, anchor: HTMLElement, at?: MouseEvent): void {
-  const recons = v.recons();
-  const group = v.comparing.length > 1 && v.comparing.includes(r.deriv) ? recons.filter((x) => v.comparing.includes(x.deriv)) : [r];
-  const slugs = group.map((x) => x.info?.slug).filter((x): x is string => !!x);
-  popupWithOffers(anchor, reconMenu(v, r, anchor), at, r.info?.slug ? offersOf(v, slugs) : undefined);
+  popupMenu(anchor, reconMenu(v, r, anchor), at);
 }
 
-/** A reconstruction's menu: re-run (all, or the failed), download, rename or name, delete. */
+/** A reconstruction's menu: Run…, re-run (all, or the failed), download, rename or name, delete. */
 export function reconMenu(v: RunView, r: Recon, anchor: HTMLElement): MenuEntry[] {
   const h = v.host;
   const s = v.state;
   const st = r.state;
   const items: MenuEntry[] = [];
+  if (h.runOn) {
+    // Every set in the comparison when it is one of them; the plain results are not a source (their runs' inputs are).
+    const group = v.comparing.length > 1 && v.comparing.includes(r.deriv) ? v.recons().filter((x) => v.comparing.includes(x.deriv)) : [r];
+    const named = group.filter((x) => x.info?.slug);
+    items.push([group.length > 1 ? `Run… on ${group.length} results sets` : "Run…", () => h.runOn?.({ bids: s.bidsDir, sets: named.map((x) => x.info!.slug!), setNames: group.map((x) => x.name) })]);
+  }
   const ran = st.runs.filter((x) => st.steps.some((y) => y.run === x));
   const failed = st.runs.filter((x) => runStatus(st, x) === "failed");
   if (h.rerun && ran.length) items.push([`Re-run (${ran.length} run${ran.length === 1 ? "" : "s"})`, () => h.rerun?.({ ...s, outputDir: r.deriv }, ran)]);
