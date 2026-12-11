@@ -3,7 +3,7 @@ members = [".", "crates/qsmxt-engine"]
 
 [package]
 name = "qsmxt"
-version = "0.0.0"  # set automatically by release CI from git tag
+version = "11.0.0+g625b9f3"
 edition = "2021"
 description = "QSMxT: Quantitative Susceptibility Mapping processing tool"
 license = "GPL-3.0-only"
