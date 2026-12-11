@@ -11,6 +11,8 @@ import { mainOutput, NII } from "../model/pick.ts";
 export { runSteps, stepOutput } from "../model/pick.ts";
 import { runLabel } from "./runhead.ts";
 import { el } from "../app/dom.ts";
+import { marquee } from "./marquee.ts";
+import { resizableColumns } from "./colwidths.ts";
 
 
 export type NodeState = "pending" | "running" | "done" | "failed" | "skipped" | "cached";
@@ -43,6 +45,8 @@ export interface ProcessingHost {
   peak(run: string): number | undefined;
   /** A row's click: that run chosen (as a row of the Metadata table). */
   choose(run: string, mode: "only" | "toggle" | "range"): void;
+  /** A box dragged over rows: its runs become the selection (groups are left out). */
+  selectMany?(runs: string[]): void;
   /** A pill's click: that step's output of that run in the viewer (undefined: not made yet). */
   open(run: string, output: Output | undefined, step: PlannedStep): void;
   /** A failed step's pill: why it failed (a pop-over at `anchor`). */
@@ -110,10 +114,26 @@ export class ProcessingTable {
   constructor() {
     const table = el("table", "dataset-table processing-table");
     const head = el("tr");
-    for (const c of ["Run", "Time", "Memory", "Steps"]) head.append(el("th", c === "Steps" ? "processing-steps-head" : "", c));
+    for (const c of ["Run", "Time", "Memory", "Steps"]) {
+      const th = el("th", c === "Steps" ? "processing-steps-head" : "", c);
+      th.dataset.col = c;
+      head.append(th);
+    }
     const thead = el("thead");
     thead.append(head);
     table.append(thead, this.tbody);
+    resizableColumns(table, "processing");
+    // A box dragged over the rows selects their runs, as in the Metadata tab (its selection).
+    marquee({
+      scroller: this.wrap,
+      rows: true,
+      canStart: (e) => !!this.host?.selectMany && !(e.target as HTMLElement).closest("thead, button, a, input"),
+      items: () => this.tbody.querySelectorAll<HTMLElement>("tr[data-run]"),
+      key: (tr) => tr.dataset.run,
+      top: () => thead.getBoundingClientRect().height,
+      selected: () => this.host?.chosen ?? [],
+      apply: (runs) => this.host?.selectMany?.(runs),
+    });
     this.wrap.append(table);
     this.note.hidden = true;
     this.element.append(this.note, this.wrap);
