@@ -247,7 +247,7 @@ impl FileStore<'_> {
             fs_err::remove_dir_all(&stash)?;
         }
         fs_err::create_dir_all(&stash)?;
-        for f in self.output.run_published_niftis(&self.run.key) {
+        for f in self.output.run_published_niftis(&self.run.key, self.run.coils.is_some()) {
             // Not a file some other configuration left in another space.
             if f.file_name().and_then(|n| crate::bids::naming::entity_of(&n.to_string_lossy(), "space")).is_some() {
                 continue;
@@ -686,7 +686,7 @@ impl StageStore for FileStore<'_> {
     /// the first of the run's outputs in that space (a run that publishes neither: SWI alone).
     fn keep_working_grid(&mut self) -> crate::Result<()> {
         let Some(space) = self.output.space.as_deref() else { return Ok(()) };
-        let files: Vec<PathBuf> = self.output.run_published_niftis(&self.run.key).into_iter()
+        let files: Vec<PathBuf> = self.output.run_published_niftis(&self.run.key, self.run.coils.is_some()).into_iter()
             .filter(|p| p.file_name().and_then(|n| crate::bids::naming::entity_of(&n.to_string_lossy(), "space"))
                 .as_deref() == Some(space))
             .collect();

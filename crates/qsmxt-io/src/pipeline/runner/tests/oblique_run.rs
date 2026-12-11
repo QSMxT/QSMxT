@@ -917,3 +917,41 @@ fn methods_and_graphs_are_written_before_the_runs_provisional_until_they_are_don
     let stray: Vec<_> = glob::glob(&derivatives.join("**/.*.tmp*").to_string_lossy()).unwrap().flatten().collect();
     assert!(stray.is_empty(), "{stray:?}");
 }
+
+/// A per-coil run named by its `coil-NN` entity alone, as `qsmxt dicom-convert` names a coils-only
+/// export, resampled to axial: its combined echoes are kept with the working-grid copies and
+/// returned to the acquired grid, and left on the working grid they get a `SpatialReference`.
+#[test]
+fn a_resampled_coil_run_keeps_its_combined_echoes_with_its_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let bids = crate::testutils::create_coil_only_bids(&dir.path().join("bids"), 2, 30.0);
+    let runs = crate::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
+    let [run] = runs.as_slice() else { panic!("one run expected, found {}", runs.len()) };
+    assert!(run.coils.is_some() && run.key.reconstruction.is_none(), "{}", run.key);
+    let (k, acquired) = (&run.key, 8 * 8 * 8);
+    let output = DerivativeOutputs::new(&dir.path().join("out"));
+    let mut config = resampling_config();
+    run_pipeline_cached(run, &config, &output, false, &|_| {}).unwrap();
+    let stash = output.working_grid_dir(k);
+    for e in 1..=2 {
+        for p in [output.combined_phase_path(k, e), output.combined_mag_path(k, e)] {
+            assert_eq!(voxels(&p), acquired, "{} is not on the acquired grid", p.display());
+            let kept = stash.join(p.file_name().unwrap());
+            assert!(kept.exists(), "{} has no working-grid copy", p.display());
+            assert_ne!(voxels(&kept), acquired, "{} is not on the working grid", kept.display());
+        }
+    }
+
+    config.pipeline.output_space = qsmxt_engine::OutputSpace::Working;
+    run_pipeline_cached(run, &config, &output, false, &|_| {}).unwrap();
+    let axial = output.in_space(Some("axial"));
+    for e in 1..=2 {
+        for p in [axial.combined_phase_path(k, e), axial.combined_mag_path(k, e)] {
+            let sidecar: serde_json::Value = serde_json::from_str(&fs_err::read_to_string(
+                crate::bids::entities::sidecar_path(&p).unwrap()).unwrap()).unwrap();
+            let reference = sidecar["SpatialReference"].as_str()
+                .unwrap_or_else(|| panic!("{} has no SpatialReference", p.display()));
+            assert!(output.output_dir.join(reference).exists(), "{reference}");
+        }
+    }
+}

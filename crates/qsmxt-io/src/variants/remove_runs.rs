@@ -90,10 +90,13 @@ pub fn remove_runs(folder: &Path, runs: &[String], dry: bool) -> crate::Result<R
 /// `workflow/sub-1/` itself, which holds theirs).
 fn run_files(folder: &Path, key: &AcquisitionKey, state: Option<&(PathBuf, PipelineState)>, all: &[(PathBuf, PipelineState)]) -> Vec<PathBuf> {
     let outputs = DerivativeOutputs::new(folder);
+    // A run that combined its coils published the combined echoes.
+    let multi_coil = state.is_some_and(|(_, s)| s.completed_steps.contains_key("combine_coils"));
     let mut files = Vec::new();
     for dir in outputs.published_dirs(key) {
         let Ok(entries) = fs_err::read_dir(&dir) else { continue };
-        files.extend(entries.filter_map(|e| e.ok()).map(|e| e.path()).filter(|p| p.is_file() && outputs.is_run_output(key, p)));
+        files.extend(entries.filter_map(|e| e.ok()).map(|e| e.path())
+            .filter(|p| p.is_file() && outputs.is_run_output(key, multi_coil, p)));
     }
     if let Ok(entries) = fs_err::read_dir(outputs.extra_files_dir(key)) {
         let prefix = format!("{}_", key.basename());
