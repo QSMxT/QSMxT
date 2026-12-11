@@ -158,16 +158,112 @@ fn duplicate_identical() {
     assert_images(&c, &anat(&["acq-greqsm_part-mag_T2starw", "acq-greqsm_part-phase_T2starw"]));
 }
 
+/// A second plain magnitude of the acquisition with other pixels is another reconstruction: left
+/// out until chosen, with what differs (its description) said.
 #[test]
 fn duplicate_different() {
     let (_d, s) = scan("duplicate_different");
-    assert_eq!(types(&s)[2], ("Mag_Images".to_string(), SeriesType::Extra));
-    assert!(s.report.warnings.iter().any(|w| w.contains("both original magnitude images")), "{:?}", s.report);
+    assert_eq!(types(&s)[2], ("Mag_Images".to_string(), SeriesType::Skip));
+    let x = by_number(&s, 11);
+    assert_eq!((x.auto_type, x.recon.as_ref().map(|r| (r.index, r.count, r.first_series))), (SeriesType::Magnitude, Some((2, 2, 9))));
+    assert!(x.note.as_deref().unwrap_or("").contains("differs in Series Description: Mag_Images"), "{:?}", x.note);
+    assert!(s.report.notes.iter().any(|n| n.contains("series 9 and 11 are 2 reconstructions")), "{:?}", s.report);
+    assert!(s.report.warnings.is_empty(), "{:?}", s.report.warnings);
     let Some(c) = convert(&s) else { return };
     assert_images(&c, &anat(&["acq-greqsm_part-mag_T2starw", "acq-greqsm_part-phase_T2starw"]));
-    assert!(c.images.contains(&"sub-synth01/ses-20240101/extra_data/11_MagImages.nii.gz".to_string()), "{:?}", c.images);
-    let readme = fs_err::read_to_string(c.root.join("README")).unwrap();
-    assert!(readme.contains("extra_data/"), "{readme}");
+}
+
+fn by_number(s: &DicomSession, n: i32) -> DicomSeries {
+    s.flat_series().iter().map(|r| s.series_ref(r).clone()).find(|x| x.series_number == n).unwrap()
+}
+
+/// Brings back every series the scan left out as another reconstruction.
+fn choose_all(s: &mut DicomSession) {
+    for r in s.flat_series() {
+        let x = s.series_mut(&r);
+        if x.recon.is_some() {
+            x.series_type = x.auto_type;
+        }
+    }
+}
+
+/// `(series number, preview name)` of every BIDS series.
+fn bids_names(s: &DicomSession) -> Vec<(i32, String)> {
+    plan_session(s).into_iter().filter_map(|p| match p.target {
+        Target::Bids(b) => Some((s.series_ref(&p.r).series_number, b.preview())),
+        _ => None,
+    }).collect()
+}
+
+/// Two reconstructions of each coil's magnitude and phase that differ only in ImageComments: the
+/// first is converted and used for QSM, the second has its own row, left out, saying what differs,
+/// and is named `rec-uncombined2` when chosen, a QSM run of its own.
+#[test]
+fn reconstructions_differing_in_image_comments() {
+    let (_d, mut s) = scan("paravision_denoised");
+    for (n, t, index) in [(60001, SeriesType::Magnitude, 1), (60003, SeriesType::Magnitude, 1), (60004, SeriesType::Phase, 1),
+                          (60005, SeriesType::Skip, 2), (60007, SeriesType::Skip, 2), (60008, SeriesType::Skip, 2)] {
+        let x = by_number(&s, n);
+        assert_eq!((x.series_type, x.recon.as_ref().map(|r| r.index)), (t, Some(index)), "series {n}");
+    }
+    let later = by_number(&s, 60007).recon.unwrap();
+    assert_eq!(later.differs.iter().map(|d| d.field.as_str()).collect::<Vec<_>>(), ["Image Comments"]);
+    assert!(later.differs_text().starts_with("differs in Image Comments: Denoising {"), "{}", later.differs_text());
+
+    let table = classification::classify(&s);
+    let rows: Vec<(i32, &str, bool, Option<u32>)> = table.series.iter().zip(s.unique_series())
+        .map(|(r, g)| (s.series_ref(&g.refs[0]).series_number, r.kind.as_str(), r.qsm, r.reconstruction.as_ref().map(|x| x.index))).collect();
+    assert_eq!(rows, [(60001, "Magnitude", false, Some(1)), (60003, "Magnitude", true, Some(1)), (60004, "Phase", true, Some(1)),
+                      (60005, "Skip", false, Some(2)), (60007, "Skip", false, Some(2)), (60008, "Skip", false, Some(2))]);
+    assert!(table.series[4].note.as_deref().unwrap_or("").contains("another reconstruction of series 60003"), "{:?}", table.series[4].note);
+    let json = serde_json::to_value(&table).unwrap();
+    assert_eq!(json["series"][4]["reconstruction"]["differs"][0]["field"], "Image Comments");
+
+    if let Some(c) = convert(&s) {
+        let coil = |n: u32| (1..=3).flat_map(move |e| ["mag", "phase"].map(|p| format!("acq-T2starmap3DQSM_rec-uncombined_coil-{n:02}_echo-{e}_part-{p}_MEGRE")));
+        let mut want: Vec<String> = coil(1).chain(coil(2)).chain((1..=3).map(|e| format!("acq-T2starmap3DQSM_echo-{e}_part-mag_MEGRE"))).collect();
+        want.sort();
+        assert_images(&c, &anat(&want.iter().map(String::as_str).collect::<Vec<_>>()));
+    }
+
+    choose_all(&mut s);
+    let names = bids_names(&s);
+    let name = |n: i32| names.iter().find(|(m, _)| *m == n).unwrap().1.replace(PREFIX, "");
+    assert_eq!(name(60005), "_acq-T2starmap3DQSM_rec-2_echo-<N>_part-mag_MEGRE");
+    assert_eq!(name(60007), "_acq-T2starmap3DQSM_rec-uncombined2_coil-<NN>_echo-<N>_part-mag_MEGRE");
+    assert_eq!(name(60008), "_acq-T2starmap3DQSM_rec-uncombined2_coil-<NN>_echo-<N>_part-phase_MEGRE");
+    let qsm = for_qsm(&plan_session(&s));
+    assert_eq!(qsm.iter().filter(|q| **q).count(), 4, "{names:#?}");
+}
+
+/// Reconstructions that differ in another header say which.
+#[test]
+fn reconstructions_differing_in_another_header() {
+    let (_d, s) = scan("reconstruction_other_field");
+    for n in [11, 12] {
+        let r = by_number(&s, n).recon.unwrap();
+        assert_eq!((r.index, r.differs_text()), (2, "differs in Software Versions: syngo MR XA60".to_string()), "series {n}");
+    }
+    assert!(by_number(&s, 9).note.unwrap().contains("series 11 is another reconstruction of this acquisition, differing in Software Versions"));
+}
+
+/// Three reconstructions: the first converted, the others numbered 2 and 3 by series number.
+#[test]
+fn three_reconstructions_are_numbered_in_series_order() {
+    let (_d, mut s) = scan("three_reconstructions");
+    for (n, index) in [(9, 1), (10, 1), (11, 2), (12, 2), (13, 3), (14, 3)] {
+        let r = by_number(&s, n).recon.unwrap();
+        assert_eq!((r.index, r.count, r.first_series), (index, 3, if n % 2 == 1 { 9 } else { 10 }), "series {n}");
+    }
+    assert_eq!(by_number(&s, 13).recon.unwrap().differs_text(), "differs in Image Comments: Filter B");
+    assert_eq!(classification::classify(&s).series.len(), 6);
+    choose_all(&mut s);
+    let names: Vec<String> = bids_names(&s).into_iter().map(|(_, n)| n.replace(PREFIX, "")).collect();
+    assert_eq!(names, [
+        "_acq-greqsm_echo-<N>_part-mag_MEGRE", "_acq-greqsm_echo-<N>_part-phase_MEGRE",
+        "_acq-greqsm_rec-2_echo-<N>_part-mag_MEGRE", "_acq-greqsm_rec-2_echo-<N>_part-phase_MEGRE",
+        "_acq-greqsm_rec-3_echo-<N>_part-mag_MEGRE", "_acq-greqsm_rec-3_echo-<N>_part-phase_MEGRE",
+    ]);
 }
 
 #[test]
@@ -236,13 +332,13 @@ fn bruker_fit_of_extra() {
     let plans = plan_session(&s);
     let target = |n: i32| plans.iter().find(|p| s.series_ref(&p.r).series_number == n).map(|p| p.target.clone()).unwrap();
     assert!(matches!(target(90002), Target::Bids(_)));
-    assert!(matches!(target(90003), Target::Extra { .. }));
+    assert!(matches!(target(90003), Target::Skip), "another reconstruction, left out until chosen");
     assert!(matches!(target(90004), Target::Extra { .. }));
     let Some(c) = convert(&s) else { return };
     let maps: Vec<&String> = c.images.iter().filter(|f| f.contains("/anat/") && f.ends_with("T2starmap.nii.gz")).collect();
     assert_eq!(maps.len(), 1, "only the fit of the magnitude: {:?}\n{}", c.images, c.log.join("\n"));
     assert!(c.images.iter().any(|f| f.contains("/extra_data/90004")), "{:?}", c.images);
-    assert!(c.log.iter().any(|l| l.contains("series 90004") && l.contains("kept there too")), "{}", c.log.join("\n"));
+    assert!(c.log.iter().any(|l| l.contains("series 90004") && l.contains("kept in extra_data")), "{}", c.log.join("\n"));
     assert!(c.errors.is_empty(), "{:?}", c.errors);
 }
 
@@ -408,9 +504,10 @@ fn philips_radian_phase() {
 #[test]
 fn a_name_two_series_would_share_is_an_error_and_neither_is_written() {
     let (_d, mut s) = scan("duplicate_different");
-    // Relabel the extra magnitude back to Magnitude: it now clashes with series 9.
+    // Make the second magnitude one nothing tells apart from series 9: it now clashes with it.
     let r = s.flat_series().into_iter().find(|r| s.series_ref(r).description == "Mag_Images").unwrap();
     s.series_mut(&r).series_type = SeriesType::Magnitude;
+    s.series_mut(&r).recon = None;
     s.series_mut(&r).original = false;
     s.series_mut(&r).description = "gre_qsm".into();
     let Some(c) = convert(&s) else { return };

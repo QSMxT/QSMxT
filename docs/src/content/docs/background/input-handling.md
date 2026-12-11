@@ -141,9 +141,12 @@ define.
   converted separately with a `coil-NN` label (`rec-uncombined` when the
   scanner-combined images are there too). A series with a single coil element is
   the combined image.
-- **Duplicates** — the same images exported twice are converted once; two
-  different original reconstructions of one acquisition keep the first and put
-  the other in `extra_data/`.
+- **Duplicates and several reconstructions** — the same images exported twice
+  are converted once. When one acquisition was reconstructed more than once
+  (plain and denoised, say) and nothing else tells the series apart, the first
+  (lowest series number) is converted and the others are left out until chosen,
+  each saying which headers differ; chosen, they get `rec-2`, `rec-3`, …
+  ([Convert DICOM](/QSMxT/how-to/convert-dicom/#several-reconstructions-of-one-scan)).
 - **Everything else** — scouts, reformats, FLAIR, diffusion, Dixon and other
   vendor maps are kept in `sub-*/[ses-*/]extra_data/` as dcm2niix names them,
   outside BIDS (listed in `.bidsignore`). Reports, presentation states and other

@@ -231,15 +231,19 @@ impl DicomConvertState {
     }
 
     /// `d` on a series (row `row` of the Series table): leave it out of the conversion, or bring
-    /// it back as it was. Every subject's instance of it goes with it.
+    /// it back as it was (a reconstruction the scan left out comes back as its kind). Every subject's instance of it goes with it.
     pub fn toggle_skip(&mut self, row: usize) {
         use qsmxt_engine::dicom::SeriesType;
         let Some(session) = self.session.as_mut() else { return };
         let Some(g) = session.unique_series().into_iter().nth(row) else { return };
         let key = format!("{}:{row}", g.acq_name);
-        let now = session.series_ref(&g.refs[0]).series_type;
+        let first = session.series_ref(&g.refs[0]);
+        let now = first.series_type;
+        // A reconstruction left out at the scan comes back as what it is; a repeated export of
+        // the same images would take another series' name, so it comes back in extra_data.
+        let back = if first.recon.is_some() { first.auto_type } else { SeriesType::Extra };
         let next = if now == SeriesType::Skip {
-            self.skipped.remove(&key).unwrap_or(SeriesType::Extra)
+            self.skipped.remove(&key).unwrap_or(back)
         } else {
             self.skipped.insert(key, now);
             SeriesType::Skip

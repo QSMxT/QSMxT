@@ -3,7 +3,7 @@
 
 use serde::Serialize;
 
-use qsmxt_engine::dicom::{for_qsm, plan_session, CoilType, DicomSession, SeriesType, UniqueSeries};
+use qsmxt_engine::dicom::{for_qsm, plan_session, CoilType, DicomSession, Reconstruction, SeriesType, UniqueSeries};
 
 use super::unique_target_label;
 
@@ -30,6 +30,9 @@ pub struct SeriesRow {
     /// Whether `qsmxt run` reconstructs QSM from it ([`for_qsm`]): the phase of a run, its
     /// magnitude, or a real/imaginary pair. Other series are converted but not used for QSM.
     pub qsm: bool,
+    /// Its place among several reconstructions of one acquisition: which one it is, of how many,
+    /// and the headers that differ. Only the first is converted unless another is chosen.
+    pub reconstruction: Option<Reconstruction>,
 }
 
 /// A patient and the subject label its scans get.
@@ -84,6 +87,7 @@ fn row(session: &DicomSession, g: &UniqueSeries, plans: &[qsmxt_engine::dicom::S
         bids_name: plans.iter().find(|p| p.r == g.refs[0]).map(|p| unique_target_label(g, &p.target)),
         note: s.note.clone(),
         qsm: plans.iter().zip(qsm).any(|(p, &q)| q && g.refs.contains(&p.r)),
+        reconstruction: s.recon.clone(),
     }
 }
 

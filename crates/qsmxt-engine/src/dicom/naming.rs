@@ -16,7 +16,9 @@
 //! Within one run, the plain ORIGINAL image of each kind is the main file. Any other
 //! reconstruction of the same kind gets a `rec-` label: from the ImageType marker that sets it
 //! apart (`FIL` → `rec-filtered`, `ASPIRE` → `rec-aspire`), else from its description
-//! (`…_UNI-DEN` → `rec-uniden`), else from its series number. The magnitude follows the phase:
+//! (`…_UNI-DEN` → `rec-uniden`), else from its series number. Several reconstructions of one
+//! acquisition that nothing else tells apart ([`super::recon`]) are numbered: the later ones get
+//! the first one's label with `2`, `3`, … after it (`rec-2`, `rec-uncombined2`). The magnitude follows the phase:
 //! when the run's phase is a particular reconstruction (ASPIRE), the magnitude of that
 //! reconstruction is the main one and the scanner's plain combination becomes `rec-scanner`. Uncombined coil images get
 //! `rec-uncombined` when the scanner's combined images are there too, and a `coil-NN` entity
@@ -299,11 +301,18 @@ fn reconstruction_labels(acq: &DicomAcquisition, inv: &HashMap<usize, u32>) -> H
     // (type, per-coil, inversion index) → series
     type Slot = (SeriesType, bool, Option<u32>);
     let mut slots: Vec<(Slot, Vec<usize>)> = Vec::new();
+    // Later reconstructions of an acquisition take the first one's label, numbered in plan_session.
+    let mut later: Vec<usize> = Vec::new();
     for (i, s) in acq.series.iter().enumerate() {
-        if !s.series_type.is_bids() {
+        let kind = recon_kind(s);
+        if !kind.is_bids() {
             continue;
         }
-        let key = (s.series_type, s.coil_type == CoilType::Uncombined, inv.get(&i).copied());
+        if s.recon.as_ref().is_some_and(|r| r.index > 1) {
+            later.push(i);
+            continue;
+        }
+        let key = (kind, s.coil_type == CoilType::Uncombined, inv.get(&i).copied());
         match slots.iter_mut().find(|(k, _)| *k == key) {
             Some((_, v)) => v.push(i),
             None => slots.push((key, vec![i])),
@@ -385,7 +394,20 @@ fn reconstruction_labels(acq: &DicomAcquisition, inv: &HashMap<usize, u32>) -> H
             }
         }
     }
+    for i in later {
+        let s = &acq.series[i];
+        let first = s.recon.as_ref().map(|r| r.first_series);
+        let label = acq.series.iter().position(|f| Some(f.series_number) == first && f.recon.as_ref().is_some_and(|r| r.index == 1))
+            .and_then(|f| labels.get(&f).cloned()).flatten();
+        labels.insert(i, label);
+    }
     labels
+}
+
+/// The kind a series is named as: its type, or for a reconstruction left out until chosen, the
+/// type it has when chosen, so every reconstruction keeps its name whichever ones are converted.
+fn recon_kind(s: &DicomSeries) -> SeriesType {
+    if s.series_type == SeriesType::Skip && s.recon.is_some() { s.auto_type } else { s.series_type }
 }
 
 /// The BIDS `run-` label of each acquisition in a session: every run of a repeated acquisition
@@ -475,6 +497,10 @@ pub fn plan_session(session: &DicomSession) -> Vec<SeriesPlan> {
                             }
                             if uncombined && mixed_coils && t.is_complex_part() {
                                 rec.push_str("uncombined");
+                            }
+                            // A later reconstruction of the acquisition: its number.
+                            if let Some(r) = s.recon.as_ref().filter(|r| r.index > 1) {
+                                rec.push_str(&r.index.to_string());
                             }
                             Target::Bids(BidsStem {
                                 sub: sub.label().to_string(),

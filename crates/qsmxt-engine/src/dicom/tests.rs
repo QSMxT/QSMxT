@@ -94,7 +94,7 @@ fn swi_qsm_and_magnitude_of_one_protocol_get_distinct_names() {
 }
 
 #[test]
-fn duplicate_exports_are_skipped_and_different_ones_kept_in_extra() {
+fn duplicate_exports_are_skipped_and_different_ones_are_left_out_as_reconstructions() {
     let p = "gre";
     let mk = || {
         let mut files = series("a", 9, p, p, M, &[20.0], 100.0, 4);
@@ -102,15 +102,23 @@ fn duplicate_exports_are_skipped_and_different_ones_kept_in_extra() {
         files.extend(series("c", 11, "Mag_Images", p, M, &[20.0], 100.0, 4));
         files
     };
-    let same = build_session(mk(), |_, _| true);
+    let same = build_session(mk(), |_: &DicomSeries, _: &DicomSeries| true);
     assert_eq!(name_of(&same, "Mag_Images", SeriesType::Skip), "-");
     assert!(same.report.notes.iter().any(|n| n.contains("series 11 'Mag_Images' has the same images as series 9")), "{:?}", same.report.notes);
     assert!(same.report.warnings.is_empty(), "{:?}", same.report.warnings);
+    assert_eq!(by_number(&same, 11).recon, None);
 
-    let differ = build_session(mk(), never_identical);
-    assert_eq!(name_of(&differ, "Mag_Images", SeriesType::Extra), "sub-p1/ses-20240101/extra_data/11_MagImages");
+    let mut differ = build_session(mk(), never_identical);
+    assert_eq!(name_of(&differ, "Mag_Images", SeriesType::Skip), "-");
     assert_eq!(name_of(&differ, "gre", SeriesType::Magnitude), "sub-p1_ses-20240101_acq-gre_part-mag_T2starw");
-    assert!(differ.report.warnings.iter().any(|w| w.contains("series 11 'Mag_Images' are both original magnitude")), "{:?}", differ.report.warnings);
+    assert_eq!(by_number(&differ, 11).note.as_deref(), Some("another reconstruction of series 9 'gre', left out unless chosen; the same headers, other pixel values"));
+    assert!(differ.report.notes.iter().any(|n| n.contains("series 9 and 11 are 2 reconstructions of one acquisition")), "{:?}", differ.report.notes);
+    assert!(differ.report.warnings.is_empty(), "{:?}", differ.report.warnings);
+    // Chosen, it gets a numbered label, and a row of its own.
+    assert_eq!(differ.unique_series().len(), 3);
+    let r = differ.flat_series().into_iter().find(|r| differ.series_ref(r).series_number == 11).unwrap();
+    differ.series_mut(&r).series_type = SeriesType::Magnitude;
+    assert_eq!(name_of(&differ, "Mag_Images", SeriesType::Magnitude), "sub-p1_ses-20240101_acq-gre_rec-2_part-mag_T2starw");
 }
 
 #[test]
@@ -439,7 +447,9 @@ fn by_number(s: &DicomSession, n: i32) -> DicomSeries {
 fn a_map_follows_its_own_reconstruction_into_extra_data() {
     let s = build_session(bruker_scan(), never_identical);
     assert_eq!(by_number(&s, 90001).series_type, SeriesType::Magnitude);
-    assert_eq!(by_number(&s, 90003).series_type, SeriesType::Extra);
+    // A second reconstruction of the scan, left out until chosen.
+    let second = by_number(&s, 90003);
+    assert_eq!((second.series_type, second.recon.map(|r| r.index)), (SeriesType::Skip, Some(2)));
     // By number, although 90003 was acquired at the same time and comes later.
     let good = by_number(&s, 90002);
     assert_eq!(good.series_type, SeriesType::T2starMap);
@@ -486,7 +496,7 @@ fn several_series_at_one_time_do_not_send_a_map_to_extra_data() {
     files.extend(series("b", 6, "gre", "gre", o, &[5.0], 100.0, 2));
     files.extend(series("map", 7, "Parametric image for T2* relaxation", "", &["DERIVED", "SECONDARY", "OTHER"], &[5.0], 100.0, 2));
     let s = build_session(files, never_identical);
-    assert_eq!(by_number(&s, 6).series_type, SeriesType::Extra);
+    assert_eq!(by_number(&s, 6).series_type, SeriesType::Skip, "a second reconstruction, left out until chosen");
     assert_eq!(by_number(&s, 7).series_type, SeriesType::T2starMap);
 }
 
