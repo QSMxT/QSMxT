@@ -178,14 +178,19 @@ while a small non-zero one is taken at face value.
 | Scanner SWI | `*_rec-swi_part-mag_T2starw` |
 | Scanner minimum-intensity projection | `*_rec-mip_T2starw` |
 | Another reconstruction of the same images | `*_rec-<label>_…`, e.g. `rec-filtered`, `rec-scanner` |
+| A later reconstruction of one acquisition that nothing else tells apart, when chosen | `*_rec-2_…`, `*_rec-3_…` (after any other label: `rec-uncombined2`) |
 
 The plain original image of each kind is the one without a `rec-` label; that is
 the one `qsmxt run` uses. The magnitude follows the phase: when the phase comes
 from a particular reconstruction (ASPIRE's coil combination, say), the magnitude
 from that reconstruction is the main one, and the scanner's own combination is
-`rec-scanner`. A scanner map without a protocol name (Bruker's parametric maps) is
+`rec-scanner`. When one acquisition was reconstructed several times and only the
+reconstruction tells the series apart, the first is converted and the others are
+left out until chosen ([Convert DICOM](/QSMxT/how-to/convert-dicom/#several-reconstructions-of-one-scan)).
+A scanner map without a protocol name (Bruker's parametric maps) is
 filed with the acquisition it was made from. A map made from a series that
-is kept in `extra_data/` goes there too. When dcm2niix cannot separate the
+is kept in `extra_data/`, or from a reconstruction left out until chosen, goes to
+`extra_data/`. When dcm2niix cannot separate the
 echoes of a series into files, QSMxT converts each echo time separately, or, when
 the echo tags are the same for every image, each volume (`rec-…volN`). Phase
 sidecars get the `Units` BIDS requires: `rad` when the phase is already in
