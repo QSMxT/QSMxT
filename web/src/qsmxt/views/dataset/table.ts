@@ -200,7 +200,7 @@ export function renderTable(v: RunView): void {
         return { key, label: v.keyLabel(key), memberKeys: g.members, members: groupMembers(key, g), method: g.method };
       });
     },
-    ...(v.host.runOn ? { runOn: (runs: string[], anchor: HTMLElement) => v.host.runOn?.(v.state.bidsDir, runs, anchor) } : {}),
+    ...(v.host.runOn ? { runOn: (runs: string[]) => v.host.runOn?.({ bids: v.state.bidsDir, runs }) } : {}),
   }, s.bidsDir, report);
   // Two tabs: Metadata (the acquisition table) and Processing (each run's steps); a run going
   // opens on Processing.

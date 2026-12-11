@@ -21,8 +21,9 @@ server you reach over SSH.
    so later visits need only the address.
 
 2. On the page, **Welcome** lists the datasets in the folder. Open one to see its runs, inputs and
-   reconstructions; **Run pipeline…** runs QSMxT on the runs you tick, and the results appear in
-   the dataset's tab as each run finishes. **Create BIDS dataset…** converts DICOM or NIfTI
+   reconstructions. **Run…** (a button, or right-click runs or results) chooses what to run on
+   them: QSMxT's defaults, a saved or toolbox pipeline, or a building block such as segmentation
+   or SWI. The results appear in the dataset's tab as each run finishes. **Create BIDS dataset…** converts DICOM or NIfTI
    images, through the same steps as `qsmxt dicom-convert --tui` and `qsmxt nifti-convert --tui`.
    **Open in TUI** opens the [TUI](/QSMxT/background/tui/) for the dataset, and the Terminal runs
    `qsmxt` commands in the folder.

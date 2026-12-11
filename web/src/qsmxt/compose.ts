@@ -1,66 +1,28 @@
 /**
- * Results sets that build on other results sets (QSMxT#697): a set's "Run on this…" entries
- * (`compose.offers`), the sheet that runs one (`qsmxt run … --pipeline <p> --from need=slug`),
+ * Results sets that build on other results sets (QSMxT#697): the Run modal's form for a building
+ * block (`compose.offers`; `qsmxt run … --pipeline <p> --from need=slug`),
  * and the pills that say a set's sources changed or are gone.
  */
 import { el } from "../app/dom.ts";
-import type { NeedChoice, Offer, Offers, Reconstruction } from "../protocol/index.ts";
-import { popupMenu, runLabel, type MenuEntry } from "./runhead.ts";
-import { lineOf } from "./split.ts";
+import type { NeedChoice, Offer, Reconstruction } from "../protocol/index.ts";
+import { runLabel } from "./runhead.ts";
 import { alsoComputes, composeArgs, needsOf } from "./composeargs.ts";
 
-export interface ComposeHost {
-  /** `compose.offers` on dataset `bids` for these sets (their slugs; none: a run's inputs), on these runs. */
-  offers(bids: string, sets: string[], runs?: string[]): Promise<Offers>;
-  /** Runs a qsmxt command line (its job, its variant clash asked about). */
-  command(line: string): Promise<number | undefined>;
-}
-
 /** "Segmentation" → "segmentation"; SWI, R2\* and χ-separation as they are. */
-const lower = (label: string) => label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase());
+export const lower = (label: string) => label.replace(/^[A-Z][a-z]/, (m) => m.toLowerCase());
 
-/**
- * A set's (or several sets') "Run on this…" entries: one `compose.offers` call, an entry per
- * pipeline, those that cannot run greyed with why. `runs`: only these runs (a tile's). With no
- * sets, a run's inputs alone: what each pipeline needs is computed in the new set.
- */
-export async function offerEntries(host: ComposeHost, bids: string, sets: string[], runs: string[] = []): Promise<MenuEntry[]> {
-  let got: Offers;
-  try {
-    got = await host.offers(bids, sets, runs);
-  } catch (error) {
-    console.warn("compose.offers", error);
-    return [];
-  }
-  if (!got.offers.length) return [];
-  const head = sets.length > 1 ? `Run on these ${sets.length}…` : "Run on this…";
-  return [[head, null], ...got.offers.map((o): MenuEntry => [`Run ${lower(o.label)}…`, () => composeSheet(host, bids, o, runs),
-    { disabled: !o.available, title: o.available ? undefined : o.reason ?? undefined }])];
+/** A run sheet's form (the Run modal's right side): its fields, the command it makes, and whether it can run. */
+export interface SheetForm {
+  element: HTMLElement;
+  /** The `qsmxt` arguments as chosen. */
+  args(): string[];
+  ready(): boolean;
+  /** Its first field focused. */
+  focus(): void;
 }
 
-/**
- * A menu with a set's "Run on this…" entries before its removing ones. The menu shows at once when
- * the offers come quickly; otherwise it shows without them and is redrawn when they come.
- */
-export function popupWithOffers(anchor: HTMLElement, items: MenuEntry[], at: MouseEvent | undefined, load: Promise<MenuEntry[]> | undefined): void {
-  if (!load) return popupMenu(anchor, items, at);
-  const merged = (extra: MenuEntry[]) => {
-    const i = items.findIndex(([, , o]) => o?.danger);
-    return i < 0 ? [...items, ...extra] : [...items.slice(0, i), ...extra, ...items.slice(i)];
-  };
-  let extra: MenuEntry[] | undefined;
-  const quick = new Promise((ok) => setTimeout(ok, 250));
-  void Promise.race([load.then((e) => { extra = e; }), quick]).then(() => {
-    if (extra) return popupMenu(anchor, merged(extra), at);
-    popupMenu(anchor, merged([["Run on this…", null], ["Looking…", () => {}, { disabled: true }]]), at);
-    const shown = document.querySelector(".layout-popup");
-    void load.then((e) => { if (shown?.isConnected) popupMenu(anchor, merged(e), at); });
-  });
-}
-
-/** The sheet for one offer: its name, method, where each need comes from, and Run. */
-export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs: string[] = []): void {
-  const dialog = el("dialog", "ask compose-sheet");
+/** One offer's form: its name, method, where each need comes from; `changed` after each change. */
+export function composeForm(bids: string, offer: Offer, runs: string[], changed: () => void): SheetForm {
   const form = el("div", "compose-form");
   const chosen = new Map<string, string[]>();
   const name = el("input", "ask-input");
@@ -102,46 +64,24 @@ export function composeSheet(host: ComposeHost, bids: string, offer: Offer, runs
   // What the run makes besides the pipeline's own outputs, said plainly.
   const computes = el("p", "compose-text compose-computes");
   form.append(computes);
-  const command = el("code", "compose-command");
-  const buttons = el("div", "ask-buttons");
-  const cancel = el("button", "", "Cancel");
-  cancel.type = "button";
-  const run = el("button", "primary", "Run");
-  run.type = "button";
-  buttons.append(cancel, run);
-  dialog.append(el("h3", "compose-title", `Run ${lower(offer.label)}`), form, command, buttons);
-  const args = () => composeArgs(bids, offer, name.value.trim(), method, chosen, runs);
-  const ready = () => !!name.value.trim() && (!offer.method_flag || !offer.methods.length || !!method)
-    && needsOf(offer, method).every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length));
   function update(): void {
-    command.textContent = lineOf(args());
     computes.textContent = alsoComputes(needsOf(offer, method), chosen);
     computes.hidden = !computes.textContent;
-    run.disabled = !ready();
+    changed();
   }
-  update();
   name.addEventListener("input", update);
-  const close = () => {
-    dialog.close();
-    dialog.remove();
+  const sheet: SheetForm = {
+    element: form,
+    args: () => composeArgs(bids, offer, name.value.trim(), method, chosen, runs),
+    ready: () => offer.available && !!name.value.trim() && (!offer.method_flag || !offer.methods.length || !!method)
+      && needsOf(offer, method).every((n) => (chosen.get(n.need) ?? []).length > 0 || (!n.required && !n.computable && !n.candidates.length)),
+    focus: () => { name.focus(); name.select(); },
   };
-  cancel.addEventListener("click", close);
-  run.addEventListener("click", () => {
-    if (!ready()) return;
-    const line = lineOf(args());
-    close();
-    void host.command(line);
-  });
-  name.addEventListener("keydown", (e) => { if (e.key === "Enter" && ready()) run.click(); });
-  dialog.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
-  dialog.addEventListener("click", (e) => { if (e.target === dialog) close(); });
-  document.body.append(dialog);
-  dialog.showModal();
-  name.focus();
-  name.select();
+  queueMicrotask(update);
+  return sheet;
 }
 
-function field(label: string, control: HTMLElement): HTMLElement {
+export function field(label: string, control: HTMLElement): HTMLElement {
   const row = el("label", "compose-field");
   row.append(el("span", "compose-label", label), control);
   return row;

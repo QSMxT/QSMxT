@@ -2,7 +2,7 @@
  * The Dataset view's runs table: a row per run with its acquisition (echoes, TEs, field strength,
  * B0 direction, matrix, voxel size, protocol, scanner), whether it has results, a custom mask,
  * what it can make and its validation problems, sortable and filterable (values that differ from
- * most runs stand out), and the selection (a checkbox per row) that Run pipeline… and Open act on.
+ * most runs stand out), and the selection (a checkbox per row) that Run… and Open act on.
  * Also the helpers the view reads a run's files and facts with.
  */
 import { Gunzip } from "fflate";
@@ -55,7 +55,7 @@ export interface DatasetViewHost {
   hover?(run: string | undefined): void;
   /** A row's right-click: that run's menu at the row. */
   context?(run: string, anchor: HTMLElement, at: MouseEvent): void;
-  /** Run pipeline… on the selected runs (the checkbox column shows only with this). */
+  /** The Run modal on the selected runs (the checkbox column shows only with this). */
   runOn?(runs: string[], anchor: HTMLElement): void;
   /**
    * The multi-orientation groups to list below the runs (COSMOS or STI over several of them): a
@@ -274,7 +274,7 @@ export class DatasetView implements View {
     return this.body;
   }
 
-  /** The table's controls (search, count, column filters, Run pipeline…, Columns ▾), for its host's bar. */
+  /** The table's controls (search, count, column filters, Run…, Columns ▾), for its host's bar. */
   tools(): HTMLElement {
     return this.toolsEl;
   }
@@ -550,7 +550,7 @@ export class DatasetView implements View {
       box.append(banner);
     }
     // The panel's bar (its host puts it beside the tabs): search, the count, the column filters'
-    // toggle, Run pipeline… and Columns ▾. A few runs are seen at a glance: search and the filters
+    // toggle, Run… and Columns ▾. A few runs are seen at a glance: search and the filters
     // come with more (or while one is in use), the checkboxes with two or more.
     const total = this.rows.length;
     const searchable = total > FEW_RUNS;
@@ -571,10 +571,10 @@ export class DatasetView implements View {
         // Nothing selected: every run shown (all, or the filters' rows).
         const filtered = shown !== total;
         const on = n && n !== total ? ` on ${n} selected` : !n && filtered && shown ? ` on ${shown} shown` : "";
-        const go = el("button", "run-head-button primary", `Run pipeline…${on}`);
+        const go = el("button", "run-head-button primary", `Run…${on}`);
         go.type = "button";
         go.disabled = !n && !shown;
-        go.title = n ? `Choose a pipeline to run on the ${plural(n)} selected (--include)` : filtered ? `Choose a pipeline to run on the ${plural(shown)} shown (the filters' rows, --include)` : "Choose a pipeline to run on every run of the dataset";
+        go.title = n ? `Choose what to run on the ${plural(n)} selected (--include)` : filtered ? `Choose what to run on the ${plural(shown)} shown (the filters' rows, --include)` : "Choose what to run on every run of the dataset";
         go.addEventListener("click", () => this.host.runOn?.(n ? this.selection : filtered ? [...this.shownKeys] : [], go));
         parts.push(go);
       }
