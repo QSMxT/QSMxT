@@ -593,4 +593,38 @@ mod tests {
             assert!(open_command("macos", env(vars), path).unwrap_err().contains("SSH"), "{ssh}");
         }
     }
+    /// Mock-up dump (scratch branch, never pushed): today's Methods › Graph screen, every cell
+    /// with its style, as JSON lines.
+    #[test]
+    #[ignore]
+    fn dump_today_graph_screens_for_mockup() {
+        let out = std::path::PathBuf::from(std::env::var("GRAPH_DUMP_DIR").unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        for (name, full) in [("default", false), ("full", true)] {
+            for (w, h) in [(120u16, 40u16), (80, 24)] {
+                let mut app = app(dir.path());
+                if full {
+                    app.form.do_swi = true; app.form.do_smwi = true; app.form.do_t2starmap = true;
+                    app.form.do_r2starmap = true; app.form.do_segmentation = true; app.form.do_analysis = true;
+                    app.pipeline_state.do_chi_separation = true; app.pipeline_state.axial_resampling = true;
+                }
+                for scroll in [0usize, 14] {
+                    app.pipeline_view.scroll = scroll;
+                    let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+                    t.draw(|f| crate::tui::ui::draw(f, &mut app)).unwrap();
+                    let buf = t.backend().buffer();
+                    let mut rows = Vec::new();
+                    for y in 0..buf.area.height {
+                        let mut row = Vec::new();
+                        for x in 0..buf.area.width {
+                            let c = &buf[(x, y)];
+                            row.push(serde_json::json!([c.symbol(), format!("{:?}", c.fg), format!("{:?}", c.bg), format!("{:?}", c.modifier)]));
+                        }
+                        rows.push(serde_json::Value::Array(row));
+                    }
+                    std::fs::write(out.join(format!("today-{name}-{w}x{h}-s{scroll}.json")), serde_json::to_string(&rows).unwrap()).unwrap();
+                }
+            }
+        }
+    }
 }

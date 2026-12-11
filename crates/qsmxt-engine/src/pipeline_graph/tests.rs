@@ -908,3 +908,62 @@ fn a_windowed_resampled_graph_in_mermaid() {
         assert!(text.contains(line), "{line}\n{text}");
     }
 }
+
+/// Mock-up data dump (scratch branch, never pushed).
+#[test]
+#[ignore]
+fn dump_graphs_for_tui_mockup() {
+    let out = std::path::PathBuf::from(std::env::var("GRAPH_DUMP_DIR").unwrap());
+    std::fs::create_dir_all(&out).unwrap();
+    // The TUI's typical scan: 5 echoes, 3 T, 256x256x176, magnitude.
+    let mut f = facts();
+    f.dims = (256, 256, 176);
+    f.n_echoes = 5;
+    f.echo_times = vec![0.004, 0.008, 0.012, 0.016, 0.020];
+    f.has_magnitude = true;
+    f.field_strength = 3.0;
+    let plan_of = |name: &str, c: &PipelineConfig, f: &ScanFacts| {
+        let p = crate::plan::plan(c, f);
+        std::fs::write(out.join(format!("{name}.plan.json")), serde_json::json!({
+            "peak": crate::memory::format_bytes(p.peak_memory_bytes), "models": p.models,
+            "errors": p.check.errors, "warnings": p.check.warnings, "notes": p.notes}).to_string()).unwrap();
+    };
+    let write = |name: &str, g: &PipelineGraph| {
+        std::fs::write(out.join(format!("{name}.json")), serde_json::to_string_pretty(g).unwrap()).unwrap();
+        std::fs::write(out.join(format!("{name}.txt")), g.to_text()).unwrap();
+        std::fs::write(out.join(format!("{name}.mmd")), g.to_mermaid()).unwrap();
+        std::fs::write(out.join(format!("{name}.svg")), g.to_svg()).unwrap();
+    };
+    write("default", &graph(&PipelineConfig::default(), &f)); plan_of("default", &PipelineConfig::default(), &f);
+
+    let mut c = PipelineConfig::default();
+    c.masking.two_pass = true;
+    write("two-pass", &graph(&c, &f)); plan_of("two-pass", &c, &f);
+
+    let mut c = PipelineConfig::default();
+    c.pipeline.do_swi = true;
+    c.pipeline.do_smwi = true;
+    c.pipeline.do_t2starmap = true;
+    c.pipeline.do_r2starmap = true;
+    c.pipeline.do_chi_separation = true;
+    c.pipeline.do_segmentation = true;
+    c.pipeline.do_analysis = true;
+    c.pipeline.axial_resampling = true;
+    write("full", &graph(&c, &f)); plan_of("full", &c, &f);
+    let mut fm = f.clone();
+    fm.mese_echo_times = Some(vec![0.01, 0.02, 0.03, 0.04]);
+    c.pipeline.do_r2map = true;
+    c.pipeline.do_r2primemap = true;
+    write("full-mese", &graph(&c, &fm)); plan_of("full-mese", &c, &fm);
+    c.masking.two_pass = true;
+    c.motion_correction.enabled = true;
+    write("full-mese-twopass-motion", &graph(&c, &fm)); plan_of("full-mese-twopass-motion", &c, &fm);
+
+    let view = crate::schema::ViewFacts { num_echoes: Some(5), field_strength: Some(3.0), ..Default::default() };
+    for p in ["medi-toolbox", "chi-sepnet", "qsmart"] {
+        let mut c = PipelineConfig::default();
+        if crate::pipelines::choose(&mut c, p, &view).is_ok() {
+            write(p, &graph(&c, &f)); plan_of(p, &c, &f);
+        }
+    }
+}
