@@ -4,6 +4,7 @@ export type * from "./AxisValue.ts";
 export type * from "./BringYourOwn.ts";
 export type * from "./Capabilities.ts";
 export type * from "./Capability.ts";
+export type * from "./CoilImages.ts";
 export type * from "./ConvertFrom.ts";
 export type * from "./ConvertPlan.ts";
 export type * from "./ConvertRequest.ts";

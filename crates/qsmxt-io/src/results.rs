@@ -59,6 +59,41 @@ fn fits(item: &Item, echo: bool, step: &str) -> bool {
     }
 }
 
+/// The per-echo image a file is, for the echo images whose names the generic `part-phase` /
+/// `part-mag` don't tell apart: the coil combination's published echoes (`rec-mcpc3ds`), phase
+/// scaling's per-coil phase (`desc-coilN`) and the acquired-grid echoes (`desc-acquiredgrid`), by
+/// the folder the step wrote them in.
+fn echo_image(stem: &str, folder: &str, echo: usize, coil: Option<u32>) -> Option<Item> {
+    let phase = stem.contains("_part-phase");
+    if !phase && !stem.contains("_part-mag") {
+        return None;
+    }
+    if stem.contains("_rec-mcpc3ds_") {
+        return Some(if phase { Item::CombinedEchoPhase(echo) } else { Item::CombinedEchoMagnitude(echo) });
+    }
+    if let Some(c) = coil.filter(|_| phase && stem.contains("_desc-coil")) {
+        return Some(Item::ScaledCoilPhase(c as usize, echo));
+    }
+    if !stem.contains("_desc-acquiredgrid") {
+        return None;
+    }
+    Some(match (folder, phase) {
+        ("complex_to_mag_phase", true) => Item::ConvertedPhase(echo),
+        ("complex_to_mag_phase", false) => Item::ConvertedMagnitude(echo),
+        ("scale_phase", true) => Item::ScaledPhase(echo),
+        ("combine_coils", true) => Item::CoilCombinedPhase(echo),
+        ("combine_coils", false) => Item::CoilCombinedMagnitude(echo),
+        ("tukey_window", true) => Item::WindowedPhase(echo),
+        ("tukey_window", false) => Item::WindowedMagnitude(echo),
+        _ => return None,
+    })
+}
+
+/// A file's receive coil: an uncombined input's `coil-NN`, or a per-coil intermediate's `desc-coilN`.
+fn coil_of(stem: &str, entity: Option<u32>) -> Option<u32> {
+    entity.or_else(|| stem.split('_').find_map(|t| t.strip_prefix("desc-coil")?.parse().ok()))
+}
+
 /// What a file a run wrote is, from its BIDS name ([`qsmxt_engine::items::Item::meta`]: the
 /// item whose name it ends with, the longest such; of items sharing that name, the one the file's
 /// echo and the step that wrote it fit, [`fits`]), for files on disk; `step` the step that wrote
@@ -67,7 +102,9 @@ pub fn classify(path: &Path, step: Option<&str>) -> OutputInfo {
     let name = path.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let stem = [".nii.gz", ".nii", ".json", ".tsv", ".csv", ".svg", ".png", ".txt"].iter()
         .find_map(|x| name.strip_suffix(x)).unwrap_or(&name).to_string();
-    let echo = parse_entities(&format!("{stem}.nii")).and_then(|e| e.echo);
+    let entities = parse_entities(&format!("{stem}.nii"));
+    let echo = entities.as_ref().and_then(|e| e.echo);
+    let coil = coil_of(&stem, entities.as_ref().and_then(|e| e.coil));
     let folder = path.parent().and_then(Path::file_name).map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
     let writer = step.unwrap_or(&folder);
     let mut best: Option<(usize, bool, qsmxt_engine::items::ItemMeta)> = None;
@@ -82,8 +119,12 @@ pub fn classify(path: &Path, step: Option<&str>) -> OutputInfo {
             best = Some((b.len(), fit, meta));
         }
     }
+    // The echo images the generic `part-` names would not tell apart.
+    if let Some(item) = echo.and_then(|e| echo_image(&stem, &folder, e as usize, coil)) {
+        best = Some((usize::MAX, true, item.meta()));
+    }
     let info = |kind, label: String, units: Option<&str>, published| OutputInfo {
-        path: path.display().to_string(), step: step.map(str::to_string), kind, label, units: units.map(str::to_string), published, echo,
+        path: path.display().to_string(), step: step.map(str::to_string), kind, label, units: units.map(str::to_string), published, echo, coil,
     };
     let published = !path.components().any(|c| c.as_os_str() == "workflow");
     let mut out = match best {
@@ -92,6 +133,7 @@ pub fn classify(path: &Path, step: Option<&str>) -> OutputInfo {
             o.path = path.display().to_string();
             o.published = published;
             o.echo = echo;
+            o.coil = coil;
             o
         }
         None if stem.contains("_part-phase") => info(OutputKind::Phase, "Phase".into(), Some("rad"), published),

@@ -4,7 +4,7 @@ import { CompareView } from "../../compare.ts";
 import { stepOutput } from "../../../model/pick.ts";
 import { runLabel } from "../../runhead.ts";
 import { chiMap, type Output } from "../../../model/types.ts";
-import { echoOf } from "../../../model/bids.ts";
+import { coilOf, coilsOf, echoesOf, echoOf } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import { defaultInput, MASK_COLOURS, NIFTI, SHOWN } from "./shared.ts";
@@ -28,7 +28,7 @@ export function redraw(v: RunView): void {
   };
   const masksOn = [...v.masks];
   // Loading: the image before blurred under a spinner (after 150 ms) until the new one has drawn.
-  const what = v.base ? `${v.base.label}${echoOf(v.base.path) !== undefined ? ` (echo ${echoOf(v.base.path)})` : ""}` : undefined;
+  const what = v.base ? `${v.base.label}${echoOf(v.base.path) !== undefined ? ` (echo ${echoOf(v.base.path)}${coilOf(v.base.path) !== undefined ? `, coil ${coilOf(v.base.path)}` : ""})` : ""}` : undefined;
   if (v.base) v.viewer.busy(what);
   void (async () => {
     const layers: Layer[] = [];
@@ -42,7 +42,7 @@ export function redraw(v: RunView): void {
     if (v.base && !base) {
       v.viewer.idle();
       const b = v.base;
-      const n = b.input ? v.inputsOf(b.run).filter((x) => x.label === b.label).length : 0;
+      const n = b.input ? echoesOf(v.inputsOf(b.run).filter((x) => x.label === b.label)).length : 0;
       const retry = el("button", "run-head-button", "Retry");
       retry.type = "button";
       retry.addEventListener("click", () => v.redraw());
@@ -70,11 +70,13 @@ export function redraw(v: RunView): void {
     }
   })();
   const masks = v.masks.length ? ` with ${v.masks.map((m, i) => `${m.label} (${MASK_COLOURS[i % MASK_COLOURS.length]})`).join(", ")}` : "";
-  // Of an output per echo: which, of how many this run has.
+  // Of an output per echo (and per coil): which, of how many this run has.
   const b = v.base;
   const e = b && echoOf(b.path);
-  const of = b && e !== undefined ? (b.input ? v.inputsOf(b.run) : v.state.outputs).filter((x) => x.run === b.run && x.label === b.label && echoOf(x.path) !== undefined).length : 0;
-  v.captionText.textContent = b ? `${b.label}${e !== undefined ? ` · echo ${e} of ${of}` : ""}${masks}${b.units ? ` · ${b.units}` : ""}` : "";
+  const c = b && coilOf(b.path);
+  const like = b && e !== undefined ? (b.input ? v.inputsOf(b.run) : v.state.outputs).filter((x) => x.run === b.run && x.label === b.label && echoOf(x.path) !== undefined) : [];
+  const which = e !== undefined && e !== null ? ` · echo ${e} of ${echoesOf(like).length}${c !== undefined && c !== null ? `, coil ${c} of ${coilsOf(like).length}` : ""}` : "";
+  v.captionText.textContent = b ? `${b.label}${which}${masks}${b.units ? ` · ${b.units}` : ""}` : "";
   v.renderSteps();
 }
 

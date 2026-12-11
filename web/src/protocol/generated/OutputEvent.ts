@@ -21,4 +21,9 @@ published: boolean,
 /**
  * The echo it belongs to (1-based), for a per-echo file.
  */
-echo: number | null, };
+echo: number | null, 
+/**
+ * The receive coil it belongs to, for an uncombined coil's file (its `coil-` entity, or a
+ * per-coil intermediate's `desc-coilN`).
+ */
+coil: number | null, };

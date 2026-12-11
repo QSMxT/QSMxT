@@ -167,6 +167,7 @@ pub fn output_info(path: &Path, step: Option<&str>, meta: &qsmxt_engine::items::
     OutputInfo {
         path: absolute(path), step: step.map(str::to_string), kind: kind_of(meta.kind), label: meta.label.clone(),
         units: meta.units.map(str::to_string), published: meta.published, echo: meta.echo.map(|e| e as u32),
+        coil: meta.coil.map(|c| c as u32),
     }
 }
 

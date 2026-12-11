@@ -31,12 +31,35 @@ export function echoOf(path: string): number | undefined {
 }
 
 /**
- * Of one output's files (one per echo, or one), the one of echo `echo`; a run with fewer echoes:
- * its nearest (past its last: its last).
+ * The receive coil a file is of, if any: an uncombined input's `_coil-2_`, or a per-coil
+ * intermediate's `_desc-coil2_` (its name alone).
  */
-export function nearestEcho(files: Output[], echo: number | undefined): Output | undefined {
-  const echoed = files.filter((o) => echoOf(o.path) !== undefined).sort((a, b) => echoOf(a.path)! - echoOf(b.path)!);
-  if (!echoed.length) return files[0];
+export function coilOf(path: string): number | undefined {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const m = name.match(/_coil-(\d+)(?=[_.])/) ?? name.match(/_desc-coil(\d+)(?=[_.])/);
+  return m ? Number(m[1]) : undefined;
+}
+
+/** The coils of `files` (the receive coils they are of), in order; empty when none is a coil's. */
+export function coilsOf(files: Output[]): number[] {
+  return [...new Set(files.map((o) => coilOf(o.path)).filter((c): c is number => c !== undefined))].sort((a, b) => a - b);
+}
+
+/** The echoes of `files`, in order, each once (a per-coil output has each echo once per coil). */
+export function echoesOf(files: Output[]): number[] {
+  return [...new Set(files.map((o) => echoOf(o.path)).filter((e): e is number => e !== undefined))].sort((a, b) => a - b);
+}
+
+/**
+ * Of one output's files (one per echo, or one; per coil too for an uncombined coils' output), the
+ * one of echo `echo` (and coil `coil`, else the first coil); a run with fewer echoes: its nearest
+ * (past its last: its last).
+ */
+export function nearestEcho(files: Output[], echo: number | undefined, coil?: number): Output | undefined {
+  const coils = coilsOf(files);
+  const ofCoil = coils.length ? files.filter((o) => coilOf(o.path) === (coil !== undefined && coils.includes(coil) ? coil : coils[0])) : files;
+  const echoed = ofCoil.filter((o) => echoOf(o.path) !== undefined).sort((a, b) => echoOf(a.path)! - echoOf(b.path)!);
+  if (!echoed.length) return ofCoil[0] ?? files[0];
   const want = echo ?? 1;
   return echoed.reduce((best, o) => (Math.abs(echoOf(o.path)! - want) < Math.abs(echoOf(best.path)! - want) ? o : best));
 }

@@ -75,7 +75,7 @@ fn an_event_is_its_type_beside_its_run_id_time_and_folder() {
         event: RunEvent::Output(OutputEvent {
             run: "sub-1_MEGRE".into(), output_dir: "/r/ds/derivatives/qsmxt".into(),
             output: OutputInfo { path: "/r/ds/derivatives/qsmxt/x_Chimap.nii".into(), step: Some("invert".into()), kind: OutputKind::Chi,
-                label: "Susceptibility".into(), units: Some("ppm".into()), published: true, echo: None },
+                label: "Susceptibility".into(), units: Some("ppm".into()), published: true, echo: None, coil: None },
         }),
     };
     let v = serde_json::to_value(&e).unwrap();

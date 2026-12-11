@@ -44,6 +44,26 @@ fn items_sharing_a_name_are_told_apart_by_echo_and_step() {
     assert_eq!(label("invert/sub-1_desc-unreferenced_Chimap.nii", None), "Unreferenced susceptibility");
 }
 
+/// A per-coil run's echo images are told apart: the coil combination's published combined echoes
+/// from the working echoes it also writes (both `part-phase`), phase scaling's per-coil phase by
+/// its coil, and an input by its `coil-` entity.
+#[test]
+fn a_per_coil_runs_echo_images_carry_their_coil_and_what_they_are() {
+    let d = "/d/derivatives/qsmxt";
+    let c = |name: &str, step| classify(Path::new(&format!("{d}/{name}")), step);
+    let combined = c("sub-1/anat/sub-1_rec-mcpc3ds_echo-3_part-phase_MEGRE.nii", Some("combine_coils"));
+    assert_eq!((combined.label.as_str(), combined.echo, combined.coil, combined.published), ("Coil-combined phase", Some(3), None, true));
+    assert_eq!(c("sub-1/anat/sub-1_rec-mcpc3ds_echo-3_part-mag_MEGRE.nii", Some("combine_coils")).label, "Coil-combined magnitude");
+    let working = c("workflow/sub-1_rec-uncombined_MEGRE/scale_phase/sub-1_rec-uncombined_echo-3_part-phase_desc-scaled_MEGRE.nii", Some("combine_coils"));
+    assert_eq!((working.label.as_str(), working.echo, working.coil), ("Phase", Some(3), None));
+    let coil = c("workflow/sub-1_rec-uncombined_MEGRE/scale_phase/sub-1_rec-uncombined_echo-2_part-phase_desc-coil2_MEGRE.nii", Some("scale_phase"));
+    assert_eq!((coil.label.as_str(), coil.echo, coil.coil), ("Coil phase", Some(2), Some(2)));
+    let acquired = c("workflow/sub-1/combine_coils/sub-1_echo-2_part-mag_desc-acquiredgrid_MEGRE.nii", Some("combine_coils"));
+    assert_eq!(acquired.label, "Coil-combined magnitude (acquired grid)");
+    let input = classify(Path::new("/d/sub-1/anat/sub-1_rec-uncombined_coil-02_echo-1_part-phase_MEGRE.nii.gz"), None);
+    assert_eq!((input.echo, input.coil), (Some(1), Some(2)));
+}
+
 /// A dataset's reconstructions: the plain results and a variant, named, kinded and with their
 /// runs' status; and a reconstruction's runs with their steps and outputs as data paths.
 #[test]

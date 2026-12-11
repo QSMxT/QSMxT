@@ -23,7 +23,7 @@ import { ViewerLook } from "../../viewerlook.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { CustomMaskButton } from "../../custommasks.ts";
 import { groupKeys, keyLabel, type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
-import { echoOf, nearestEcho } from "../../../model/bids.ts";
+import { coilOf, echoOf, nearestEcho } from "../../../model/bids.ts";
 import type { Change } from "../../../store/app.ts";
 import type { DatasetTab, DatasetUiState, TableTab } from "../../../store/ui.ts";
 import { lastReport, rememberReport } from "../../../store/reports.ts";
@@ -107,6 +107,9 @@ export class RunView implements View {
   /** The echo picked in each group of per-echo outputs (by group key). */
   get echoes(): Map<string, number> {
     return this.ui.echoes;
+  }
+  get coils(): Map<string, number> {
+    return this.ui.coils;
   }
   readonly caption = el("div", "run-caption");
   readonly captionText = el("span", "run-caption-text");
@@ -373,13 +376,13 @@ export class RunView implements View {
     if (this.state.runs.includes(run)) this.openDetail(run);
   }
 
-  /** The output of run `run` like `o` (the same step, name, echo and units). */
+  /** The output of run `run` like `o` (the same step, name, echo, coil and units). */
   sameIn(run: string, o: Output | undefined): Output | undefined {
     if (!o) return undefined;
     const like = o.input
       ? this.inputsOf(run).filter((x) => x.label === o.label)
       : this.state.outputs.filter((x) => x.run === run && x.step === o.step && x.label === o.label && x.units === o.units && this.srcOf(x) === this.srcOf(o));
-    return nearestEcho(like, echoOf(o.path));
+    return nearestEcho(like, echoOf(o.path), coilOf(o.path));
   }
 
   get niivue(): View["niivue"] {

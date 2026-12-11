@@ -75,10 +75,12 @@ interface Settings {
   output?: string;
 }
 
-/** What one column of every tile shows: an output (by label), its echo, its results folder. */
+/** What one column of every tile shows: an output (by label), its echo (and coil), its results folder. */
 export interface Column {
   label?: string;
   echo?: number;
+  /** The receive coil, for uncombined coils' images (else the first coil's). */
+  coil?: number;
   source?: string;
   /** Each run's output furthest along its pipeline (of `source`), whatever its label (GridHost.furthest). */
   furthest?: boolean;
@@ -345,7 +347,7 @@ export class QcGrid implements View {
 
   /** The columns every tile shows: the output chosen, then any added (Ctrl/Shift-click). */
   get columns(): Column[] {
-    return [{ label: this.settings.output, echo: this.echo, source: this.source, ...(this.furthestOn ? { furthest: true } : {}) }, ...this.extra];
+    return [{ label: this.settings.output, echo: this.echo, coil: this.coil, source: this.source, ...(this.furthestOn ? { furthest: true } : {}) }, ...this.extra];
   }
 
   private extra: Column[] = [];
@@ -489,7 +491,7 @@ export class QcGrid implements View {
     const echoed = all.filter((o) => echoOf(o.path) !== undefined);
     if (echoed.length && (column.echo !== undefined || all.length === echoed.length)) {
       // A run with fewer echoes: its nearest (past its last, its last).
-      return nearestEcho(echoed, column.echo);
+      return nearestEcho(echoed, column.echo, column.coil);
     }
     const matches = all.filter((o) => echoOf(o.path) === undefined);
     return matches.find((o) => o.published) ?? matches.pop();
@@ -506,6 +508,8 @@ export class QcGrid implements View {
 
   /** The echo per-echo outputs show (the sidebar's chips). */
   private echo: number | undefined;
+  /** The coil uncombined coils' images show (the sidebar's coil chips). */
+  private coil: number | undefined;
   /** The mask drawn over every tile (an output's label), else none. */
   private overlay: string | undefined;
 
@@ -513,7 +517,7 @@ export class QcGrid implements View {
    * What every tile shows, from the steps sidebar: an output (by label) and, for one per echo, the
    * echo. Its own window (χ's and a mask's fixed, others from the first tile drawn).
    */
-  setOutput(label: string, echo?: number, source?: string): void {
+  setOutput(label: string, echo?: number, source?: string, coil?: number): void {
     this.source = source || undefined;
     this.furthestOn = false;
     this.extra = [];
@@ -521,6 +525,7 @@ export class QcGrid implements View {
       this.settings.output = label;
     }
     this.echo = echo;
+    this.coil = coil;
     this.renderWindows();
     this.rebuildTiles();
     this.changed();
@@ -530,10 +535,10 @@ export class QcGrid implements View {
    * Another column beside the ones shown (Ctrl/Shift-click in the sidebar): every run's tile shows
    * each, side by side; again, it goes (unless it is the only one).
    */
-  toggleColumn(label: string, echo?: number, source?: string): void {
+  toggleColumn(label: string, echo?: number, source?: string, coil?: number): void {
     this.furthestOn = false;
-    const col: Column = { label, echo, source: source || undefined };
-    const same = (c: Column) => c.label === col.label && (c.echo ?? 0) === (col.echo ?? 0) && (c.source ?? "") === (col.source ?? "");
+    const col: Column = { label, echo, coil, source: source || undefined };
+    const same = (c: Column) => c.label === col.label && (c.echo ?? 0) === (col.echo ?? 0) && (c.coil ?? 0) === (col.coil ?? 0) && (c.source ?? "") === (col.source ?? "");
     const cols = this.columns;
     const at = cols.findIndex(same);
     if (at < 0) this.extra.push(col);
@@ -542,6 +547,7 @@ export class QcGrid implements View {
       const [first, ...rest] = cols;
       this.settings.output = first.label;
       this.echo = first.echo;
+      this.coil = first.coil;
       this.source = first.source;
       this.extra = rest;
     }
@@ -561,6 +567,7 @@ export class QcGrid implements View {
     this.extra = [];
     this.settings.output = undefined;
     this.echo = undefined;
+    this.coil = undefined;
     this.renderWindows();
     this.rebuildTiles();
     this.changed();
@@ -622,7 +629,7 @@ export class QcGrid implements View {
     this.tiles.style.setProperty("--qc-cols", String(cols.length));
     // Each column's caption: its output, its echo, its pipeline (when they differ).
     const sources = new Set(cols.map((c) => c.source ?? ""));
-    const captions = cols.map((c) => [c.furthest ? "furthest along" : short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
+    const captions = cols.map((c) => [c.furthest ? "furthest along" : short(c.label ?? "χ"), c.echo !== undefined ? `echo ${c.echo}${c.coil !== undefined ? `, coil ${c.coil}` : ""}` : "", sources.size > 1 && c.source ? this.host.sourceName?.(c.source) ?? "" : ""].filter(Boolean).join(" · "));
     if (!runs.length) this.tiles.append(el("p", "qc-none muted", "No run matches the filter."));
     // Furthest along: what each tile shows, said on the tiles when they differ.
     const furthestLabels = new Set(cols[0]?.furthest ? runs.map((r) => this.labelOf(r, cols[0]) ?? "") : []);

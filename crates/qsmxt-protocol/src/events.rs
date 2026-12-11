@@ -82,6 +82,10 @@ pub struct OutputInfo {
     /// The echo it belongs to (1-based), for a per-echo file.
     #[serde(default)]
     pub echo: Option<u32>,
+    /// The receive coil it belongs to, for an uncombined coil's file (its `coil-` entity, or a
+    /// per-coil intermediate's `desc-coilN`).
+    #[serde(default)]
+    pub coil: Option<u32>,
 }
 
 /// A run's named variant: its slug (its folder's name) and its name.

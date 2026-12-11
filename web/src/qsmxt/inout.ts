@@ -4,32 +4,35 @@
  * (compare.ts), laid out by views/dataset/stage.ts.
  */
 import type { Output } from "../model/types.ts";
-import { echoOf, nearestEcho } from "../model/bids.ts";
+import { coilsOf, echoOf, nearestEcho } from "../model/bids.ts";
 
 const NIFTI = /\.nii(\.gz)?$/i;
 
 /** At most this many panes at once. */
 export const MAX_PANES = 6;
 
-/** One image to offer: its key (stable across echoes), its name, and the file at the echo chosen. */
+/** One image to offer: its key (stable across echoes and coils), its name, and the file at the echo (and coil) chosen. */
 export interface InOutChoice {
   key: string;
   name: string;
   output: Output;
   /** One file per echo (the echo picker changes it). */
   perEcho: boolean;
+  /** The receive coils it has a file for (uncombined coils' images; the coil picker changes it), else empty. */
+  coils: number[];
 }
 
 /**
- * Run `run`'s images to compare, in pipeline order: its inputs (magnitude, phase: at `echo`), then
- * each output (an output per echo at `echo`). Masks are offered too.
+ * Run `run`'s images to compare, in pipeline order: its inputs (magnitude, phase: at `echo`, and
+ * at coil `coil` for uncombined coils), then each output (an output per echo at `echo`). Masks are
+ * offered too.
  */
-export function inOutChoices(inputs: Output[], outputs: Output[], run: string, echo: number): InOutChoice[] {
+export function inOutChoices(inputs: Output[], outputs: Output[], run: string, echo: number, coil?: number): InOutChoice[] {
   const choices: InOutChoice[] = [];
   const add = (files: Output[], key: string, name: string) => {
     const perEcho = files.some((o) => echoOf(o.path) !== undefined);
-    const output = perEcho ? nearestEcho(files, echo) : files[files.length - 1];
-    if (output) choices.push({ key, name, output, perEcho });
+    const output = perEcho ? nearestEcho(files, echo, coil) : files[files.length - 1];
+    if (output) choices.push({ key, name, output, perEcho, coils: coilsOf(files) });
   };
   const images = (list: Output[]) => list.filter((o) => o.run === run && NIFTI.test(o.path));
   const ins = images(inputs);
