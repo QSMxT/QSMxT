@@ -6,14 +6,15 @@
 import { CompareView } from "../../compare.ts";
 import { defaultInOut, inOutChoices, MAX_PANES, type InOutChoice } from "../../inout.ts";
 import { runLabel } from "../../runhead.ts";
-import { echoOf } from "../../../model/bids.ts";
+import { coilOf, echoesOf, echoOf } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 
-/** What Inputs & outputs shows: the run, the echo of per-echo images, and the images (keys). */
+/** What Inputs & outputs shows: the run, the echo of per-echo images (the coil of per-coil ones), and the images (keys). */
 export interface InOut {
   run: string;
   echo: number;
+  coil?: number;
   keys: string[];
 }
 
@@ -32,15 +33,16 @@ export function inOutRun(v: RunView): string | undefined {
   return run && !v.isGroup(run) ? run : undefined;
 }
 
-/** Shows run `run`'s inputs and outputs side by side (`keys`, `echo`: what; else as last, else the defaults). */
-export function showInOut(v: RunView, run = inOutRun(v), keys?: string[], echo?: number): void {
+/** Shows run `run`'s inputs and outputs side by side (`keys`, `echo`, `coil`: what; else as last, else the defaults). */
+export function showInOut(v: RunView, run = inOutRun(v), keys?: string[], echo?: number, coil?: number): void {
   if (!run) return;
   const before = v.inout?.run === run ? v.inout : undefined;
   const at = before ? v.compare?.niivue?.scene.crosshairPos : undefined;
   // From the tiles (or another run): that run's own view first.
   if (v.mode !== "detail" || !v.gridArea.hidden || v.selected !== run) v.openDetail(run);
   const e = echo ?? before?.echo ?? 1;
-  const choices = inOutChoices(v.inputsOf(run), outputsOf(v, run), run, e);
+  const c = coil ?? before?.coil;
+  const choices = inOutChoices(v.inputsOf(run), outputsOf(v, run), run, e, c);
   const want = (keys ?? before?.keys ?? defaultInOut(choices)).filter((k) => choices.some((c) => c.key === k));
   const chosen = want.length ? want : defaultInOut(choices);
   v.following = false;
@@ -53,11 +55,11 @@ export function showInOut(v: RunView, run = inOutRun(v), keys?: string[], echo?:
     v.host.note?.(`${runLabel(run)} has no images to compare`);
     return v.leaveCompare();
   }
-  v.inout = { run, echo: e, keys: chosen };
+  v.inout = { run, echo: e, coil: c, keys: chosen };
   const picked = chosen.map((k) => choices.find((c) => c.key === k)!);
   v.compare = new CompareView(v.host.vfs, picked.map((c) => ({ output: c.output, source: c.output.input ? "input" : "output" })), {
     note: "Crosshairs are linked; each image has its own window.",
-    tools: tools(v, run, choices, e),
+    tools: tools(v, run, choices, e, c),
     ready: (nv) => {
       v.look.apply(nv);
       if (pos && nv.volumes.length) {
@@ -76,23 +78,31 @@ export function showInOut(v: RunView, run = inOutRun(v), keys?: string[], echo?:
   v.renderSteps();
 }
 
-/** The bar's controls: the echo (of the per-echo images) and which images (at most six). */
-function tools(v: RunView, run: string, choices: InOutChoice[], echo: number): HTMLElement[] {
+/** The bar's controls: the echo (of the per-echo images), the coil (of uncombined coils' images) and which images (at most six). */
+function tools(v: RunView, run: string, choices: InOutChoice[], echo: number, coil: number | undefined): HTMLElement[] {
   const out: HTMLElement[] = [];
-  const echoes = [...new Set(v.inputsOf(run).map((o) => echoOf(o.path)).filter((x): x is number => x !== undefined))].sort((a, b) => a - b);
-  if (echoes.length > 1 && choices.some((c) => c.perEcho)) {
-    const label = el("label", "inout-echo", "Echo ");
+  const picker = (name: string, aria: string, values: number[], at: number, show: (n: number) => void) => {
+    const label = el("label", "inout-echo", `${name} `);
     const select = el("select");
-    select.setAttribute("aria-label", "Echo of the per-echo images");
-    for (const n of echoes) {
+    select.setAttribute("aria-label", aria);
+    for (const n of values) {
       const opt = el("option", "", String(n));
       opt.value = String(n);
-      opt.selected = n === echo;
+      opt.selected = n === at;
       select.append(opt);
     }
-    select.addEventListener("change", () => showInOut(v, run, v.inout?.keys, Number(select.value)));
+    select.addEventListener("change", () => show(Number(select.value)));
     label.append(select);
     out.push(label);
+  };
+  const echoes = echoesOf(v.inputsOf(run));
+  if (echoes.length > 1 && choices.some((c) => c.perEcho)) {
+    picker("Echo", "Echo of the per-echo images", echoes, echo, (n) => showInOut(v, run, v.inout?.keys, n, coil));
+  }
+  // Uncombined coils: which coil's images the per-coil images show (the combined ones are their own images).
+  const coils = [...new Set(choices.flatMap((c) => c.coils))].sort((a, b) => a - b);
+  if (coils.length > 1) {
+    picker("Coil", "Receive coil of the per-coil images", coils, coil ?? coils[0], (n) => showInOut(v, run, v.inout?.keys, echo, n));
   }
   const group = el("span", "inout-images");
   group.role = "group";
@@ -105,12 +115,12 @@ function tools(v: RunView, run: string, choices: InOutChoice[], echo: number): H
     b.setAttribute("aria-pressed", String(on));
     const full = !on && keys.length >= MAX_PANES;
     b.disabled = full || (on && keys.length === 1);
-    b.title = full ? `At most ${MAX_PANES} images: take one out first` : `${on ? "Take out" : "Add"} ${c.name}${c.perEcho ? ` (echo ${echoOf(c.output.path) ?? echo})` : ""}`;
+    b.title = full ? `At most ${MAX_PANES} images: take one out first` : `${on ? "Take out" : "Add"} ${c.name}${c.perEcho ? ` (echo ${echoOf(c.output.path) ?? echo}${c.coils.length > 1 ? `, coil ${coilOf(c.output.path)}` : ""})` : ""}`;
     b.addEventListener("click", () => {
       const now = v.inout?.keys ?? [];
       // In pipeline order (the choices').
       const next = on ? now.filter((k) => k !== c.key) : choices.map((x) => x.key).filter((k) => now.includes(k) || k === c.key);
-      showInOut(v, run, next, echo);
+      showInOut(v, run, next, echo, coil);
     });
     group.append(b);
   }

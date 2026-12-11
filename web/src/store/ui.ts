@@ -47,11 +47,13 @@ export interface DatasetUiState {
    * folder): the grid, a run's viewer and All runs all show it while that source is shown (none: its
    * default, views/dataset/modes.ts gridColumn).
    */
-  picks: Map<string, { label: string; echo?: number }>;
+  picks: Map<string, { label: string; echo?: number; coil?: number }>;
   /** The echo chosen in each per-echo output group. */
   echoes: Map<string, number>;
+  /** The receive coil chosen in each per-coil output group (uncombined coils' images). */
+  coils: Map<string, number>;
 }
 
 export function datasetUi(): DatasetUiState {
-  return { topView: "images", comparing: [], diffColumn: false, showAllRuns: new Set(), table: tableUi(), echoes: new Map(), picks: new Map() };
+  return { topView: "images", comparing: [], diffColumn: false, showAllRuns: new Set(), table: tableUi(), echoes: new Map(), coils: new Map(), picks: new Map() };
 }

@@ -30,8 +30,8 @@ export interface ValidateReport {
     protocol?: string | null;
     scanner?: string | null;
     b0_direction?: number[];
-    /** Its images by echo (page paths). */
-    images?: { phase: string[]; magnitude: string[] };
+    /** Its images by echo (page paths); uncombined coils: `phase`/`magnitude` the first coil's, `coils` every coil's. */
+    images?: { phase: string[]; magnitude: string[]; coils?: { coil: number; phase: string[]; magnitude: string[] }[] };
   }[];
   problems: string[];
 }

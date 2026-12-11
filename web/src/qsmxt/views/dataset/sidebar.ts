@@ -6,11 +6,11 @@ import { runSteps } from "../../../model/pick.ts";
 import { seconds } from "../../runtabs.ts";
 import { customMasks } from "../../datamodel.ts";
 import { runStatus, type Output, type PlannedStep, type RunState, type Step } from "../../../model/types.ts";
-import { echoOf, subjectOf } from "../../../model/bids.ts";
+import { coilOf, coilsOf, echoesOf, echoOf, nearestEcho, subjectOf } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import { outputOf } from "./modes.ts";
-import { explain, groupOutputs, MASK_COLOURS, NIFTI, type OutputGroup } from "./shared.ts";
+import { explain, groupCount, groupOutputs, MASK_COLOURS, NIFTI, type OutputGroup } from "./shared.ts";
 
 /**
  * The sidebar: the inputs on top, then a section per pipeline with results (the active one open,
@@ -34,7 +34,7 @@ export function renderSteps(v: RunView): void {
   const choice = v.grid?.choice ?? { columns: [] };
   const same = (o: Output, src: string | undefined) => o.input || !src || v.srcOf(o) === src;
   // The grid: the outputs its tiles show, a column each (of an output per echo, the echoes shown).
-  const inColumn = (o: Output) => choice.columns.some((c) => o.label === c.label && same(o, c.source) && (echoOf(o.path) === undefined || echoOf(o.path) === (c.echo ?? 1)));
+  const inColumn = (o: Output) => choice.columns.some((c) => o.label === c.label && same(o, c.source) && (echoOf(o.path) === undefined || echoOf(o.path) === (c.echo ?? 1)) && (coilOf(o.path) === undefined || coilOf(o.path) === (c.coil ?? 1)));
   const mark = (outs: Output[]) => new Set(outs.filter((o) => (!grid && shown.has(o.path)) || (grid && (inColumn(o) || (o.label === choice.overlay && same(o, choice.overlaySource))))).map((o) => o.path));
   const items: HTMLElement[] = [];
   // The inputs: always there.
@@ -236,15 +236,18 @@ export function stepItem(v: RunView, step: Step | undefined, outputs: Output[], 
   return item;
 }
 
-/** One output (or one per-echo group) as a row: icon, name, echo chips, badges, actions. */
+/** One output (or one per-echo group) as a row: icon, name, echo chips (and coil chips), badges, actions. */
 export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | undefined>, compared: Set<string>): HTMLElement {
   const { outputs, label, key } = group;
-  const echoes = outputs.map((o) => echoOf(o.path));
-  const isEchoGroup = outputs.length > 1 && echoes.every((e) => e !== undefined);
+  const echoes = echoesOf(outputs);
+  const coils = coilsOf(outputs);
+  const isEchoGroup = outputs.length > 1 && outputs.every((o) => echoOf(o.path) !== undefined);
   const picked = isEchoGroup ? (v.echoes.get(key) ?? echoes[0]!) : undefined;
+  const pickedCoil = coils.length > 1 ? (v.coils.get(key) ?? coils[0]) : undefined;
+  const at = (echo: number | undefined, coil: number | undefined) => nearestEcho(outputs, echo, coil) ?? outputs[0];
   const current = outputs.find((o) => shown.has(o.path));
   const inCompare = outputs.some((o) => compared.has(o.path));
-  const main = isEchoGroup ? outputs[echoes.indexOf(picked!)] ?? outputs[0] : outputs[0];
+  const main = isEchoGroup ? at(picked, pickedCoil) : outputs[0];
   const final = main.kind === "chi" && main.published;
   const isMask = main.kind === "mask";
   const maskOn = isMask && v.masks.findIndex((m) => m.path === main.path);
@@ -272,7 +275,7 @@ export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | un
   } else {
     icon.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16M12 4v16" opacity=".5"/></svg>';
   }
-  open.append(icon, el("span", "run-output-label", isEchoGroup ? `${label} · ${outputs.length} echoes` : label));
+  open.append(icon, el("span", "run-output-label", isEchoGroup ? `${label} · ${groupCount(echoes.length, coils.length)}` : label));
   if (final) open.append(el("span", "run-badge accent", "χ map"));
   else if (main.published) open.append(el("span", "run-badge", "result"));
   open.addEventListener("click", (event) => {
@@ -283,17 +286,38 @@ export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | un
   const tools = el("span", "run-output-tools");
   if (isEchoGroup) {
     const chips = el("span", "run-echoes");
-    outputs.forEach((o, i) => {
-      const chip = el("button", `run-echo${shown.has(o.path) ? " current" : ""}`, String(echoes[i]));
+    const showing = outputs.find((o) => shown.has(o.path));
+    for (const e of echoes) {
+      const o = at(e, pickedCoil);
+      const chip = el("button", `run-echo${showing && echoOf(showing.path) === e ? " current" : ""}`, String(e));
       chip.type = "button";
-      chip.title = `Echo ${echoes[i]}`;
+      chip.title = pickedCoil !== undefined ? `Echo ${e}, coil ${coilOf(o.path)}` : `Echo ${e}`;
       chip.addEventListener("click", (event) => {
-        v.echoes.set(key, echoes[i]!);
-        if (v.mode === "grid" && !v.gridArea.hidden) return v.gridPick(o, echoes[i], event);
+        v.echoes.set(key, e);
+        if (v.mode === "grid" && !v.gridArea.hidden) return v.gridPick(o, e, event);
         v.pick(o, event);
       });
       chips.append(chip);
-    });
+    }
+    // Uncombined coils: which coil's images the echo chips show.
+    if (coils.length > 1) {
+      const coilChips = el("span", "run-coils");
+      coilChips.role = "group";
+      coilChips.setAttribute("aria-label", "Receive coil");
+      for (const c of coils) {
+        const o = at(picked, c);
+        const chip = el("button", `run-echo run-coil${showing && coilOf(showing.path) === c ? " current" : ""}`, `c${c}`);
+        chip.type = "button";
+        chip.title = `Coil ${c}${picked !== undefined ? `, echo ${echoOf(o.path)}` : ""}`;
+        chip.addEventListener("click", (event) => {
+          v.coils.set(key, c);
+          if (v.mode === "grid" && !v.gridArea.hidden) return v.gridPick(o, echoOf(o.path), event);
+          v.pick(o, event);
+        });
+        coilChips.append(chip);
+      }
+      chips.append(coilChips);
+    }
     row.append(chips);
   }
   // Tune: only the Masking step's own mask, which its settings make.
@@ -315,7 +339,8 @@ export function outputRow(v: RunView, group: OutputGroup, shown: Set<string | un
   return row;
 }
 
-/** Run `run`'s input images, as outputs of its Load step: magnitude and phase per echo, and
+/** Run `run`'s input images, as outputs of its Load step: magnitude and phase per echo (and per
+ * coil, uncombined), and
  * the maps it was given (a mask edited by hand, a T1w image). Read once. */
 export function inputsOf(v: RunView, run: string): Output[] {
   const known = v.inputs.get(run);
@@ -323,7 +348,11 @@ export function inputsOf(v: RunView, run: string): Output[] {
   // A multi-orientation group has no inputs of its own (its members do).
   if (v.isGroup(run)) return [];
   // Its images as QSMxT's report lists them (`dataset.inspect`), else as its folder has them.
-  const files = v.report()?.runs.find((r) => r.key === run)?.images ?? runFiles(v.host.vfs, v.state.bidsDir, run);
+  // Uncombined coils: every coil's images (the report's `phase`/`magnitude` are the first coil's).
+  const images = v.report()?.runs.find((r) => r.key === run)?.images;
+  const files = images?.coils?.length
+    ? { phase: images.coils.flatMap((c) => c.phase), magnitude: images.coils.flatMap((c) => c.magnitude) }
+    : images ?? runFiles(v.host.vfs, v.state.bidsDir, run);
   const input = (path: string, kind: string, label: string): Output => ({ run, step: "load", path, kind, label, units: null, published: false, input: true });
   const out = [
     ...files.phase.map((p) => input(p, "phase", "Phase (input)")),
@@ -348,11 +377,12 @@ export function gridPick(v: RunView, output: Output, echo?: number, event?: Mous
   const source = output.input ? "" : v.srcOf(output);
   const plain = !(event && (event.ctrlKey || event.metaKey || event.shiftKey)) && output.kind !== "mask";
   // The output chosen in its source (gridColumn's rule): recorded first, so the source shown follows.
-  if (plain) v.ui.picks.set(v.state.sources ? source : "", { label: output.label, echo });
+  const coil = coilOf(output.path);
+  if (plain) v.ui.picks.set(v.state.sources ? source : "", { label: output.label, echo, coil });
   if (v.state.sources) v.setActive(source);
   // Ctrl/Shift-click: a column beside the ones shown (another output, echo or pipeline).
-  if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) v.grid.toggleColumn(output.label, echo, source);
+  if (event && (event.ctrlKey || event.metaKey || event.shiftKey)) v.grid.toggleColumn(output.label, echo, source, coil);
   else if (output.kind === "mask") v.grid.setOverlay(v.grid.choice.overlay === output.label ? undefined : output.label, source);
-  else v.grid.setOutput(output.label, echo, source);
+  else v.grid.setOutput(output.label, echo, source, coil);
   v.renderSteps();
 }

@@ -218,9 +218,18 @@ struct BringYourOwn {
     segmentation: Vec<String>,
 }
 
-/// A run's images, by echo.
+/// A run's images, by echo; for uncombined coils, the first coil's, and every coil's in `coils`.
 #[derive(Debug, Serialize)]
 struct RunImages {
+    phase: Vec<std::path::PathBuf>,
+    magnitude: Vec<std::path::PathBuf>,
+    coils: Vec<CoilImages>,
+}
+
+/// One uncombined receive coil's images, by echo.
+#[derive(Debug, Serialize)]
+struct CoilImages {
+    coil: u32,
     phase: Vec<std::path::PathBuf>,
     magnitude: Vec<std::path::PathBuf>,
 }
@@ -379,6 +388,11 @@ impl RunReport {
             images: RunImages {
                 phase: run.echoes.iter().map(|e| e.phase_nifti.clone()).collect(),
                 magnitude: run.echoes.iter().filter_map(|e| e.magnitude_nifti.clone()).collect(),
+                coils: run.coils.iter().flatten().map(|c| CoilImages {
+                    coil: c.coil_number,
+                    phase: c.echoes.iter().map(|e| e.phase_nifti.clone()).collect(),
+                    magnitude: c.echoes.iter().filter_map(|e| e.magnitude_nifti.clone()).collect(),
+                }).collect(),
             },
             phase: true,
             magnitude: has_mag,
@@ -501,6 +515,25 @@ mod tests {
         assert_eq!(run["capabilities"]["swi"]["ok"], true);
         let defaults = run["pipelines"].as_array().unwrap().iter().find(|p| p["id"] == "qsmxt-defaults").unwrap();
         assert_eq!(defaults["ok"], true, "{defaults:#}");
+    }
+
+    /// A per-coil run's images: the first coil's echoes as its images, and every coil's in `coils`.
+    #[test]
+    fn the_json_report_lists_every_coils_images() {
+        let dir = tempfile::tempdir().unwrap();
+        let bids = qsmxt_io::testutils::create_multi_coil_bids(dir.path(), 2);
+        let runs = qsmxt_io::bids::discovery::discover_runs(&bids, &Default::default()).unwrap();
+        let run = runs.iter().find(|r| r.coils.is_some()).unwrap();
+        let json = serde_json::to_value(super::RunReport::of(&bids, run)).unwrap();
+        let images = &json["images"];
+        assert_eq!(images["phase"].as_array().unwrap().len(), 2, "{images:#}");
+        let coils = images["coils"].as_array().unwrap();
+        assert_eq!(coils.iter().map(|c| c["coil"].as_u64().unwrap()).collect::<Vec<_>>(), [1, 2]);
+        for c in coils {
+            assert_eq!((c["phase"].as_array().unwrap().len(), c["magnitude"].as_array().unwrap().len()), (2, 2));
+            let coil = format!("_coil-{:02}_", c["coil"].as_u64().unwrap());
+            assert!(c["phase"].as_array().unwrap().iter().all(|p| p.as_str().unwrap().contains(&coil)), "{c:#}");
+        }
     }
 
     /// A directory with no runs still prints a report, saying why.

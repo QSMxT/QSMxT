@@ -62,10 +62,25 @@ pub struct PipelineReport {
     pub reason: Option<String>,
 }
 
-/// A run's images, by echo (data paths).
+/// A run's images, by echo (data paths). For uncombined receive coils, `phase` and `magnitude`
+/// are the first coil's, and `coils` has every coil's.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
 pub struct RunImages {
+    pub phase: Vec<String>,
+    /// Empty without magnitude.
+    pub magnitude: Vec<String>,
+    /// Each uncombined receive coil's images (`coil-NN` files); empty for combined coils.
+    #[serde(default)]
+    pub coils: Vec<CoilImages>,
+}
+
+/// One uncombined receive coil's images, by echo (data paths).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+pub struct CoilImages {
+    /// Its number (the `coil-` entity).
+    pub coil: u32,
     pub phase: Vec<String>,
     /// Empty without magnitude.
     pub magnitude: Vec<String>,

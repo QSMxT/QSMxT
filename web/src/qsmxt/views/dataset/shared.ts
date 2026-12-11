@@ -1,6 +1,6 @@
 /** What the Dataset tab's parts share: which outputs show, how they group, and what they are. */
 import { type Output } from "../../../model/types.ts";
-import { echoOf, nearestEcho } from "../../../model/bids.ts";
+import { coilOf, echoOf, nearestEcho } from "../../../model/bids.ts";
 
 /** Outputs a viewer shows as the run goes. */
 export const SHOWN = new Set(["magnitude", "mask", "field", "chi", "phase", "relaxometry", "swi"]);
@@ -11,6 +11,7 @@ export const SHOWN = new Set(["magnitude", "mask", "field", "chi", "phase", "rel
  * so; the brain mask itself is the Masking step's, which its Tune button edits.
  */
 export function explain(o: Output): [string, string | undefined] | undefined {
+  const combined = (x: Output) => x.label.startsWith("Coil-combined") && x.published;
   const by: Record<string, Record<string, [string, string | undefined]>> = {
     mask: {
       mask: ["The brain mask, made by the Masking settings (Tune edits them, with a live preview).", "Masking"],
@@ -19,9 +20,13 @@ export function explain(o: Output): [string, string | undefined] | undefined {
       invert: ["Where χ is computed: background-field removal's mask.", "Background"],
       reference: ["Where χ is computed: background-field removal's mask.", "Background"],
     },
-    phase: { scale_phase: ["Each echo's phase, scaled to radians.", undefined] },
+    phase: {
+      scale_phase: [o.label === "Coil phase" ? "Each receive coil's phase per echo, scaled to radians for the coil combination." : "Each echo's phase, scaled to radians.", undefined],
+      combine_coils: [combined(o) ? "Each echo's phase, the receive coils combined by MCPC-3D-S (published)." : "Each echo's coil-combined phase, as the later steps read it.", undefined],
+    },
     magnitude: {
       scale_phase: ["Each echo's magnitude, as acquired.", undefined],
+      combine_coils: [combined(o) ? "Each echo's magnitude, the receive coils combined (published)." : "Each echo's coil-combined magnitude, as the later steps read it.", undefined],
       inhomog: ["Each echo's magnitude, corrected for receive-coil inhomogeneity (used for masking).", "Masking"],
       magnitude: ["The echoes' magnitudes combined (root sum of squares).", "Magnitude"],
       unwrap: ["The magnitude the field map was fitted with.", "Field map"],
@@ -48,7 +53,13 @@ export function defaultInput(inputs: Output[]): Output | undefined {
 }
 
 
-/** Outputs shown as one row: one file, or one per echo. */
+/** How many images a per-echo row has: "6 echoes", or for uncombined coils "6 echoes × 2 coils". */
+export function groupCount(echoes: number, coils: number): string {
+  const e = `${echoes} echo${echoes === 1 ? "" : "es"}`;
+  return coils > 1 ? `${e} × ${coils} coils` : e;
+}
+
+/** Outputs shown as one row: one file, or one per echo (and per coil, for uncombined coils). */
 export interface OutputGroup {
   key: string;
   label: string;
@@ -56,7 +67,7 @@ export interface OutputGroup {
 }
 
 /**
- * A step's outputs as rows: the files of one label that differ only by echo become one row; other
+ * A step's outputs as rows: the files of one label that differ only by echo (and coil) become one row; other
  * files sharing a label are told apart (by units, then by the file's `desc-`), so no label shows
  * twice.
  */
@@ -67,7 +78,7 @@ export function groupOutputs(outputs: Output[]): OutputGroup[] {
   for (const [label, list] of byLabel) {
     const echoes = list.map((o) => echoOf(o.path));
     if (list.length === 1 || echoes.every((e) => e !== undefined)) {
-      list.sort((a, b) => (echoOf(a.path) ?? 0) - (echoOf(b.path) ?? 0));
+      list.sort((a, b) => (echoOf(a.path) ?? 0) - (echoOf(b.path) ?? 0) || (coilOf(a.path) ?? 0) - (coilOf(b.path) ?? 0));
       groups.push({ key: `${list[0].step}:${label}`, label, outputs: list });
       continue;
     }

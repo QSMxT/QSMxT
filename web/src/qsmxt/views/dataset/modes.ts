@@ -4,7 +4,7 @@ import { viewMode } from "../../selection.ts";
 import { QcGrid } from "../../qcgrid.ts";
 import { chiMap, runStatus, type Output } from "../../../model/types.ts";
 import type { Column } from "../../qcgrid.ts";
-import { echoOf, nearestEcho } from "../../../model/bids.ts";
+import { coilOf, echoOf, nearestEcho } from "../../../model/bids.ts";
 import { el } from "../../../app/dom.ts";
 import type { RunView } from "./view.ts";
 import { defaultInput, NIFTI, SHOWN } from "./shared.ts";
@@ -23,10 +23,10 @@ export function gridColumn(v: RunView): Column {
   const pick = v.ui.picks.get(v.state.sources ? source ?? "" : "");
   const runs = v.gridRuns();
   const candidates = (run: string) => (inputs ? v.inputsOf(run) : v.state.outputs.filter((o) => o.run === run && !o.input && (!v.state.sources || v.srcOf(o) === source)));
-  if (pick && runs.some((r) => candidates(r).some((o) => o.label === pick.label))) return { label: pick.label, echo: pick.echo, source: inputs ? undefined : source || undefined };
+  if (pick && runs.some((r) => candidates(r).some((o) => o.label === pick.label))) return { label: pick.label, echo: pick.echo, coil: pick.coil, source: inputs ? undefined : source || undefined };
   if (inputs) {
     const first = defaultInput(runs.flatMap((r) => v.inputsOf(r)));
-    return first ? { label: first.label, echo: echoOf(first.path) } : { label: "Magnitude (input)", echo: 1 };
+    return first ? { label: first.label, echo: echoOf(first.path), coil: coilOf(first.path) } : { label: "Magnitude (input)", echo: 1 };
   }
   return { source: source || undefined, furthest: true };
 }
@@ -35,7 +35,7 @@ export function gridColumn(v: RunView): Column {
 export function outputOf(v: RunView, run: string, col: Column): Output | undefined {
   if (col.furthest) return v.furthestOf(run, col.source);
   if (!col.label) return undefined;
-  return nearestEcho([...v.inputsOf(run), ...v.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo);
+  return nearestEcho([...v.inputsOf(run), ...v.state.outputs].filter((x) => x.run === run && x.label === col.label && NIFTI.test(x.path) && (x.input || !col.source || v.srcOf(x) === col.source)), col.echo, col.coil);
 }
 
 /** The grid on gridColumn's output (unless it shows it already, or columns added beside it). */
@@ -44,12 +44,12 @@ export function applyGridColumn(v: RunView): void {
   if (!grid) return;
   const want = gridColumn(v);
   const [now, ...extra] = grid.choice.columns;
-  const same = !!now && !!now.furthest === !!want.furthest && (now.source ?? "") === (want.source ?? "") && (want.furthest || (now.label === want.label && (now.echo ?? 0) === (want.echo ?? 0)));
+  const same = !!now && !!now.furthest === !!want.furthest && (now.source ?? "") === (want.source ?? "") && (want.furthest || (now.label === want.label && (now.echo ?? 0) === (want.echo ?? 0) && (now.coil ?? 0) === (want.coil ?? 0)));
   if (same) return;
   // Columns added beside the first (Ctrl-click) stay while they are of this source.
   if (extra.length && extra.every((c) => (c.source ?? "") === (want.source ?? "")) && (now?.source ?? "") === (want.source ?? "")) return;
   if (want.furthest) grid.setFurthest(want.source ?? "");
-  else grid.setOutput(want.label!, want.echo, want.source);
+  else grid.setOutput(want.label!, want.echo, want.source, want.coil);
   // The sidebar's marks and details on it.
   v.renderSteps();
 }

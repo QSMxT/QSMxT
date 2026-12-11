@@ -165,7 +165,8 @@ converts; the `--events` file on disk keeps absolute paths for scripts).
 `PlannedStep` = `{step, label, short: StepShort, only_when?}`; `StepShort` = `{name, abbrev}`
 ("Inversion", "Inv"): the page's `SHORT` table moves to `qsmxt_engine::plan::Stage::short`.
 
-`OutputInfo` = `{path, step?, kind: OutputKind, label, units?, published, echo?}`, `OutputKind` =
+`OutputInfo` = `{path, step?, kind: OutputKind, label, units?, published, echo?, coil?}` (`coil`: an
+uncombined receive coil's file), `OutputKind` =
 `chi | field | magnitude | phase | relaxometry | mask | segmentation | swi | table | report |
 other`. The same type in `output` events, `step_cached` and `results.get`, all from
 `qsmxt_engine::items` (a file on disk is matched to its item by its BIDS name).
@@ -308,7 +309,8 @@ typed. `SettingDiff` = `{path, label, from, to}`.
 `DataPath`s. Each `RunReport` has what a runs table shows, so the page reads no sidecar or
 header for it: `echoes`, `echo_times_s`, `field_strength_t`, `b0_direction` (+ `b0_direction_from`,
 `obliquity_deg`, `b0_tilt_deg`), `dims`, `voxel_size_mm`, `protocol` (ProtocolName, else
-SeriesDescription), `scanner` (Manufacturer + model), `images` (`phase`/`magnitude` per echo),
+SeriesDescription), `scanner` (Manufacturer + model), `images` (`phase`/`magnitude` per echo; for
+uncombined coils the first coil's, and `coils: {coil, phase, magnitude}[]` every coil's),
 `mese`, `capabilities`, `bring_your_own`, `pipelines`, `problems`.
 `ConvertPlan` = the dry run's document for `from: "nifti" | "dicom"` (paths as `DataPath`).
 

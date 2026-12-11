@@ -32,7 +32,7 @@ export function conversions(call: Call): Conversions {
   return {
     async inspect(dataset) {
       const r = await call("dataset.inspect", { dataset: fromPage(dataset) }) as unknown as ValidateReport;
-      return { ...r, bids_dir: page(r.bids_dir), runs: r.runs.map((x) => ({ ...x, images: x.images && { phase: x.images.phase.map(page), magnitude: x.images.magnitude.map(page) } })) };
+      return { ...r, bids_dir: page(r.bids_dir), runs: r.runs.map((x) => ({ ...x, images: x.images && { phase: x.images.phase.map(page), magnitude: x.images.magnitude.map(page), coils: x.images.coils?.map((c) => ({ ...c, phase: c.phase.map(page), magnitude: c.magnitude.map(page) })) } })) };
     },
     async nifti(inputs, target, mapping) {
       const r = (await call("convert.plan", { from: "nifti", inputs: inputs.map(fromPage), target: fromPage(target), mapping: mapping ? wire(mapping) : null })).plan as unknown as NiftiReport;
