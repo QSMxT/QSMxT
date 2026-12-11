@@ -14,13 +14,15 @@
 //!   voxel size, receive coil), as dicompare does: a run with different settings is a different
 //!   acquisition (`acq-<name>2`), and runs with the same settings are `run-1`, `run-2`, ….
 //! - **Reconstruction**: series in one run were acquired together and reconstructed several ways.
-//!   Two ORIGINAL series of the same part and echoes with no marker telling them apart are the
-//!   same images exported twice (the second is skipped) or, when their pixels differ, an extra
-//!   reconstruction kept in `extra_data/`. [`super::naming`] gives the others `rec-` labels.
+//!   Series that only their reconstruction tells apart are the same images exported twice (the
+//!   second is skipped) or several reconstructions of one acquisition, of which only the first is
+//!   converted unless another is chosen ([`super::recon`]). [`super::naming`] gives the others
+//!   `rec-` labels.
 
 use std::collections::BTreeMap;
 
 use super::classify::{classify_series, file_component, recon_tokens, SeriesFacts};
+use super::recon::{resolve_reconstructions, CompareSeries};
 use super::{
     clean_bids_label, normalize_series_description, push_te, same_te, CoilGroup, CoilType, DicomAcquisition,
     DicomSeries, DicomSession, DicomStudy, DicomSubject, FileMeta, ScanReport, SeriesType,
@@ -271,6 +273,7 @@ fn build_series(uid: String, files: &[&FileMeta]) -> Built {
             acquisition_time,
             settings: settings_of(files, coil_type),
             note: None,
+            recon: None,
             file_echo_times: files.iter().map(|f| f.echo_times.first().copied()).collect(),
             file_positions: files.iter().map(|f| f.image_position.clone()).collect(),
         },
@@ -377,14 +380,14 @@ fn run_signature(run: &[DicomSeries]) -> Vec<String> {
 }
 
 /// Whether two series hold the same echoes (or neither has echo times).
-fn tes_overlap(a: &DicomSeries, b: &DicomSeries) -> bool {
+pub(super) fn tes_overlap(a: &DicomSeries, b: &DicomSeries) -> bool {
     if a.echo_times.is_empty() || b.echo_times.is_empty() {
         return a.echo_times.is_empty() && b.echo_times.is_empty();
     }
     a.echo_times.iter().any(|&x| b.echo_times.iter().any(|&y| same_te(x, y)))
 }
 
-fn same_coils(a: &DicomSeries, b: &DicomSeries) -> bool {
+pub(super) fn same_coils(a: &DicomSeries, b: &DicomSeries) -> bool {
     a.coil_type == b.coil_type
         && a.coil_groups.iter().map(|g| g.coil_num).collect::<Vec<_>>() == b.coil_groups.iter().map(|g| g.coil_num).collect::<Vec<_>>()
 }
@@ -393,49 +396,6 @@ fn same_coils(a: &DicomSeries, b: &DicomSeries) -> bool {
 /// particular reconstruction.
 pub fn is_plain_original(s: &DicomSeries) -> bool {
     s.original && recon_tokens(&s.image_type).is_empty()
-}
-
-/// Two plain ORIGINAL series of the same part, echoes and coils in one run: the same images
-/// exported twice (skip the second), or a second reconstruction nothing marks (keep it in
-/// `extra_data/`).
-fn resolve_duplicates<F>(run_label: &str, series: &mut [DicomSeries], report: &mut ScanReport, identical: &mut F)
-where
-    F: FnMut(&DicomSeries, &DicomSeries) -> bool,
-{
-    for j in 1..series.len() {
-        for i in 0..j {
-            let (left, right) = series.split_at_mut(j);
-            let (a, b) = (&left[i], &mut right[0]);
-            let kind = a.series_type;
-            if kind != b.series_type
-                || !(kind.is_complex_part() || matches!(kind, SeriesType::T1w | SeriesType::Inversion))
-                || !is_plain_original(a)
-                || !is_plain_original(b)
-                || !same_coils(a, b)
-                || !tes_overlap(a, b)
-                || a.inversion_times != b.inversion_times
-            {
-                continue;
-            }
-            if identical(a, b) {
-                b.note = Some(format!("same images as {}; not converted again", a.display_name()));
-                report.notes.push(format!(
-                    "{run_label}: {} has the same images as {}; converting {} only",
-                    b.display_name(), a.display_name(), a.display_name()
-                ));
-                b.series_type = SeriesType::Skip;
-            } else {
-                b.note = Some(format!("a second {} reconstruction next to {}; kept in extra_data", kind.label().to_lowercase(), a.display_name()));
-                report.warnings.push(format!(
-                    "{run_label}: {} and {} are both original {} images of the same acquisition but differ; \
-                     {} is used, {} is kept in extra_data",
-                    a.display_name(), b.display_name(), kind.label().to_lowercase(), a.display_name(), b.display_name()
-                ));
-                b.series_type = SeriesType::Extra;
-                b.auto_type = SeriesType::Extra;
-            }
-        }
-    }
 }
 
 /// Magnitude and phase (or real and imaginary) of one run must have as many images; a difference
@@ -489,12 +449,10 @@ fn check_instance_gaps(files: &[FileMeta], report: &mut ScanReport) {
     }
 }
 
-/// Group a scan's files into a session. `identical` tells whether two series hold the same pixel
-/// data; it is asked only for two plain ORIGINAL series of the same part and echoes in one run.
-pub fn build_session<F>(files: Vec<FileMeta>, mut identical: F) -> DicomSession
-where
-    F: FnMut(&DicomSeries, &DicomSeries) -> bool,
-{
+/// Group a scan's files into a session. `compare` tells whether two series hold the same pixel
+/// data and how their headers differ; it is asked only for two series of one run that could be
+/// reconstructions of the same acquisition ([`super::recon`]).
+pub fn build_session<C: CompareSeries>(files: Vec<FileMeta>, mut compare: C) -> DicomSession {
     let mut report = ScanReport::default();
 
     let mut by_uid: BTreeMap<String, Vec<FileMeta>> = BTreeMap::new();
@@ -555,7 +513,7 @@ where
                     }
                 }
             }
-            let mut acquisitions = form_acquisitions(&patient_id, built, &mut report, &mut identical);
+            let mut acquisitions = form_acquisitions(&patient_id, built, &mut report, &mut compare);
             follow_into_extra(&patient_id, &mut acquisitions, &made_from, &mut report);
             studies.push(DicomStudy { study_date, acquisitions });
         }
@@ -564,31 +522,32 @@ where
     DicomSession { subjects, report }
 }
 
-/// A derived series made from a series that went to `extra_data/` goes there too. Its own row in
-/// the listing comes from `auto_type`, as this is classification rather than a relabelling.
+/// A derived series made from a series that went to `extra_data/`, or from a later reconstruction
+/// of an acquisition (left out until chosen), goes to `extra_data/`: its name would otherwise claim
+/// it belongs with the series that are converted. Its own row in the listing comes from
+/// `auto_type`, as this is classification rather than a relabelling.
 fn follow_into_extra(subject: &str, acquisitions: &mut [DicomAcquisition], made_from: &BTreeMap<String, String>, report: &mut ScanReport) {
-    let mut extra: BTreeMap<String, String> = BTreeMap::new();
+    let mut sources: BTreeMap<String, String> = BTreeMap::new();
     for s in acquisitions.iter().flat_map(|a| a.series.iter()) {
         if s.series_type == SeriesType::Extra {
-            extra.insert(s.series_uid.clone(), s.display_name());
+            sources.insert(s.series_uid.clone(), format!("{}, which is kept in extra_data", s.display_name()));
+        } else if s.recon.as_ref().is_some_and(|r| r.index > 1) {
+            sources.insert(s.series_uid.clone(), format!("{}, another reconstruction that is left out unless chosen", s.display_name()));
         }
     }
     for s in acquisitions.iter_mut().flat_map(|a| a.series.iter_mut()) {
-        let Some(source) = made_from.get(&s.series_uid).and_then(|p| extra.get(p)) else { continue };
+        let Some(source) = made_from.get(&s.series_uid).and_then(|p| sources.get(p)) else { continue };
         if s.series_type.is_bids() {
             s.series_type = SeriesType::Extra;
             s.auto_type = SeriesType::Extra;
-            s.note = Some(format!("made from {source}, which is kept in extra_data"));
-            report.notes.push(format!("sub-{subject}: {} was made from {source}, which is kept in extra_data; it is kept there too", s.display_name()));
+            s.note = Some(format!("made from {source}"));
+            report.notes.push(format!("sub-{subject}: {} was made from {source}; it is kept in extra_data", s.display_name()));
         }
     }
 }
 
 /// Acquisitions (one per run) of one session.
-fn form_acquisitions<F>(subject: &str, built: Vec<Built>, report: &mut ScanReport, identical: &mut F) -> Vec<DicomAcquisition>
-where
-    F: FnMut(&DicomSeries, &DicomSeries) -> bool,
-{
+fn form_acquisitions<C: CompareSeries>(subject: &str, built: Vec<Built>, report: &mut ScanReport, compare: &mut C) -> Vec<DicomAcquisition> {
     let mut by_name: BTreeMap<String, Vec<DicomSeries>> = BTreeMap::new();
     for b in built {
         by_name.entry(b.acq_base).or_default().push(b.series);
@@ -644,7 +603,7 @@ where
             let n_runs = runs.len();
             for (ri, mut run) in runs.into_iter().enumerate() {
                 let label = if n_runs > 1 { format!("sub-{subject} acq-{acq_name} run-{}", ri + 1) } else { format!("sub-{subject} acq-{acq_name}") };
-                resolve_duplicates(&label, &mut run, report, identical);
+                resolve_reconstructions(&label, &mut run, report, compare);
                 check_part_counts(&label, &run, report);
                 out.push(DicomAcquisition { name: acq_name.clone(), run_number: (ri + 1) as u32, series: run });
             }

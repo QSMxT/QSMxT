@@ -14,11 +14,13 @@
 pub mod classify;
 pub mod group;
 pub mod naming;
+pub mod recon;
 
 use std::path::PathBuf;
 
 pub use classify::{classify_series, file_component, recon_tokens, Component, SeriesFacts};
 pub use group::build_session;
+pub use recon::{CompareSeries, HeaderDiff, Reconstruction};
 pub use naming::{
     find_collisions, for_qsm, parse_dcm2niix_suffix, plan_session, BidsStem, Dcm2niixSuffix, SeriesPlan, Target,
 };
@@ -237,6 +239,9 @@ pub struct DicomSeries {
     pub file_echo_times: Vec<Option<f64>>,
     /// Each file's ImagePositionPatient, in the order of `files`.
     pub file_positions: Vec<String>,
+    /// Its place among several reconstructions of one acquisition ([`recon`]), if there are
+    /// several.
+    pub recon: Option<Reconstruction>,
 }
 
 impl DicomSeries {
@@ -437,7 +442,7 @@ impl DicomSession {
     /// Series exported one per echo (same description) form one row. Returns groups in first-seen
     /// order; `refs[0]` is the representative.
     pub fn unique_series(&self) -> Vec<UniqueSeries> {
-        type Key = (String, String, SeriesType, &'static str, Vec<String>, bool);
+        type Key = (String, String, SeriesType, &'static str, Vec<String>, bool, Option<u32>);
         let mut order: Vec<Key> = Vec::new();
         let mut groups: std::collections::HashMap<Key, UniqueSeries> = std::collections::HashMap::new();
         for (si, sub) in self.subjects.iter().enumerate() {
@@ -453,6 +458,8 @@ impl DicomSession {
                             series.coil_type.label(),
                             recon_tokens(&series.image_type),
                             series.original,
+                            // A second reconstruction is a row of its own, so it can be chosen.
+                            series.recon.as_ref().map(|r| r.index).filter(|&i| i > 1),
                         );
                         let r = FlatSeriesRef { sub: si, study: sti, acq: ai, series: sei };
                         match groups.get_mut(&key) {
