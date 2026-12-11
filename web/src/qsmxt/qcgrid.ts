@@ -22,6 +22,7 @@ import { echoOf, nearestEcho } from "../model/bids.ts";
 const NIFTI = /\.nii(\.gz)?$/i;
 import type { Vfs } from "./vfs.ts";
 import { el } from "../app/dom.ts";
+import { marquee } from "./marquee.ts";
 
 
 export interface GridHost {
@@ -45,8 +46,10 @@ export interface GridHost {
   hover?(run: string | undefined): void;
   /** A tile's click: selects its run (alone, added or a range); without it, a click opens it. */
   select?(run: string, mode: "only" | "toggle" | "range"): void;
-  /** A marquee dragged over tiles: selects their runs (alone, or added with Ctrl/Shift). */
-  selectMany?(runs: string[], add: boolean): void;
+  /** A marquee dragged over tiles: its runs become the selection (marquee.ts adds or toggles). */
+  selectMany?(runs: string[]): void;
+  /** The runs selected now (what a marquee with Shift adds to, with Ctrl toggles). */
+  selected?(): string[];
   /** A tile's slice cut elsewhere (qsmxt web): no volume read here. */
   slice?(path: string, plane: Plane, fraction: number, mask?: string, outline?: boolean): Promise<NativeSlice>;
   /** The steps sidebar chooses what the tiles show (no picker of the grid's own). */
@@ -133,51 +136,19 @@ export class QcGrid implements View {
 
   /**
    * A box dragged over the tiles (from a tile or between them) selects the runs it touches; with
-   * Ctrl or Shift, adds them. A plain click stays a click.
+   * Shift, adds them, with Ctrl toggles them (marquee.ts). A plain click stays a click.
    */
   private marquee(): void {
     if (!this.host.selectMany) return;
-    let start: { x: number; y: number; add: boolean } | undefined;
-    let box: HTMLElement | undefined;
-    let swallow = false;
-    const end = () => {
-      box?.remove();
-      box = undefined;
-      start = undefined;
-    };
-    this.tiles.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest("input, select, a")) return;
-      start = { x: e.clientX, y: e.clientY, add: e.ctrlKey || e.metaKey || e.shiftKey };
-      swallow = false;
+    marquee({
+      scroller: this.tiles,
+      touch: true,
+      canStart: (e) => !(e.target as HTMLElement).closest("input, select, a"),
+      items: () => this.tiles.querySelectorAll<HTMLElement>(".qc-tile:not(.group)"),
+      key: (tile) => tile.dataset.run,
+      selected: () => this.host.selected?.() ?? [],
+      apply: (runs) => this.host.selectMany?.(runs),
     });
-    this.tiles.addEventListener("pointermove", (e) => {
-      if (!start || !(e.buttons & 1)) return end();
-      if (!box && Math.hypot(e.clientX - start.x, e.clientY - start.y) < 6) return;
-      if (!box) {
-        box = el("div", "qc-marquee");
-        document.body.append(box);
-        this.tiles.setPointerCapture(e.pointerId);
-      }
-      const [l, r] = [Math.min(start.x, e.clientX), Math.max(start.x, e.clientX)];
-      const [t, b] = [Math.min(start.y, e.clientY), Math.max(start.y, e.clientY)];
-      Object.assign(box.style, { left: `${l}px`, top: `${t}px`, width: `${r - l}px`, height: `${b - t}px` });
-      const runs = [...this.tiles.querySelectorAll<HTMLElement>(".qc-tile:not(.group)")].filter((tile) => {
-        const q = tile.getBoundingClientRect();
-        return q.right >= l && q.left <= r && q.bottom >= t && q.top <= b;
-      }).map((tile) => tile.dataset.run!);
-      this.host.selectMany?.(runs, start.add);
-    });
-    this.tiles.addEventListener("pointerup", () => {
-      swallow = !!box;
-      end();
-    });
-    this.tiles.addEventListener("pointercancel", end);
-    // The click that ends a drag is not a click on a tile (nor between them).
-    this.tiles.addEventListener("click", (e) => {
-      if (!swallow) return;
-      swallow = false;
-      e.stopPropagation();
-    }, true);
   }
 
   private save(): void {

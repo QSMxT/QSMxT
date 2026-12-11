@@ -351,6 +351,7 @@ export function renderProcessing(v: RunView, soon = false): void {
     chosen: v.tableChosen,
     peak: (run) => st.peaks?.[run],
     failure: (run, step, anchor) => openFailures(v, anchor, failuresOf(v, run, step)),
+    ...(v.table ? { selectMany: (runs: string[]) => v.table?.selectMany(runs.filter((r) => !v.isGroup(r))) } : {}),
     choose: (run, mode) => (v.isGroup(run) ? v.openDetail(run) : v.table ? v.table.choose(run, mode) : v.openDetail(run)),
     open: (run, _output, step) => {
       // The reconstruction stays the active one (a live one's too): its output, of that run, or
