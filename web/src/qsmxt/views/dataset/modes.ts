@@ -79,7 +79,8 @@ export function showGrid(v: RunView): void {
       furthest: (run, source) => v.furthestOf(run, source),
       ...(v.table ? {
         select: (run: string, mode: "only" | "toggle" | "range") => v.table?.choose(run, mode),
-        selectMany: (runs: string[], add: boolean) => v.table?.selectMany(runs, add),
+        selectMany: (runs: string[]) => v.table?.selectMany(runs),
+        selected: () => v.table?.selection ?? [],
       } : {}),
     }, v.state);
     v.gridSig = sig;

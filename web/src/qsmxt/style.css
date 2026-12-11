@@ -1127,3 +1127,13 @@ dialog.ask .compose-field .ask-input { margin: 0; }
 .compose-checks { display: grid; gap: 4px; padding-top: 6px; max-height: 180px; overflow: auto; }
 .compose-check { display: flex; align-items: center; gap: 6px; }
 .compose-command { display: block; margin: 0 0 14px; padding: 6px 8px; border-radius: 6px; background: var(--bg); color: var(--muted); font-family: var(--mono); font-size: 11.5px; overflow-wrap: anywhere; }
+/* Column widths set by hand (colwidths.ts): each column its own width, long text cut with "…". */
+.dataset-table.sized { table-layout: fixed; min-width: 0; }
+.dataset-table.sized td { overflow: hidden; text-overflow: ellipsis; max-width: none; }
+.dataset-table.sized th { overflow: hidden; text-overflow: ellipsis; }
+.dataset-table th .col-resize { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; cursor: col-resize; touch-action: none; z-index: 2; }
+.dataset-table th .col-resize::after { content: ""; position: absolute; top: 25%; bottom: 25%; right: 3px; width: 1px; background: var(--line); }
+.dataset-table th:hover .col-resize::after { background: var(--muted); }
+.dataset-table th .col-resize:hover::after, .dataset-table th .col-resize.dragging::after, .dataset-table th .col-resize:focus-visible::after { top: 0; bottom: 0; width: 2px; right: 2px; background: var(--accent); }
+.dataset-table th .col-resize:focus-visible { outline: none; }
+body.phone .dataset-table th .col-resize { display: none; }
