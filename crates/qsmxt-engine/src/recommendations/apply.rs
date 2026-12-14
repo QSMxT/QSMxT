@@ -71,6 +71,7 @@ pub fn rule_may_change(config: &PipelineConfig, path: &str, facts: &Facts) -> bo
         manufacturer: facts.manufacturer.clone(),
         measured_r2prime: facts.measured_r2prime,
         readout_polarity: facts.readout_polarity,
+        echo_times: facts.echo_times.clone(),
         ..Default::default()
     };
     crate::schema::visible_settings(config, &view).into_iter().find(|(p, _)| *p == path).is_none_or(|(_, shown)| shown)

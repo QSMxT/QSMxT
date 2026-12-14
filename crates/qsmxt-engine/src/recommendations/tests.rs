@@ -11,9 +11,14 @@ fn facts_for(rule: &Rule) -> Option<Facts> {
     let mut f = Facts {
         echo_count: Some(4), field_strength: Some(3.0), voxel_size: Some((1.0, 1.0, 1.0)), dims: Some((64, 64, 32)),
         manufacturer: None, measured_r2prime: None, readout_polarity: None, bipolar_signature: None,
+        echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]),
     };
     for c in rule.when {
         let Condition::Fact { fact, is } = c else { continue };
+        if let core::Fact::UnevenEchoSpacing = fact {
+            f.echo_times = Some(vec![0.004, 0.009, 0.016, 0.020]);
+            continue;
+        }
         // A vendor rule: the first manufacturer it names, as a sidecar spells it, or one it does
         // not name.
         if let (core::Fact::Manufacturer, Test::OneOf { values }) = (fact, is) {
@@ -149,7 +154,25 @@ fn native_rules() -> impl Iterator<Item = (&'static Rule, Facts)> {
 }
 
 fn known() -> Facts {
-    Facts { echo_count: Some(4), field_strength: Some(3.0), voxel_size: Some((1.0, 1.0, 1.0)), dims: Some((64, 64, 32)), manufacturer: None, measured_r2prime: None, readout_polarity: None, bipolar_signature: None }
+    Facts { echo_count: Some(4), field_strength: Some(3.0), voxel_size: Some((1.0, 1.0, 1.0)), dims: Some((64, 64, 32)), manufacturer: None, measured_r2prime: None, readout_polarity: None, bipolar_signature: None,
+            echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]) }
+}
+
+/// The complex fit on unevenly spaced echoes is QSM.rs's discouraged `complex-fit.uneven-echoes`:
+/// offered with the weighted average preselected, applied by --accept-recommendations; on evenly
+/// spaced echoes, or with echo times not known, it is not shown.
+#[test]
+fn the_complex_fit_on_uneven_echoes_is_discouraged() {
+    let mut c = PipelineConfig::default();
+    schema::set(&mut c, "field_mapping.b0_estimation", json!("complex-fit")).unwrap();
+    let uneven = Facts { echo_times: Some(vec![0.0077, 0.01337, 0.01879, 0.02525]), ..known() };
+    let found = recommendations(&c, &uneven);
+    let r = found.iter().find(|r| r.rule == "complex-fit.uneven-echoes").expect("shown on uneven echoes");
+    assert!(r.kind == Kind::Reasoned && r.actionable(), "{r:?}");
+    assert!(!recommendations(&c, &known()).iter().any(|r| r.rule == "complex-fit.uneven-echoes"), "even echoes");
+    assert!(!recommendations(&c, &Facts { echo_times: None, ..known() }).iter().any(|r| r.rule == "complex-fit.uneven-echoes"));
+    accept(&mut c, &found, Accept { recommendations: true, reference: false }, &uneven);
+    assert_eq!(c.field_mapping.b0_estimation, crate::enums::B0Estimation::WeightedAvg);
 }
 
 /// A bipolar readout makes bipolar correction a required change, applied by the run
@@ -306,7 +329,7 @@ fn view_facts(f: &Facts) -> ViewFacts {
     ViewFacts {
         num_echoes: f.echo_count, field_strength: f.field_strength,
         voxel_size: f.voxel_size.map(|(x, y, z)| [x, y, z]), dims: f.dims.map(|(x, y, z)| [x, y, z]),
-        manufacturer: f.manufacturer.clone(), ..Default::default()
+        manufacturer: f.manufacturer.clone(), echo_times: f.echo_times.clone(), ..Default::default()
     }
 }
 

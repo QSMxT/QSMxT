@@ -46,6 +46,10 @@ pub struct ViewFacts {
     /// The readout polarity, when every run's sidecar gives the same (`None` = not known, or
     /// mixed): a bipolar readout makes bipolar correction a required change.
     pub readout_polarity: Option<crate::scan::ReadoutPolarity>,
+    /// The echo times in seconds, when every run has the same (`None` = not known, or mixed): for
+    /// the rules on echo spacing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub echo_times: Option<Vec<f64>>,
 }
 
 impl ViewFacts {
@@ -67,6 +71,7 @@ impl ViewFacts {
             manufacturer: common(scans.iter().map(|s| s.manufacturer.clone())),
             measured_r2prime: common(scans.iter().map(|s| Some(s.mese_echo_times.is_some() || s.custom_r2prime))),
             readout_polarity: common(scans.iter().map(|s| s.readout_polarity)),
+            echo_times: common(scans.iter().map(|s| Some(s.echo_times.clone()))),
         }
     }
 
@@ -547,6 +552,7 @@ mod tests {
             manufacturer: Some("Philips".into()),
             measured_r2prime: Some(false),
             readout_polarity: None,
+            echo_times: Some(scan().echo_times),
         });
     }
 
@@ -577,6 +583,7 @@ mod tests {
             voxel_size: None,
             dims: (16, 16, 16),
             manufacturer: Some("GE".into()),
+            echo_times: scan().echo_times[..4].to_vec(),
             ..scan()
         };
         assert_eq!(ViewFacts::from_scans(&[scan(), other]), ViewFacts {

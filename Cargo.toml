@@ -14,7 +14,7 @@ rust-version = "1.91"
 # (rev) between releases. qsmbly pins qsmxt-engine, so it resolves the same qsm-core.
 # tests/qsm_core_pin.rs checks it against Cargo.lock.
 # TEMP: astewartau/QSM.rs#505 (Fit_ppm_complex_TE); repin to QSM.rs main after it merges.
-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "07076914091f8dc335607846d59b5bc8445a2277" }
+qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "0b3801706c8faf271ba0e7daccb52a80612f12e5" }
 # Versions more than one crate uses; each crate adds the features it needs.
 chrono = "0.4"
 env_logger = "0.11"

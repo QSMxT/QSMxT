@@ -307,6 +307,10 @@ The fit has its own phase offset, so phase offset removal is not run, whatever
 times; a run that cannot meet these is refused before processing. Evenly spaced echoes get
 MEDI's `Fit_ppm_complex`, and unevenly spaced ones MEDI's `Fit_ppm_complex_TE`; both give the
 phase per echo spacing, where the echo spacing is the first one, TE2 − TE1, as in MEDI.
+On unevenly spaced echoes the complex fit is discouraged: `Fit_ppm_complex_TE` is biased where
+the field exceeds half a cycle per first echo spacing (0.69 ppm at 3 T for a 5.67 ms first
+spacing), so the run's advice offers the weighted average instead (rule
+`complex-fit.uneven-echoes`).
 With `--bipolar-correction` it is MEDI's fit for bipolar readouts (`Fit_ppm_complex_bipolar`),
 which fits a separate phase for the even echoes in every voxel and needs evenly spaced echoes.
 In the TUI it is the "complex-fit" B0 estimation option, with its two parameters below it.
