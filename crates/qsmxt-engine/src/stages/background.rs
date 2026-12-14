@@ -36,7 +36,8 @@ pub fn params(config: &PipelineConfig) -> serde_json::Value {
 }
 
 /// Whether the configured background removal takes every echo's magnitude: PDF, whose data
-/// weight is the noise map qsm-core makes from them (MEDI toolbox `Fit_ppm_complex`).
+/// weight is the noise map qsm-core makes from them (MEDI toolbox `Fit_ppm_complex`, or
+/// `Fit_ppm_complex_TE` for unevenly spaced echoes).
 pub fn takes_echo_magnitudes(config: &PipelineConfig) -> bool {
     config.bg_removal.algorithm == BfAlgorithm::Pdf
 }

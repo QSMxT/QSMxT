@@ -78,7 +78,8 @@ pub enum MagnitudeInput {
     /// verified reference gives it the RSS (audit 2026-11-10).
     Rss,
     /// Every echo's magnitude, stacked with the echo slowest: MEDI and TFI, which make their
-    /// edge mask and noise map (MEDI toolbox `Fit_ppm_complex`) from the echoes, and HD-QSM,
+    /// edge mask and noise map (MEDI toolbox `Fit_ppm_complex`, or `Fit_ppm_complex_TE` for
+    /// unevenly spaced echoes) from the echoes, and HD-QSM,
     /// which weights by their echo-time-weighted combination (the paper's Eq. 2).
     Echoes,
 }

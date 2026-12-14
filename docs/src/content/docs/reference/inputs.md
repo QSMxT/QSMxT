@@ -95,12 +95,12 @@ Some QSM methods need more of the data than phase:
 
 | Method | Also requires |
 | --- | --- |
-| `--qsm-algorithm medi`, `tfi`, `--bf-algorithm pdf` | the magnitude of every echo, and increasing, evenly spaced echoes: they weight the data by a noise map made from the echoes (MEDI toolbox `Fit_ppm_complex`) |
+| `--qsm-algorithm medi`, `tfi`, `--bf-algorithm pdf` | the magnitude of every echo, and increasing echo times: they weight the data by a noise map made from the echoes (MEDI toolbox `Fit_ppm_complex`, or `Fit_ppm_complex_TE` for unevenly spaced echoes) |
 | `--qsm-algorithm ndi`, `nltv`, `fansi`, `fansi-tgv`, `l1qsm`, `hdqsm`, `lsqr`, `heidi`; `whqsm` with a magnitude weight | magnitude: their data weight |
-| `--b0-estimation complex-fit` | the magnitude of every echo, and increasing, evenly spaced echo times: it fits the complex echoes per echo spacing (MEDI toolbox `Fit_ppm_complex`; with bipolar correction, its bipolar fit `Fit_ppm_complex_bipolar`) |
+| `--b0-estimation complex-fit` | the magnitude of every echo, and increasing echo times: it fits the complex echoes (MEDI toolbox `Fit_ppm_complex`, or `Fit_ppm_complex_TE` for unevenly spaced echoes). With bipolar correction it is MEDI's bipolar fit `Fit_ppm_complex_bipolar`, which also needs evenly spaced echoes |
 
 Evenly spaced means each echo spacing is within 0.02 ms of the first, so echo times
-rounded to 0.01 ms in a sidecar (4.92, 9.84, 14.77, 19.68 ms) are accepted.
+rounded to 0.01 ms in a sidecar (4.92, 9.84, 14.77, 19.68 ms) count as evenly spaced.
 | `--qsm-algorithm medi` with its CSF zero reference (`--medi-csf`, on by default) | at least 3 echoes for the CSF term (R2\* finds the CSF); with fewer, MEDI runs without it, and the run says so |
 | `--qsm-algorithm medi` with `--medi-msmv` | also at least 3 echoes (R2\* for its vessel mask) |
 | `--chisep chi-sep-medi` | the magnitude of every echo, and at least 3 increasing, evenly spaced echoes: it weights the data by a noise map made from the echoes, and finds its CSF mask from R2\* |

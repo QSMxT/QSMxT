@@ -22,6 +22,9 @@ const HEIGHT: u16 = 100;
 /// shortened, as their lengths follow the versions').
 fn screen(app: &mut App) -> String {
     let mut t = Terminal::new(TestBackend::new(WIDTH, HEIGHT)).unwrap();
+    // As wide as a development QSMxT (a 15-character commit and …) with a tagged QSM.rs, which
+    // the snapshots were made with; a commit-pinned QSM.rs would no longer fit on some tabs.
+    crate::tabs::SNAPSHOT_VERSIONS.with(|c| c.set(Some("QSMxT 000000000000000… · QSM.rs v0.00.0")));
     app.prepare_frame();
     t.draw(|f| super::ui::draw(f, app)).unwrap();
     let buf = t.backend().buffer();

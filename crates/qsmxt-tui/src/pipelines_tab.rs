@@ -129,6 +129,7 @@ impl App {
             field_strength: f.field_strength,
             manufacturer: f.manufacturer,
             readout_polarity: f.readout_polarity,
+            echo_times: f.echo_times,
             ..Default::default()
         }
     }

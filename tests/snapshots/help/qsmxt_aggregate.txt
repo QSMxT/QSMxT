@@ -342,7 +342,7 @@ Options:
           - linear-fit
           - robust-fit:     Motion-robust (IRLS) linear fit: down-weights echoes that depart from a straight line in TE, voxel by voxel. Needs 4 echoes (3 with --linear-fit-estimate-offset false)
           - qsmart-echofit: QSMART's echo fit: a magnitude-weighted fit of the unwrapped phase vs TE through the origin, which also marks the voxels QSMART leaves out
-          - complex-fit:    MEDI's field map (Fit_ppm_complex): a magnitude-weighted fit of the complex echoes, then unwrapping of the fitted phase per echo spacing. Needs the magnitude and evenly spaced echoes; no phase offset removal is run first, and bipolar correction is refused
+          - complex-fit:    MEDI's field map (Fit_ppm_complex, or Fit_ppm_complex_TE for unevenly spaced echoes): a magnitude-weighted fit of the complex echoes, then unwrapping of the fitted phase per echo spacing (TE2 - TE1). Needs the magnitude; no phase offset removal is run first, and bipolar correction is refused
 
       --qsmart-fit-threshold-mode <QSMART_FIT_THRESHOLD_MODE>
           `--b0-estimation qsmart-echofit`: how the fit residual at which a voxel is left out of QSMART's reconstruction is set: a percentile of the blurred residual over the volume (`--qsmart-fit-percentile`), or a fixed residual (`--qsmart-fit-threshold`; default, QSMART v1.0's 40). Without it, giving one of those two selects its mode

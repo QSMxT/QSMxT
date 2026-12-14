@@ -210,8 +210,15 @@ impl App {
             super::app::InputMode::Bids => self.pipeline_view.read_readout_polarity(),
             _ => None,
         };
-        Facts { echo_count: self.filter_state.num_echoes.trim().parse().ok(), field_strength, manufacturer,
-                measured_r2prime, readout_polarity, ..Default::default() }
+        // The echo times of the first selected run, as the field strength; none for NIfTI input,
+        // so the rules on echo spacing wait for the plan there.
+        let echo_times = match self.input_mode {
+            super::app::InputMode::Bids => self.pipeline_view.read_echo_times(),
+            _ => None,
+        };
+        let echo_count: Option<usize> = self.filter_state.num_echoes.trim().parse().ok();
+        let echo_times = echo_times.map(|t| t.into_iter().take(echo_count.unwrap_or(usize::MAX)).collect());
+        Facts { echo_count, field_strength, manufacturer, measured_r2prime, readout_polarity, echo_times, ..Default::default() }
     }
 
     /// Every rule that applies to the form's config, departed from or not.

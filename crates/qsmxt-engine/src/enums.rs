@@ -382,8 +382,9 @@ mirror_enum! {
         /// QSMART's own route (Laplacian unwrapping of the raw phase with the mirror solver) is what
         /// the rules suggest for a QSMART run.
         QsmartEchofit => "qsmart-echofit",
-        /// MEDI's field map (`Fit_ppm_complex`): a fit of the complex echoes, then unwrapping of the
-        /// fitted phase per echo spacing (QSM.rs `B0EstimationMethod::ComplexFit`).
+        /// MEDI's field map (`Fit_ppm_complex`, or `Fit_ppm_complex_TE` for unevenly spaced echoes):
+        /// a fit of the complex echoes, then unwrapping of the fitted phase per echo spacing (QSM.rs
+        /// `B0EstimationMethod::ComplexFit`).
         ComplexFit => "complex-fit",
     }
 }

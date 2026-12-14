@@ -440,6 +440,9 @@ const METHOD_SETTINGS: [&str; 5] = ["inversion.algorithm", "bg_removal.algorithm
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Facts {
     pub echo_count: Option<usize>,
+    /// Echo times in seconds, in acquisition order: QSM.rs's `complex-fit.uneven-echoes` fires
+    /// on unevenly spaced ones.
+    pub echo_times: Option<Vec<f64>>,
     pub field_strength: Option<f64>,
     /// mm.
     pub voxel_size: Option<(f64, f64, f64)>,
@@ -463,6 +466,7 @@ impl Facts {
     pub fn of_scan(f: &crate::scan::ScanFacts) -> Self {
         Facts {
             echo_count: Some(f.n_echoes),
+            echo_times: Some(f.echo_times.clone()),
             field_strength: Some(f.field_strength),
             voxel_size: f.voxel_size,
             dims: Some(f.dims),
@@ -478,6 +482,7 @@ impl Facts {
     pub fn of_run(m: &crate::scan::RunMetadata) -> Self {
         Facts {
             echo_count: Some(m.n_echoes),
+            echo_times: Some(m.echo_times.clone()),
             field_strength: Some(m.field_strength),
             voxel_size: Some(m.voxel_size),
             dims: Some(m.dims),
@@ -497,6 +502,7 @@ impl Facts {
     pub fn of_view(v: &crate::schema::ViewFacts) -> Self {
         Facts {
             echo_count: v.num_echoes,
+            echo_times: v.echo_times.clone(),
             field_strength: v.field_strength,
             voxel_size: v.voxel_size.map(|[x, y, z]| (x, y, z)),
             dims: v.dims.map(|[x, y, z]| (x, y, z)),
@@ -514,6 +520,7 @@ impl Facts {
             voxel_size: self.voxel_size,
             dims: self.dims,
             manufacturer: self.manufacturer.as_deref().map(core::Manufacturer::from_name),
+            echo_times: self.echo_times.clone(),
             target: core::Target::current(),
         }
     }

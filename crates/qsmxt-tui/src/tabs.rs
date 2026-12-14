@@ -97,7 +97,19 @@ fn palette() -> Palette {
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The versions the snapshot tests draw in the rule, so that whether they fit at the
+    /// snapshots' width does not depend on how this build's QSMxT and QSM.rs are described (a
+    /// commit-pinned QSM.rs is longer than a tag).
+    pub(crate) static SNAPSHOT_VERSIONS: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
 fn version() -> String {
+    #[cfg(test)]
+    if let Some(v) = SNAPSHOT_VERSIONS.with(|c| c.get()) {
+        return v.to_string();
+    }
     // Development builds describe QSMxT and QSM.rs by a full commit hash: keep the line short. A
     // tagged QSM.rs shows its tag alone (its commit is in every output's provenance).
     let short = |s: &str| if s.chars().count() > 16 { format!("{}…", s.chars().take(15).collect::<String>()) } else { s.to_string() };
