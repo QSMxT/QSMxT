@@ -1561,8 +1561,8 @@ B0 fit), `laplacian` (per-echo Laplacian unwrapping, then echo combination),
 `qsmxt fieldmap medi-region-growing --b0-estimation complex-fit` is MEDI's field map.
 
 With `--b0-estimation complex-fit` (MEDI's fit of the complex echoes, which needs
-`--magnitude` and evenly spaced echoes), `--complex-fit-output` also saves the fit
-before spatial unwrapping, the phase accrued per echo spacing (radians, wrapped), and
+`--magnitude`), `--complex-fit-output` also saves the fit
+before spatial unwrapping, the phase accrued per echo spacing (TE2 − TE1; radians, wrapped), and
 `--complex-fit-noise-output` its noise map, the standard deviation of that phase
 (radians per echo spacing). MEDI calls these `iFreq_raw` and `N_std`.
 

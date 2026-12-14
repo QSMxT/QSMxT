@@ -113,7 +113,13 @@ pub fn map_field(
     let fm = &config.field_mapping;
     let unwrap_name = format!("{}", fm.unwrapping_algorithm);
     if fm.b0_estimation == crate::enums::B0Estimation::ComplexFit {
-        let fit = if fm.bipolar_correction && meta.n_echoes >= 3 { "Fit_ppm_complex_bipolar" } else { "Fit_ppm_complex" };
+        let fit = if fm.bipolar_correction && meta.n_echoes >= 3 {
+            "Fit_ppm_complex_bipolar"
+        } else if qsm_core::fieldmap::echo_spacing_problem(&meta.echo_times).is_some() {
+            "Fit_ppm_complex_TE, for unevenly spaced echoes"
+        } else {
+            "Fit_ppm_complex"
+        };
         log::info!("Field mapping: complex fit of {} echoes ({fit}), then {} unwrapping of the fitted phase",
             meta.n_echoes, unwrap_name);
     } else if removes_phase_offsets(config, meta) {

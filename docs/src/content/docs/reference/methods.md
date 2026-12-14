@@ -303,10 +303,12 @@ echo spacing. A single echo gives its phase over its echo time.
 | `--complex-fit-max-iter` | 30 | Gauss-Newton iterations at most |
 
 The fit has its own phase offset, so phase offset removal is not run, whatever
-`--phase-offset-removal` says. It needs the magnitude of every echo and increasing,
-evenly spaced echo times; a run that cannot meet these is refused before processing.
+`--phase-offset-removal` says. It needs the magnitude of every echo and increasing echo
+times; a run that cannot meet these is refused before processing. Evenly spaced echoes get
+MEDI's `Fit_ppm_complex`, and unevenly spaced ones MEDI's `Fit_ppm_complex_TE`; both give the
+phase per echo spacing, where the echo spacing is the first one, TE2 − TE1, as in MEDI.
 With `--bipolar-correction` it is MEDI's fit for bipolar readouts (`Fit_ppm_complex_bipolar`),
-which fits a separate phase for the even echoes in every voxel.
+which fits a separate phase for the even echoes in every voxel and needs evenly spaced echoes.
 In the TUI it is the "complex-fit" B0 estimation option, with its two parameters below it.
 
 ## Background field removal
@@ -346,7 +348,8 @@ multi-echo data) and the wrapped-phase ones (`iqsm`,
 `--bf-algorithm` has no effect with them and the TUI hides it.
 
 PDF weights its fit by a noise map made from every echo's magnitude (MEDI toolbox
-`Fit_ppm_complex`), so it needs the magnitude of every echo and evenly spaced echoes.
+`Fit_ppm_complex`, or `Fit_ppm_complex_TE` for unevenly spaced echoes), so it needs the
+magnitude of every echo. The noise map is made whichever B0 estimation made the field.
 It runs at most `--pdf-n-cg` conjugate-gradient iterations (default 30), on the mask's
 bounding box zero-padded by
 `--pdf-n-pad` voxels (default 40; 0 runs on the full volume, and 1 is refused). `--pdf-space`
@@ -569,7 +572,8 @@ where the filtered mask exceeds 0.999, about one SMV radius in from its edge;
 filtering (Roberts et al., 2024), which removes residual background at the brain edge without
 eroding the mask; it needs at least three echoes. MEDI and TFI weight the data by a noise map
 and their edges by a magnitude they make from every echo's magnitude, so they need the
-magnitude of every echo and evenly spaced echoes.
+magnitude of every echo. The noise map comes from MEDI's `Fit_ppm_complex`, or
+`Fit_ppm_complex_TE` for unevenly spaced echoes, whichever B0 estimation made the field.
 
 STAR-QSM (Wei et al., 2015) takes the local field. It divides the field by the dipole kernel
 in k-space, with a floor on small kernel values, for an initial guess, and refines that with a

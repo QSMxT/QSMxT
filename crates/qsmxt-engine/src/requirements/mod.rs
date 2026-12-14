@@ -420,22 +420,23 @@ fn one_echo(f: &ScanFacts, e: usize) -> ScanFacts {
     ScanFacts { n_echoes: 1, echo_times: f.echo_times.get(e).map(|&t| vec![t]).unwrap_or_default(), ..f.clone() }
 }
 
-/// Why the noise map of MEDI, TFI and PDF (MEDI toolbox `Fit_ppm_complex`, from every echo's
-/// magnitude) cannot be made for this run, if it cannot: `method` names the method.
+/// Why the noise map of MEDI, TFI and PDF (MEDI toolbox `Fit_ppm_complex`, or
+/// `Fit_ppm_complex_TE` for uneven echoes, from every echo's magnitude) cannot be made for this
+/// run, if it cannot: `method` names the method. It is made whatever the field map came from.
 fn echo_noise_map_problem(f: &ScanFacts, method: &str) -> Option<String> {
     if !f.has_magnitude {
         return Some(format!(
             "needs the magnitude of every echo ({method} weights the data by a noise map made from \
              them), and this run has no magnitude"));
     }
-    // QSM.rs's rule (finite, increasing, evenly spaced), as its dispatcher checks it.
-    qsm_core::fieldmap::echo_spacing_problem(&f.echo_times)
-        .map(|why| format!("{why} ({method}'s noise map assumes one echo spacing)"))
+    // QSM.rs's rule (finite and increasing), as its dispatcher checks it.
+    qsm_core::fieldmap::fit_ppm_complex_any_spacing_problem(&f.echo_times)
+        .map(|why| format!("{why} (for {method}'s noise map)"))
 }
 
 /// Why the configured dipole inversion cannot run on this run's data, if it cannot: the methods
-/// QSM.rs gives a magnitude data weight need magnitude images, MEDI and TFI need every echo's
-/// (evenly spaced), and MEDI-mSMV needs R2* for its vessel mask.
+/// QSM.rs gives a magnitude data weight need magnitude images, MEDI and TFI need every echo's,
+/// and MEDI-mSMV needs R2* for its vessel mask.
 pub fn inversion_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
     if config.inversion.algorithm == QsmAlgorithm::Qsmart {
         return qsmart_inner_problem(f, config);
@@ -523,7 +524,7 @@ fn qsmart_inner_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String
 }
 
 /// Why the configured background removal cannot run on this run's data, if it cannot: PDF needs
-/// every echo's magnitude, evenly spaced, for its noise map.
+/// every echo's magnitude for its noise map.
 pub fn bg_removal_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
     match config.bg_removal.algorithm {
         BfAlgorithm::Pdf => echo_noise_map_problem(f, "PDF"),
@@ -533,9 +534,10 @@ pub fn bg_removal_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<Stri
 
 /// Why the configured B0 estimation cannot run on this run's data, if it cannot: MEDI's complex
 /// fit (QSM.rs `B0EstimationMethod::ComplexFit`) fits every echo's complex signal, so it needs the
-/// magnitude of every echo, increasing and evenly spaced echo times (it models the phase per echo
-/// spacing). With bipolar correction it is MEDI's bipolar fit (`Fit_ppm_complex_bipolar`), which
-/// needs the same.
+/// magnitude of every echo and increasing echo times (`Fit_ppm_complex`, or `Fit_ppm_complex_TE`
+/// for uneven echoes). With bipolar correction it is MEDI's bipolar fit
+/// (`Fit_ppm_complex_bipolar`), which models the phase per echo index and so also needs evenly
+/// spaced echoes.
 pub fn field_mapping_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
     let fm = &config.field_mapping;
     if fm.b0_estimation != B0Estimation::ComplexFit {
@@ -545,8 +547,11 @@ pub fn field_mapping_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<S
         return Some("needs the magnitude of every echo (it fits the complex echoes), and this run has \
                      no magnitude".into());
     }
-    qsm_core::fieldmap::echo_spacing_problem(&f.echo_times)
-        .map(|why| format!("{why} (it fits the phase per echo spacing)"))
+    if fm.bipolar_correction {
+        return qsm_core::fieldmap::echo_spacing_problem(&f.echo_times)
+            .map(|why| format!("{why} with --bipolar-correction (MEDI's bipolar fit models the phase per echo spacing)"));
+    }
+    qsm_core::fieldmap::fit_ppm_complex_any_spacing_problem(&f.echo_times)
 }
 
 /// Why the configured phase unwrapping cannot run on this run's data, if it cannot: MEDI's region
@@ -736,8 +741,10 @@ mod tests {
             edit(&mut c);
             assert!(scan_check(&run(&EVEN, true), &c).errors.iter().any(|e| e.starts_with("--qsm-per-echo")), "{c:?}");
         }
-        // Unevenly spaced echoes refuse MEDI's complex fit, which a per-echo QSM does not run.
+        // Unevenly spaced echoes refuse MEDI's bipolar complex fit, which a per-echo QSM does
+        // not run.
         c.field_mapping.b0_estimation = B0Estimation::ComplexFit;
+        c.field_mapping.bipolar_correction = true;
         let uneven = [0.005, 0.009, 0.020];
         assert!(scan_check(&run(&uneven, true), &c).errors.iter().all(|e| !e.contains("--b0-estimation")), "{:?}",
                 scan_check(&run(&uneven, true), &c).errors);
@@ -862,7 +869,8 @@ mod tests {
     }
 
     /// What the QSM methods need of the data: magnitude for the magnitude-weighted ones, every
-    /// echo's (evenly spaced) for MEDI, TFI and PDF, three echoes for MEDI-mSMV. Each is an
+    /// echo's (increasing; evenly spaced or not) for MEDI, TFI and PDF, three echoes for MEDI-mSMV.
+    /// Each is an
     /// error naming the method, before any processing; the defaults need nothing more.
     #[test]
     fn qsm_methods_say_what_they_need_of_the_data() {
@@ -880,14 +888,17 @@ mod tests {
         }
         // WH-QSM's default weight is flat: no magnitude needed.
         assert!(check(&run(&EVEN, false), &with(|c| c.inversion.algorithm = QsmAlgorithm::Whqsm)).errors.is_empty());
-        // The noise map of MEDI, TFI and PDF needs evenly spaced echoes.
+        // The noise map of MEDI, TFI and PDF takes uneven echoes (Fit_ppm_complex_TE), with any
+        // field map, but needs increasing echo times.
         let uneven = run(&[0.005, 0.010, 0.020], true);
+        let unordered = run(&[0.005, 0.020, 0.010], true);
         for c in [with(|c| c.inversion.algorithm = QsmAlgorithm::Medi), with(|c| c.inversion.algorithm = QsmAlgorithm::Tfi),
                   with(|c| c.bg_removal.algorithm = BfAlgorithm::Pdf)] {
-            let out = check(&uneven, &c);
-            assert!(out.errors.len() == 1 && out.errors[0].contains("evenly spaced"), "{out:?}");
-            // QSM.rs's rule: echo times rounded to 0.01 ms in a sidecar are evenly spaced.
+            assert!(check(&uneven, &c).errors.is_empty(), "{:?}", check(&uneven, &c));
             assert!(check(&run(&ROUNDED, true), &c).errors.is_empty(), "rounded echo times");
+            let out = check(&unordered, &c);
+            assert!(out.errors.len() == 1 && out.errors[0].contains("increasing")
+                && out.errors[0].contains("noise map"), "{out:?}");
         }
         let pdf = check(&run(&EVEN, false), &with(|c| c.bg_removal.algorithm = BfAlgorithm::Pdf));
         assert!(pdf.errors.len() == 1 && pdf.errors[0].contains("--bf-algorithm pdf"), "{pdf:?}");
@@ -1311,9 +1322,9 @@ mod tests {
         }
     }
 
-    /// MEDI's complex fit needs every echo's magnitude and evenly spaced echoes, with bipolar
-    /// correction (MEDI's bipolar fit) or without; a single echo is its phase over its echo time,
-    /// as in QSM.rs.
+    /// MEDI's complex fit needs every echo's magnitude and increasing echo times, and with bipolar
+    /// correction (MEDI's bipolar fit) evenly spaced ones; a single echo is its phase over its echo
+    /// time, as in QSM.rs.
     #[test]
     fn complex_fit_says_what_it_needs() {
         let mut c = PipelineConfig::default();
@@ -1322,13 +1333,16 @@ mod tests {
         assert!(check(&run(&[0.02], true), &c).errors.is_empty());
         let out = check(&run(&EVEN, false), &c);
         assert!(out.errors.len() == 1 && out.errors[0].contains("--b0-estimation complex-fit needs the magnitude"), "{out:?}");
-        let out = check(&run(&[0.005, 0.010, 0.020], true), &c);
-        assert!(out.errors.len() == 1 && out.errors[0].contains("evenly spaced"), "{out:?}");
+        assert!(check(&run(&[0.005, 0.010, 0.020], true), &c).errors.is_empty(), "uneven: Fit_ppm_complex_TE");
+        let out = check(&run(&[0.010, 0.005], true), &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("increasing"), "decreasing echo times: {out:?}");
         assert!(out.problems[0].settings == ["field_mapping.b0_estimation"], "{out:?}");
-        assert!(check(&run(&[0.010, 0.005], true), &c).errors.len() == 1, "decreasing echo times");
         assert!(check(&run(&ROUNDED, true), &c).errors.is_empty());
         c.field_mapping.bipolar_correction = true;
         assert!(check(&run(&EVEN, true), &c).errors.is_empty());
+        let out = check(&run(&[0.005, 0.010, 0.020], true), &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("evenly spaced")
+            && out.errors[0].contains("--bipolar-correction"), "{out:?}");
         // Without the complex fit none of this applies.
         c.field_mapping.b0_estimation = B0Estimation::WeightedAvg;
         assert!(check(&run(&[0.005, 0.010, 0.020], false), &c).errors.is_empty());
