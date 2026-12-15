@@ -98,6 +98,10 @@ applying once the setting changes. At the end of a run, the log lists what was a
 what was dismissed, and the departures that were kept. Each run's record keeps the same, and
 `methods.md` has a **Note**, before its references, that lists the departures the runs kept.
 
+A configuration that is exactly QSMxT's defaults, with no toolbox pipeline chosen, records no
+original authors' settings as departures: those are QSMxT's choices, not departures from a
+toolbox you picked. Once you choose a toolbox pipeline or change a setting, they are recorded.
+
 ## Required changes
 
 Some outputs need another one: per-structure statistics need a segmentation (and QSM, when
