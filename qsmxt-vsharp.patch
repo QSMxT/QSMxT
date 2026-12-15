@@ -1,0 +1,25 @@
+# /scratch/user/uqaste15/src/qsmxt-vsharp/ @ ca3b127bbcfc333600375830c3e32b81c7061f33 [exp/qsmrs-vsharp-sti]
+diff --git a/Cargo.lock b/Cargo.lock
+index a005a6c..45f272e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2280,7 +2280,6 @@ dependencies = [
+ [[package]]
+ name = "qsm-core"
+ version = "0.0.0"
+-source = "git+https://github.com/astewartau/QSM.rs.git?rev=da8d0aa7a4e3d9e68a44d73bc1b292748f89342a#da8d0aa7a4e3d9e68a44d73bc1b292748f89342a"
+ dependencies = [
+  "bytemuck",
+  "delaunator",
+diff --git a/Cargo.toml b/Cargo.toml
+index 50b52b5..c04904a 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -58,3 +58,7 @@ png = "0.17"
+ 
+ [dev-dependencies]
+ tempfile = "3"
++
++# local experiment only: QSM.rs da8d0aa + fix/vsharp-match-sti V-SHARP commit (exp/vsharp-on-da8d0aa)
++[patch."https://github.com/astewartau/QSM.rs.git"]
++qsm-core = { path = "/scratch/user/uqaste15/src/qsmrs-wt-da8d0aa" }

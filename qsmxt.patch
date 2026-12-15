@@ -1,0 +1,39 @@
+# /home/uqaste15/code/qsmxt @ 75d537cf744885dd97afa1b11b2bc2d41b7f5428 [main]
+diff --git a/qsmxt/cli/dicom_convert.py b/qsmxt/cli/dicom_convert.py
+index c55b1d7..771d634 100755
+--- a/qsmxt/cli/dicom_convert.py
++++ b/qsmxt/cli/dicom_convert.py
+@@ -1244,14 +1244,28 @@ def run_mcpc3ds_on_multicoil(bids_dir):
+                         if os.path.abspath(src_json) != os.path.abspath(phase_dst_json):
+                             shutil.copy(src_json, phase_dst_json)
+ 
+-        # Delete the source 4D multi-coil files that were used for MCPC-3D-S
++        # Delete the source 4D multi-coil files that were used for MCPC-3D-S,
++        # but never delete files whose path is also the destination we just wrote
++        # the combined output to. This collision happens for DICOMs that lack the
++        # 'Uncombined' ImageType tag (early UKB scans): dcm2niix omits the
++        # '_rec-uncombined' substring from the filename, so the rename below is a
++        # no-op and mag_out_new == mags[0] (likewise for phase + per-echo splits).
++        output_nii_paths = {os.path.abspath(mag_out_new), os.path.abspath(phase_out_new)}
++        if is_multi_echo and len(echos) > 1:
++            for i in range(len(echos)):
++                output_nii_paths.add(os.path.abspath(mag_out_new.replace('echo-01', f'echo-{i+1:02}')))
++                output_nii_paths.add(os.path.abspath(phase_out_new.replace('echo-01', f'echo-{i+1:02}')))
++        output_json_paths = {os.path.splitext(p)[0] + '.json' for p in output_nii_paths}
++
+         logger.log(LogLevel.INFO.value, f"Deleting source multi-coil files after MCPC-3D-S...")
+         for f in mags + phases:
+-            if os.path.exists(f):
+-                os.remove(f)
++            if os.path.abspath(f) not in output_nii_paths:
++                if os.path.exists(f):
++                    os.remove(f)
+             json_f = os.path.splitext(f)[0] + ".json"
+-            if os.path.exists(json_f):
+-                os.remove(json_f)
++            if os.path.abspath(json_f) not in output_json_paths:
++                if os.path.exists(json_f):
++                    os.remove(json_f)
+ 
+ def script_exit(exit_code=0):
+     logger = make_logger()

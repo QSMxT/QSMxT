@@ -1,0 +1,106 @@
+# /scratch/user/uqaste15/src/qsmxt-catchup-probe/ @ bfcee4b2e24a6c0953caee755f287c319927964b []
+diff --git a/Cargo.lock b/Cargo.lock
+index a005a6c..57d29a4 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2280,7 +2280,7 @@ dependencies = [
+ [[package]]
+ name = "qsm-core"
+ version = "0.0.0"
+-source = "git+https://github.com/astewartau/QSM.rs.git?rev=da8d0aa7a4e3d9e68a44d73bc1b292748f89342a#da8d0aa7a4e3d9e68a44d73bc1b292748f89342a"
++source = "git+https://github.com/astewartau/QSM.rs.git?rev=e17a257751cdd1ddc3f745109ba880edd57e87ce#e17a257751cdd1ddc3f745109ba880edd57e87ce"
+ dependencies = [
+  "bytemuck",
+  "delaunator",
+diff --git a/Cargo.toml b/Cargo.toml
+index c90ded5..273c07c 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -34,7 +34,7 @@ dl = ["qsm-core/onnx", "qsm-core/download"]
+ # pin is what CI can actually resolve — a `path` pin cannot — but it must become a `tag` pin before
+ # the next QSMxT release, or qsmbly (which pins qsmxt-config) has no release to match.
+ # qsmxt-config must move in lockstep.
+-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "da8d0aa7a4e3d9e68a44d73bc1b292748f89342a", features = ["parallel"] }
++qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "e17a257751cdd1ddc3f745109ba880edd57e87ce", features = ["parallel"] }
+ qsmxt-config = { path = "crates/qsmxt-config" }
+ clap = { version = "4", features = ["derive"] }
+ const_format = "0.2"
+diff --git a/crates/qsmxt-config/Cargo.toml b/crates/qsmxt-config/Cargo.toml
+index ee10d66..04af652 100644
+--- a/crates/qsmxt-config/Cargo.toml
++++ b/crates/qsmxt-config/Cargo.toml
+@@ -7,7 +7,7 @@ license = "GPL-3.0-only"
+ 
+ [dependencies]
+ # TEMP: see the note in the root Cargo.toml. Must match the root pin exactly.
+-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "da8d0aa7a4e3d9e68a44d73bc1b292748f89342a" }
++qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "e17a257751cdd1ddc3f745109ba880edd57e87ce" }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+ toml = "0.8"
+diff --git a/crates/qsmxt-config/src/bridge.rs b/crates/qsmxt-config/src/bridge.rs
+index 1d2e586..eed04be 100644
+--- a/crates/qsmxt-config/src/bridge.rs
++++ b/crates/qsmxt-config/src/bridge.rs
+@@ -115,6 +115,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             // TE weighting instead.
+             B0WeightType::AssumedDecay => qsm_core::utils::B0WeightType::TEs,
+         },
++        laplacian_solver: Default::default(), // PROBE
+         romeo_params: qsm_core::unwrap::RomeoParams {
+             individual: cfg.field_mapping.romeo.individual,
+             correct_global: cfg.field_mapping.romeo.correct_global,
+@@ -144,6 +145,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             threshold: cfg.bg_removal.vsharp.threshold,
+             max_radius: cfg.bg_removal.vsharp.max_radius,
+             min_radius: cfg.bg_removal.vsharp.min_radius,
++            ..Default::default() // PROBE
+         },
+         pdf: qsm_core::bgremove::PdfParams { tol: cfg.bg_removal.pdf.tol, max_iter: None },
+         lbv: qsm_core::bgremove::LbvParams { tol: cfg.bg_removal.lbv.tol, max_iter: None },
+@@ -230,6 +232,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+         },
+         ilsqr: qsm_core::inversion::IlsqrParams {
+             tol: cfg.inversion.ilsqr.tol, max_iter: cfg.inversion.ilsqr.max_iter,
++            ..Default::default() // PROBE
+         },
+         ndi: qsm_core::inversion::NdiParams {
+             tau: cfg.inversion.ndi.tau, alpha: cfg.inversion.ndi.alpha,
+@@ -288,7 +291,6 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             ..Default::default()
+         },
+         qsmart: qsm_core::utils::QsmartParams {
+-            ilsqr_tol: cfg.inversion.qsmart.ilsqr_tol,
+             ilsqr_max_iter: cfg.inversion.qsmart.ilsqr_max_iter,
+             // NOTE: vasc_sphere_radius and frangi scales are in mm here; the qsmxt
+             // runner converts them to voxels using the dataset voxel size.
+@@ -424,6 +426,7 @@ pub fn to_scan_metadata(
+         echo_times: echo_times.to_vec(),
+         field_strength,
+         b0_direction,
++        slice_geometry: None, // PROBE
+     }
+ }
+ 
+@@ -656,7 +659,7 @@ mod tests {
+         cfg.inversion.qsmart.inversion = QsmAlgorithm::Tkd;
+ 
+         let (_, _, inv, _) = to_pipeline_stages(&cfg);
+-        assert_eq!(inv.qsmart.ilsqr_tol, 0.005);
++        // PROBE
+         assert_eq!(inv.qsmart.ilsqr_max_iter, 99);
+         assert_eq!(inv.qsmart.vasc_sphere_radius, 5);
+         assert_eq!(inv.qsmart.sdf_spatial_radius, 6);
+diff --git a/crates/qsmxt-config/src/config.rs b/crates/qsmxt-config/src/config.rs
+index b33b188..62fa7e5 100644
+--- a/crates/qsmxt-config/src/config.rs
++++ b/crates/qsmxt-config/src/config.rs
+@@ -439,7 +439,7 @@ impl Default for QsmartConfig {
+     fn default() -> Self {
+         let p = qsm_core::utils::QsmartParams::default();
+         Self {
+-            ilsqr_tol: p.ilsqr_tol, ilsqr_max_iter: p.ilsqr_max_iter,
++            ilsqr_tol: 1e-2 /* PROBE */, ilsqr_max_iter: p.ilsqr_max_iter,
+             vasc_sphere_radius: p.vasc_sphere_radius, sdf_spatial_radius: p.sdf_spatial_radius,
+             inversion: QsmAlgorithm::Ilsqr,
+             sdf_sigma1_stage1: p.sdf_sigma1_stage1,

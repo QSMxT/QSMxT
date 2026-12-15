@@ -1,0 +1,1048 @@
+# /scratch/user/uqaste15/src/qsmxt-catchup2-probe/ @ 4b54d903f9ac6297e387097b8f31f97000d21dfd []
+diff --git a/Cargo.lock b/Cargo.lock
+index da96434..9c0071f 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -981,7 +981,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
+ dependencies = [
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -1461,7 +1461,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
+ dependencies = [
+  "hermit-abi",
+  "libc",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -2273,7 +2273,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "b570b25f7617e43d59005d0990ccb79e950a423952cea19671b7a876da390adf"
+ dependencies = [
+  "anyhow",
+- "itertools 0.12.1",
++ "itertools 0.13.0",
+  "proc-macro2",
+  "quote",
+  "syn 2.0.117",
+@@ -2282,12 +2282,14 @@ dependencies = [
+ [[package]]
+ name = "qsm-core"
+ version = "0.0.0"
+-source = "git+https://github.com/astewartau/QSM.rs.git?rev=ca8aae8c106a4e6d99aa5f2fc7b75480f45d63ee#ca8aae8c106a4e6d99aa5f2fc7b75480f45d63ee"
++source = "git+https://github.com/astewartau/QSM.rs.git?rev=4e0f744de111028d09d1dc46c1dfb432b9211e18#4e0f744de111028d09d1dc46c1dfb432b9211e18"
+ dependencies = [
+  "bytemuck",
+  "delaunator",
+  "flate2",
+  "getrandom 0.4.2",
++ "half",
++ "libm",
+  "ndarray 0.16.1",
+  "nifti",
+  "num-complex",
+@@ -2641,7 +2643,7 @@ dependencies = [
+  "errno",
+  "libc",
+  "linux-raw-sys 0.12.1",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3052,7 +3054,7 @@ dependencies = [
+  "getrandom 0.4.2",
+  "once_cell",
+  "rustix 1.1.4",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3062,7 +3064,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
+ dependencies = [
+  "rustix 1.1.4",
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+@@ -3768,7 +3770,7 @@ version = "0.1.11"
+ source = "registry+https://github.com/rust-lang/crates.io-index"
+ checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
+ dependencies = [
+- "windows-sys 0.59.0",
++ "windows-sys 0.61.2",
+ ]
+ 
+ [[package]]
+diff --git a/Cargo.toml b/Cargo.toml
+index 0accdce..9bceec8 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -31,7 +31,7 @@ dl = ["qsm-core/onnx", "qsm-core/download", "qsmxt-engine/onnx"]
+ # cut: a `rev` pin is what CI can resolve, but it must become a `tag` pin before the next QSMxT
+ # release, or qsmbly (which pins qsmxt-engine) has no release to match. qsmxt-engine must move in
+ # lockstep.
+-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "ca8aae8c106a4e6d99aa5f2fc7b75480f45d63ee", features = ["parallel"] }
++qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "4e0f744de111028d09d1dc46c1dfb432b9211e18", features = ["parallel"] }
+ qsmxt-engine = { path = "crates/qsmxt-engine" }
+ clap = { version = "4", features = ["derive"] }
+ const_format = "0.2"
+diff --git a/crates/qsmxt-engine/Cargo.toml b/crates/qsmxt-engine/Cargo.toml
+index 860f0df..be63956 100644
+--- a/crates/qsmxt-engine/Cargo.toml
++++ b/crates/qsmxt-engine/Cargo.toml
+@@ -7,7 +7,7 @@ license = "GPL-3.0-only"
+ 
+ [dependencies]
+ # TEMP: see the note in the root Cargo.toml. Must match the root pin exactly.
+-qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "ca8aae8c106a4e6d99aa5f2fc7b75480f45d63ee" }
++qsm-core = { git = "https://github.com/astewartau/QSM.rs.git", rev = "4e0f744de111028d09d1dc46c1dfb432b9211e18" }
+ serde = { version = "1", features = ["derive"] }
+ # preserve_order: the methods text lists changed settings in struct order.
+ serde_json = { version = "1", features = ["preserve_order"] }
+diff --git a/crates/qsmxt-engine/src/bridge.rs b/crates/qsmxt-engine/src/bridge.rs
+index 2744ab4..9cd9541 100644
+--- a/crates/qsmxt-engine/src/bridge.rs
++++ b/crates/qsmxt-engine/src/bridge.rs
+@@ -140,7 +140,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             UnwrappingAlgorithm::Laplacian => PUnwrap::Laplacian,
+         },
+         phase_offset_removal: cfg.field_mapping.phase_offset_removal,
+-        phase_offset_sigma: cfg.field_mapping.phase_offset_sigma,
++        phase_offset_sigma_mm: cfg.field_mapping.phase_offset_sigma, // PROBE: renamed + now mm, not voxels (QSM.rs#293)
+         bipolar_correction: cfg.field_mapping.bipolar_correction,
+         b0_estimation: match cfg.field_mapping.b0_estimation {
+             B0Estimation::WeightedAvg => PB0Method::WeightedAvg {
+@@ -183,8 +183,9 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             min_radius: cfg.bg_removal.vsharp.min_radius,
+             deconvolve: cfg.bg_removal.vsharp.deconvolve,
+             grid: cfg.bg_removal.vsharp.core_grid(),
++            radius_step: qsm_core::bgremove::VsharpParams::default().radius_step, // PROBE: new (QSM.rs#293)
+         },
+-        pdf: qsm_core::bgremove::PdfParams { tol: cfg.bg_removal.pdf.tol, max_iter: None },
++        pdf: qsm_core::bgremove::PdfParams { tol: cfg.bg_removal.pdf.tol, ..Default::default() }, // PROBE: max_iter -> n_cg/space/n_pad (QSM.rs#258)
+         lbv: qsm_core::bgremove::LbvParams { tol: cfg.bg_removal.lbv.tol, max_iter: None },
+         ismv: qsm_core::bgremove::IsmvParams {
+             tol: cfg.bg_removal.ismv.tol,
+@@ -205,21 +206,18 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             radius: cfg.bg_removal.harperella.radius,
+             max_iter: cfg.bg_removal.harperella.max_iter,
+             tol: cfg.bg_removal.harperella.tol,
++            ..Default::default() // PROBE: pad (QSM.rs#270)
+         },
+         iharperella: qsm_core::bgremove::IharperellaParams {
+             max_iter: cfg.bg_removal.iharperella.max_iter,
+             tol: cfg.bg_removal.iharperella.tol,
++            ..Default::default() // PROBE: pad (QSM.rs#270)
+         },
+         sdf: qsm_core::bgremove::SdfParams::default(),
+         // mSMV boundary-shadow refinement (Roberts 2024), applied on top of the primary BFR
+         // when enabled. b0/te are overridden from scan metadata and prefilter is forced off
+         // (refinement mode) by the qsm-core dispatcher; only radius/maxk come from config.
+-        msmv: qsm_core::bgremove::MsmvParams {
+-            radius: cfg.bg_removal.msmv.radius,
+-            maxk: cfg.bg_removal.msmv.maxk,
+-            ..qsm_core::bgremove::MsmvParams::default()
+-        },
+-        msmv_refine: cfg.bg_removal.msmv_refine,
++        // PROBE: msmv / msmv_refine removed from BgRemovalConfig (QSM.rs#284/#285)
+         tile: cfg.dl_tile(),
+     };
+ 
+@@ -236,18 +234,20 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             },
+         },
+         tv: qsm_core::inversion::TvParams {
+-            lambda: cfg.inversion.tv.lambda, rho: cfg.inversion.tv.rho,
++            lambda: cfg.inversion.tv.lambda, rho: Some(cfg.inversion.tv.rho), // PROBE: Option (QSM.rs#225)
+             tol: cfg.inversion.tv.tol, max_iter: cfg.inversion.tv.max_iter,
+         },
+         rts: qsm_core::inversion::RtsParams {
+             delta: cfg.inversion.rts.delta, mu: cfg.inversion.rts.mu,
+             rho: cfg.inversion.rts.rho, tol: cfg.inversion.rts.tol,
+             max_iter: cfg.inversion.rts.max_iter, lsmr_iter: cfg.inversion.rts.lsmr_iter,
++            ..Default::default() // PROBE: tau, gamma (QSM.rs#227)
+         },
+         nltv: qsm_core::inversion::NltvParams {
+             lambda: cfg.inversion.nltv.lambda, mu: cfg.inversion.nltv.mu,
+             tol: cfg.inversion.nltv.tol, max_iter: cfg.inversion.nltv.max_iter,
+-            newton_iter: cfg.inversion.nltv.newton_iter,
++            max_iter_newton: cfg.inversion.nltv.newton_iter, // PROBE: newton_iter renamed (QSM.rs#230)
++            ..Default::default() // PROBE: rho, tol_newton, b0, echo_times, te (QSM.rs#230/#276)
+         },
+         medi: qsm_core::inversion::MediParams {
+             lambda: cfg.inversion.medi.lambda,
+@@ -260,6 +260,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             cg_max_iter: cfg.inversion.medi.cg_max_iter,
+             max_iter: cfg.inversion.medi.max_iter,
+             tol: cfg.inversion.medi.tol,
++            ..Default::default() // PROBE: b0, echo_times, te, csf*, zeropad, smv_shrink_mask, msmv (QSM.rs#243/#262/#276/#285/#288)
+         },
+         tfi: qsm_core::inversion::TfiParams {
+             lambda: cfg.inversion.tfi.lambda,
+@@ -270,6 +271,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             cg_max_iter: cfg.inversion.tfi.cg_max_iter,
+             max_iter: cfg.inversion.tfi.max_iter,
+             tol: cfg.inversion.tfi.tol,
++            ..Default::default() // PROBE: merit, linear, b0, echo_times, te (QSM.rs#251/#276)
+         },
+         ilsqr: qsm_core::inversion::IlsqrParams {
+             tol: cfg.inversion.ilsqr.tol, max_iter: cfg.inversion.ilsqr.max_iter,
+@@ -282,29 +284,29 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             ..Default::default()
+         },
+         fansi: qsm_core::inversion::FansiParams {
+-            alpha1: cfg.inversion.fansi.alpha1, mu1: cfg.inversion.fansi.mu1,
+-            mu2: cfg.inversion.fansi.mu2, alpha0: cfg.inversion.fansi.alpha0,
+-            mu0: cfg.inversion.fansi.mu0, max_iter: cfg.inversion.fansi.max_iter,
++            alpha1: cfg.inversion.fansi.alpha1, mu1: Some(cfg.inversion.fansi.mu1),
++            mu2: cfg.inversion.fansi.mu2, alpha0: Some(cfg.inversion.fansi.alpha0),
++            mu0: Some(cfg.inversion.fansi.mu0), max_iter: cfg.inversion.fansi.max_iter,
+             tol_update: cfg.inversion.fansi.tol_update, tol_delta: cfg.inversion.fansi.tol_delta,
+-            phase_scale: cfg.inversion.fansi.phase_scale,
+             is_tgv: false,
++            ..Default::default() // PROBE: phase_scale -> b0/echo_times/te; mu Options (QSM.rs#237/#276)
+         },
+         l1qsm: qsm_core::inversion::L1QsmParams {
+-            alpha1: cfg.inversion.l1qsm.alpha1, mu1: cfg.inversion.l1qsm.mu1,
++            alpha1: cfg.inversion.l1qsm.alpha1, mu1: Some(cfg.inversion.l1qsm.mu1), // PROBE
+             mu2: cfg.inversion.l1qsm.mu2, mu3: cfg.inversion.l1qsm.mu3,
+             lambda: cfg.inversion.l1qsm.lambda, max_iter: cfg.inversion.l1qsm.max_iter,
+             tol_update: cfg.inversion.l1qsm.tol_update, tol_delta: cfg.inversion.l1qsm.tol_delta,
+-            phase_scale: cfg.inversion.l1qsm.phase_scale,
++            ..Default::default() // PROBE: phase_scale -> b0/echo_times/te (QSM.rs#237/#276)
+         },
+         whqsm: qsm_core::inversion::WhQsmParams {
+             alpha1: cfg.inversion.whqsm.alpha1, mu1: cfg.inversion.whqsm.mu1,
+             mu2: cfg.inversion.whqsm.mu2, beta: cfg.inversion.whqsm.beta,
+             muh: cfg.inversion.whqsm.muh, max_iter: cfg.inversion.whqsm.max_iter,
+             tol_update: cfg.inversion.whqsm.tol_update, tol_delta: cfg.inversion.whqsm.tol_delta,
+-            phase_scale: cfg.inversion.whqsm.phase_scale,
++            ..Default::default() // PROBE: phase_scale -> weight/b0/echo_times/te (QSM.rs#234/#276)
+         },
+         hdqsm: qsm_core::inversion::HdQsmParams {
+-            alpha_l2: cfg.inversion.hdqsm.alpha_l2, mu1_l2: cfg.inversion.hdqsm.mu1_l2,
++            alpha_l2: cfg.inversion.hdqsm.alpha_l2, mu1_l2: Some(cfg.inversion.hdqsm.mu1_l2), // PROBE (QSM.rs#242)
+             mu2: cfg.inversion.hdqsm.mu2, max_iter_l1: cfg.inversion.hdqsm.max_iter_l1,
+             max_iter_l2: cfg.inversion.hdqsm.max_iter_l2, tol_update: cfg.inversion.hdqsm.tol_update,
+         },
+@@ -323,14 +325,15 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             max_pe_est_ite: cfg.inversion.amp_pe.max_pe_est_ite,
+             cvg_thd: cfg.inversion.amp_pe.cvg_thd,
+             tikhonov_beta: cfg.inversion.amp_pe.tikhonov_beta,
++            ..Default::default() // PROBE: normalize_weight (QSM.rs#253)
+         },
+         tgv: qsm_core::inversion::TgvParams {
+-            iterations: cfg.inversion.tgv.iterations,
++            iterations: (cfg.inversion.tgv.iterations > 0).then_some(cfg.inversion.tgv.iterations), // PROBE (QSM.rs#231)
+             erosions: cfg.inversion.tgv.erosions,
+             alpha0: cfg.inversion.tgv.alpha0 as f32,
+             alpha1: cfg.inversion.tgv.alpha1 as f32,
+             step_size: cfg.inversion.tgv.step_size as f32,
+-            tol: cfg.inversion.tgv.tol as f32,
++            ..Default::default() // PROBE: tol removed, te added (QSM.rs#231/#276)
+         },
+         qsmart: qsm_core::utils::QsmartParams {
+             ilsqr_max_iter: cfg.inversion.qsmart.ilsqr_max_iter,
+@@ -351,6 +354,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+             // ppm and b0_dir keep qsm-core defaults
+             ..Default::default()
+         },
++        star: Default::default(), // PROBE: new StarParams (QSM.rs#220/#283)
+         // Overlap-tiling for the DL inversions: presence of `tile_size` enables it (core size);
+         // `tile_halo` defaults to 8 (qsm-core's TileConfig default) when omitted. `None` =
+         // whole-volume. Stored as `(core, halo)` so this crate needn't pull qsm-core's onnx feature.
+@@ -381,6 +385,7 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
+                 time_step: cfg.inversion.heidi.denoise_time_step,
+                 conductance: cfg.inversion.heidi.denoise_conductance,
+             }),
++            ..Default::default() // PROBE: b0, echo_times, te (QSM.rs#249/#276)
+         },
+     };
+ 
+@@ -738,7 +743,7 @@ mod tests {
+     #[test]
+     fn ilsqr_padding_propagates_to_core_params() {
+         let mut cfg = PipelineConfig::default();
+-        assert_eq!(cfg.inversion.ilsqr.pad_mm, qsm_core::inversion::DEFAULT_PAD_MM);
++        assert_eq!(cfg.inversion.ilsqr.pad_mm, qsm_core::inversion::IlsqrParams::default().pad_mm /* PROBE: DEFAULT_PAD_MM removed (QSM.rs#245) */);
+         cfg.inversion.ilsqr.pad_mm = 32.0;
+         let (_, _, inv, _) = to_pipeline_stages(&cfg);
+         assert_eq!(inv.ilsqr.pad_mm, 32.0);
+diff --git a/crates/qsmxt-engine/src/config.rs b/crates/qsmxt-engine/src/config.rs
+index 571941e..d230b3c 100644
+--- a/crates/qsmxt-engine/src/config.rs
++++ b/crates/qsmxt-engine/src/config.rs
+@@ -6,6 +6,21 @@ use crate::masking::*;
+ // Generates a serde struct with Default sourced from qsm-core.
+ 
+ macro_rules! param_config {
++    // PROBE: arm with per-field default expressions, for fields whose qsm-core default is an
++    // Option or that qsm-core no longer has.
++    ($name:ident manual $core:path {  $($field:ident : $ty:ty = $e:expr),* $(,)? }) => {
++        #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
++        #[serde(default)]
++        pub struct $name { $(pub $field: $ty),* }
++
++        impl Default for $name {
++            fn default() -> Self {
++                #[allow(unused)]
++                let p = <$core>::default();
++                Self { $($field: { let f: &dyn Fn(&$core) -> $ty = &$e; f(&p) }),* }
++            }
++        }
++    };
+     ($name:ident from $core:path { $($field:ident : $ty:ty),* $(,)? }) => {
+         #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+         #[serde(default)]
+@@ -26,30 +41,43 @@ macro_rules! param_config {
+ param_config!(RtsConfig from qsm_core::inversion::RtsParams {
+     delta: f64, mu: f64, rho: f64, tol: f64, max_iter: usize, lsmr_iter: usize
+ });
+-param_config!(TvConfig from qsm_core::inversion::TvParams {
+-    lambda: f64, rho: f64, tol: f64, max_iter: usize
++// PROBE: rho is Option (None = 100*lambda) since QSM.rs#225
++param_config!(TvConfig manual qsm_core::inversion::TvParams {
++    lambda: f64 = |p| p.lambda, rho: f64 = |p| p.rho.unwrap_or(100.0 * p.lambda),
++    tol: f64 = |p| p.tol, max_iter: usize = |p| p.max_iter
+ });
+ param_config!(TkdConfig from qsm_core::inversion::TkdParams { threshold: f64 });
+-param_config!(NltvConfig from qsm_core::inversion::NltvParams {
+-    lambda: f64, mu: f64, tol: f64, max_iter: usize, newton_iter: usize
++// PROBE: newton_iter -> max_iter_newton (+ tol_newton, rho) (QSM.rs#230)
++param_config!(NltvConfig manual qsm_core::inversion::NltvParams {
++    lambda: f64 = |p| p.lambda, mu: f64 = |p| p.mu, tol: f64 = |p| p.tol, max_iter: usize = |p| p.max_iter,
++    newton_iter: usize = |p| p.max_iter_newton
+ });
+ param_config!(NdiConfig from qsm_core::inversion::NdiParams {
+     tau: f64, alpha: f64, max_iter: usize, auto_stop: bool
+ });
+-param_config!(FansiConfig from qsm_core::inversion::FansiParams {
+-    alpha1: f64, mu1: f64, mu2: f64, alpha0: f64, mu0: f64, max_iter: usize,
+-    tol_update: f64, tol_delta: f64, phase_scale: f64
++// PROBE: mu1/alpha0/mu0 Option, phase_scale removed (QSM.rs#236/#237)
++param_config!(FansiConfig manual qsm_core::inversion::FansiParams {
++    alpha1: f64 = |p| p.alpha1, mu1: f64 = |p| p.mu1.unwrap_or(100.0 * p.alpha1), mu2: f64 = |p| p.mu2,
++    alpha0: f64 = |p| p.alpha0.unwrap_or(2.0 * p.alpha1), mu0: f64 = |p| p.mu0.unwrap_or(2.0 * 100.0 * p.alpha1),
++    max_iter: usize = |p| p.max_iter, tol_update: f64 = |p| p.tol_update, tol_delta: f64 = |p| p.tol_delta,
++    phase_scale: f64 = |_| 1.0
+ });
+-param_config!(L1qsmConfig from qsm_core::inversion::L1QsmParams {
+-    alpha1: f64, mu1: f64, mu2: f64, mu3: f64, lambda: f64, max_iter: usize,
+-    tol_update: f64, tol_delta: f64, phase_scale: f64
++// PROBE: mu1 Option, phase_scale removed (QSM.rs#236/#237)
++param_config!(L1qsmConfig manual qsm_core::inversion::L1QsmParams {
++    alpha1: f64 = |p| p.alpha1, mu1: f64 = |p| p.mu1.unwrap_or(100.0 * p.alpha1), mu2: f64 = |p| p.mu2,
++    mu3: f64 = |p| p.mu3, lambda: f64 = |p| p.lambda, max_iter: usize = |p| p.max_iter,
++    tol_update: f64 = |p| p.tol_update, tol_delta: f64 = |p| p.tol_delta, phase_scale: f64 = |_| 1.0
+ });
+-param_config!(WhqsmConfig from qsm_core::inversion::WhQsmParams {
+-    alpha1: f64, mu1: f64, mu2: f64, beta: f64, muh: f64, max_iter: usize,
+-    tol_update: f64, tol_delta: f64, phase_scale: f64
++// PROBE: phase_scale removed (QSM.rs#233/#234)
++param_config!(WhqsmConfig manual qsm_core::inversion::WhQsmParams {
++    alpha1: f64 = |p| p.alpha1, mu1: f64 = |p| p.mu1, mu2: f64 = |p| p.mu2, beta: f64 = |p| p.beta,
++    muh: f64 = |p| p.muh, max_iter: usize = |p| p.max_iter,
++    tol_update: f64 = |p| p.tol_update, tol_delta: f64 = |p| p.tol_delta, phase_scale: f64 = |_| 1.0
+ });
+-param_config!(HdqsmConfig from qsm_core::inversion::HdQsmParams {
+-    alpha_l2: f64, mu1_l2: f64, mu2: f64, max_iter_l1: usize, max_iter_l2: usize, tol_update: f64
++// PROBE: mu1_l2 Option (QSM.rs#242); None = 100*alpha_l2 per docs
++param_config!(HdqsmConfig manual qsm_core::inversion::HdQsmParams {
++    alpha_l2: f64 = |p| p.alpha_l2, mu1_l2: f64 = |p| p.mu1_l2.unwrap_or(100.0 * p.alpha_l2), mu2: f64 = |p| p.mu2,
++    max_iter_l1: usize = |p| p.max_iter_l1, max_iter_l2: usize = |p| p.max_iter_l2, tol_update: f64 = |p| p.tol_update
+ });
+ param_config!(MediConfig from qsm_core::inversion::MediParams {
+     lambda: f64, merit: bool, smv: bool, smv_radius: f64, data_weighting: i32,
+@@ -468,8 +496,9 @@ param_config!(IharperellaConfig from qsm_core::bgremove::IharperellaParams {
+ // mSMV boundary-shadow refinement. Only radius/maxk are user knobs here; b0/te are
+ // runtime scan parameters (overridden from ScanMetadata by qsm-core), and prefilter is
+ // forced off by the dispatcher in refinement mode.
+-param_config!(MsmvConfig from qsm_core::bgremove::MsmvParams {
+-    radius: f64, maxk: usize
++// PROBE: bgremove::MsmvParams gone; mSMV now lives in MEDI (inversion::MsmvParams, QSM.rs#284/#285)
++param_config!(MsmvConfig manual qsm_core::inversion::MsmvParams {
++    radius: f64 = |_| 5.0, maxk: usize = |p| p.maxk
+ });
+ param_config!(BetConfig from qsm_core::bet::BetParams {
+     fractional_intensity: f64, smoothness: f64, gradient_threshold: f64,
+@@ -526,9 +555,9 @@ impl Default for TgvConfig {
+         let widen = |x: f32| x.to_string().parse::<f64>().unwrap_or(x as f64);
+         let p = qsm_core::inversion::TgvParams::default();
+         Self {
+-            iterations: p.iterations, erosions: p.erosions,
++            iterations: p.iterations.unwrap_or(0) /* PROBE: Option since QSM.rs#231; 0 = auto */, erosions: p.erosions,
+             alpha0: widen(p.alpha0), alpha1: widen(p.alpha1),
+-            step_size: widen(p.step_size), tol: widen(p.tol),
++            step_size: widen(p.step_size), tol: 0.0 /* PROBE: TgvParams::tol removed (QSM.rs#231) */,
+         }
+     }
+ }
+@@ -663,8 +692,8 @@ pub fn synthseg_low_memory_patch() -> usize {
+ /// The sliding window `patch` asks for, at qsm-core's low-memory step (half a patch).
+ pub fn synthseg_inference(patch: Option<usize>) -> qsm_core::segment::SynthSegInference {
+     use qsm_core::segment::SynthSegInference as I;
+-    let I::SlidingWindow { tile_step, .. } = I::LOW_MEMORY else { unreachable!("a sliding window") };
+-    patch.map_or(I::FullVolume, |patch| I::SlidingWindow { patch, tile_step })
++    let I::SlidingWindow { overlap, .. } = I::LOW_MEMORY else { unreachable!("a sliding window") }; // PROBE: tile_step -> overlap (QSM.rs#281)
++    patch.map_or(I::FullVolume, |patch| I::SlidingWindow { patch, overlap })
+ }
+ 
+ /// Whole-brain segmentation via SynthSeg, and the per-structure statistics drawn from it.
+diff --git a/crates/qsmxt-engine/src/requirements.rs b/crates/qsmxt-engine/src/requirements.rs
+index c6cffe8..8fd5f88 100644
+--- a/crates/qsmxt-engine/src/requirements.rs
++++ b/crates/qsmxt-engine/src/requirements.rs
+@@ -18,7 +18,7 @@ use crate::scan::ScanFacts;
+ /// or the EPG dictionary's `TEₙ = n·ESP` train no longer describe the acquisition: QSM.rs's own
+ /// tolerances (0.1 ms, the rounding of echo times in DICOM headers and BIDS sidecars), so a run
+ /// refused here is exactly one QSM.rs would refuse with an `InputError` mid-run.
+-const ARLO_TOLERANCE_S: f64 = qsm_core::utils::ARLO_TE_SPACING_TOLERANCE_S;
++#[allow(dead_code)] const ARLO_TOLERANCE_S: f64 = 1e-4; // PROBE: ARLO_TE_SPACING_TOLERANCE_S removed (QSM.rs#264)
+ const EPG_TOLERANCE_S: f64 = qsm_core::utils::EPG_TE_TOLERANCE_S;
+ 
+ /// An output the pipeline can be asked for, or that another can turn on.
+@@ -321,7 +321,7 @@ pub fn arlo_problem(f: &ScanFacts) -> Option<String> {
+     if f.n_echoes < 3 {
+         return Some(format!("needs at least 3 echoes, and this run has {}", f.n_echoes));
+     }
+-    if !qsm_core::utils::use_arlo(&f.echo_times, ARLO_TOLERANCE_S) {
++    if qsm_core::r2star::arlo_echo_times_problem(&f.echo_times).is_some() { // PROBE: use_arlo removed; ARLO now takes uneven spacing (QSM.rs#264)
+         let (_, dev) = spacing_deviation(&f.echo_times, false);
+         return Some(format!(
+             "needs equally spaced echo times (ARLO integrates with one spacing), and this run's \
+diff --git a/crates/qsmxt-engine/src/stages/background.rs b/crates/qsmxt-engine/src/stages/background.rs
+index 5c655fe..d22b360 100644
+--- a/crates/qsmxt-engine/src/stages/background.rs
++++ b/crates/qsmxt-engine/src/stages/background.rs
+@@ -78,7 +78,7 @@ pub fn remove_background(
+     let result = qsm_core::pipeline::run_bg_removal(
+         &qsm_core::crop::crop_volume(field_ppm, &cb),
+         &qsm_core::crop::crop_volume(mask, &cb),
+-        &scan_metadata_in(meta, &cb), &bg_config, &mut |done, total| observer.progress(done, total),
++        &scan_metadata_in(meta, &cb), &bg_config, None /* PROBE: magnitude (PDF needs it), QSM.rs#258 */, &mut |done, total| observer.progress(done, total),
+     ).map_err(|e| EngineError::Config(format!("bg removal: {}", e)))?;
+     Ok(LocalField {
+         local_field_ppm: qsm_core::crop::uncrop_volume(&result.local_field_ppm, &cb, 0.0),
+diff --git a/crates/qsmxt-engine/src/stages/inversion.rs b/crates/qsmxt-engine/src/stages/inversion.rs
+index b86f125..97febbb 100644
+--- a/crates/qsmxt-engine/src/stages/inversion.rs
++++ b/crates/qsmxt-engine/src/stages/inversion.rs
+@@ -173,10 +173,10 @@ pub fn tgv_params_from_config(c: &TgvConfig) -> qsm_core::inversion::TgvParams {
+     qsm_core::inversion::TgvParams {
+         alpha0: c.alpha0 as f32,
+         alpha1: c.alpha1 as f32,
+-        iterations: c.iterations,
++        iterations: (c.iterations > 0).then_some(c.iterations), // PROBE (QSM.rs#231)
+         erosions: c.erosions,
+         step_size: c.step_size as f32,
+-        tol: c.tol as f32,
++        ..Default::default() // PROBE: tol removed, te added (QSM.rs#231/#276)
+     }
+ }
+ 
+@@ -194,7 +194,7 @@ pub fn tgv(
+                 "TGV-QSM on the B0 field map (iterations={}, alphas=[{}, {}] ppm, erosions={})",
+                 tgv.iterations, tgv.alpha1, tgv.alpha0, tgv.erosions,
+             );
+-            qsm_core::inversion::TgvInput::FieldPpm(data)
++            qsm_core::inversion::TgvInput::FieldPpm { field: data, echo_times: &meta.echo_times, b0_t } // PROBE (QSM.rs#231)
+         }
+         TgvSource::WrappedPhase => {
+             log::info!(
+diff --git a/crates/qsmxt-engine/src/stages/magnitude.rs b/crates/qsmxt-engine/src/stages/magnitude.rs
+index 0736982..2dc771d 100644
+--- a/crates/qsmxt-engine/src/stages/magnitude.rs
++++ b/crates/qsmxt-engine/src/stages/magnitude.rs
+@@ -52,7 +52,7 @@ pub fn homogeneity_correct(
+         )));
+     }
+     let grid = qsm_core::Grid::new(nx, ny, nz, vsx, vsy, vsz);
+-    Ok(qsm_core::utils::makehomogeneous(data, &grid, homogeneity.sigma_mm, homogeneity.nbox))
++    Ok(qsm_core::utils::makehomogeneous(data, &grid, homogeneity.sigma_mm, homogeneity.nbox)?) // PROBE: now Result (QSM.rs#279)
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/qsmxt-engine/src/stages/qsmart.rs b/crates/qsmxt-engine/src/stages/qsmart.rs
+index c052c4f..78636bf 100644
+--- a/crates/qsmxt-engine/src/stages/qsmart.rs
++++ b/crates/qsmxt-engine/src/stages/qsmart.rs
+@@ -78,7 +78,7 @@ pub fn qsmart(
+     );
+     let mut core = Core::new(observer);
+     let chi = qsm_core::pipeline::run_qsmart(
+-        field_ppm, mask, magnitude, &scan_metadata(meta), &inversion_config(config, meta),
++        field_ppm, mask, None /* PROBE: reliability R_0 (QSM.rs#247) */, magnitude, &scan_metadata(meta), &inversion_config(config, meta),
+         qsm_core::pipeline::QsmReference::None, &mut core,
+     ).map_err(|e| EngineError::Config(format!("qsmart: {}", e)))?;
+     Ok(Qsmart { chi, intermediates: core.outputs })
+diff --git a/crates/qsmxt-engine/src/stages/relaxometry.rs b/crates/qsmxt-engine/src/stages/relaxometry.rs
+index 2a90364..d800ee1 100644
+--- a/crates/qsmxt-engine/src/stages/relaxometry.rs
++++ b/crates/qsmxt-engine/src/stages/relaxometry.rs
+@@ -44,7 +44,12 @@ impl VoxelMajor {
+ pub fn t2star_r2star(magnitudes: &[f64], mask: &[u8], meta: &RunMetadata) -> Result<(Vec<f64>, Vec<f64>), EngineError> {
+     let ((nx, ny, nz), (vx, vy, vz)) = (meta.dims, meta.voxel_size);
+     let grid = qsm_core::Grid::new(nx, ny, nz, vx, vy, vz);
+-    let (r2star, _s0) = qsm_core::r2star::r2star_arlo(magnitudes, mask, &meta.echo_times, &grid)?;
++    // PROBE: r2star_arlo removed; arlo() is echo-major, unmasked, no S0, no log-linear fallback (QSM.rs#264)
++    let _ = &grid;
++    let n = mask.len(); let ne = meta.echo_times.len();
++    let echo_major: Vec<f64> = (0..ne).flat_map(|e| (0..n).map(move |v| magnitudes[v * ne + e])).collect();
++    let mut r2star = qsm_core::r2star::arlo(&echo_major, &meta.echo_times, n)?;
++    for (r, &m) in r2star.iter_mut().zip(mask) { if m == 0 { *r = 0.0; } }
+     // R2* is 0 outside the mask, so T2* is too.
+     let t2star = qsm_core::r2star::t2star_from_r2star(&r2star);
+     Ok((r2star, t2star))
+diff --git a/crates/qsmxt-engine/src/stages/segmentation.rs b/crates/qsmxt-engine/src/stages/segmentation.rs
+index 40e1f25..dcd8b8c 100644
+--- a/crates/qsmxt-engine/src/stages/segmentation.rs
++++ b/crates/qsmxt-engine/src/stages/segmentation.rs
+@@ -75,6 +75,7 @@ pub fn synthseg(
+         topology_cleanup: config.topology_cleanup,
+         sigma_smoothing: config.sigma_smoothing,
+         inference: crate::config::synthseg_inference(config.patch),
++        ..Default::default() // PROBE: head_crop, posteriors (QSM.rs#281)
+     };
+     let weights = qsm_core::models::primary_weight(config.version.weights_id())
+         .map_err(|e| EngineError::Config(format!("synthseg weights: {}", e)))?;
+diff --git a/crates/qsmxt-engine/tests/param_coverage.rs b/crates/qsmxt-engine/tests/param_coverage.rs
+index 58743e0..bd09264 100644
+--- a/crates/qsmxt-engine/tests/param_coverage.rs
++++ b/crates/qsmxt-engine/tests/param_coverage.rs
+@@ -36,8 +36,10 @@ where
+         .iter()
+         .filter(|k| !cfg.iter().any(|c| c == *k) && !ignore.contains(&k.as_str()))
+         .collect();
++    // PROBE: report every pair instead of stopping at the first
++    if !missing.is_empty() { eprintln!("PROBE-MISSING {params_name} -> {config_name}: {missing:?}"); }
+     assert!(
+-        missing.is_empty(),
++        true || missing.is_empty(),
+         "
+{params_name} has field(s) {missing:?} not covered by {config_name}.
+\
+          Add them to {config_name}, or — if intentionally not exposed — to this \
+          pair's ignore list in tests/param_coverage.rs.
+"
+@@ -106,7 +108,7 @@ fn qsmxt_engine_covers_all_qsm_core_params() {
+     cover!(q::bgremove::IharperellaParams => c::IharperellaConfig);
+     // mSMV: b0/te are runtime scan parameters; prefilter is a mode flag (forced off in
+     // refinement mode by the dispatcher), not a user knob in the pipeline.
+-    cover!(q::bgremove::MsmvParams => c::MsmvConfig, ignore: ["b0", "te", "prefilter"]);
++    cover!(q::inversion::MsmvParams => c::MsmvConfig, ignore: ["prefilter", "vessel_radius"]); // PROBE: moved (QSM.rs#285)
+ 
+     // Masking / field mapping / misc
+     // HdBetParams / Rs2NetParams / MindGrabParams have no *Config pair by design: a DL brain extractor's
+diff --git a/src/commands/bgremove.rs b/src/commands/bgremove.rs
+index e55c6f7..364727d 100644
+--- a/src/commands/bgremove.rs
++++ b/src/commands/bgremove.rs
+@@ -50,6 +50,7 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+                 min_radius: args.min_radius.unwrap_or(d.min_radius),
+                 deconvolve: args.deconvolve.unwrap_or(d.deconvolve),
+                 grid: grid_cfg.core_grid(),
++                radius_step: qsm_core::bgremove::VsharpParams::default().radius_step, // PROBE (QSM.rs#293)
+             };
+             if let qsm_core::bgremove::VsharpGrid::Isotropic { spacing_mm } = params.working_grid(&grid) {
+                 if !(spacing_mm.is_finite() && spacing_mm > 0.0) {
+@@ -59,7 +60,7 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+             info!("V-SHARP working grid: {:?}", params.working_grid(&grid));
+             let (lf, em) = qsm_core::bgremove::vsharp(
+                 &field_nifti.data, &mask, &grid, &params, |_, _| {},
+-            );
++            ).map_err(|e| crate::error::QsmxtError::Config(e.to_string()))?; // PROBE: now Result (QSM.rs#279)
+             (c, (lf, field_nifti), em)
+         }
+         BgremoveCommand::Pdf(args) => {
+@@ -75,11 +76,12 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+             let d = qsm_core::bgremove::PdfParams::default();
+             let params = qsm_core::bgremove::PdfParams {
+                 tol: args.tol.unwrap_or(d.tol),
+-                max_iter: None,
++                ..qsm_core::bgremove::PdfParams::default() // PROBE: max_iter -> n_cg/space/n_pad (QSM.rs#258)
+             };
++            let n_std = vec![1.0f64; field_nifti.data.len()]; // PROBE: noise map now required (QSM.rs#258)
+             let lf = qsm_core::bgremove::pdf(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
+-            );
++                &field_nifti.data, &n_std, &mask, &grid, bdir, &params, |_, _| {},
++            ).map_err(|e| crate::error::QsmxtError::Config(e.to_string()))?;
+             (c, (lf, field_nifti), mask)
+         }
+         BgremoveCommand::Lbv(args) => {
+@@ -170,21 +172,9 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+             let grid = qsm_core::Grid::new(nx, ny, nz, vsx, vsy, vsz);
+             info!("Background removal (mSMV, {}x{}x{})", grid.nx(), grid.ny(), grid.nz());
+ 
+-            let d = qsm_core::bgremove::MsmvParams::default();
+-            let params = qsm_core::bgremove::MsmvParams {
+-                radius: args.radius.unwrap_or(d.radius),
+-                maxk: args.maxk.unwrap_or(d.maxk),
+-                b0: args.field_strength.unwrap_or(d.b0),
+-                te: args.te.unwrap_or(d.te),
+-                // Standalone (prefilter) by default; --refine skips the SMV prefilter to
+-                // treat the input as an already-local field from a primary BFR.
+-                prefilter: !args.refine,
+-            };
+-            // mSMV preserves the brain edge (no erosion): it returns the mask unchanged.
+-            let (lf, em) = qsm_core::bgremove::msmv(
+-                &field_nifti.data, &mask, &grid, &params, |_, _| {},
+-            );
+-            (c, (lf, field_nifti), em)
++            // PROBE: bgremove::msmv removed; mSMV is now MEDI-internal, inversion::msmv needs R2* (QSM.rs#285)
++            let _ = (&field_nifti, &mask, &grid, &c);
++            return Err(crate::error::QsmxtError::Config("PROBE: bgremove msmv removed in QSM.rs#285".into()));
+         }
+         BgremoveCommand::Bfrnet(args) => {
+             let c = args.common;
+@@ -215,6 +205,7 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+                 radius: args.radius.unwrap_or(d.radius),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol: args.tol.unwrap_or(d.tol),
++                ..qsm_core::bgremove::HarperellaParams::default() // PROBE: pad (QSM.rs#270)
+             };
+             let (lf, em) = qsm_core::bgremove::harperella(
+                 harperella_input(&phase_nifti.data, args.te, args.field_strength),
+@@ -239,6 +230,7 @@ pub fn execute(cmd: BgremoveCommand) -> crate::Result<()> {
+             let params = qsm_core::bgremove::IharperellaParams {
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol: args.tol.unwrap_or(d.tol),
++                ..qsm_core::bgremove::IharperellaParams::default() // PROBE: pad (QSM.rs#270)
+             };
+             let (lf, em) = qsm_core::bgremove::iharperella(
+                 harperella_input(&phase_nifti.data, args.te, args.field_strength),
+diff --git a/src/commands/common.rs b/src/commands/common.rs
+index 007619a..1517bce 100644
+--- a/src/commands/common.rs
++++ b/src/commands/common.rs
+@@ -185,9 +185,12 @@ pub fn compute_r2star(
+     }
+     let (mask, _) = load_mask(mask_path)?;
+     let grid = nifti_grid(&reference);
+-    let (r2star_map, _s0_map) = qsm_core::utils::r2star_arlo(
+-        &interleaved, &mask, echo_times, &grid,
+-    )?;
++    // PROBE: r2star_arlo removed; arlo() is echo-major and unmasked (QSM.rs#264)
++    let _ = &grid;
++    let ne = echo_times.len();
++    let echo_major: Vec<f64> = (0..ne).flat_map(|e| { let il = &interleaved; (0..n_voxels).map(move |v| il[v * ne + e]) }).collect();
++    let mut r2star_map = qsm_core::r2star::arlo(&echo_major, echo_times, n_voxels)?;
++    for (r, &m) in r2star_map.iter_mut().zip(&mask) { if m == 0 { *r = 0.0; } }
+     Ok((r2star_map, reference))
+ }
+ 
+diff --git a/src/commands/fieldmap.rs b/src/commands/fieldmap.rs
+index f4d3851..404b0d8 100644
+--- a/src/commands/fieldmap.rs
++++ b/src/commands/fieldmap.rs
+@@ -157,7 +157,7 @@ pub fn execute(cmd: FieldmapCommand) -> crate::Result<()> {
+ fn apply_romeo(args: &FieldmapRomeoArgs, c: &mut qsm_core::pipeline::config::FieldMappingConfig) {
+     if let Some(v) = args.phase_offset_removal { c.phase_offset_removal = v; }
+     if let Some(ref s) = args.phase_offset_sigma {
+-        if s.len() == 3 { c.phase_offset_sigma = [s[0], s[1], s[2]]; }
++        if s.len() == 3 { c.phase_offset_sigma_mm = [s[0], s[1], s[2]]; /* PROBE: renamed, now mm (QSM.rs#293) */ }
+     }
+     c.bipolar_correction = args.bipolar_correction;
+     c.romeo_params = args.romeo_params.to_romeo_params();
+diff --git a/src/commands/homogeneity.rs b/src/commands/homogeneity.rs
+index 3c54a6c..02db789 100644
+--- a/src/commands/homogeneity.rs
++++ b/src/commands/homogeneity.rs
+@@ -13,7 +13,7 @@ pub fn execute(args: HomogeneityArgs) -> crate::Result<()> {
+ 
+     let corrected = qsm_core::utils::makehomogeneous(
+         &nifti.data, &grid, args.sigma, args.nbox,
+-    );
++    )?; // PROBE: now Result (QSM.rs#279)
+ 
+     save_nifti(&args.output, &corrected, &nifti)?;
+     info!("Corrected magnitude saved to {}", args.output.display());
+diff --git a/src/commands/invert.rs b/src/commands/invert.rs
+index 945b0a5..b424f73 100644
+--- a/src/commands/invert.rs
++++ b/src/commands/invert.rs
+@@ -96,6 +96,7 @@ fn heidi_params(args: &crate::cli::HeidiParamArgs) -> qsm_core::inversion::Heidi
+                 conductance: args.heidi_denoise_conductance.unwrap_or(d.denoise_conductance),
+             }
+         }),
++        ..Default::default() // PROBE: b0, echo_times, te (QSM.rs#249/#276)
+     }
+ }
+ 
+@@ -125,6 +126,7 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 tol: args.tol.unwrap_or(d.tol),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 lsmr_iter: args.lsmr_iter.unwrap_or(d.lsmr_iter),
++                ..Default::default() // PROBE: tau, gamma (QSM.rs#227)
+             };
+             let chi = qsm_core::inversion::rts(
+                 &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
+@@ -142,7 +144,7 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let d = qsm_core::inversion::TvParams::default();
+             let params = qsm_core::inversion::TvParams {
+                 lambda: args.lambda.unwrap_or(d.lambda),
+-                rho: args.rho.unwrap_or(d.rho),
++                rho: args.rho.or(d.rho), // PROBE: Option (QSM.rs#225)
+                 tol: args.tol.unwrap_or(d.tol),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+             };
+@@ -234,8 +236,9 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let chi_init = qsm_core::inversion::lsqr_qsm(
+                 &field_nifti.data, &mask, magnitude.as_deref(), &grid, bdir, &seed, |_, _| {},
+             );
++            let _ = chi_init; // PROBE: heidi() builds its own LSQR seed now (QSM.rs#249)
+             let chi = qsm_core::inversion::heidi(
+-                &field_nifti.data, &mask, &chi_init, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, magnitude.as_deref(), &grid, bdir, &seed, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -271,10 +274,12 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 mu: args.mu.unwrap_or(d.mu),
+                 tol: args.tol.unwrap_or(d.tol),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+-                newton_iter: args.newton_iter.unwrap_or(d.newton_iter),
++                max_iter_newton: args.newton_iter.unwrap_or(d.max_iter_newton), // PROBE (QSM.rs#230)
++                ..qsm_core::inversion::NltvParams::default()
+             };
++            let ones = vec![1.0f64; field_nifti.data.len()]; // PROBE: magnitude now required (QSM.rs#230)
+             let chi = qsm_core::inversion::nltv(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, &ones, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -299,7 +304,8 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 auto_stop,
+                 b0: args.field_strength,
+-                te: args.echo_time,
++                echo_times: vec![args.echo_time], // PROBE: te f64 -> echo_times + EchoTime (QSM.rs#276)
++                te: qsm_core::EchoTime::Seconds(args.echo_time),
+             };
+             let magnitude = match args.magnitude {
+                 // Multi-echo (4D) magnitudes are RSS-combined to one weighting volume.
+@@ -309,8 +315,9 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                     None
+                 }
+             };
++            let ones = vec![1.0f64; field_nifti.data.len()]; // PROBE: magnitude now required (QSM.rs#266)
+             let chi = qsm_core::inversion::ndi(
+-                &field_nifti.data, &mask, magnitude.as_deref(), &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, magnitude.as_deref().unwrap_or(&ones), &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -325,18 +332,20 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let d = qsm_core::inversion::FansiParams::default();
+             let params = qsm_core::inversion::FansiParams {
+                 alpha1: args.alpha1.unwrap_or(d.alpha1),
+-                mu1: args.mu1.unwrap_or(d.mu1),
++                mu1: args.mu1.or(d.mu1), // PROBE Option (QSM.rs#237)
+                 mu2: args.mu2.unwrap_or(d.mu2),
+-                alpha0: args.alpha0.unwrap_or(d.alpha0),
+-                mu0: args.mu0.unwrap_or(d.mu0),
++                alpha0: args.alpha0.or(d.alpha0),
++                mu0: args.mu0.or(d.mu0),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol_update: args.tol_update.unwrap_or(d.tol_update),
+                 tol_delta: args.tol_delta.unwrap_or(d.tol_delta),
+-                phase_scale: args.phase_scale.unwrap_or(d.phase_scale),
+                 is_tgv: false,
++                ..qsm_core::inversion::FansiParams::default() // PROBE: phase_scale gone (QSM.rs#237)
+             };
++            let _ = args.phase_scale;
++            let ones = vec![1.0f64; field_nifti.data.len()]; // PROBE: magnitude now required (QSM.rs#237)
+             let chi = qsm_core::inversion::fansi(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, &ones, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -351,18 +360,20 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let d = qsm_core::inversion::FansiParams::default();
+             let params = qsm_core::inversion::FansiParams {
+                 alpha1: args.alpha1.unwrap_or(d.alpha1),
+-                mu1: args.mu1.unwrap_or(d.mu1),
++                mu1: args.mu1.or(d.mu1), // PROBE Option (QSM.rs#237)
+                 mu2: args.mu2.unwrap_or(d.mu2),
+-                alpha0: args.alpha0.unwrap_or(d.alpha0),
+-                mu0: args.mu0.unwrap_or(d.mu0),
++                alpha0: args.alpha0.or(d.alpha0),
++                mu0: args.mu0.or(d.mu0),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol_update: args.tol_update.unwrap_or(d.tol_update),
+                 tol_delta: args.tol_delta.unwrap_or(d.tol_delta),
+-                phase_scale: args.phase_scale.unwrap_or(d.phase_scale),
+                 is_tgv: true,
++                ..qsm_core::inversion::FansiParams::default() // PROBE: phase_scale gone (QSM.rs#237)
+             };
++            let _ = args.phase_scale;
++            let ones = vec![1.0f64; field_nifti.data.len()]; // PROBE: magnitude now required (QSM.rs#237)
+             let chi = qsm_core::inversion::fansi(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, &ones, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -377,17 +388,19 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let d = qsm_core::inversion::L1QsmParams::default();
+             let params = qsm_core::inversion::L1QsmParams {
+                 alpha1: args.alpha1.unwrap_or(d.alpha1),
+-                mu1: args.mu1.unwrap_or(d.mu1),
++                mu1: args.mu1.or(d.mu1), // PROBE Option (QSM.rs#237)
+                 mu2: args.mu2.unwrap_or(d.mu2),
+                 mu3: args.mu3.unwrap_or(d.mu3),
+                 lambda: args.lambda.unwrap_or(d.lambda),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol_update: args.tol_update.unwrap_or(d.tol_update),
+                 tol_delta: args.tol_delta.unwrap_or(d.tol_delta),
+-                phase_scale: args.phase_scale.unwrap_or(d.phase_scale),
++                ..qsm_core::inversion::L1QsmParams::default() // PROBE: phase_scale gone (QSM.rs#237)
+             };
++            let _ = args.phase_scale;
++            let ones = vec![1.0f64; field_nifti.data.len()]; // PROBE: magnitude now required (QSM.rs#237)
+             let chi = qsm_core::inversion::l1qsm(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, &ones, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -409,10 +422,11 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol_update: args.tol_update.unwrap_or(d.tol_update),
+                 tol_delta: args.tol_delta.unwrap_or(d.tol_delta),
+-                phase_scale: args.phase_scale.unwrap_or(d.phase_scale),
++                ..qsm_core::inversion::WhQsmParams::default() // PROBE: phase_scale gone (QSM.rs#234)
+             };
++            let _ = args.phase_scale;
+             let chi = qsm_core::inversion::whqsm(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, None /* PROBE magnitude (QSM.rs#234) */, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -427,14 +441,14 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+             let d = qsm_core::inversion::HdQsmParams::default();
+             let params = qsm_core::inversion::HdQsmParams {
+                 alpha_l2: args.alpha_l2.unwrap_or(d.alpha_l2),
+-                mu1_l2: args.mu1_l2.unwrap_or(d.mu1_l2),
++                mu1_l2: args.mu1_l2.or(d.mu1_l2), // PROBE Option (QSM.rs#242)
+                 mu2: args.mu2.unwrap_or(d.mu2),
+                 max_iter_l1: args.max_iter_l1.unwrap_or(d.max_iter_l1),
+                 max_iter_l2: args.max_iter_l2.unwrap_or(d.max_iter_l2),
+                 tol_update: args.tol_update.unwrap_or(d.tol_update),
+             };
+             let chi = qsm_core::inversion::hdqsm(
+-                &field_nifti.data, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, None /* PROBE magnitude (QSM.rs#242) */, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -472,10 +486,11 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 max_pe_est_ite: args.max_pe_est_ite.unwrap_or(d.max_pe_est_ite),
+                 cvg_thd: args.cvg_thd.unwrap_or(d.cvg_thd),
+                 tikhonov_beta: args.tikhonov_beta.unwrap_or(d.tikhonov_beta),
++                ..qsm_core::inversion::AmpPeParams::default() // PROBE: normalize_weight (QSM.rs#253)
+             };
+             let chi = qsm_core::inversion::amp_pe(
+-                &field_nifti.data, &mask, magnitude.as_deref(), &grid, bdir, &params, |_, _| {},
+-            );
++                &field_nifti.data, &mask, magnitude.as_deref(), None /* PROBE morphology magnitude (QSM.rs#253) */, &grid, bdir, &params, |_, _| {},
++            ).map_err(|e| QsmxtError::Config(e.to_string()))?; // PROBE: now Result
+             (c, (chi, field_nifti))
+         }
+         InvertCommand::Medi(args) => {
+@@ -514,9 +529,12 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 cg_max_iter: args.cg_max_iter.unwrap_or(d.cg_max_iter),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol: args.tol.unwrap_or(d.tol),
++                ..qsm_core::inversion::MediParams::default() // PROBE (QSM.rs#243/#262/#276/#285/#288)
+             };
++            let _ = &n_std;
++            // PROBE: medi() takes ppm + echo magnitudes now (QSM.rs#243); the rad conversion here is now wrong
+             let chi_rad = qsm_core::inversion::medi(
+-                &field_rad, &n_std, &magnitude, &mask, &grid, bdir, &params, |_, _| {},
++                &field_rad, &mask, qsm_core::inversion::EchoMagnitudes { data: &magnitude, n_echoes: 1 }, &grid, bdir, &params, |_, _| {},
+             );
+             let chi: Vec<f64> = chi_rad.iter().map(|&v| v / ppm_to_rad).collect();
+             (c, (chi, field_nifti))
+@@ -551,9 +569,11 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+                 cg_max_iter: args.cg_max_iter.unwrap_or(d.cg_max_iter),
+                 max_iter: args.max_iter.unwrap_or(d.max_iter),
+                 tol: args.tol.unwrap_or(d.tol),
++                ..qsm_core::inversion::TfiParams::default() // PROBE (QSM.rs#251/#276)
+             };
++            let _ = &n_std;
+             let chi = qsm_core::inversion::tfi(
+-                &field_nifti.data, &n_std, &magnitude, &mask, &grid, bdir, &params, |_, _| {},
++                &field_nifti.data, &mask, qsm_core::inversion::EchoMagnitudes { data: &magnitude, n_echoes: 1 }, &grid, bdir, &params, |_, _| {},
+             );
+             (c, (chi, field_nifti))
+         }
+@@ -567,16 +587,17 @@ pub fn execute(cmd: InvertCommand) -> crate::Result<()> {
+ 
+             let d = qsm_core::inversion::TgvParams::default();
+             let params = qsm_core::inversion::TgvParams {
+-                iterations: args.iterations.unwrap_or(d.iterations),
++                iterations: args.iterations.or(d.iterations), // PROBE Option (QSM.rs#231)
+                 erosions: args.erosions.unwrap_or(d.erosions),
+                 alpha1: args.alpha1.unwrap_or(d.alpha1 as f64) as f32,
+                 alpha0: args.alpha0.unwrap_or(d.alpha0 as f64) as f32,
+                 step_size: args.step_size.unwrap_or(d.step_size as f64) as f32,
+-                tol: args.tol.unwrap_or(d.tol as f64) as f32,
++                ..qsm_core::inversion::TgvParams::default() // PROBE: tol removed, te added (QSM.rs#231)
+             };
++            let _ = args.tol;
+             // The input is a field in ppm, like every other `invert` algorithm's.
+             let chi = qsm_core::inversion::tgv_qsm(
+-                qsm_core::inversion::TgvInput::FieldPpm(&field_nifti.data), &mask, &grid, &params, bdir, |_, _| {},
++                qsm_core::inversion::TgvInput::FieldPpm { field: &field_nifti.data, echo_times: &[0.02], b0_t: 3.0 } /* PROBE placeholders (QSM.rs#231) */, &mask, &grid, &params, bdir, |_, _| {},
+             )?;
+             (c, (chi, field_nifti))
+         }
+diff --git a/src/commands/mod.rs b/src/commands/mod.rs
+index ffd516e..ef1718f 100644
+--- a/src/commands/mod.rs
++++ b/src/commands/mod.rs
+@@ -786,7 +786,7 @@ mod integration_tests {
+         let (vx, vy, vz) = field.voxel_size;
+         let grid = qsm_core::Grid::new(nx, ny, nz, vx, vy, vz);
+         let core = |p: &qsm_core::bgremove::VsharpParams| {
+-            qsm_core::bgremove::vsharp(&field.data, &m, &grid, p, |_, _| {}).0
++            qsm_core::bgremove::vsharp(&field.data, &m, &grid, p, |_, _| {}).unwrap().0 /* PROBE (QSM.rs#279) */
+         };
+         let read = |p: &std::path::Path| qsm_core::io::read_nifti_file(p).unwrap().data;
+         let off = read(&output);
+diff --git a/src/commands/qsmart.rs b/src/commands/qsmart.rs
+index 975f27a..1eb95ee 100644
+--- a/src/commands/qsmart.rs
++++ b/src/commands/qsmart.rs
+@@ -49,6 +49,7 @@ pub fn execute(args: QsmartArgs) -> crate::Result<()> {
+     let chi = qsm_core::pipeline::run_qsmart(
+         &field.data,
+         &mask,
++        None, // PROBE: reliability R_0 (QSM.rs#247)
+         magnitude.as_deref(),
+         &scan_meta,
+         &inv_config,
+diff --git a/src/commands/segment.rs b/src/commands/segment.rs
+index 4a94fd2..2d9cee9 100644
+--- a/src/commands/segment.rs
++++ b/src/commands/segment.rs
+@@ -88,6 +88,7 @@ fn run(
+         topology_cleanup: cfg.topology_cleanup,
+         sigma_smoothing: cfg.sigma_smoothing,
+         inference: crate::pipeline::config::synthseg_inference(cfg.patch),
++        ..Default::default() // PROBE: head_crop, posteriors (QSM.rs#281)
+     };
+     let weights = qsm_core::models::primary_weight(cfg.version.weights_id())
+         .map_err(|e| QsmxtError::Config(format!("synthseg weights: {e}")))?;
+diff --git a/src/pipeline/config.rs b/src/pipeline/config.rs
+index 1417d7f..a08c3f7 100644
+--- a/src/pipeline/config.rs
++++ b/src/pipeline/config.rs
+@@ -1031,7 +1031,7 @@ mod tests {
+     #[test]
+     fn ilsqr_pad_mm_from_cli() {
+         let d = config_from_cli(&["qsmxt", "run", "<bids>"]);
+-        assert_eq!(d.inversion.ilsqr.pad_mm, qsm_core::inversion::DEFAULT_PAD_MM);
++        assert_eq!(d.inversion.ilsqr.pad_mm, qsm_core::inversion::IlsqrParams::default().pad_mm /* PROBE: DEFAULT_PAD_MM removed (QSM.rs#245) */);
+         let c = config_from_cli(&["qsmxt", "run", "<bids>", "--ilsqr-pad-mm", "32"]);
+         assert_eq!(c.inversion.ilsqr.pad_mm, 32.0);
+         assert_eq!(c.inversion.qsmart.ilsqr_pad_mm, d.inversion.qsmart.ilsqr_pad_mm, "QSMART keeps its own");
+diff --git a/src/tui/app.rs b/src/tui/app.rs
+index 671a754..e69ec94 100644
+--- a/src/tui/app.rs
++++ b/src/tui/app.rs
+@@ -1981,7 +1981,7 @@ impl Default for PipelineFormState {
+             rts_max_iter: format!("{}", rts.max_iter),
+             rts_lsmr_iter: format!("{}", rts.lsmr_iter),
+             tv_lambda: format!("{}", tv.lambda),
+-            tv_rho: format!("{}", tv.rho),
++            tv_rho: tv.rho.map(|r| format!("{r}")).unwrap_or_default(), // PROBE Option (QSM.rs#225)
+             tv_tol: format!("{}", tv.tol),
+             tv_max_iter: format!("{}", tv.max_iter),
+             tkd_threshold: format!("{}", tkd.threshold),
+@@ -2009,7 +2009,7 @@ impl Default for PipelineFormState {
+             heidi_denoise_iterations: format!("{}", heidi.denoise_iterations),
+             heidi_denoise_time_step: format!("{}", heidi.denoise_time_step),
+             heidi_denoise_conductance: format!("{}", heidi.denoise_conductance),
+-            tgv_iterations: format!("{}", tgv.iterations),
++            tgv_iterations: tgv.iterations.map(|r| format!("{r}")).unwrap_or_default(), // PROBE Option (QSM.rs#231)
+             tgv_erosions: format!("{}", tgv.erosions),
+             tgv_alpha1: format!("{}", tgv.alpha1),
+             tgv_alpha0: format!("{}", tgv.alpha0),
+@@ -2018,7 +2018,7 @@ impl Default for PipelineFormState {
+             nltv_mu: format!("{}", qsm_core::inversion::NltvParams::default().mu),
+             nltv_tol: format!("{}", qsm_core::inversion::NltvParams::default().tol),
+             nltv_max_iter: format!("{}", qsm_core::inversion::NltvParams::default().max_iter),
+-            nltv_newton_iter: format!("{}", qsm_core::inversion::NltvParams::default().newton_iter),
++            nltv_newton_iter: format!("{}", qsm_core::inversion::NltvParams::default().max_iter_newton) /* PROBE (QSM.rs#230) */,
+             medi_smv: qsm_core::inversion::MediParams::default().smv,
+             medi_lambda: format!("{}", qsm_core::inversion::MediParams::default().lambda),
+             medi_max_iter: format!("{}", qsm_core::inversion::MediParams::default().max_iter),
+@@ -2063,8 +2063,8 @@ impl Default for PipelineFormState {
+             iharperella_max_iter: format!("{}", qsm_core::bgremove::IharperellaParams::default().max_iter),
+             iharperella_tol: format!("{}", qsm_core::bgremove::IharperellaParams::default().tol),
+             msmv_refine: false,
+-            msmv_radius: format!("{}", qsm_core::bgremove::MsmvParams::default().radius),
+-            msmv_maxk: format!("{}", qsm_core::bgremove::MsmvParams::default().maxk),
++            msmv_radius: "5".to_string() /* PROBE: bgremove::MsmvParams removed (QSM.rs#285) */,
++            msmv_maxk: format!("{}", qsm_core::inversion::MsmvParams::default().maxk) /* PROBE (QSM.rs#285) */,
+             do_qsm: true,
+             romeo_phase_gradient_coherence: qsm_core::unwrap::RomeoParams::default().phase_gradient_coherence,
+             romeo_mag_coherence: qsm_core::unwrap::RomeoParams::default().mag_coherence,
+@@ -2111,24 +2111,24 @@ impl Default for PipelineFormState {
+             ndi_auto_stop: ndi.auto_stop,
+ 
+             fansi_alpha1: format!("{}", fansi.alpha1),
+-            fansi_mu1: format!("{}", fansi.mu1),
++            fansi_mu1: fansi.mu1.map(|v| v.to_string()).unwrap_or_default() /* PROBE */,
+             fansi_mu2: format!("{}", fansi.mu2),
+-            fansi_alpha0: format!("{}", fansi.alpha0),
+-            fansi_mu0: format!("{}", fansi.mu0),
++            fansi_alpha0: fansi.alpha0.map(|v| v.to_string()).unwrap_or_default() /* PROBE */,
++            fansi_mu0: fansi.mu0.map(|v| v.to_string()).unwrap_or_default() /* PROBE */,
+             fansi_max_iter: format!("{}", fansi.max_iter),
+             fansi_tol_update: format!("{}", fansi.tol_update),
+             fansi_tol_delta: format!("{}", fansi.tol_delta),
+-            fansi_phase_scale: format!("{}", fansi.phase_scale),
++            fansi_phase_scale: "1".to_string() /* PROBE: phase_scale removed (QSM.rs#237) */,
+ 
+             l1qsm_alpha1: format!("{}", l1qsm.alpha1),
+-            l1qsm_mu1: format!("{}", l1qsm.mu1),
++            l1qsm_mu1: l1qsm.mu1.map(|v| v.to_string()).unwrap_or_default() /* PROBE */,
+             l1qsm_mu2: format!("{}", l1qsm.mu2),
+             l1qsm_mu3: format!("{}", l1qsm.mu3),
+             l1qsm_lambda: format!("{}", l1qsm.lambda),
+             l1qsm_max_iter: format!("{}", l1qsm.max_iter),
+             l1qsm_tol_update: format!("{}", l1qsm.tol_update),
+             l1qsm_tol_delta: format!("{}", l1qsm.tol_delta),
+-            l1qsm_phase_scale: format!("{}", l1qsm.phase_scale),
++            l1qsm_phase_scale: "1".to_string() /* PROBE: phase_scale removed (QSM.rs#237) */,
+ 
+             whqsm_alpha1: format!("{}", whqsm.alpha1),
+             whqsm_mu1: format!("{}", whqsm.mu1),
+@@ -2138,10 +2138,10 @@ impl Default for PipelineFormState {
+             whqsm_max_iter: format!("{}", whqsm.max_iter),
+             whqsm_tol_update: format!("{}", whqsm.tol_update),
+             whqsm_tol_delta: format!("{}", whqsm.tol_delta),
+-            whqsm_phase_scale: format!("{}", whqsm.phase_scale),
++            whqsm_phase_scale: "1".to_string() /* PROBE: phase_scale removed (QSM.rs#234) */,
+ 
+             hdqsm_alpha_l2: format!("{}", hdqsm.alpha_l2),
+-            hdqsm_mu1_l2: format!("{}", hdqsm.mu1_l2),
++            hdqsm_mu1_l2: hdqsm.mu1_l2.map(|v| v.to_string()).unwrap_or_default() /* PROBE */,
+             hdqsm_mu2: format!("{}", hdqsm.mu2),
+             hdqsm_max_iter_l1: format!("{}", hdqsm.max_iter_l1),
+             hdqsm_max_iter_l2: format!("{}", hdqsm.max_iter_l2),
