@@ -62,7 +62,7 @@ pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mu
     }
     // MEDI's complex fit fits its own phase offset; with bipolar correction it is MEDI's bipolar fit.
     if fm.b0_estimation == B0Estimation::ComplexFit && !per_echo {
-        describe_complex_fit(config, doc);
+        describe_complex_fit(config, ran, doc);
         return;
     }
     match (fm.phase_offset_removal && !per_echo, fm.bipolar_correction && fm.phase_offset_removal && !per_echo) {
@@ -254,8 +254,10 @@ fn describe_b0_estimation(config: &PipelineConfig, doc: &mut Draft) {
 
 /// MEDI's field map (QSM.rs `B0EstimationMethod::ComplexFit`): `Fit_ppm_complex` on the complex
 /// echoes, then the fitted phase per echo spacing unwrapped and divided by the echo spacing. No
-/// phase offsets are removed first (the fit has its own).
-pub(super) fn describe_complex_fit(config: &PipelineConfig, doc: &mut Draft) {
+/// phase offsets are removed first (the fit has its own). Runs on unevenly spaced echoes ran
+/// `Fit_ppm_complex_TE` ([`Topic::ComplexFit`]), whose fitted phase is per first echo spacing
+/// (TE2 − TE1): named for all runs when every run did, alongside `Fit_ppm_complex` when some did.
+pub(super) fn describe_complex_fit(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
     let (fm, d) = (&config.field_mapping, FieldMappingConfig::default());
     let mut fit = Changed::default();
     fit.add_fields(&fm.complex_fit, &d.complex_fit, &[]);
@@ -285,12 +287,20 @@ pub(super) fn describe_complex_fit(config: &PipelineConfig, doc: &mut Draft) {
             "MEDI's magnitude-guided region growing (unwrapPhase, MEDI toolbox)".to_string()
         }
     };
-    let (fit_name, bipolar) = if fm.bipolar_correction {
-        ("Fit_ppm_complex_bipolar", ", with a separate phase for the even echoes to account for the bipolar readout")
+    // Bipolar correction needs evenly spaced echoes: its runs never record the uneven fit.
+    let uneven = ran.count(Topic::ComplexFit, Choice::Uneven);
+    let (fit_name, bipolar, mixed, spacing) = if fm.bipolar_correction {
+        ("Fit_ppm_complex_bipolar", ", with a separate phase for the even echoes to account for the bipolar readout", "", "per echo spacing")
+    } else if uneven == 0 {
+        ("Fit_ppm_complex", "", "", "per echo spacing")
+    } else if uneven >= ran.runs() {
+        ("Fit_ppm_complex_TE", " for unevenly spaced echoes", "", "per first echo spacing (TE2 − TE1)")
     } else {
-        ("Fit_ppm_complex", "")
+        ("Fit_ppm_complex", "", ", or in runs with unevenly spaced echoes its version for uneven spacing (Fit_ppm_complex_TE)",
+         "per first echo spacing (TE2 − TE1)")
     };
+    let divided = if spacing == "per echo spacing" { "the echo spacing" } else { "that spacing" };
     doc.say(&[Stage::FieldMap], format!(
-        "The B0 field map was estimated by a magnitude-weighted nonlinear fit of the complex echo signal{bipolar} ({fit_name}, MEDI toolbox; Liu et al., 2013{}); the fitted phase per echo spacing was unwrapped using {unwrapping} and divided by the echo spacing.",
+        "The B0 field map was estimated by a magnitude-weighted nonlinear fit of the complex echo signal{bipolar} ({fit_name}, MEDI toolbox; Liu et al., 2013{}){mixed}; the fitted phase {spacing} was unwrapped using {unwrapping} and divided by {divided}.",
         fit.semi()));
 }

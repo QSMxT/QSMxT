@@ -230,6 +230,39 @@ mod tests {
         assert!(run(&five).contains(applied) && !run(&two).contains("MEDI+0"));
     }
 
+    /// The complex fit's sentence names the fit the runs ran: `Fit_ppm_complex_TE` when every run
+    /// had unevenly spaced echoes, `Fit_ppm_complex` when none did, and both where a dataset has
+    /// both.
+    #[test]
+    fn the_complex_fit_is_named_as_the_runs_ran_it() {
+        let mut config = PipelineConfig::default();
+        config.field_mapping.b0_estimation = crate::enums::B0Estimation::ComplexFit;
+        let f = facts();
+        let plan = crate::plan::plan(&config, &f);
+        let mut meta = crate::stages::magnitude::tests::meta_4x4x4();
+        meta.n_echoes = 3;
+        meta.echo_times = vec![0.004, 0.009, 0.016];
+        let uneven = record(&plan, &[("unwrap", crate::run::complex_fit_decision(&config, &meta).expect("uneven"))]);
+        meta.echo_times = vec![0.004, 0.008, 0.012];
+        assert!(crate::run::complex_fit_decision(&config, &meta).is_none());
+        let even = record(&plan, &[]);
+        let text = |runs: &[&RunRecord]| {
+            let runs: Vec<_> = runs.iter().map(|r| (&plan, &f, *r)).collect();
+            summarise(&config, &runs, "qsmxt").unwrap().methods.to_markdown()
+        };
+        let romeo = "unwrapped using ROMEO (Dymerska et al., 2021)";
+        let (u, e, both) = (text(&[&uneven]), text(&[&even]), text(&[&uneven, &even]));
+        assert!(u.contains(&format!("complex echo signal for unevenly spaced echoes (Fit_ppm_complex_TE, MEDI toolbox; \
+            Liu et al., 2013); the fitted phase per first echo spacing (TE2 − TE1) was {romeo} and divided by that spacing.")), "{u}");
+        assert!(e.contains(&format!("complex echo signal (Fit_ppm_complex, MEDI toolbox; Liu et al., 2013); the fitted \
+            phase per echo spacing was {romeo} and divided by the echo spacing.")), "{e}");
+        assert!(both.contains(&format!("complex echo signal (Fit_ppm_complex, MEDI toolbox; Liu et al., 2013), or in runs \
+            with unevenly spaced echoes its version for uneven spacing (Fit_ppm_complex_TE); the fitted phase per first echo \
+            spacing (TE2 − TE1) was {romeo} and divided by that spacing.")), "{both}");
+        let run = |r: &RunRecord| crate::methods::methods_for_run(&config, &plan, r, "qsmxt").to_markdown();
+        assert!(run(&uneven).contains("(Fit_ppm_complex_TE, MEDI toolbox") && run(&even).contains("(Fit_ppm_complex, MEDI toolbox"));
+    }
+
     /// Runs that decided nothing: the dataset's methods are the configuration's, its graph is
     /// each run's, with nothing to say on the boxes, and no run differs.
     #[test]

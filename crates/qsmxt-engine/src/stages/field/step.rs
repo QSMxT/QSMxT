@@ -4,7 +4,7 @@ use log::Level;
 
 use crate::plan::Stage;
 use crate::record::{Choice, Decision, Topic};
-use crate::run::{Done, Run, centre_frequency_decision};
+use crate::run::{Done, Run, centre_frequency_decision, complex_fit_decision};
 use crate::stages;
 use crate::store::{Data, Item, StageStore};
 
@@ -60,6 +60,9 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let mag_refs: Vec<&[f64]> = magnitudes.iter().map(|m| m.as_slice()).collect();
         let field = stages::field::map_field(&phase_refs, &mag_refs, &mask, &self.meta, self.config)?;
         drop(phases);
+        if let Some(d) = complex_fit_decision(self.config, &self.meta) {
+            self.decide(d);
+        }
         if field.excluded > 0 {
             let in_mask = mask.iter().filter(|&&m| m != 0).count();
             self.decide(Decision::new(Topic::FieldMask, Choice::Partial,

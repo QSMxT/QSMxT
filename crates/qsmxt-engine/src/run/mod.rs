@@ -728,6 +728,16 @@ pub(crate) fn centre_frequency_decision(facts: &ScanFacts) -> Option<Decision> {
     })
 }
 
+/// The complex-fit field map on unevenly spaced echoes runs MEDI's `Fit_ppm_complex_TE`
+/// ([`crate::stages::field::complex_fit`]); only that is recorded ([`Topic::ComplexFit`]), so the
+/// methods text can name the fit that ran.
+pub(crate) fn complex_fit_decision(config: &PipelineConfig, meta: &RunMetadata) -> Option<Decision> {
+    (stages::field::complex_fit(config, meta) == Some(stages::field::ComplexFit::Te)).then(|| {
+        Decision::new(Topic::ComplexFit, Choice::Uneven,
+            "The echoes were unevenly spaced, so the complex fit was MEDI's Fit_ppm_complex_TE.")
+    })
+}
+
 /// Whether MEDI+0's CSF term is applied to a MEDI run of `n_echoes` echoes ([`Topic::MediCsf`]):
 /// QSM.rs applies it on three or more and runs MEDI without it on fewer (the plan warns), so the
 /// methods text can say what was done. `None` for another inversion or with the term off.
