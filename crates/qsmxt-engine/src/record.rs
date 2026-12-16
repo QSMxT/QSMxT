@@ -94,6 +94,10 @@ pub enum Topic {
     /// Phase converted to ppm with γ̄ times the nominal field strength, because the data gave no
     /// centre frequency (`ImagingFrequency`; [`Choice::Unavailable`]). Using it is not recorded.
     CentreFrequency,
+    /// The complex-fit field map ran MEDI's fit for unevenly spaced echoes, `Fit_ppm_complex_TE`
+    /// ([`Choice::Uneven`]), in place of `Fit_ppm_complex`. Only that is recorded, so the methods
+    /// text can name the fit that ran.
+    ComplexFit,
 }
 
 /// What was decided.
@@ -147,6 +151,8 @@ pub enum Choice {
     Summarised,
     /// Applied ([`Topic::MediCsf`], [`Topic::MotionCorrection`], [`Topic::OrientationGroup`]).
     Applied,
+    /// Unevenly spaced echoes ([`Topic::ComplexFit`]).
+    Uneven,
 }
 
 /// Something a run decided while it ran.

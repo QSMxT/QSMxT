@@ -1,7 +1,7 @@
 //! The run record ([`crate::record`]) of runs in memory: what each step did, what was decided
 //! and why, kept for a run that reuses the steps; the graph after the run, and the methods text.
 
-use super::tests::{phantom, with_mese, N};
+use super::tests::{phantom, phantom_at, with_mese, N};
 
 /// The run tests' quick configuration, deciding nothing on the phantom: no phase offsets removed
 /// (on the phantom some voxels' offsets cannot be estimated, which a run records), so a linear
@@ -370,6 +370,39 @@ fn motion_correction_is_decided_per_run_and_said_for_the_runs_it_was_applied_to(
     assert!(none.contains("Motion correction was not applied") && !none.contains("co-registered"), "{none}");
     let mixed = text(&[eligible, single, no_mag]);
     assert!(mixed.contains("Before field mapping, in runs with more than one echo and magnitude images, every echo"), "{mixed}");
+}
+
+/// The complex-fit field map on unevenly spaced echoes runs MEDI's `Fit_ppm_complex_TE`: the run
+/// records it on the field map and the methods text names it; on evenly spaced echoes nothing is
+/// recorded and the text names `Fit_ppm_complex`, as it did before.
+#[test]
+fn the_complex_fit_on_uneven_echoes_is_recorded_and_named() {
+    let mut config = config();
+    config.field_mapping.b0_estimation = crate::enums::B0Estimation::ComplexFit;
+    let mut identity = [0.0; 16];
+    for i in 0..4 { identity[5 * i] = 1.0; }
+
+    let (facts, mut store) = phantom();
+    let (plan, record) = run_recorded(&config, &facts, &mut store);
+    assert!(record.step("unwrap").unwrap().decision(Topic::ComplexFit).is_none());
+    let text = methods_for_run(&config, &plan, &record, "qsmxt").to_markdown();
+    assert!(text.contains("(Fit_ppm_complex, MEDI toolbox; Liu et al., 2013); the fitted phase per echo spacing was \
+                           unwrapped using the Laplacian method (Schofield & Zhu, 2003) and divided by the echo spacing."), "{text}");
+
+    let (facts, mut store) = phantom_at(identity, &[0.004, 0.009, 0.016]);
+    let (plan, record) = run_recorded(&config, &facts, &mut store);
+    let d = record.step("unwrap").unwrap().decision(Topic::ComplexFit).expect("recorded");
+    assert_eq!(d.choice, Choice::Uneven);
+    let text = methods_for_run(&config, &plan, &record, "qsmxt").to_markdown();
+    assert!(text.contains("The B0 field map was estimated by a magnitude-weighted nonlinear fit of the complex echo signal \
+                           for unevenly spaced echoes (Fit_ppm_complex_TE, MEDI toolbox; Liu et al., 2013); the fitted phase \
+                           per first echo spacing (TE2 − TE1) was unwrapped using the Laplacian method (Schofield & Zhu, 2003) \
+                           and divided by that spacing."), "{text}");
+    assert!(!text.contains("(Fit_ppm_complex,") && text.contains("https://doi.org/10.1002/mrm.24272"), "{text}");
+    // Echo times within QSM.rs's 0.02 ms of even are even: the fit is Fit_ppm_complex.
+    let (facts, mut store) = phantom_at(identity, &[0.005, 0.010, 0.01501]);
+    let (_, record) = run_recorded(&config, &facts, &mut store);
+    assert!(record.step("unwrap").unwrap().decision(Topic::ComplexFit).is_none());
 }
 
 /// A scan without a centre frequency falls back to the nominal field strength, records it on the

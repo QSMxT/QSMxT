@@ -21,6 +21,11 @@ pub(crate) fn phantom() -> (ScanFacts, MemoryStore) {
 
 /// The phantom, its voxels placed in the world by `affine`.
 pub(crate) fn phantom_on(affine: [f64; 16]) -> (ScanFacts, MemoryStore) {
+    phantom_at(affine, &TES)
+}
+
+/// The phantom acquired at echo times `tes` (s), its voxels placed in the world by `affine`.
+pub(crate) fn phantom_at(affine: [f64; 16], tes: &[f64]) -> (ScanFacts, MemoryStore) {
     let header = Header { dims: (N, N, N), voxel_size: (1.0, 1.0, 1.0), affine, orientation: None, sidecar: None };
     let mut store = MemoryStore::new(header, json!("phantom-1"));
     let c = (N as f64 - 1.0) / 2.0;
@@ -41,7 +46,7 @@ pub(crate) fn phantom_on(affine: [f64; 16]) -> (ScanFacts, MemoryStore) {
             magnitude[i] = 1.0;
         }
     }}}
-    for (e, te) in TES.iter().enumerate() {
+    for (e, te) in tes.iter().enumerate() {
         let phase: Vec<f64> = field_hz.iter()
             .map(|f| (2.0 * std::f64::consts::PI * f * te + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI)
                 - std::f64::consts::PI)
@@ -51,7 +56,7 @@ pub(crate) fn phantom_on(affine: [f64; 16]) -> (ScanFacts, MemoryStore) {
         store.insert(Item::AcquiredMagnitude(e + 1), VolumeData::Real(mag));
     }
     let facts = ScanFacts {
-        dims: (N, N, N), n_echoes: TES.len(), echo_times: TES.to_vec(), has_magnitude: true,
+        dims: (N, N, N), n_echoes: tes.len(), echo_times: tes.to_vec(), has_magnitude: true,
         magnitude_unused: None,
         voxel_size: None,
         n_coils: 1, real_imaginary: false, field_strength: 3.0, nominal_field_strength: Some(3.0),

@@ -103,6 +103,46 @@ pub struct FieldMap {
     pub excluded: usize,
 }
 
+/// Which of MEDI's fits of the complex echoes the complex-fit field map runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ComplexFit {
+    /// `Fit_ppm_complex`: evenly spaced echoes.
+    Even,
+    /// `Fit_ppm_complex_TE`: unevenly spaced echoes.
+    Te,
+    /// `Fit_ppm_complex_bipolar`: with bipolar correction.
+    Bipolar,
+}
+
+impl ComplexFit {
+    /// The MEDI toolbox function's name.
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            ComplexFit::Even => "Fit_ppm_complex",
+            ComplexFit::Te => "Fit_ppm_complex_TE",
+            ComplexFit::Bipolar => "Fit_ppm_complex_bipolar",
+        }
+    }
+}
+
+/// The fit the complex-fit field map runs on `meta`'s echoes, or `None` when the field is not
+/// mapped by the complex fit. Uneven echoes are told apart by QSM.rs's own test
+/// (`echo_spacing_problem`, 0.02 ms), the one its `fit_ppm_complex_any_spacing` uses to choose
+/// `Fit_ppm_complex_TE`.
+pub(crate) fn complex_fit(config: &PipelineConfig, meta: &RunMetadata) -> Option<ComplexFit> {
+    let fm = &config.field_mapping;
+    if fm.b0_estimation != crate::enums::B0Estimation::ComplexFit {
+        return None;
+    }
+    Some(if fm.bipolar_correction && meta.n_echoes >= 3 {
+        ComplexFit::Bipolar
+    } else if qsm_core::fieldmap::echo_spacing_problem(&meta.echo_times).is_some() {
+        ComplexFit::Te
+    } else {
+        ComplexFit::Even
+    })
+}
+
 /// Map the total field from every echo's wrapped phase (radians) on the run's working grid, inside
 /// `mask` ([`crate::fieldmap::run_field_mapping`], with everything from `config`). `magnitudes`
 /// holds one per echo, or none (every echo and voxel weighted equally).
@@ -112,14 +152,8 @@ pub fn map_field(
 ) -> Result<FieldMap, EngineError> {
     let fm = &config.field_mapping;
     let unwrap_name = format!("{}", fm.unwrapping_algorithm);
-    if fm.b0_estimation == crate::enums::B0Estimation::ComplexFit {
-        let fit = if fm.bipolar_correction && meta.n_echoes >= 3 {
-            "Fit_ppm_complex_bipolar"
-        } else if qsm_core::fieldmap::echo_spacing_problem(&meta.echo_times).is_some() {
-            "Fit_ppm_complex_TE, for unevenly spaced echoes"
-        } else {
-            "Fit_ppm_complex"
-        };
+    if let Some(fit) = complex_fit(config, meta) {
+        let fit = if fit == ComplexFit::Te { "Fit_ppm_complex_TE, for unevenly spaced echoes" } else { fit.name() };
         log::info!("Field mapping: complex fit of {} echoes ({fit}), then {} unwrapping of the fitted phase",
             meta.n_echoes, unwrap_name);
     } else if removes_phase_offsets(config, meta) {
@@ -220,6 +254,23 @@ mod tests {
         m.n_echoes = n_echoes;
         m.echo_times = (1..=n_echoes).map(|e| 0.005 * e as f64).collect();
         m
+    }
+
+    /// The complex fit is `Fit_ppm_complex_TE` on unevenly spaced echoes by QSM.rs's test
+    /// (0.02 ms), `Fit_ppm_complex` on even ones, and the bipolar fit with bipolar correction;
+    /// other field maps run none.
+    #[test]
+    fn the_complex_fit_is_chosen_by_the_echo_spacing() {
+        let mut c = PipelineConfig::default();
+        assert_eq!(complex_fit(&c, &meta(3)), None);
+        c.field_mapping.b0_estimation = crate::enums::B0Estimation::ComplexFit;
+        let at = |tes: &[f64]| RunMetadata { n_echoes: tes.len(), echo_times: tes.to_vec(), ..meta(tes.len()) };
+        assert_eq!(complex_fit(&c, &meta(3)), Some(ComplexFit::Even));
+        assert_eq!(complex_fit(&c, &at(&[0.005, 0.010, 0.01501])), Some(ComplexFit::Even));
+        assert_eq!(complex_fit(&c, &at(&[0.005, 0.010, 0.016])), Some(ComplexFit::Te));
+        assert_eq!(complex_fit(&c, &at(&[0.005])), Some(ComplexFit::Even));
+        c.field_mapping.bipolar_correction = true;
+        assert_eq!(complex_fit(&c, &meta(3)), Some(ComplexFit::Bipolar));
     }
 
     /// A run with bipolar correction off warns when the echoes show a bipolar readout, and not
