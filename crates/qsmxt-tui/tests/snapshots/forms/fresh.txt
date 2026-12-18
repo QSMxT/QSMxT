@@ -438,7 +438,8 @@ config:
       "denoise_conductance": 1.0,
       "denoise_reference_itk": false,
       "te": "last"
-    }
+    },
+    "dl_isotropic": "finest"
   },
   "separation": {
     "algorithm": "r2star-qsm",

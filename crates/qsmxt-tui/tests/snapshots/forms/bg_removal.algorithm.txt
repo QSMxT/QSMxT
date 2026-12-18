@@ -52,14 +52,14 @@ config:
   /bg_removal/algorithm: "vsharp" -> "bfrnet"
 command:
   + --bf-algorithm bfrnet
-methods: 8a016b290350c424 (30 lines)
+methods: a3d36832da5a5b1f (30 lines)
 
 ## bg_removal.algorithm = iqfm
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
 command:
   + --bf-algorithm iqfm
-methods: 1fc8c48600a69784 (29 lines)
+methods: cea0edcb4c041c4f (29 lines)
 
 ## bg_removal.algorithm = bfrnet, toggle inversion.tile_size
 config:
@@ -68,7 +68,7 @@ config:
 command:
   + --bf-algorithm bfrnet
   + --tile-size 128
-methods: 3c3ed3d87350ef6e (30 lines)
+methods: f211da545db57499 (30 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = xqsm
 config:
@@ -77,7 +77,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm xqsm
-methods: 03877ce9cc99de18 (19 lines)
+methods: a06f258cf5c0b293 (19 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet
 config:
@@ -86,7 +86,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet
-methods: ae8f2a34dabbae2f (21 lines)
+methods: 08361d0c8718b8c6 (21 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus
 config:
@@ -95,7 +95,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet-plus
-methods: c3889e9b0d9d0382 (21 lines)
+methods: 0942b6d7225defad (21 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan
 config:
@@ -104,7 +104,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmgan
-methods: 61e7e4517d6cc573 (21 lines)
+methods: dd8a3049cd1efcff (21 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm
 config:
@@ -113,7 +113,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm ir2qsm
-methods: 3e7818f75a07603b (13 lines)
+methods: 9be9e202fb69911e (13 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn
 config:
@@ -122,7 +122,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm lpcnn
-methods: f2b69b0d899fc84c (20 lines)
+methods: 9ea363094fd09a5b (20 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm
 config:
@@ -131,7 +131,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm modl-qsm
-methods: ecdcdb3f0aebc36c (13 lines)
+methods: 6d4a9607b27f74d7 (13 lines)
 
 ## bg_removal.algorithm = iqfm, toggle pipeline.do_r2primemap
 config:
@@ -140,7 +140,7 @@ config:
 command:
   + --bf-algorithm iqfm
   + --do-r2primemap
-methods: 5a8bae7208388988 (37 lines)
+methods: 22b33288b3112b07 (37 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = xqsm, toggle pipeline.do_r2primemap
 config:
@@ -151,7 +151,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm xqsm
   + --do-r2primemap
-methods: 5cccdbac98a65560 (27 lines)
+methods: 426f67adb66bb887 (27 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet, toggle pipeline.do_r2primemap
 config:
@@ -162,7 +162,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet
   + --do-r2primemap
-methods: 2fc54407ff444df7 (29 lines)
+methods: 49be23051033e462 (29 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus, toggle pipeline.do_r2primemap
 config:
@@ -173,7 +173,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet-plus
   + --do-r2primemap
-methods: 8ede8a5bd9850d6e (29 lines)
+methods: 10790aebc7a599c5 (29 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan, toggle pipeline.do_r2primemap
 config:
@@ -184,7 +184,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmgan
   + --do-r2primemap
-methods: 16e5fdff19b8daa3 (29 lines)
+methods: 7bf61e9d6712c3ef (29 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm, toggle pipeline.do_r2primemap
 config:
@@ -195,7 +195,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm ir2qsm
   + --do-r2primemap
-methods: 55dbe2d5acd24c53 (23 lines)
+methods: 6e9559409c673f34 (23 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn, toggle pipeline.do_r2primemap
 config:
@@ -206,7 +206,7 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm lpcnn
   + --do-r2primemap
-methods: 571602dc5bcc93c0 (28 lines)
+methods: 4aee635beafb2a23 (28 lines)
 
 ## bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm, toggle pipeline.do_r2primemap
 config:
@@ -217,5 +217,5 @@ command:
   + --bf-algorithm iqfm
   + --qsm-algorithm modl-qsm
   + --do-r2primemap
-methods: bde8cc2a42376384 (23 lines)
+methods: 77d8ca42ec744b6d (23 lines)
 

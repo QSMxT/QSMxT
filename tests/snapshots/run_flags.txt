@@ -1059,6 +1059,10 @@
     /inversion/tile_size: null -> 2
 --tile-halo 2
     /inversion/tile_halo: null -> 2
+--dl-isotropic finest
+    (no change)
+--dl-isotropic off
+    /inversion/dl_isotropic: "finest" -> "off"
 --multi-orientation-algorithm cosmos
     (no change)
 --multi-orientation-algorithm sti

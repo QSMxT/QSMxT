@@ -21,5 +21,16 @@ Options:
       --output-mask <OUTPUT_MASK>
           Output eroded mask (for algorithms that erode)
 
+      --tile-size <TILE_SIZE>
+          DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once)
+
+      --tile-halo <TILE_HALO>
+          DL tiling: context margin per side, in voxels (default 8)
+
+      --dl-isotropic <DL_ISOTROPIC>
+          DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way
+
+          [possible values: finest, off]
+
   -h, --help
           Print help

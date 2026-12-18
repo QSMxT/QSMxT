@@ -24,6 +24,11 @@ Options:
       --tile-halo <TILE_HALO>
           DL tiling: context margin per side, in voxels (default 8)
 
+      --dl-isotropic <DL_ISOTROPIC>
+          DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way
+
+          [possible values: finest, off]
+
       --field-strength <FIELD_STRENGTH>
           B0 field strength in Tesla (scan metadata)
 
