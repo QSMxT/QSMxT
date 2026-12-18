@@ -186,6 +186,6 @@ fn bfrnet(args: BgremoveBfrnetArgs) -> qsmxt_io::Result<Removal> {
     // Fetch the ONNX weights with a download bar (cached under $QSM_MODEL_DIR / the cache).
     // On a build without the `dl` feature this errors here with a clear message.
     qsmxt_io::pipeline::runner::prefetch_weights("bfrnet", "bfrnet")?;
-    let out = remove_with(&args.common, config(qsmxt_engine::BfAlgorithm::Bfrnet, &[], None)?, None, &[], "BFRnet")?;
+    let out = remove_with(&args.common, config(qsmxt_engine::BfAlgorithm::Bfrnet, &args.tiling.0, None)?, None, &[], "BFRnet")?;
     Ok((args.common, out))
 }

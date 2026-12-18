@@ -109,6 +109,15 @@ impl QsmAlgorithm {
                 | Self::Nextqsm | Self::Iqsm | Self::IqsmPlus
         )
     }
+
+    /// A network that runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`): QSM.rs resamples these nine networks (with BFRnet and iQFM).
+    pub fn takes_dl_isotropic(self) -> bool {
+        matches!(
+            self,
+            Self::Qsmnet | Self::Qsmgan | Self::Ir2qsm | Self::ModlQsm | Self::Nextqsm | Self::Iqsm | Self::IqsmPlus
+        )
+    }
 }
 
 mirror_enum! {
@@ -256,6 +265,25 @@ impl BfAlgorithm {
     /// A network that runs on overlapping tiles when `inversion.tile_size` is set.
     pub fn tileable(self) -> bool {
         matches!(self, Self::Bfrnet | Self::Iqfm)
+    }
+
+    /// A network that runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`).
+    pub fn takes_dl_isotropic(self) -> bool {
+        matches!(self, Self::Bfrnet | Self::Iqfm)
+    }
+}
+
+mirror_enum! {
+    /// The grid the deep-learning networks trained on isotropic voxels run on when the scan's
+    /// voxels are anisotropic (qsm-core `IsotropicResampling`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+    pub enum DlIsotropic: qsm_core::utils::IsotropicResampling {
+        /// An isotropic grid at the smallest voxel dimension, and the output back to the scan's grid.
+        #[default]
+        Finest => "finest" = FinestVoxel,
+        /// The scan's grid.
+        Off => "off" = Off,
     }
 }
 

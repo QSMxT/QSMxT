@@ -482,6 +482,10 @@ pub struct InversionConfig {
     pub tile_size: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile_halo: Option<usize>,
+    /// The grid the networks [`QsmAlgorithm::takes_dl_isotropic`] or
+    /// [`BfAlgorithm::takes_dl_isotropic`] name run on when the voxels are anisotropic: isotropic at
+    /// the finest voxel size (default) or the scan's grid (`off`, the originals' grid).
+    pub dl_isotropic: DlIsotropic,
 }
 /// Context margin per side (voxels) of a tiled deep-learning inversion when `tile_halo` is
 /// omitted — qsm-core's `TileConfig` default.
@@ -502,7 +506,7 @@ impl Default for InversionConfig {
             l1qsm: L1qsmConfig::default(), whqsm: WhqsmConfig::default(),
             hdqsm: HdqsmConfig::default(), amp_pe: AmpPeConfig::default(),
             lsqr: LsqrConfig::default(), heidi: HeidiConfig::default(),
-            tile_size: None, tile_halo: None,
+            tile_size: None, tile_halo: None, dl_isotropic: DlIsotropic::default(),
         }
     }
 }

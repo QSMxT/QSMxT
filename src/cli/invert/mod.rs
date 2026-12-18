@@ -12,8 +12,9 @@ pub use regularised::*;
 // ── Invert ──
 
 crate::flag_set! {
-    /// The deep-learning inversions' overlap-tiling, under its `qsmxt run` names.
-    TileFlags = ["inversion.tile_size", "inversion.tile_halo"], short = false;
+    /// The deep-learning networks' overlap-tiling and grid on anisotropic voxels, under their
+    /// `qsmxt run` names.
+    TileFlags = ["inversion.tile_size", "inversion.tile_halo", "inversion.dl_isotropic"], short = false;
     RtsFlags = ["inversion.rts."];
     TvFlags = ["inversion.tv."];
     TkdFlags = ["inversion.tkd."];
@@ -51,7 +52,8 @@ pub struct InvertCommonArgs {
     /// B0 direction (3 values)
     #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
     pub b0_direction: Vec<f64>,
-    /// Deep-learning overlap-tiling (opt-in; ignored by classical algorithms).
+    /// Deep-learning overlap-tiling (opt-in) and grid on anisotropic voxels; ignored by classical
+    /// algorithms.
     #[command(flatten)]
     pub tiling: crate::cli_settings::SettingsOf<TileFlags>,
 }
@@ -169,7 +171,7 @@ pub struct PhaseNetArgs {
     /// B0 direction (3 values)
     #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
     pub b0_direction: Vec<f64>,
-    /// Deep-learning overlap-tiling (opt-in).
+    /// Deep-learning overlap-tiling (opt-in) and grid on anisotropic voxels.
     #[command(flatten)]
     pub tiling: crate::cli_settings::SettingsOf<TileFlags>,
 }

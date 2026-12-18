@@ -63,6 +63,9 @@ pub enum BgremoveCommand {
 pub struct BgremoveBfrnetArgs {
     #[command(flatten)]
     pub common: BgremoveCommonArgs,
+    /// Deep-learning overlap-tiling (opt-in) and grid on anisotropic voxels.
+    #[command(flatten)]
+    pub tiling: crate::cli_settings::SettingsOf<TileFlags>,
 }
 
 #[derive(Parser, Debug)]
