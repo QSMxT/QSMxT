@@ -40,7 +40,14 @@ fn method_params(config: &PipelineConfig) -> serde_json::Value {
         QsmAlgorithm::Tikhonov => all(&inv.tikhonov),
         QsmAlgorithm::Nltv => all(&inv.nltv),
         QsmAlgorithm::Medi => all(&inv.medi),
-        QsmAlgorithm::Tfi => all(&inv.tfi),
+        // The offset term left out when off, so the keys of TFI runs from before it existed match.
+        QsmAlgorithm::Tfi => {
+            let mut key = all(&inv.tfi);
+            if inv.tfi.offset_order == 0 {
+                if let Some(o) = key.as_object_mut() { o.remove("offset_order"); }
+            }
+            key
+        }
         QsmAlgorithm::Ndi => all(&inv.ndi),
         QsmAlgorithm::Fansi | QsmAlgorithm::FansiTgv => {
             let mut key = all(&inv.fansi);

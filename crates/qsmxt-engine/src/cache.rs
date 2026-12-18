@@ -65,6 +65,17 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         }
         m
     };
+    // The single-echo offset polynomial, left out when off (0), so the keys of runs from before it
+    // existed still match.
+    let bg_removal = || {
+        let mut b = serde_json::to_value(&config.bg_removal).unwrap_or_default();
+        if config.bg_removal.offset_order == 0 {
+            if let Some(o) = b.as_object_mut() {
+                o.remove("offset_order");
+            }
+        }
+        b
+    };
     match stage {
         // The unwrapper and PRELUDE's settings it runs on the HIP are in its parameters.
         Stage::CoilCombination => json!({ "coil_combination_sigma": config.field_mapping.coil_combination_sigma }),
@@ -112,8 +123,8 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // The reliable pass of a `local` two-pass run fills background removal's eroded rim
         // around the holes (qsm-core `fill_eroded_rim`).
         Stage::BackgroundRemoval(Pass::Reliable) if config.masking.two_pass_mode == crate::enums::TwoPassMode::Local =>
-            json!({ "bg_removal": config.bg_removal, "crop": crop, "two_pass_mode": config.masking.two_pass_mode }),
-        Stage::BackgroundRemoval(_) => json!({ "bg_removal": config.bg_removal, "crop": crop }),
+            json!({ "bg_removal": bg_removal(), "crop": crop, "two_pass_mode": config.masking.two_pass_mode }),
+        Stage::BackgroundRemoval(_) => json!({ "bg_removal": bg_removal(), "crop": crop }),
         // A two-pass run inverts each pass without HEIDI and fills the combined map ("twopass"),
         // so HEIDI's settings leave its passes as they are. (Where the plan drops two-pass, the
         // inversion's own parameters carry them: `stages::inversion::params`.)
@@ -144,7 +155,14 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
 fn inversion_read(config: &PipelineConfig, heidi: bool) -> serde_json::Value {
     use crate::enums::QsmAlgorithm as A;
     let inv = &config.inversion;
-    let all = serde_json::to_value(inv).unwrap_or_default();
+    let mut all = serde_json::to_value(inv).unwrap_or_default();
+    // TFI's offset term, left out when off (0), so the keys of TFI runs from before it existed
+    // still match.
+    if inv.tfi.offset_order == 0 {
+        if let Some(o) = all.get_mut("tfi").and_then(|t| t.as_object_mut()) {
+            o.remove("offset_order");
+        }
+    }
     let section = |a: A| match a {
         A::FansiTgv => "fansi".to_string(),
         a => a.to_string().replace('-', "_"),
