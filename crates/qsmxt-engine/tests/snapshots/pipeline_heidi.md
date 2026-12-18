@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline heidi
 
 ## Config hash
 
-c0e4ad4fa2958dff
+d05d9212adafbe8d
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

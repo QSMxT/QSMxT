@@ -3,21 +3,21 @@ config:
   /bg_removal/algorithm: "vsharp" -> "pdf"
 command:
   + --bf-algorithm pdf
-methods: b3f560c3a907a95c (35 lines)
+methods: f19c5d1687de4deb (35 lines)
 
 ## bg_removal.algorithm = lbv
 config:
   /bg_removal/algorithm: "vsharp" -> "lbv"
 command:
   + --bf-algorithm lbv
-methods: e8f1fce71130ba76 (29 lines)
+methods: 4d3d51be381d4bc9 (29 lines)
 
 ## bg_removal.algorithm = ismv
 config:
   /bg_removal/algorithm: "vsharp" -> "ismv"
 command:
   + --bf-algorithm ismv
-methods: 369f4554e4700ae6 (29 lines)
+methods: ce14e077d6c2f9b7 (29 lines)
 
 ## bg_removal.algorithm = sharp
 config:

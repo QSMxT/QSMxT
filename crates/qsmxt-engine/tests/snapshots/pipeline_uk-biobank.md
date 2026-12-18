@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline uk-biobank
 
 ## Config hash
 
-4456ba504add30cc
+45f3ad4fdc8d7e16
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

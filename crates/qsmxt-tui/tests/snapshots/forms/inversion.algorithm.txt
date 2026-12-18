@@ -59,7 +59,7 @@ config:
   /inversion/algorithm: "ilsqr" -> "tfi"
 command:
   + --qsm-algorithm tfi
-methods: 9e96dec32d782e84 (18 lines)
+methods: dddb5b2911c5d6e5 (18 lines)
 
 ## inversion.algorithm = star
 config:
@@ -244,7 +244,7 @@ config:
 command:
   + --qsm-algorithm tfi
   + --tfi-te 5
-methods: 961fd682ae63974d (18 lines)
+methods: d2f965aa82873d21 (18 lines)
 
 ## inversion.algorithm = star, inversion.star.te = ms
 config:

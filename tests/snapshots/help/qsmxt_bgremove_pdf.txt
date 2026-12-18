@@ -31,7 +31,7 @@ Options:
           Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order
 
       --bf-offset-order <N>
-          After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none)
+          After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0)
 
       --pdf-tol <PDF_TOL>
           PDF tolerance, relative to the noise level (default: 0.1)

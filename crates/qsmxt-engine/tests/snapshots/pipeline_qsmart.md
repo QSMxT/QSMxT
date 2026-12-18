@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline qsmart
 
 ## Config hash
 
-95ca6d5b5faabe9a
+fa0e04c15fa78214
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

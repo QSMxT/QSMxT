@@ -34,6 +34,7 @@
     /masking/inhomogeneity_correction: true -> false
     /masking/sections: [{"input":"phase-quality","generator":{"op":"threshold","method":"otsu","value":null},"refinements":[{"op":"dilate","iterations":1},{"op":"fill-holes","max_size":0},{"op":"erode","iterations":1}]}] -> [{"input":"magnitude","generator":{"op":"bet","fractional_intensity":0.5,"voxel_scale":1.0},"refinements":[]}]
     /bg_removal/algorithm: "vsharp" -> "pdf"
+    /bg_removal/offset_order: null -> 0
     /inversion/algorithm: "ilsqr" -> "medi"
     /qsm/reference: "mean" -> "none"
     /bet/orientation: "fsl" -> "as-stored"
@@ -463,7 +464,7 @@
 --no-bf-ukb-mask-trim
     (no change)
 --bf-offset-order 2
-    /bg_removal/offset_order: 0 -> 2
+    /bg_removal/offset_order: null -> 2
 --vsharp-deconvolve true
     /bg_removal/vsharp/deconvolve: false -> true
 --vsharp-deconvolve false
@@ -771,7 +772,7 @@
 --tfi-linear false
     /inversion/tfi/linear: true -> false
 --tfi-offset-order 2
-    /inversion/tfi/offset_order: 0 -> 2
+    /inversion/tfi/offset_order: null -> 2
 --tfi-data-weighting 2
     /inversion/tfi/data_weighting: 1 -> 2
 --tfi-te 2
