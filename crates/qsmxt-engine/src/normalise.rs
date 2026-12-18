@@ -221,7 +221,7 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
             c.bg_removal.offset_order = Some(order);
         }
         let message = format!(
-            "Single-echo phase-offset correction: {}, because the scan has one echo, whose field keeps \
+            "{OFFSET_AUTO_PREFIX} {}, because the scan has one echo, whose field keeps \
              the echo's initial phase ({setting} = auto, set to {order}; QSM.rs rule {rule_id})",
             what.replace("{order}", &order.to_string()));
         if !c.required_changes.contains(&message) {
@@ -241,12 +241,34 @@ pub const SINGLE_ECHO_OFFSET_RULES: &[(&str, &str, &str)] = &[
      "TFI fitted a polynomial phase offset of degree {order} together with the susceptibility"),
 ];
 
-/// Whether `setting`'s value in `c` is what `auto` resolved to on the scan
-/// ([`single_echo_offsets`]): the methods text then says so in its Note, not in the step's sentence.
+/// Whether `setting`'s value in `c` is what `auto` resolved to on the scan ([`single_echo_offsets`]).
 pub fn offset_auto_resolved(c: &PipelineConfig, setting: &str) -> bool {
     let tag = format!("({setting} = auto,");
     c.required_changes.iter().any(|m| m.contains(&tag))
 }
+
+/// When `setting` is `auto` in `c` (unset, or set by `auto` on the scan), the order `auto` takes
+/// on a single-echo scan with `c`'s methods, if it takes one: what the methods text says "for
+/// single-echo data", the same before and after the scan is known.
+pub fn offset_auto_order(c: &PipelineConfig, setting: &str) -> Option<usize> {
+    let tfi = setting == "inversion.tfi.offset_order";
+    let value = if tfi { c.inversion.tfi.offset_order } else { c.bg_removal.offset_order };
+    if value.is_some() && !offset_auto_resolved(c, setting) {
+        return None;
+    }
+    let mut probe = c.clone();
+    (probe.bg_removal.offset_order, probe.inversion.tfi.offset_order) = (None, None);
+    single_echo_offsets(&mut probe, Some(1));
+    if tfi { probe.inversion.tfi.offset_order } else { probe.bg_removal.offset_order }
+}
+
+/// Whether `message` is one [`single_echo_offsets`] recorded: kept with the run's settings, and
+/// said in the methods text's sentences ([`offset_auto_order`]), not in its Note.
+pub fn is_offset_auto_message(message: &str) -> bool {
+    message.starts_with(OFFSET_AUTO_PREFIX)
+}
+
+const OFFSET_AUTO_PREFIX: &str = "Single-echo phase-offset correction:";
 
 /// [`scan_adjustments`] as `required` findings on `config` as given, for a front end that knows
 /// the scan's readout polarity (`facts`).
@@ -374,7 +396,7 @@ impl PipelineConfig {
         // What `auto` resolved to on the scan ([`single_echo_offsets`]), as the plan resolved it.
         c.bg_removal.offset_order = c.bg_removal.offset_order.or(plan.config.bg_removal.offset_order);
         c.inversion.tfi.offset_order = c.inversion.tfi.offset_order.or(plan.config.inversion.tfi.offset_order);
-        for m in plan.config.required_changes.iter().filter(|m| m.starts_with("Single-echo phase-offset correction:")) {
+        for m in plan.config.required_changes.iter().filter(|m| is_offset_auto_message(m)) {
             if !c.required_changes.contains(m) {
                 c.required_changes.push(m.clone());
             }
@@ -661,6 +683,8 @@ mod tests {
             assert_eq!(c.bg_removal.offset_order, Some(3), "{a:?}");
             assert!(said.len() == 1 && said[0].contains("bgremove.single-echo-offset") && c.required_changes.contains(&said[0]));
             assert!(offset_auto_resolved(&c, "bg_removal.offset_order") && !offset_auto_resolved(&c, "inversion.tfi.offset_order"));
+            assert_eq!(offset_auto_order(&c, "bg_removal.offset_order"), Some(3), "{a:?}");
+            assert_eq!(offset_auto_order(&with_bfr(a), "bg_removal.offset_order"), Some(3), "{a:?}: before the scan too");
             let mut c = with_bfr(a);
             assert!(single_echo_offsets(&mut c, Some(4)).is_empty());
             assert_eq!(c, with_bfr(a), "{a:?}: auto stays, and is off");

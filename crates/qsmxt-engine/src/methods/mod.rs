@@ -339,7 +339,9 @@ impl Note {
 
     /// [`Self::required`] from `config`'s record of them, each a sentence.
     fn with_required(mut self, config: &crate::config::PipelineConfig) -> Self {
-        self.required = config.required_changes.iter().map(|m| format!("{m}.")).collect();
+        // `auto`'s single-echo correction is said in the step's sentence, for single-echo data.
+        self.required = config.required_changes.iter().filter(|m| !crate::normalise::is_offset_auto_message(m))
+            .map(|m| format!("{m}.")).collect();
         self
     }
 }

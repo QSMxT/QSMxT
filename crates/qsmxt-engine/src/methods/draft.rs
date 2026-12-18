@@ -265,9 +265,14 @@ fn describe_bg_removal(config: &PipelineConfig, doc: &mut Draft) {
              component with its holes filled, and the local field was set to zero outside it."
                 .to_string());
     }
-    // A value `auto` set on the scan is in the Note (its required change), not here.
+    // `auto`: what it does on single-echo data, said the same before and after the scan is known.
     let order = config.bg_removal.offset_order.unwrap_or(0);
-    if order > 0 && !crate::normalise::offset_auto_resolved(config, "bg_removal.offset_order") {
+    if let Some(auto) = crate::normalise::offset_auto_order(config, "bg_removal.offset_order") {
+        doc.say(&both(Stage::BackgroundRemoval), format!(
+            "For single-echo data, a polynomial of degree {auto} was fitted to the local field over the \
+             mask by least squares and subtracted after background field removal, to remove the echo's \
+             initial phase."));
+    } else if order > 0 {
         doc.say(&both(Stage::BackgroundRemoval), format!(
             "After background field removal, a polynomial of degree {order} was fitted to the local \
              field over the mask by least squares and subtracted, to remove the phase offset of the \

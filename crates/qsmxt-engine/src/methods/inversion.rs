@@ -29,11 +29,16 @@ pub(super) fn inversion_changes(config: &PipelineConfig, alg: QsmAlgorithm) -> C
                 .collect();
             c.add_fields(&i.medi, &d.medi, &skip)
         }
-        // A phase-offset order `auto` set on the scan is in the Note (its required change).
+        // `auto`'s phase-offset term: what it does on single-echo data, said the same before and
+        // after the scan is known.
         QsmAlgorithm::Tfi => {
-            let auto = crate::normalise::offset_auto_resolved(config, "inversion.tfi.offset_order");
-            let skip: Vec<&str> = TE.iter().copied().chain(auto.then_some("offset_order")).collect();
-            c.add_fields(&i.tfi, &d.tfi, &skip)
+            let auto = crate::normalise::offset_auto_order(config, "inversion.tfi.offset_order");
+            let unset = i.tfi.offset_order.is_none() || auto.is_some();
+            let skip: Vec<&str> = TE.iter().copied().chain(unset.then_some("offset_order")).collect();
+            c.add_fields(&i.tfi, &d.tfi, &skip);
+            if let Some(o) = auto {
+                c.0.push(format!("for single-echo data, a polynomial phase offset of degree {o} fitted together with the susceptibility"));
+            }
         }
         QsmAlgorithm::Ilsqr => c.add_fields(&i.ilsqr, &d.ilsqr, &[]),
         // STAR-QSM's result depends on the padding and on the echo time the field is converted
