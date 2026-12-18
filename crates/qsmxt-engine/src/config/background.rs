@@ -134,7 +134,6 @@ pub struct BgRemovalConfig {
     /// leave in the local field. `None` (default) is `auto`: on a one-echo scan the value of
     /// QSM.rs's `bgremove.single-echo-offset` rule, otherwise 0
     /// ([`crate::normalise::single_echo_offsets`]). 0 turns it off.
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub offset_order: Option<usize>,
 }
 impl Default for BgRemovalConfig {

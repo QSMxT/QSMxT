@@ -182,8 +182,9 @@ pub fn scan_adjustments(
 
 /// What `auto` (`None`) resolves to for the single-echo phase-offset settings on a scan with
 /// `n_echoes` echoes, set in `c`: the value of QSM.rs's rule for the setting where it applies on
-/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo, and PDF, iSMV or LBV, or TFI), otherwise 0.
-/// An explicit value, 0 included, is left as it is; with the echo count not known, `auto` stays.
+/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo, and PDF, iSMV or LBV, or TFI). Elsewhere
+/// `auto` stays, and is off (`bridge` takes it as 0), so a multi-echo run's configuration, step
+/// keys and methods text are as they were. An explicit value, 0 included, is left as it is.
 /// TFI's term is set only where TFI can take it (`TfiParams::validate`: the linear data term).
 /// Each value set is added to [`PipelineConfig::required_changes`] and returned, for the log.
 ///
@@ -207,26 +208,25 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
         let fires = core::RULES.iter().find(|r| r.id == rule_id)
             .and_then(|r| core::check(r, &core::RuleInput::pipeline(&pipeline), &facts).map(|_| r));
         let order = match fires.map(|r| &r.default) {
-            Some(core::Value::Number(v)) => *v as usize,
-            _ => 0,
+            Some(core::Value::Number(v)) if *v >= 1.0 => *v as usize,
+            _ => continue,
         };
-        if tfi && order > 0 {
+        if tfi {
             let p = qsm_core::inversion::TfiParams { offset_order: order, ..crate::bridge::tfi_params(c) };
             if p.validate().is_err() {
-                c.inversion.tfi.offset_order = Some(0);
                 continue;
             }
+            c.inversion.tfi.offset_order = Some(order);
+        } else {
+            c.bg_removal.offset_order = Some(order);
         }
-        if tfi { c.inversion.tfi.offset_order = Some(order) } else { c.bg_removal.offset_order = Some(order) }
-        if order > 0 {
-            let message = format!(
-                "{setting} = {order} (auto): the scan has one echo, whose field keeps the echo's initial phase \
-                 (QSM.rs rule {rule_id}); {setting} = 0 turns it off");
-            if !c.required_changes.contains(&message) {
-                c.required_changes.push(message.clone());
-            }
-            out.push(message);
+        let message = format!(
+            "{setting} = {order} (auto): the scan has one echo, whose field keeps the echo's initial phase \
+             (QSM.rs rule {rule_id}); {setting} = 0 turns it off");
+        if !c.required_changes.contains(&message) {
+            c.required_changes.push(message.clone());
         }
+        out.push(message);
     }
     out
 }
@@ -652,12 +652,12 @@ mod tests {
             assert!(said.len() == 1 && said[0].contains("bgremove.single-echo-offset") && c.required_changes.contains(&said[0]));
             let mut c = with_bfr(a);
             assert!(single_echo_offsets(&mut c, Some(4)).is_empty());
-            assert_eq!(c.bg_removal.offset_order, Some(0), "{a:?}");
+            assert_eq!(c, with_bfr(a), "{a:?}: auto stays, and is off");
         }
         // SHARP-type methods suppress the offset themselves.
         let mut c = with_bfr(B::Vsharp);
         single_echo_offsets(&mut c, Some(1));
-        assert_eq!(c.bg_removal.offset_order, Some(0));
+        assert_eq!(c.bg_removal.offset_order, None);
         let mut c = PipelineConfig::default();
         c.inversion.algorithm = QsmAlgorithm::Tfi;
         single_echo_offsets(&mut c, Some(1));
@@ -681,6 +681,6 @@ mod tests {
         c.inversion.algorithm = QsmAlgorithm::Tfi;
         c.inversion.tfi.linear = false;
         assert!(single_echo_offsets(&mut c, Some(1)).is_empty());
-        assert_eq!(c.inversion.tfi.offset_order, Some(0));
+        assert_eq!(c.inversion.tfi.offset_order, None);
     }
 }

@@ -167,14 +167,16 @@ fn choice_reason(p: &ReferencePipeline, path: &str) -> Option<&'static str> {
     match path {
         "pipeline.do_chi_separation" => Some(CHOICE_REASONS[0]),
         "separation.r2prime_strategy" => Some(CHOICE_REASONS[1]),
+        "bg_removal.offset_order" | "inversion.tfi.offset_order" => Some(CHOICE_REASONS[2]),
         _ => None,
     }
 }
 
 /// [`choice_reason`]'s sentences.
-const CHOICE_REASONS: [&str; 2] = [
+const CHOICE_REASONS: [&str; 3] = [
     "A χ-separation method runs with χ-separation on.",
     "The χ-separation toolbox takes a measured R2′, from a multi-echo spin-echo scan or a supplied map.",
+    "The toolbox does not remove a single echo's phase offset, so QSMxT's automatic correction is off.",
 ];
 
 /// The settings `p` sets differently from QSMxT's defaults, in settings order, each with why.
