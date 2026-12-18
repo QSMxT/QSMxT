@@ -580,6 +580,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.amp_pe.cvg_thd` | number | `1e-6` | `--amp-pe-cvg-thd` | GAMP inner convergence threshold. |
 | `inversion.tile_size` | whole number, voxels | unset | `--tile-size` | Run the network on overlapping tiles: bounded memory, approximate. Off = whole volume. Tile size: Core size of each overlapping tile. Unset turns it off. |
 | `inversion.tile_halo` | whole number, voxels | unset | `--tile-halo` | Context margin around each tile (empty = 8). May be left unset. |
+| `inversion.dl_isotropic` | choice | `"finest"` | `--dl-isotropic` | The grid the network runs on when the voxels are anisotropic. Values: `finest`, `off`. |
 
 ### QSM: Multi-orientation
 
