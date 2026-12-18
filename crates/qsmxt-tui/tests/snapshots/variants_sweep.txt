@@ -34,7 +34,7 @@
 │ ⚑ inv.qsm-rts_bf-pdf                     QSM inversion RTS, BG removal PDF                   4.8 GB  planned         │
 │   inv.qsm-tv_bf-vsharp                   QSM inversion TV-ADMM, BG removal V-SHARP           3.2 GB  planned         │
 │ ✗ inv.qsm-tv_bf-pdf                      QSM inversion TV-ADMM, BG removal PDF               4.8 GB  excluded        │
-│ ⚑ inv.medi-toolbox                       MEDI toolbox (8 settings changed)                   6.0 GB  planned         │
+│ ⚑ inv.medi-toolbox                       MEDI toolbox (9 settings changed)                   6.0 GB  planned         │
 │                                                                                                                      │
 │   4 variant(s) to run · est. peak 6.0 GB · s saves the sweep · F5 runs all                                           │
 │                                                                                                                      │

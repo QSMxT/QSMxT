@@ -252,6 +252,17 @@ fn applied(config: &PipelineConfig, id: &str, facts: &ViewFacts) -> Result<Appli
             }
         }
     }
+    // The toolboxes do not remove a single echo's phase offset: their pipelines turn QSMxT's
+    // `auto` off where it could apply (decided 2026-12-18).
+    if id != QSMXT_DEFAULTS {
+        use crate::enums::BfAlgorithm as B;
+        if matches!(c.bg_removal.algorithm, B::Pdf | B::Ismv | B::Lbv) {
+            c.bg_removal.offset_order = Some(0);
+        }
+        if c.inversion.algorithm == crate::enums::QsmAlgorithm::Tfi {
+            c.inversion.tfi.offset_order = Some(0);
+        }
+    }
     // The χ-separation toolbox takes a measured R2′, so its iterative pipelines measure R2′
     // and never predict it (decided 2026-11-10). A scan without one gets QSMxT's offer to
     // predict it instead (`qsmxt.chi-sep-predict-r2prime`, a recommendation), never a silent switch.
@@ -502,6 +513,10 @@ mod tests {
         assert_eq!(c.reference_pipeline.as_deref(), Some("medi-toolbox"));
         // PDF's measured recommendation is not part of it.
         assert_eq!(c.bg_removal.pdf.n_cg, PipelineConfig::default().bg_removal.pdf.n_cg);
+        // Nor is the single-echo offset correction: the toolbox pipeline turns `auto` off.
+        assert_eq!((c.bg_removal.offset_order, c.inversion.tfi.offset_order), (Some(0), None));
+        choose(&mut c, "qsmxt-defaults", &facts()).unwrap();
+        assert_eq!((c.bg_removal.offset_order, c.inversion.tfi.offset_order), (None, None));
     }
 
     /// A departure keeps the pipeline's name while its choices hold; changing a choice makes it

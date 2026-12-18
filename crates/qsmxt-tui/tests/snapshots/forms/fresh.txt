@@ -194,7 +194,7 @@ config:
     "erode_voxels": 0,
     "polish_mask": false,
     "ukb_mask_trim": false,
-    "offset_order": 0
+    "offset_order": null
   },
   "inversion": {
     "algorithm": "ilsqr",
@@ -294,7 +294,7 @@ config:
     "tfi": {
       "merit": true,
       "linear": true,
-      "offset_order": 0,
+      "offset_order": null,
       "lambda": 1000.0,
       "precond": 30.0,
       "data_weighting": 1,

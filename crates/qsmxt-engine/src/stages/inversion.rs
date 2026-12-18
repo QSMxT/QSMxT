@@ -43,7 +43,7 @@ fn method_params(config: &PipelineConfig) -> serde_json::Value {
         // The offset term left out when off, so the keys of TFI runs from before it existed match.
         QsmAlgorithm::Tfi => {
             let mut key = all(&inv.tfi);
-            if inv.tfi.offset_order == 0 {
+            if matches!(inv.tfi.offset_order, None | Some(0)) {
                 if let Some(o) = key.as_object_mut() { o.remove("offset_order"); }
             }
             key

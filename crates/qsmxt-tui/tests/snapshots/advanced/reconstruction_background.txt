@@ -5,7 +5,7 @@
 │   Geometry          │     Erode mask:           0                                                                    │
 │   Masking          ⓘ│     Polish mask:          [ ] ⓘ iLSQR: on                                                      │
 │   Motion            │     UK Biobank mask trim: [ ]                                                                  │
-│                     │     Offset order:         0                                                                    │
+│                     │     Offset order:         (default)                                                            │
 │ QSM                 │     Deconvolve:           [ ]                                                                  │
 │   Compute QSM       │     Max radius:           12                                                                   │
 │   Field map        ⓘ│     Min radius:           2                                                                    │

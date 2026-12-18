@@ -28,7 +28,10 @@ fn on_the_background_choice(rule: &core::Rule) -> bool {
 /// chosen and its setting is in play, whether or not the setting departs from it. The always-on
 /// reference values a front end shows next to a setting.
 pub fn reference_values(config: &PipelineConfig, facts: &Facts) -> Vec<Recommendation> {
-    let c = &config.normalised().0;
+    let mut c = config.normalised().0;
+    // `auto` as it resolves on this scan, so a rule it satisfies does not fire.
+    crate::normalise::single_echo_offsets(&mut c, facts.echo_count);
+    let c = &c;
     let pipeline = crate::bridge::to_qsm_pipeline_config(c);
     let separation = crate::bridge::to_separation_config(c);
     let segmentation = crate::bridge::to_synthseg_params(&c.segmentation);

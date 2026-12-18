@@ -69,7 +69,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
     // existed still match.
     let bg_removal = || {
         let mut b = serde_json::to_value(&config.bg_removal).unwrap_or_default();
-        if config.bg_removal.offset_order == 0 {
+        if matches!(config.bg_removal.offset_order, None | Some(0)) {
             if let Some(o) = b.as_object_mut() {
                 o.remove("offset_order");
             }
@@ -158,7 +158,7 @@ fn inversion_read(config: &PipelineConfig, heidi: bool) -> serde_json::Value {
     let mut all = serde_json::to_value(inv).unwrap_or_default();
     // TFI's offset term, left out when off (0), so the keys of TFI runs from before it existed
     // still match.
-    if inv.tfi.offset_order == 0 {
+    if matches!(inv.tfi.offset_order, None | Some(0)) {
         if let Some(o) = all.get_mut("tfi").and_then(|t| t.as_object_mut()) {
             o.remove("offset_order");
         }

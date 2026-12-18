@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline decompose
 
 ## Config hash
 
-cbbc56481e2f26dc
+8bf9ecdbff302b1e
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

@@ -33,6 +33,7 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 | Field map | Phase unwrapping (`--unwrapping-algorithm`) | MEDI region growing | ROMEO | MEDI's pipeline unwraps its complex echo fit's field with its region-growing unwrapping, guided by the combined magnitude. |
 |  | B0 estimation (`--b0-estimation`) | Complex fit | Weighted average | MEDI's field map and its noise map both come from its complex echo fit. PDF weights the field by the noise map from MEDI's complex echo fit. |
 | Background | Background removal (`--bf-algorithm`) | PDF | V-SHARP | MEDI's pipeline inverts the PDF local field. |
+|  | Phase-offset polynomial order (`--bf-offset-order`) | 0 | auto | The toolbox does not remove a single echo's phase offset, so QSMxT's automatic correction is off. |
 | Inversion | QSM inversion (`--qsm-algorithm`) | MEDI | iLSQR | The MEDI toolbox's pipeline inverts the field with MEDI. |
 | Reference | QSM reference (`--qsm-reference`) | None | Mean | MEDI references susceptibility to the ventricular CSF inside its inversion (with three or more echoes), and the pipeline does nothing after it. |
 
