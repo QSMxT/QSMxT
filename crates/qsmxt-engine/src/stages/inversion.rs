@@ -59,14 +59,23 @@ fn method_params(config: &PipelineConfig) -> serde_json::Value {
         QsmAlgorithm::Hdqsm => all(&inv.hdqsm),
         QsmAlgorithm::AmpPe => all(&inv.amp_pe),
         QsmAlgorithm::Lsqr => serde_json::json!({ "lsqr": all(&inv.lsqr) }),
-        // The networks have no parameters; a tiled run is a different result from a
-        // whole-volume one, so the tiling is in the key.
-        a if a.tileable() => match config.dl_tile() {
-            Some((core, halo)) => serde_json::json!({ "tile": [core, halo] }),
-            None => serde_json::json!({}),
-        },
-        _ => serde_json::json!({}),
+        a => network_params(config, a.tileable(), a.takes_dl_isotropic()),
     }
+}
+
+/// A network's parameters: it has none of its own, but a tiled run, or one on the scan's grid,
+/// is a different result, so the tiling (when on, for a `tileable` network) and, for a network
+/// that takes it, `inversion.dl_isotropic` are recorded and keyed. Empty for the methods that
+/// take neither.
+pub(crate) fn network_params(config: &PipelineConfig, tileable: bool, takes_dl_isotropic: bool) -> serde_json::Value {
+    let mut key = serde_json::json!({});
+    if let (true, Some((core, halo))) = (tileable, config.dl_tile()) {
+        key["tile"] = serde_json::json!([core, halo]);
+    }
+    if takes_dl_isotropic {
+        key["isotropic"] = serde_json::json!(config.inversion.dl_isotropic);
+    }
+    key
 }
 
 /// A method's settings, serialised whole.
@@ -352,9 +361,9 @@ pub fn iqsm(
     let scan_meta = scan_metadata(meta);
     let none = qsm_core::pipeline::QsmReference::None;
     if plus {
-        qsm_core::pipeline::run_iqsm_plus(phases, magnitudes, mask, &scan_meta, none, config.dl_tile())
+        qsm_core::pipeline::run_iqsm_plus(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), config.dl_isotropic())
     } else {
-        qsm_core::pipeline::run_iqsm(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), Default::default())
+        qsm_core::pipeline::run_iqsm(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), Default::default(), config.dl_isotropic())
     }.map_err(|e| EngineError::Config(format!("{}: {}", alg, e)))
 }
 
@@ -417,6 +426,36 @@ pub fn combine_two_pass_local(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `inversion.dl_isotropic` reaches both QSM.rs stage configs, and is recorded (so keyed) for
+    /// the networks that take it and for no other method.
+    #[test]
+    fn the_dl_isotropic_grid_reaches_qsm_rs_and_keys_the_networks_only() {
+        use crate::config::DlIsotropic;
+        use crate::enums::BfAlgorithm;
+        use qsm_core::utils::IsotropicResampling as Core;
+        let mut c = PipelineConfig::default();
+        let (_, bg, inv, _) = crate::to_pipeline_stages(&c);
+        assert_eq!((bg.isotropic, inv.isotropic), (Core::FinestVoxel, Core::FinestVoxel), "on by default");
+        c.inversion.dl_isotropic = DlIsotropic::Off;
+        let (_, bg, inv, _) = crate::to_pipeline_stages(&c);
+        assert_eq!((bg.isotropic, inv.isotropic), (Core::Off, Core::Off));
+
+        let recorded = |c: &PipelineConfig| params(c).get("isotropic").cloned();
+        for alg in [QsmAlgorithm::Nextqsm, QsmAlgorithm::Qsmgan, QsmAlgorithm::Iqsm] {
+            c.inversion.algorithm = alg;
+            assert_eq!(recorded(&c), Some(serde_json::json!("off")), "{alg}");
+        }
+        for alg in [QsmAlgorithm::Tkd, QsmAlgorithm::Xqsm, QsmAlgorithm::Autoqsm] {
+            c.inversion.algorithm = alg;
+            assert_eq!(recorded(&c), None, "{alg} does not take it");
+        }
+        c.bg_removal.algorithm = BfAlgorithm::Bfrnet;
+        c.inversion.dl_isotropic = DlIsotropic::Finest;
+        assert_eq!(crate::stages::background::params(&c).get("isotropic"), Some(&serde_json::json!("finest")));
+        c.bg_removal.algorithm = BfAlgorithm::Vsharp;
+        assert_eq!(crate::stages::background::params(&c).get("isotropic"), None);
+    }
 
     /// HEIDI seeds itself with an LSQR solve, so an LSQR parameter changes the HEIDI result and
     /// must invalidate it. Its cache key therefore has to carry both groups — otherwise editing

@@ -596,5 +596,12 @@ fn tiling() -> Vec<Def> {
         .when(|x| x.tileable && x.c.inversion.tile_size.is_some())
         .gui("Context margin around each tile (empty = 8)")
         .cli("DL tiling: context margin per side, in voxels (default 8)"),
+        d("inversion.dl_isotropic", Inversion, "Anisotropic voxels", "", Enum(vec![
+            o("finest", "finest", "Isotropic", "Run the network on an isotropic grid at the smallest voxel dimension and take its output back to the scan's grid (default)"),
+            o("off", "off", "Scan grid", "Run the network on the scan's grid, as the original implementations do"),
+        ])).flag("--dl-isotropic").parent("inversion.algorithm")
+        .when(|x| x.c.runs_a_dl_isotropic_network())
+        .gui("The grid the network runs on when the voxels are anisotropic")
+        .cli("DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way"),
     ]
 }

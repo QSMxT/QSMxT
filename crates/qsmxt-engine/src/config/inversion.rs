@@ -1,4 +1,35 @@
 use super::*;
+use std::fmt;
+
+crate::enums::mirror_enum! {
+    /// The grid the deep-learning networks trained on isotropic voxels run on when the scan's
+    /// voxels are anisotropic (qsm-core `IsotropicResampling`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+    pub enum DlIsotropic: qsm_core::utils::IsotropicResampling {
+        /// An isotropic grid at the smallest voxel dimension, and the output back to the scan's grid.
+        #[default]
+        Finest => "finest" = FinestVoxel,
+        /// The scan's grid, as the originals run.
+        Off => "off" = Off,
+    }
+}
+
+impl QsmAlgorithm {
+    /// A network QSM.rs runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`).
+    pub fn takes_dl_isotropic(self) -> bool {
+        use QsmAlgorithm as A;
+        matches!(self, A::Qsmnet | A::Qsmgan | A::Ir2qsm | A::ModlQsm | A::Nextqsm | A::Iqsm | A::IqsmPlus)
+    }
+}
+
+impl BfAlgorithm {
+    /// A network QSM.rs runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`).
+    pub fn takes_dl_isotropic(self) -> bool {
+        matches!(self, Self::Bfrnet | Self::Iqfm)
+    }
+}
 
 // ─── Algorithm parameter configs (each ~1-3 lines) ───
 
@@ -482,6 +513,10 @@ pub struct InversionConfig {
     pub tile_size: Option<usize>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tile_halo: Option<usize>,
+    /// The grid the networks [`QsmAlgorithm::takes_dl_isotropic`] or
+    /// [`BfAlgorithm::takes_dl_isotropic`] name run on when the voxels are anisotropic: isotropic at
+    /// the finest voxel size (default) or the scan's grid (`off`, the originals' grid).
+    pub dl_isotropic: DlIsotropic,
 }
 /// Context margin per side (voxels) of a tiled deep-learning inversion when `tile_halo` is
 /// omitted — qsm-core's `TileConfig` default.
@@ -502,7 +537,7 @@ impl Default for InversionConfig {
             l1qsm: L1qsmConfig::default(), whqsm: WhqsmConfig::default(),
             hdqsm: HdqsmConfig::default(), amp_pe: AmpPeConfig::default(),
             lsqr: LsqrConfig::default(), heidi: HeidiConfig::default(),
-            tile_size: None, tile_halo: None,
+            tile_size: None, tile_halo: None, dl_isotropic: DlIsotropic::default(),
         }
     }
 }

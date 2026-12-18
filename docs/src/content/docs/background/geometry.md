@@ -82,6 +82,17 @@ affine, where it used to be dropped and R2′ silently never computed. Where the
 MESE's field of view does not cover all of the brain, R2 and a measured R2′ are
 reported only inside it, and the log says how much of the mask that was.
 
+## Anisotropic voxels
+
+iQFM, iQSM, iQSM+, NeXtQSM, BFRnet, QSMnet, QSMGAN, IR2QSM and MoDL-QSM were
+trained on isotropic voxels and work in voxel units. On data with longer voxels
+along one axis (for example 1×1×2 mm) they leave a slow residual or shading in
+their output. By default QSMxT runs each of them on an isotropic grid at the
+smallest voxel dimension and takes the output back to the acquired grid.
+Isotropic data runs unchanged. `--dl-isotropic off` runs them on the acquired
+grid, as their authors' code does (iQSM+'s and QSMGAN's authors resample as well).
+The other methods are not affected.
+
 ## Output space
 
 A run that was resampled to axial reconstructs on the resampled grid, and by

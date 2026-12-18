@@ -26,12 +26,9 @@ pub fn params(config: &PipelineConfig) -> serde_json::Value {
         BfAlgorithm::Resharp => all(&bg.resharp),
         BfAlgorithm::Harperella => all(&bg.harperella),
         BfAlgorithm::Iharperella => all(&bg.iharperella),
-        // BFRnet / iQFM (deep learning) have no network parameters; a tiled run is a different
-        // result from a whole-volume one, so the tiling is in the key.
-        BfAlgorithm::Bfrnet | BfAlgorithm::Iqfm => match config.dl_tile() {
-            Some((core, halo)) => serde_json::json!({ "tile": [core, halo] }),
-            None => serde_json::json!({}),
-        },
+        // BFRnet / iQFM (deep learning) have no network parameters; a tiled run, or one on the
+        // scan's grid, is a different result, so the tiling and the grid are in the key.
+        BfAlgorithm::Bfrnet | BfAlgorithm::Iqfm => crate::stages::inversion::network_params(config, true, true),
     }
 }
 
@@ -122,7 +119,7 @@ pub fn iqfm(
     config: &PipelineConfig,
 ) -> Result<LocalField, EngineError> {
     log::info!("Background removal (iQFM, deep-learning joint unwrap+BFR)");
-    let local_field_ppm = qsm_core::pipeline::run_iqfm(phases, magnitudes, mask, &scan_metadata(meta), config.dl_tile(), Default::default())
+    let local_field_ppm = qsm_core::pipeline::run_iqfm(phases, magnitudes, mask, &scan_metadata(meta), config.dl_tile(), Default::default(), config.dl_isotropic())
         .map_err(|e| EngineError::Config(format!("iQFM: {}", e)))?;
     Ok(LocalField { local_field_ppm, mask: mask.to_vec() })
 }

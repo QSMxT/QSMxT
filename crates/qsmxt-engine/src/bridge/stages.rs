@@ -149,6 +149,7 @@ fn bg_removal_stage(cfg: &PipelineConfig) -> PBgRemoval {
         ukb_mask_trim: cfg.bg_removal.ukb_mask_trim,
         // `auto` left unresolved (no scan yet): off.
         offset_order: cfg.bg_removal.offset_order.unwrap_or(0),
+        isotropic: cfg.dl_isotropic(),
     }
 }
 
@@ -248,6 +249,7 @@ fn inversion_stage(cfg: &PipelineConfig) -> PInversion {
         // `tile_halo` defaults to 8 (qsm-core's TileConfig default) when omitted. `None` =
         // whole-volume. Stored as `(core, halo)` so this crate needn't pull qsm-core's onnx feature.
         tile: cfg.dl_tile(),
+        isotropic: cfg.dl_isotropic(),
         // `b0` and `mask_output` are the dispatcher's: it sets b0 from scan metadata and forces
         // mask_output off when HEIDI consumes the solution, so neither is in LsqrConfig.
         lsqr: qsm_core::inversion::LsqrQsmParams {

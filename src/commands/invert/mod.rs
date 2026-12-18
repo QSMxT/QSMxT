@@ -217,12 +217,12 @@ pub(super) fn run_phase_net(
     let magnitudes: Vec<&[f64]> = inputs.magnitudes.iter().map(Vec::as_slice).collect();
     let mut cfg = qsmxt_engine::PipelineConfig::default();
     qsmxt_io::settings::apply(&mut cfg, &args.tiling.0)?;
-    let tile = cfg.dl_tile();
+    let (tile, iso) = (cfg.dl_tile(), cfg.dl_isotropic());
     let none = qsm_core::pipeline::QsmReference::None;
     let out = match net {
-        PhaseNet::Iqsm => qsm_core::pipeline::run_iqsm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, echo_weighting),
-        PhaseNet::IqsmPlus => qsm_core::pipeline::run_iqsm_plus(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile),
-        PhaseNet::Iqfm => qsm_core::pipeline::run_iqfm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, tile, echo_weighting),
+        PhaseNet::Iqsm => qsm_core::pipeline::run_iqsm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, echo_weighting, iso),
+        PhaseNet::IqsmPlus => qsm_core::pipeline::run_iqsm_plus(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, iso),
+        PhaseNet::Iqfm => qsm_core::pipeline::run_iqfm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, tile, echo_weighting, iso),
     }.map_err(|e| QsmxtError::Config(format!("{name}: {e}")))?;
     save_nifti(&args.output, &out, &inputs.reference)?;
     let what = if net == PhaseNet::Iqfm { "Local field" } else { "Susceptibility map" };

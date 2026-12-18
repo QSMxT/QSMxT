@@ -86,7 +86,7 @@ command:
   + --bf-algorithm iqfm
   + --do-chisep
   + --chisep susep-net
-methods: c1c12a7f864d7ba4 (40 lines)
+methods: 4c5faae0b9260d65 (40 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = xqsm
 config:
@@ -108,7 +108,7 @@ command:
   + --qsm-algorithm qsmnet
   + --do-chisep
   + --chisep susep-net
-methods: 9cb3d75c2c8cf09d (31 lines)
+methods: 87a500aaf075d3ab (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = qsmnet-plus
 config:
@@ -141,7 +141,7 @@ command:
   + --qsm-algorithm qsmgan
   + --do-chisep
   + --chisep susep-net
-methods: 1853f336d9f484e9 (31 lines)
+methods: 8138d11fe246970e (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = ir2qsm
 config:
@@ -152,7 +152,7 @@ command:
   + --qsm-algorithm ir2qsm
   + --do-chisep
   + --chisep susep-net
-methods: 7d9dc75805d2abba (29 lines)
+methods: 6f236a581d2f1b78 (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = lpcnn
 config:
@@ -174,7 +174,7 @@ command:
   + --qsm-algorithm modl-qsm
   + --do-chisep
   + --chisep susep-net
-methods: 11c58136293d7135 (29 lines)
+methods: a1d1bb5a0588c013 (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = nextqsm
 config:
@@ -185,7 +185,7 @@ command:
   + --qsm-algorithm nextqsm
   + --do-chisep
   + --chisep susep-net
-methods: 93e524c01b8298eb (29 lines)
+methods: 105aedb9548772df (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = iqsm
 config:
@@ -196,7 +196,7 @@ command:
   + --qsm-algorithm iqsm
   + --do-chisep
   + --chisep susep-net
-methods: 3c362e2f2e838da4 (28 lines)
+methods: ed60ce6bffe5f516 (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = iqsm-plus
 config:
@@ -207,7 +207,7 @@ command:
   + --qsm-algorithm iqsm-plus
   + --do-chisep
   + --chisep susep-net
-methods: ffd08f8e18d6c36a (27 lines)
+methods: c0eb428248656567 (27 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, separation.r2prime_strategy = mese
 config:
@@ -242,7 +242,7 @@ command:
   + --qsm-algorithm xqsm
   + --do-chisep
   + --chisep susep-net
-methods: 757d281bc0c98344 (30 lines)
+methods: 35ae915d6154a077 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet
 config:
@@ -255,7 +255,7 @@ command:
   + --qsm-algorithm qsmnet
   + --do-chisep
   + --chisep susep-net
-methods: 1afde7c373d7e37a (32 lines)
+methods: 31c38ea15ef477e3 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus
 config:
@@ -268,7 +268,7 @@ command:
   + --qsm-algorithm qsmnet-plus
   + --do-chisep
   + --chisep susep-net
-methods: 0b83aa4684025d7c (32 lines)
+methods: dd84a3c471694bf1 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan
 config:
@@ -281,7 +281,7 @@ command:
   + --qsm-algorithm qsmgan
   + --do-chisep
   + --chisep susep-net
-methods: 3b86a01fa6d6bb49 (32 lines)
+methods: 093a161edfe34985 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm
 config:
@@ -294,7 +294,7 @@ command:
   + --qsm-algorithm ir2qsm
   + --do-chisep
   + --chisep susep-net
-methods: 71f8aa10fbbedee2 (29 lines)
+methods: 03170f34b7df6d41 (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn
 config:
@@ -307,7 +307,7 @@ command:
   + --qsm-algorithm lpcnn
   + --do-chisep
   + --chisep susep-net
-methods: 4a24d3132c2e7e9a (31 lines)
+methods: 5ab93792aaecc55f (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm
 config:
@@ -320,7 +320,7 @@ command:
   + --qsm-algorithm modl-qsm
   + --do-chisep
   + --chisep susep-net
-methods: a2e2bdf6aa09885b (29 lines)
+methods: f343b7784d64fae8 (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, separation.r2prime_strategy = mese
 config:
@@ -333,7 +333,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: b06e3840f8f95f8a (39 lines)
+methods: 893e1da239d2b355 (39 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = xqsm, separation.r2prime_strategy = mese
 config:
@@ -359,7 +359,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 7356ea3121ae155d (30 lines)
+methods: f62ced1b56730923 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = qsmnet-plus, separation.r2prime_strategy = mese
 config:
@@ -398,7 +398,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: efa01d9dec536a85 (30 lines)
+methods: b36bb2ff3b9b1ee0 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = ir2qsm, separation.r2prime_strategy = mese
 config:
@@ -411,7 +411,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: db760905e0129514 (28 lines)
+methods: b027252e36c219c2 (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = lpcnn, separation.r2prime_strategy = mese
 config:
@@ -437,7 +437,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: ed903884bf45a21d (28 lines)
+methods: 5366b61bec36e2bb (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = nextqsm, separation.r2prime_strategy = mese
 config:
@@ -450,7 +450,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: f1af03a548300887 (28 lines)
+methods: d3f00ceecc5b4cc3 (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = iqsm, separation.r2prime_strategy = mese
 config:
@@ -463,7 +463,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: e726f24641814d0e (27 lines)
+methods: fd59306b798490c0 (27 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, inversion.algorithm = iqsm-plus, separation.r2prime_strategy = mese
 config:
@@ -476,7 +476,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: ffbdb9f08cf3bff0 (26 lines)
+methods: f1846968c0e3c987 (26 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm
 config:
@@ -489,7 +489,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: fb937751d3bedb4e (34 lines)
+methods: a0b57694aeff65b7 (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = xqsm
 config:
@@ -515,7 +515,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: b7dea3e9b3b50da4 (34 lines)
+methods: 08504b69e586be3a (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = qsmnet-plus
 config:
@@ -554,7 +554,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: f23a35807b0ba6db (34 lines)
+methods: cf10d4ba81432b32 (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = ir2qsm
 config:
@@ -567,7 +567,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 16fc087061f1e3dd (32 lines)
+methods: 276542548b1e4863 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = lpcnn
 config:
@@ -593,7 +593,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 4e13eabcd1ae9b62 (32 lines)
+methods: 3d5de4424e234c48 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = nextqsm
 config:
@@ -606,7 +606,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: e4a99ff3ba5d03c0 (32 lines)
+methods: e2be8890ee7f6954 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = iqsm
 config:
@@ -619,7 +619,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 405845f86d1e3488 (30 lines)
+methods: 9129cb0f1f96e85a (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = iqsm-plus
 config:
@@ -632,7 +632,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 876c5f5de476e2de (30 lines)
+methods: 6cda0e354260c869 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, separation.r2prime_strategy = mese
 config:
@@ -660,7 +660,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 06b8d9c0d20edd6e (29 lines)
+methods: ad7d1a00514dae63 (29 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet, separation.r2prime_strategy = mese
 config:
@@ -675,7 +675,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 8b3bdb862fc62188 (31 lines)
+methods: 2973779fffe84ebb (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus, separation.r2prime_strategy = mese
 config:
@@ -690,7 +690,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 6039f64fe986969e (31 lines)
+methods: 014c94e8e94534d5 (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan, separation.r2prime_strategy = mese
 config:
@@ -705,7 +705,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 87fcfe01e88c9cd9 (31 lines)
+methods: ea7e2aa54f21c33d (31 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm, separation.r2prime_strategy = mese
 config:
@@ -720,7 +720,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 654ac2c0d75891d0 (28 lines)
+methods: da9992656083be39 (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn, separation.r2prime_strategy = mese
 config:
@@ -735,7 +735,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: ef5a19c066859344 (30 lines)
+methods: c9841e5d78da88b3 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net, bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm, separation.r2prime_strategy = mese
 config:
@@ -750,7 +750,7 @@ command:
   + --do-chisep
   + --chisep susep-net
   + --r2prime-strategy mese
-methods: 6e059b8cf79d6a7f (28 lines)
+methods: cf7f0429a870da4a (28 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = xqsm
 config:
@@ -765,7 +765,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 1abbe472b23a13db (34 lines)
+methods: a3d4eb674de99356 (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet
 config:
@@ -780,7 +780,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: baa6ada5c5dc600a (36 lines)
+methods: f1d38eebb6435f95 (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus
 config:
@@ -795,7 +795,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: cbb591e61d3bba35 (36 lines)
+methods: 86a819e91f1f3930 (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan
 config:
@@ -810,7 +810,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: cdf9be2ab9c0d9c2 (36 lines)
+methods: 83eee6f7e6827ebe (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm
 config:
@@ -825,7 +825,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: f2ac508d81e7ae00 (33 lines)
+methods: 26f1f5ca92ed2577 (33 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn
 config:
@@ -840,7 +840,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: f326f6eef23a2ced (35 lines)
+methods: d0e7ec750d37b740 (35 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm
 config:
@@ -855,7 +855,7 @@ command:
   + --do-chisep
   + --chisep chi-sepnet
   + --chi-sepnet-route native
-methods: 145f249ff72df6a5 (33 lines)
+methods: 1592ca80a76fb1d4 (33 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, separation.r2prime_strategy = mese
 config:
@@ -870,7 +870,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: ee15e0fce22fe86e (34 lines)
+methods: 7681d89283cd7d73 (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = xqsm, separation.r2prime_strategy = mese
 config:
@@ -900,7 +900,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 466256a779cdaf98 (34 lines)
+methods: e0aa039f5bacf156 (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = qsmnet-plus, separation.r2prime_strategy = mese
 config:
@@ -945,7 +945,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: d1c04c943de16ce3 (34 lines)
+methods: ea3af6487fb5026e (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = ir2qsm, separation.r2prime_strategy = mese
 config:
@@ -960,7 +960,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 1255c9e3a9ecedad (32 lines)
+methods: e2e57f8e99ac92db (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = lpcnn, separation.r2prime_strategy = mese
 config:
@@ -990,7 +990,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 7a2cc9fc7b40839e (32 lines)
+methods: d32ad8b7fac88a74 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = nextqsm, separation.r2prime_strategy = mese
 config:
@@ -1005,7 +1005,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 91e6e87eac16be18 (32 lines)
+methods: 093b069ecf978454 (32 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = iqsm, separation.r2prime_strategy = mese
 config:
@@ -1020,7 +1020,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 40fd075f41d09284 (30 lines)
+methods: fab281a6828a22d6 (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, inversion.algorithm = iqsm-plus, separation.r2prime_strategy = mese
 config:
@@ -1035,7 +1035,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 56b6417842968a2e (30 lines)
+methods: 675ca2f567f47a1d (30 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = xqsm, separation.r2prime_strategy = mese
 config:
@@ -1052,7 +1052,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: c854ece0e45b506f (34 lines)
+methods: 1cf00f9681d6ddce (34 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet, separation.r2prime_strategy = mese
 config:
@@ -1069,7 +1069,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: de423a0765bd57e2 (36 lines)
+methods: 79f30895c87aa151 (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus, separation.r2prime_strategy = mese
 config:
@@ -1086,7 +1086,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 8f15f2f0433f1241 (36 lines)
+methods: 36c8852e9f9717f0 (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan, separation.r2prime_strategy = mese
 config:
@@ -1103,7 +1103,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 55637479278ce8ce (36 lines)
+methods: 67313a36b5642222 (36 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm, separation.r2prime_strategy = mese
 config:
@@ -1120,7 +1120,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 15b09377a1750b4c (33 lines)
+methods: 842cd3940fb6dc27 (33 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn, separation.r2prime_strategy = mese
 config:
@@ -1137,7 +1137,7 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 0f6909a063300239 (35 lines)
+methods: 0624611924d96e30 (35 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = chi-sepnet, separation.chi_sepnet.route = native, bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm, separation.r2prime_strategy = mese
 config:
@@ -1154,5 +1154,5 @@ command:
   + --chisep chi-sepnet
   + --chi-sepnet-route native
   + --r2prime-strategy mese
-methods: 6adb4096d573f825 (33 lines)
+methods: eb5ccfe0cb8a95f8 (33 lines)
 

@@ -381,7 +381,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--whqsm-tol-delta <WHQSM_TOL_DELTA>` | WH-QSM: Inner Newton stopping tolerance (default: 1e-6) |
 | `--whqsm-weight <WEIGHT>` | WH-QSM data weight: flat (1 over the whole volume, WH_nlTV.m's default), flat-in-mask (1 inside the mask only), max-normalised (the magnitude over its maximum) or in-vivo (min(2 × magnitude / maximum, 1)); the last two need magnitude images (default: flat) |
 | `--whqsm-te <TE>` | WH-QSM: the echo time the field is converted to phase at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: first) |
-| `--hdqsm-alpha-l2 <HDQSM_ALPHA_L2>` | HD-QSM L2-stage TV weight (alpha_l2) (default: 3e-5) |
+| `--hdqsm-alpha-l2 <HDQSM_ALPHA_L2>` | HD-QSM L2-stage TV weight (alpha_l2) (default: 6e-6) |
 | `--hdqsm-mu1-l2 <MU1_L2>` | HD-QSM L2-stage gradient-consistency ADMM weight (mu1_l2), or auto for 100 × alpha_l2 (default: auto) |
 | `--hdqsm-mu2 <HDQSM_MU2>` | HD-QSM fidelity consistency weight (mu2) (default: 1) |
 | `--hdqsm-max-iter-l1 <HDQSM_MAX_ITER_L1>` | HD-QSM stage-1 (L1) iterations (max_iter_l1) (default: 20) |
@@ -400,6 +400,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--amp-pe-cvg-thd <AMP_PE_CVG_THD>` | AMP-PE: GAMP inner convergence threshold (default: 1e-6) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--multi-orientation-algorithm <MULTI_ORIENTATION_ALGORITHM>` | Which reconstruction to run over each orientation group (default: cosmos) Values: `cosmos`, `sti`. |
 | `--multi-orientation-lambda <MULTI_ORIENTATION_LAMBDA>` | Regularization for the multi-orientation reconstruction (COSMOS k-space L2, or STI ridge) (default: 0) |
 | `--orientation-reference <PATTERN>` | The orientation each group is registered onto, and whose grid and segmentation the group map uses: a glob over the run key (`*acq-Neutral*`) or a word in it. Must match one run per group. Default: the first run in name order. |
@@ -1987,6 +1988,9 @@ qsmxt bgremove bfrnet [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
+| `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
+| `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 
 ### `qsmxt bgremove iqfm`
 
@@ -2007,6 +2011,7 @@ qsmxt bgremove iqfm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--echo-weighting <ECHO_WEIGHTING>` | Echo weighting of the multi-echo combination: `mag2-te2` weights each echo by (magnitude × TE)², the inverse of its noise variance, as in the authors' Python code; `mag-te2` by magnitude × TE², as in the authors' MATLAB code. Values: `mag-te2`, `mag2-te2`. Default: `mag2-te2`. |
 
 <!-- generated:cli-bgremove-subcommands end -->
@@ -2104,6 +2109,7 @@ qsmxt invert rts [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--rts-delta <RTS_DELTA>` | RTS: Threshold for ill-conditioned k-space region (default: 0.15) |
 | `--rts-mu <RTS_MU>` | RTS: Regularization parameter for well-conditioned region (default: 100000) |
 | `--rts-rho <RTS_RHO>` | RTS rho (ADMM penalty) (default: 10) |
@@ -2131,6 +2137,7 @@ qsmxt invert tv [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--tv-lambda <TV_LAMBDA>` | TV-ADMM: L1 regularisation weight (larger = smoother) (default: 0.0003) |
 | `--tv-rho <RHO>` | TV rho (ADMM penalty), or auto for 100 × lambda (default: auto) |
 | `--tv-tol <TV_TOL>` | TV-ADMM: Convergence tolerance (default: 0.001) |
@@ -2153,6 +2160,7 @@ qsmxt invert tkd [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--tkd-threshold <TKD_THRESHOLD>` | TKD threshold on \|D\|; larger is smoother and underestimates χ more (default: 0.25) |
 | `--tkd-pad <X> <Y> <Z>` | TKD: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
 
@@ -2172,6 +2180,7 @@ qsmxt invert tsvd [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--tsvd-threshold <TSVD_THRESHOLD>` | TSVD: Truncation threshold for SVD (0.1-0.2) (default: 0.15) |
 | `--tsvd-pad <X> <Y> <Z>` | TSVD: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
 
@@ -2191,6 +2200,7 @@ qsmxt invert tgv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--reference-divergence` | Use QuantitativeSusceptibilityMappingTGV.jl's divergence in the w update rather than the exact adjoint of the symmetric gradient. Changes the result only on anisotropic voxels; with --reference-edge-erosion and --reference-output-box it follows that package's steps, for comparison with it. |
@@ -2219,6 +2229,7 @@ qsmxt invert tikhonov [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--tikhonov-lambda <TIKHONOV_LAMBDA>` | Tikhonov: L2 regularisation weight (default: 0.01) |
 | `--tikhonov-pad <X> <Y> <Z>` | Tikhonov: Zero-padding before the FFTs (x y z): at least this many, rounded up to an FFT-efficient size; -1 leaves an axis unpadded, in voxels (default: 0 0 0) |
 
@@ -2238,6 +2249,7 @@ qsmxt invert nltv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the data weight (required): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
@@ -2267,6 +2279,7 @@ qsmxt invert medi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
@@ -2310,6 +2323,7 @@ qsmxt invert tfi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
@@ -2344,6 +2358,7 @@ qsmxt invert ilsqr [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--ilsqr-tol <ILSQR_TOL>` | iLSQR tolerance of the streaking-artefact solve (default: 0.001) |
 | `--ilsqr-max-iter <ILSQR_MAX_ITER>` | iLSQR max iterations of each LSQR solve (default: 100) |
 | `--ilsqr-pad-mm <MM>` | iLSQR zero-padding in mm per side (default: 12) |
@@ -2365,6 +2380,7 @@ qsmxt invert star [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--star-pad <X> <Y> <Z>` | STAR-QSM zero-padding in voxels per side, X Y Z (default: 8 8 20) |
@@ -2386,6 +2402,7 @@ qsmxt invert lsqr [OPTIONS] --mask <MASK> --output <OUTPUT> --magnitude <MAGNITU
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, LSQR's row weight as the HEIDI package's (its scale does not change the solution): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
 | `--b0 <B0>` | B0 field strength in Tesla — sets the default residual weighting. Required. |
 | `--lsqr-residual-weighting <LSQR_RESIDUAL_WEIGHTING>` | LSQR residual-field weight `w` — the only thing regularising the solve. Omit to use qsm-core's field-strength-scaled default; 0 drops the residual term and streaks badly. |
@@ -2409,6 +2426,7 @@ qsmxt invert heidi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the row weight of the LSQR seed as the HEIDI package's (not needed with --seed): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. |
@@ -2450,6 +2468,7 @@ qsmxt invert ndi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the data weight (required): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
@@ -2476,6 +2495,7 @@ qsmxt invert fansi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the data weight (required): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
@@ -2505,6 +2525,7 @@ qsmxt invert fansi-tgv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strengt
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the data weight (required): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
@@ -2534,6 +2555,7 @@ qsmxt invert l1qsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, the data weight (required): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. Required. |
@@ -2563,6 +2585,7 @@ qsmxt invert whqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI, for a magnitude data weight (--weight): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. |
@@ -2593,9 +2616,10 @@ qsmxt invert hdqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --echo-times <ECHO_
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude of every echo (the data weight is their echo-time-weighted combination): one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
-| `--hdqsm-alpha-l2 <HDQSM_ALPHA_L2>` | HD-QSM L2-stage TV weight (alpha_l2) (default: 3e-5) |
+| `--hdqsm-alpha-l2 <HDQSM_ALPHA_L2>` | HD-QSM L2-stage TV weight (alpha_l2) (default: 6e-6) |
 | `--hdqsm-mu1-l2 <MU1_L2>` | HD-QSM L2-stage gradient-consistency ADMM weight (mu1_l2), or auto for 100 × alpha_l2 (default: auto) |
 | `--hdqsm-mu2 <HDQSM_MU2>` | HD-QSM fidelity consistency weight (mu2) (default: 1) |
 | `--hdqsm-max-iter-l1 <HDQSM_MAX_ITER_L1>` | HD-QSM stage-1 (L1) iterations (max_iter_l1) (default: 20) |
@@ -2618,6 +2642,7 @@ qsmxt invert amp-pe [OPTIONS] --mask <MASK> --output <OUTPUT> --b0 <B0> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI (data weight and morphology image): one 3D volume, a 4D one, or one per echo; several echoes are RSS-combined. |
 | `--b0 <B0>` | B0 field strength in Tesla (scales the simulated phase) Required. |
 | `--amp-pe-wave-order <AMP_PE_WAVE_ORDER>` | AMP-PE: Daubechies wavelet order (1=db1, 2=db2) (default: 1) |
@@ -2648,6 +2673,7 @@ qsmxt invert xqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert qsmnet`
@@ -2666,6 +2692,7 @@ qsmxt invert qsmnet [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert qsmnet-plus`
@@ -2684,6 +2711,7 @@ qsmxt invert qsmnet-plus [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert qsmnetme`
@@ -2702,6 +2730,7 @@ qsmxt invert qsmnetme [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert autoqsm`
@@ -2720,6 +2749,7 @@ qsmxt invert autoqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert qsmgan`
@@ -2738,6 +2768,7 @@ qsmxt invert qsmgan [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert ir2qsm`
@@ -2756,6 +2787,7 @@ qsmxt invert ir2qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert lpcnn`
@@ -2774,6 +2806,7 @@ qsmxt invert lpcnn [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert modl-qsm`
@@ -2792,6 +2825,7 @@ qsmxt invert modl-qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert nextqsm`
@@ -2810,6 +2844,7 @@ qsmxt invert nextqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
 
 ### `qsmxt invert iqsm`
@@ -2831,6 +2866,7 @@ qsmxt invert iqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--echo-weighting <ECHO_WEIGHTING>` | Echo weighting of the multi-echo combination: `mag2-te2` weights each echo by (magnitude × TE)², the inverse of its noise variance, as in the authors' Python code; `mag-te2` by magnitude × TE², as in the authors' MATLAB code. Values: `mag-te2`, `mag2-te2`. Default: `mag2-te2`. |
 
 ### `qsmxt invert iqsm-plus`
@@ -2852,6 +2888,7 @@ qsmxt invert iqsm-plus [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strengt
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
+| `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 
 ### `qsmxt invert cosmos`
 

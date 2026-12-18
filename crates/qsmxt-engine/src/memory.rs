@@ -26,6 +26,9 @@ use crate::config::*;
 use crate::enums::*;
 use crate::items::ItemKind;
 use crate::masking::*;
+
+mod dl;
+use dl::{dl_need, Net};
 use crate::plan::{Plan, Stage, Step};
 use crate::scan::ScanFacts;
 use crate::store::Item;
@@ -406,74 +409,6 @@ const TGV_PER_VOXEL: u64 = 128;
 /// returns. Measured natively on the example (184×256×128, 5 echoes, 8 threads, allocations
 /// counted with the volumes held outside): 2.12 GB after ROMEO, 1.96 GB after the Laplacian.
 const QSMART_PER_VOXEL: u64 = 351;
-
-/// What a deep-learning network needs besides its activations, and its activations measured
-/// where qsm-core has no figure.
-struct Net {
-    /// Registry id (`qsm_core::models`), for qsm-core's per-tile cost.
-    id: &'static str,
-    /// Bytes per voxel of the volume (input, output, the tiles' blending), whole-volume and native.
-    per_voxel: u64,
-    /// Bytes held once (the parsed model, for the networks that parse it once).
-    fixed: u64,
-    /// Activation bytes per voxel of the volume, whole-volume.
-    whole: u64,
-    /// Bytes per patch voxel of one tile natively, counted by allocation (qsm-core's per-tile
-    /// figure is the WASM heap's, fragmentation included, and over-counts a native run).
-    native_tile: u64,
-    /// Bytes per voxel of the volume of a tiled run in a browser, and bytes it holds once
-    /// whatever the number of tiles (its plan and full-volume buffers), besides qsm-core's
-    /// per-tile figure, which leaves them out. Fitted to the WASM harness's tiled runs.
-    browser_per_voxel: u64,
-    once: u64,
-    /// Bytes each pool thread not running a tile of its own adds in a browser: a network whose
-    /// per-patch work is itself parallel lends it to the idle threads, and each holds its own
-    /// buffers. NeXtQSM (its whole VarNet unroll runs inside every patch), measured on the example
-    /// with its 2 tiles in flight: 0.96 GB of heap with a 1-thread pool, 1.50 GB with 3 and
-    /// 2.38 GB with 5, so about 0.44 GB for each thread beyond the tiles. The others: none seen.
-    browser_per_helper: u64,
-}
-
-/// A deep-learning network's own need.
-///
-/// - Whole volume: `per_voxel` and `whole` bytes per voxel of the volume, plus `fixed`.
-/// - Tiled (`inversion.tile_size`) in a browser: qsm-core's figure for one tile of this network
-///   (`ModelSpec::tile_cost`, `inversion::tile_bytes`) times qsm-core's count of tiles in flight
-///   (`inversion::wasm_tiles_in_flight`: the pool, up to what fits its tile budget), plus
-///   `browser_per_voxel` over the volume, `fixed` and `once`, plus `browser_per_helper` for each
-///   pool thread beyond the tiles in flight.
-/// - Tiled natively: one tile per thread at `native_tile` bytes per patch voxel, plus
-///   `per_voxel` and `fixed`.
-///
-/// Never more tiles in flight than there are tiles. The weights themselves are counted by the
-/// host: read in the step natively, held for the whole run in a browser.
-fn dl_need(s: &Scan, config: &PipelineConfig, net: Net) -> u64 {
-    use qsm_core::inversion::{tile_bytes, wasm_tiles_in_flight, TileConfig};
-    let cost = qsm_core::models::find_model(net.id).and_then(|m| m.tile_cost());
-    match (config.dl_tile(), cost) {
-        (Some((core, halo)), Some(cost)) => {
-            let cfg = TileConfig { core, halo };
-            let tiles: u64 = s.dims.iter().map(|&d| d.div_ceil(core.max(1)) as u64).product();
-            match s.host {
-                Host::Browser => {
-                    // A browser's rayon pool has one worker more than the threads it is given
-                    // (measured: xQSM and LPCNN on 4 threads hold five tiles), and qsm-core caps
-                    // the tiles in flight at the pool.
-                    let pool = s.threads as usize + usize::from(s.threads > 1);
-                    let in_flight = (wasm_tiles_in_flight(&cfg, &cost, pool) as u64).min(tiles).max(1);
-                    let helpers = (pool as u64).saturating_sub(in_flight);
-                    s.v(net.browser_per_voxel) + net.fixed + net.once + in_flight * tile_bytes(&cfg, &cost)
-                        + helpers * net.browser_per_helper
-                }
-                Host::Native => {
-                    let patch = ((core + 2 * halo) as u64).saturating_pow(3).min(s.n);
-                    s.v(net.per_voxel) + net.fixed + s.threads.min(tiles).max(1) * patch * net.native_tile
-                }
-            }
-        }
-        _ => s.v(net.per_voxel) + net.fixed + s.n * net.whole,
-    }
-}
 
 /// Background-field removal: the total field and mask in, the local field and its mask out.
 fn bg_removal_need(config: &PipelineConfig, s: &Scan) -> u64 {
@@ -884,8 +819,23 @@ mod tests {
 
     /// Every step that computes has an estimate, the plan's peak is the largest of them, and the
     /// plan names the step that sets it.
+    /// A network that takes `inversion.dl_isotropic` is estimated on the isotropic grid it runs on
+    /// for anisotropic voxels; `off`, isotropic voxels and other networks are not.
     #[test]
-    fn every_step_has_an_estimate_and_the_plan_names_the_peak() {
+    fn a_network_on_anisotropic_voxels_is_estimated_on_its_isotropic_grid() {
+        let s = |voxel| Scan { dims: [64, 64, 32], frame: [64, 64, 32], n: 64 * 64 * 32, echoes: 1, coils: 1, mese: false,
+            voxel: Some(voxel), host: Host::Native, threads: 1 };
+        let net = |id| Net { id, per_voxel: 40, fixed: 0, whole: 1_000, native_tile: 1_000, browser_per_voxel: 40, once: 0, browser_per_helper: 0 };
+        let mut c = PipelineConfig::default();
+        let (thick, iso) = (s((1.0, 1.0, 2.0)), s((1.0, 1.0, 1.0)));
+        assert!(dl_need(&thick, &c, net("nextqsm")) > 19 * dl_need(&thick, &c, net("xqsm")) / 10, "twice the voxels");
+        assert_eq!(dl_need(&iso, &c, net("nextqsm")), dl_need(&iso, &c, net("xqsm")));
+        c.inversion.dl_isotropic = crate::config::DlIsotropic::Off;
+        assert_eq!(dl_need(&thick, &c, net("bfrnet")), dl_need(&thick, &c, net("xqsm")));
+    }
+
+    #[test]
+        fn every_step_has_an_estimate_and_the_plan_names_the_peak() {
         let configs = [
             PipelineConfig::default(),
             with(|c| { c.masking.two_pass = true; c.inversion.algorithm = QsmAlgorithm::Tgv; }),

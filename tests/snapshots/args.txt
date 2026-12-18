@@ -338,6 +338,7 @@
 --amp-pe-cvg-thd value=AMP_PE_CVG_THD num_args=1 action=Set
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -810,6 +811,7 @@
 --amp-pe-cvg-thd value=AMP_PE_CVG_THD num_args=1 action=Set
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -1376,6 +1378,7 @@
 --amp-pe-cvg-thd value=AMP_PE_CVG_THD num_args=1 action=Set
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -1805,6 +1808,7 @@
 --amp-pe-cvg-thd value=AMP_PE_CVG_THD num_args=1 action=Set
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -2413,6 +2417,9 @@
 --output -o value=OUTPUT num_args=1 action=Set required
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
+--tile-size value=TILE_SIZE num_args=1 action=Set
+--tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --help -h num_args=0 action=Help
 
 ## qsmxt bgremove iqfm
@@ -2425,6 +2432,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --echo-weighting value=ECHO_WEIGHTING num_args=1 action=Set default=mag2-te2 values=mag-te2,mag2-te2
 --help -h num_args=0 action=Help
 
@@ -2438,6 +2446,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --rts-delta aliases=delta value=RTS_DELTA num_args=1 action=Set
 --rts-mu aliases=mu value=RTS_MU num_args=1 action=Set
 --rts-rho aliases=rho value=RTS_RHO num_args=1 action=Set
@@ -2457,6 +2466,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --tv-lambda aliases=lambda value=TV_LAMBDA num_args=1 action=Set
 --tv-rho aliases=rho value=RHO num_args=1 action=Set
 --tv-tol aliases=tol value=TV_TOL num_args=1 action=Set
@@ -2471,6 +2481,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --tkd-threshold aliases=threshold value=TKD_THRESHOLD num_args=1 action=Set
 --tkd-pad aliases=pad value=X,Y,Z num_args=3 action=Append
 --help -h num_args=0 action=Help
@@ -2482,6 +2493,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --tsvd-threshold aliases=threshold value=TSVD_THRESHOLD num_args=1 action=Set
 --tsvd-pad aliases=pad value=X,Y,Z num_args=3 action=Append
 --help -h num_args=0 action=Help
@@ -2493,6 +2505,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --reference-divergence value=REFERENCE_DIVERGENCE num_args=0 action=SetTrue default=false
@@ -2513,6 +2526,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --tikhonov-lambda aliases=lambda value=TIKHONOV_LAMBDA num_args=1 action=Set
 --tikhonov-pad aliases=pad value=X,Y,Z num_args=3 action=Append
 --help -h num_args=0 action=Help
@@ -2524,6 +2538,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2545,6 +2560,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2582,6 +2598,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2608,6 +2625,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --ilsqr-tol aliases=tol value=ILSQR_TOL num_args=1 action=Set
 --ilsqr-max-iter aliases=max-iter value=ILSQR_MAX_ITER num_args=1 action=Set
 --ilsqr-pad-mm aliases=pad-mm value=MM num_args=1 action=Set
@@ -2621,6 +2639,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --star-pad aliases=pad value=X,Y,Z num_args=3 action=Append
@@ -2634,6 +2653,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
 --b0 value=B0 num_args=1 action=Set required
 --lsqr-residual-weighting value=LSQR_RESIDUAL_WEIGHTING num_args=1 action=Set
@@ -2649,6 +2669,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append
@@ -2682,6 +2703,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2700,6 +2722,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2721,6 +2744,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2742,6 +2766,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -2763,6 +2788,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append
@@ -2785,6 +2811,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
 --hdqsm-alpha-l2 aliases=alpha-l2 value=HDQSM_ALPHA_L2 num_args=1 action=Set
@@ -2802,6 +2829,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --magnitude value=MAGNITUDE num_args=1.. action=Append
 --b0 value=B0 num_args=1 action=Set required
 --amp-pe-wave-order aliases=wave-order value=AMP_PE_WAVE_ORDER num_args=1 action=Set
@@ -2824,6 +2852,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2834,6 +2863,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2844,6 +2874,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2854,6 +2885,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2864,6 +2896,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2874,6 +2907,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2884,6 +2918,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2894,6 +2929,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2904,6 +2940,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2914,6 +2951,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
 --help -h num_args=0 action=Help
 
@@ -2927,6 +2965,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --echo-weighting value=ECHO_WEIGHTING num_args=1 action=Set default=mag2-te2 values=mag-te2,mag2-te2
 --help -h num_args=0 action=Help
 
@@ -2940,6 +2979,7 @@
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
+--dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert cosmos

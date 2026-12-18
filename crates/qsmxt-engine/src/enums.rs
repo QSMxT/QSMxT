@@ -81,6 +81,8 @@ macro_rules! mirror_enum {
     };
 }
 
+pub(crate) use mirror_enum;
+
 mirror_enum! {
     /// `ALL` is every inversion in the order the CLI lists them (`qsmxt`'s CLI reference test holds
     /// it to `--qsm-algorithm`'s values, so a new variant cannot be left out).

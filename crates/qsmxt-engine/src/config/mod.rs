@@ -217,11 +217,23 @@ impl PipelineConfig {
         self.inversion.tile_size.map(|core| (core, self.inversion.tile_halo.unwrap_or(DEFAULT_TILE_HALO)))
     }
 
+    /// `inversion.dl_isotropic` as qsm-core takes it.
+    pub fn dl_isotropic(&self) -> qsm_core::utils::IsotropicResampling {
+        self.inversion.dl_isotropic.into()
+    }
+
     /// Whether a network this run uses takes the tiling: a tileable inversion, or a tileable
     /// background removal (BFRnet, iQFM) in a run that removes the background.
     pub fn runs_a_tileable_network(&self) -> bool {
         self.inversion.algorithm.tileable()
             || (self.bg_removal.algorithm.tileable() && !crate::bridge::skips_bgremove(self))
+    }
+
+    /// Whether a network this run uses takes `inversion.dl_isotropic`: such an inversion, or BFRnet
+    /// or iQFM in a run that removes the background.
+    pub fn runs_a_dl_isotropic_network(&self) -> bool {
+        self.inversion.algorithm.takes_dl_isotropic()
+            || (self.bg_removal.algorithm.takes_dl_isotropic() && !crate::bridge::skips_bgremove(self))
     }
 }
 

@@ -24,6 +24,11 @@ Options:
       --tile-halo <TILE_HALO>
           DL tiling: context margin per side, in voxels (default 8)
 
+      --dl-isotropic <DL_ISOTROPIC>
+          DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way
+
+          [possible values: finest, off]
+
       --echo-times <ECHO_TIMES>...
           Echo times in seconds, every echo's, in order
 
@@ -31,7 +36,7 @@ Options:
           Magnitude of every echo (the data weight is their echo-time-weighted combination): one 4D NIfTI, or one 3D NIfTI per echo in echo order
 
       --hdqsm-alpha-l2 <HDQSM_ALPHA_L2>
-          HD-QSM L2-stage TV weight (alpha_l2) (default: 3e-5)
+          HD-QSM L2-stage TV weight (alpha_l2) (default: 6e-6)
 
       --hdqsm-mu1-l2 <MU1_L2>
           HD-QSM L2-stage gradient-consistency ADMM weight (mu1_l2), or auto for 100 × alpha_l2 (default: auto)
