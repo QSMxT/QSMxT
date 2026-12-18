@@ -452,6 +452,34 @@ fn suggestions_are_offered_but_not_applied() {
     assert_eq!(c.inversion.whqsm.weight, WhqsmWeight::FlatInMask);
 }
 
+/// QSM.rs's one-echo WH-QSM settings (`whqsm.single-echo-alpha1`, `-mu1`) are offered on a
+/// one-echo scan and kept in the run record, but `--accept-recommendations` does not apply them;
+/// with several echoes they are not offered.
+#[test]
+fn whqsm_one_echo_settings_are_offered_and_recorded_not_applied() {
+    let rules = ["whqsm.single-echo-alpha1", "whqsm.single-echo-mu1"];
+    let mut c = PipelineConfig::default();
+    c.inversion.algorithm = QsmAlgorithm::Whqsm;
+    let one = Facts { echo_count: Some(1), echo_times: Some(vec![0.02]), ..known() };
+    let found = recommendations(&c, &one);
+    for rule in rules {
+        let r = found.iter().find(|r| r.rule == rule).unwrap_or_else(|| panic!("{rule}: {found:?}"));
+        assert!(r.strength == Strength::Suggested && r.actionable() && !r.strength.preselected(), "{rule}");
+    }
+    assert!(!recommendations(&c, &known()).iter().any(|r| rules.contains(&r.rule.as_str())), "4 echoes");
+    let recorded = crate::recommendations::recorded(&c, &one);
+    assert!(rules.iter().all(|rule| recorded.iter().any(|r| r.finding.rule == *rule && r.outcome == Outcome::Kept)), "{recorded:?}");
+    let before = c.inversion.whqsm.clone();
+    let (applied, _) = accept(&mut c, &found, Accept { recommendations: true, reference: true }, &one);
+    assert!(!applied.iter().any(|a| rules.contains(&a.rule.as_str())) && (c.inversion.whqsm.alpha1, c.inversion.whqsm.mu1) == (before.alpha1, before.mu1),
+        "{applied:?}");
+    for rule in rules {
+        apply(&mut c, rule, None, &one).unwrap();
+    }
+    assert_eq!((c.inversion.whqsm.alpha1, c.inversion.whqsm.mu1), (2e-3, 2e-1));
+    assert!(!recommendations(&c, &one).iter().any(|r| rules.contains(&r.rule.as_str()) && r.departs));
+}
+
 /// Each finding carries its kind, from QSM.rs: the authors' setting for a `reference` rule,
 /// reasoned for every other; and the JSON a front end reads says so.
 #[test]

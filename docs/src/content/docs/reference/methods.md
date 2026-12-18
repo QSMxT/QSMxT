@@ -615,6 +615,9 @@ A run that cannot use the choice is refused before processing.
 - WH-QSM's data weight, `--whqsm-weight`: `flat` (1 over the whole volume, `WH_nlTV.m`'s
   default), `flat-in-mask` (1 inside the mask only), `max-normalised` (the magnitude over its
   maximum) or `in-vivo` (min(2 × magnitude / maximum, 1)). The last two need magnitude images.
+  On a one-echo scan QSMxT suggests `--whqsm-alpha1 2e-3 --whqsm-mu1 0.2` (QSM.rs's
+  `whqsm.single-echo-alpha1` and `-mu1`, with the measurement in QSM.rs's `WhQsmParams` docs).
+  It is offered and kept in the run record, but `--accept-recommendations` does not apply it.
 - NDI divides the magnitude by `--ndi-weight-norm` to make its data weight: `global-max` (the
   magnitude's maximum over the whole image, as FANSI, the default) or `mask-p999` (its 99.9th
   percentile inside the mask, which is more consistent in vivo, where the maximum is often a
