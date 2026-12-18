@@ -213,6 +213,42 @@ pub(super) fn say_tiling(config: &PipelineConfig, stage: fn(Pass) -> Stage, doc:
     });
 }
 
+/// The sentence saying which grid each network trained on isotropic voxels in the run ran on
+/// (`inversion.dl_isotropic`).
+pub(super) fn say_dl_isotropic(config: &PipelineConfig, doc: &mut Draft) {
+    let bg = config.bg_removal.algorithm;
+    let inv = config.inversion.algorithm;
+    let background = (bg.takes_dl_isotropic() && !crate::bridge::skips_bgremove(config))
+        .then(|| (dl_isotropic_name(bg.as_str()), Stage::BackgroundRemoval as fn(Pass) -> Stage));
+    let inversion = inv.takes_dl_isotropic().then(|| (dl_isotropic_name(inv.as_str()), Stage::Inversion as fn(Pass) -> Stage));
+    for (network, stage) in [background, inversion].into_iter().flatten() {
+        doc.say(&both(stage), match config.inversion.dl_isotropic {
+            crate::config::DlIsotropic::Finest => format!(
+                "For anisotropic voxels, {network} was run on an isotropic grid at the smallest \
+                 acquired voxel dimension, with linear interpolation, and its output was interpolated \
+                 back to the acquired grid. Isotropic acquisitions were processed on their acquired grid.",
+            ),
+            crate::config::DlIsotropic::Off => format!("{network} was run on the acquired voxel grid."),
+        });
+    }
+}
+
+/// A network's short name, for the networks `inversion.dl_isotropic` applies to.
+fn dl_isotropic_name(id: &str) -> &str {
+    match id {
+        "bfrnet" => "BFRnet",
+        "iqfm" => "iQFM",
+        "iqsm" => "iQSM",
+        "iqsm-plus" => "iQSM+",
+        "nextqsm" => "NeXtQSM",
+        "qsmnet" => "QSMnet",
+        "qsmgan" => "QSMGAN",
+        "ir2qsm" => "IR2QSM",
+        "modl-qsm" => "MoDL-QSM",
+        other => other,
+    }
+}
+
 /// Display name + citations for a dipole inversion algorithm. Shared by the standard pipeline's
 /// inversion sentence and QSMART's inner inversion. Tgv/Qsmart are not valid dipole inversions;
 /// they fall back to iLSQR defensively (not reached in practice).

@@ -531,6 +531,22 @@ mod tests {
         assert_eq!(note(&c), None, "xQSM");
     }
 
+    /// `--dl-isotropic` shows for the networks that take it, including BFRnet and iQFM in front of
+    /// a classical inversion, and for nothing else.
+    #[test]
+    fn the_dl_isotropic_grid_shows_for_the_networks_that_take_it() {
+        let shown = |c: &PipelineConfig| settings_view(c, &ViewFacts::default()).into_iter()
+            .any(|v| v.path == "inversion.dl_isotropic" && v.visible);
+        let mut c = PipelineConfig::default();
+        assert!(!shown(&c), "iLSQR");
+        c.inversion.algorithm = QsmAlgorithm::Nextqsm;
+        assert!(shown(&c), "NeXtQSM");
+        c.inversion.algorithm = QsmAlgorithm::Xqsm;
+        assert!(!shown(&c), "xQSM");
+        c.bg_removal.algorithm = crate::enums::BfAlgorithm::Bfrnet;
+        assert!(shown(&c), "BFRnet");
+    }
+
     fn scan() -> ScanFacts {
         ScanFacts {
             voxel_size: Some((1.0, 1.0, 2.0)),

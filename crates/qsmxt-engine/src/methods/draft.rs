@@ -174,6 +174,7 @@ fn describe_qsm_inversion(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
                 name, cite_inline(&cite),
             ));
             say_tiling(config, Stage::Inversion, doc);
+            say_dl_isotropic(config, doc);
         }
         QsmAlgorithm::Qsmart => {
             // QSMART consumes a pre-computed total field, so the field-mapping
@@ -235,6 +236,7 @@ fn describe_local_field_inversion(config: &PipelineConfig, ran: Ran, doc: &mut D
     } else if config.runs_a_tileable_network() {
         say_tiling(config, Stage::BackgroundRemoval, doc);
     }
+    say_dl_isotropic(config, doc);
 }
 
 /// The background-field removal in front of a local-field inversion.

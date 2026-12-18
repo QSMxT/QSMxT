@@ -1,4 +1,35 @@
 use super::*;
+use std::fmt;
+
+crate::enums::mirror_enum! {
+    /// The grid the deep-learning networks trained on isotropic voxels run on when the scan's
+    /// voxels are anisotropic (qsm-core `IsotropicResampling`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
+    pub enum DlIsotropic: qsm_core::utils::IsotropicResampling {
+        /// An isotropic grid at the smallest voxel dimension, and the output back to the scan's grid.
+        #[default]
+        Finest => "finest" = FinestVoxel,
+        /// The scan's grid, as the originals run.
+        Off => "off" = Off,
+    }
+}
+
+impl QsmAlgorithm {
+    /// A network QSM.rs runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`).
+    pub fn takes_dl_isotropic(self) -> bool {
+        use QsmAlgorithm as A;
+        matches!(self, A::Qsmnet | A::Qsmgan | A::Ir2qsm | A::ModlQsm | A::Nextqsm | A::Iqsm | A::IqsmPlus)
+    }
+}
+
+impl BfAlgorithm {
+    /// A network QSM.rs runs on an isotropic grid when the voxels are anisotropic
+    /// (`inversion.dl_isotropic`).
+    pub fn takes_dl_isotropic(self) -> bool {
+        matches!(self, Self::Bfrnet | Self::Iqfm)
+    }
+}
 
 // ─── Algorithm parameter configs (each ~1-3 lines) ───
 

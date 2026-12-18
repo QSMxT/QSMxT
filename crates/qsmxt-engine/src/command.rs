@@ -396,6 +396,16 @@ mod tests {
     }
 
     #[test]
+    fn the_command_carries_the_dl_isotropic_grid_only_when_off() {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = crate::enums::QsmAlgorithm::Nextqsm;
+        assert!(!generate_command(&c).says("--dl-isotropic"), "default");
+        c.inversion.dl_isotropic = crate::config::DlIsotropic::Off;
+        let cmd = generate_command(&c);
+        assert!(cmd.says("--dl-isotropic off"), "{cmd}");
+    }
+
+    #[test]
     fn test_dl_tiling_command() {
         use crate::enums::QsmAlgorithm;
         // Off by default: no tiling flags for a DL algorithm.

@@ -467,6 +467,25 @@ fn test_dl_tiling_methods() {
 }
 
 #[test]
+fn the_methods_say_which_grid_each_isotropic_trained_network_ran_on() {
+    let mut config = PipelineConfig::default();
+    config.inversion.algorithm = QsmAlgorithm::Nextqsm;
+    let out = generate_methods(&config);
+    assert!(out.contains("For anisotropic voxels, NeXtQSM was run on an isotropic grid at the smallest \
+        acquired voxel dimension"), "{out}");
+    config.inversion.algorithm = QsmAlgorithm::Rts;
+    config.bg_removal.algorithm = BfAlgorithm::Bfrnet;
+    let out = generate_methods(&config);
+    assert!(out.contains("For anisotropic voxels, BFRnet was run on an isotropic grid"), "{out}");
+    assert_eq!(out.matches("isotropic grid at the smallest acquired voxel dimension").count(), 1, "RTS takes none: {out}");
+    config.inversion.dl_isotropic = crate::config::DlIsotropic::Off;
+    let out = generate_methods(&config);
+    assert!(out.contains("BFRnet was run on the acquired voxel grid.") && !out.contains("For anisotropic voxels, BFRnet"), "{out}");
+    config.bg_removal.algorithm = BfAlgorithm::Vsharp;
+    assert!(!generate_methods(&config).contains("acquired voxel grid."), "no network");
+}
+
+#[test]
 fn test_qsmart_methods() {
     let mut config = PipelineConfig::default();
     config.inversion.algorithm = QsmAlgorithm::Qsmart;
