@@ -265,6 +265,13 @@ fn describe_bg_removal(config: &PipelineConfig, doc: &mut Draft) {
              component with its holes filled, and the local field was set to zero outside it."
                 .to_string());
     }
+    let order = config.bg_removal.offset_order;
+    if order > 0 {
+        doc.say(&both(Stage::BackgroundRemoval), format!(
+            "After background field removal, a polynomial of degree {order} was fitted to the local \
+             field over the mask by least squares and subtracted, to remove the phase offset of the \
+             single-echo field map."));
+    }
     if *alg == BfAlgorithm::Vsharp {
         let (v, d) = (&config.bg_removal.vsharp, VsharpConfig::default());
         let mut changed = Changed::default();

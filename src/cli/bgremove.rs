@@ -7,9 +7,9 @@ use super::*;
 
 crate::flag_set! {
     VsharpFlags = ["bg_removal.vsharp."];
-    PdfFlags = ["bg_removal.pdf."];
-    LbvFlags = ["bg_removal.lbv."];
-    IsmvFlags = ["bg_removal.ismv."];
+    PdfFlags = ["bg_removal.pdf.", "bg_removal.offset_order"];
+    LbvFlags = ["bg_removal.lbv.", "bg_removal.offset_order"];
+    IsmvFlags = ["bg_removal.ismv.", "bg_removal.offset_order"];
     SharpFlags = ["bg_removal.sharp."];
     ResharpFlags = ["bg_removal.resharp."];
     HarperellaFlags = ["bg_removal.harperella."];

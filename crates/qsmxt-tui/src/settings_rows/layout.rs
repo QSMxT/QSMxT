@@ -115,7 +115,7 @@ pub(super) const LAYOUTS: &[PageLayout] = &[
         // reads as one of V-SHARP's settings.
         depths: &[
             ("bg_removal.erode_voxels", 1), ("bg_removal.polish_mask", 1), ("bg_removal.ukb_mask_trim", 1),
-            ("bg_removal.vsharp.threshold", 1),
+            ("bg_removal.offset_order", 1), ("bg_removal.vsharp.threshold", 1),
         ],
         ..plain(Page::Background, Section::Background)
     },

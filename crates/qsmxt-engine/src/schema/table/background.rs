@@ -64,6 +64,14 @@ fn mask() -> Vec<Def> {
         .gui("Trim the mask by the phase reliability of the first and last echo before and after background removal, as UK Biobank's pipeline does")
         .cli("Trim the brain mask of voxels with unreliable phase before and after background removal, as UK Biobank's pipeline does (its phase-reliability maps of the first and last echo)")
         .negated("--no-bf-ukb-mask-trim", "Do not trim the mask by phase reliability (the default), after a `--pipeline` that does").negated_conflicts(),
+        // QSM.rs BgRemovalConfig::offset_order: degree 0 to 3.
+        d("bg_removal.offset_order", Background, "Offset order", "After background removal, remove a polynomial of this degree from the local field, for single-echo field maps (0 = none)", Int)
+        .min(0.0).max(3.0).flag("--bf-offset-order")
+        .when(|x| !x.bf("iqfm"))
+        .full("Phase-offset polynomial order")
+        .gui("Remove a polynomial of this degree, fitted over the mask, from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (0 = none)")
+        .cli("After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none)")
+        .value_name("N"),
     ]
 }
 

@@ -147,6 +147,7 @@ fn bg_removal_stage(cfg: &PipelineConfig) -> PBgRemoval {
         erode_voxels: cfg.bg_removal.erode_voxels,
         polish_mask: cfg.bg_removal.polish_mask,
         ukb_mask_trim: cfg.bg_removal.ukb_mask_trim,
+        offset_order: cfg.bg_removal.offset_order,
     }
 }
 
@@ -297,6 +298,7 @@ fn tfi_params(cfg: &PipelineConfig) -> qsm_core::inversion::TfiParams {
         max_iter: cfg.inversion.tfi.max_iter,
         tol: cfg.inversion.tfi.tol,
         te: cfg.inversion.tfi.te.into(),
+        offset_order: cfg.inversion.tfi.offset_order,
         // Field strength and echo times are scan parameters the pipeline fills in.
         ..Default::default()
     }

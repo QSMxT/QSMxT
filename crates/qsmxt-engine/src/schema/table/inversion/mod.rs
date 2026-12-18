@@ -265,6 +265,13 @@ fn tfi() -> Vec<Def> {
         .gui("Fit the field linearly, as the TFI paper does; off uses MEDI's exponential data term")
         .cli("TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term")
         .bool_value(),
+        // QSM.rs TfiParams::offset_order: 0 to 3, linear data term only (TfiParams::validate).
+        d("inversion.tfi.offset_order", Inversion, "Offset order", "Fit a polynomial phase offset of this degree with χ, for single-echo field maps (0 = none)", Int)
+        .min(0.0).max(3.0).flag("--tfi-offset-order")
+        .of(Of::Inversion).full("Phase-offset polynomial order")
+        .gui("Fit a polynomial phase offset of this degree together with χ: a single echo's phase offset, which TFI otherwise puts into χ (0 = none; needs the linear data term)")
+        .cli("TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term (default: 0, none)")
+        .value_name("N"),
         d("inversion.tfi.data_weighting", Inversion, "Data weighting", "", Enum(vec![
             o(0, "uniform", "Uniform", "Every voxel of the field weighs the same in the data term"),
             o(1, "magnitude SNR", "Magnitude SNR", "Weight the data term by the magnitude SNR, so noisy voxels count for less"),
