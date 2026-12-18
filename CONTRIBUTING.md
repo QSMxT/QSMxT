@@ -48,7 +48,9 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
      authors' setting or a suggestion preselects **Keep mine**; nothing is preselected when
      equally strong advice disagrees.
    - The setting the user just changed stands: the pop-up helps correct the *other* setting
-     (choosing QSMART with HEIDI on offers turning HEIDI off, not undoing QSMART).
+     (choosing QSMART with HEIDI on offers turning HEIDI off, not undoing QSMART). This holds at
+     every strength for a rule scoped to a flag that is on; a rule scoped to a method still offers
+     the rule's value, since nothing says which other method to pick.
    - The CLI runs exactly the settings given, reports differences from the reference in the log
      and methods Note, applies them only with `--accept-recommendations` or
      `--accept-reference-settings`, and refuses a `Required` rule at plan time with a message
@@ -64,7 +66,9 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
    a run not given it turns it on and logs which setting needs it.
 6. **Old installs can still update.** `qsmxt update` must keep working from every release where it
    ever worked: keep the asset names (`qsmxt-<tag>-<target>.tar.gz`/`.zip`) and archive layout.
-   `tests/release_asset_contract.rs` guards this.
+   `tests/release_asset_contract.rs` guards this. Before changing `release.yml`'s packaging or
+   assets, or editing a published release by hand, read how every released updater selects and
+   extracts its asset (extra assets and the version format included).
 7. **Settings files are read as written.** Don't add a migration or schema bump just to carry a
    new default; the release notes mention it. Where `migrate.rs` does change what it reads
    (renames, removals), each change is a note or warning.
@@ -86,6 +90,13 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
   `_hz`); when a unit or meaning changes, rename the setting.
 - **Errors** are complete sentences a front end shows as they are, naming the setting and what to
   do. Plan-time problems are `requirements::Problem` values. No panics on user input.
+- **DICOM conversion.** QSMxT is not a general-purpose BIDS converter. It names the series QSM
+  uses (gradient-echo magnitude, phase, real and imaginary images, T1-weighted structurals, and
+  the scanner's own SWI, minimum-intensity projection, susceptibility and T2\*/R2\* maps); every
+  other series goes to `extra_data/`, outside BIDS, listed in `.bidsignore` and the dataset's
+  README. A repeat of an acquisition with the same settings is a `run-`, numbered by acquisition
+  time, never a `desc-` or `rec-`; a `rec-` label is only for another reconstruction of the same
+  images.
 - **Toolchain.** `rust-toolchain.toml` pins the Rust version CI and releases build with; move
   it forward in its own PR. `rust-version` in `Cargo.toml` is the oldest Rust that builds the
   workspace. `unsafe` code is forbidden (`[workspace.lints]`).
@@ -114,6 +125,8 @@ TUI labels and help, CLI help, logs, docs pages and the generated methods text:
 
 - Sentence case; names keep their own case (ROMEO, MEDI, V-SHARP, R2\*, χ).
 - Say plainly what was done or what to do; no defensive explanations.
+- Keep UI text short: no explanatory line above a list; inline advice is one short line, with
+  the full text behind the "!" details.
 - Don't mention previous QSMxT versions. Name other toolboxes (e.g. STI Suite) or reference
   pipelines (e.g. UK Biobank) only where relevant, not in passing. Rule sources shown to users
   cite only public material.
@@ -130,7 +143,8 @@ Tests check wiring, not algorithms; QSM.rs's CI guarantees algorithm correctness
 - Never assert algorithm numerics here; move such a check to QSM.rs if it isn't covered there.
 - Keep only a handful of end-to-end runs, on tiny synthetic data
   (`crates/qsmxt-io/src/testutils.rs`) with the fastest choices (TKD, simple thresholds). Use
-  mocks where data must flow.
+  mocks where data must flow. DICOM tests build their files in code
+  (`crates/qsmxt-io/src/dicom/synth.rs`) or use public data on OSF; never patient data.
 - Test names are sentences (`a_skipped_step_differs`). Never delete or weaken what a test checks;
   rewrite it to check the same thing more cheaply.
 - Coverage (LLVM line coverage of non-test code) aims at 90% and is about 90% now. CI warns
@@ -146,6 +160,14 @@ Tests check wiring, not algorithms; QSM.rs's CI guarantees algorithm correctness
   test locally only if it is quick; otherwise push the fix. Regenerate docs and snapshots once,
   at the end. A re-measurement a doc asks for (e.g. memory calibration) does not hold up a PR:
   note it in the body.
+- Never rerun the `qsmxt` binary's tests locally to check a CI result: each run recompiles the
+  test binary, which takes about 10 minutes. Run the whole workspace locally only when CI has
+  been unavailable for over an hour on a PR that blocks other work.
+- Tiny synthetic data means 8³ to 16³ voxels. Find slow tests from per-test times
+  (`cargo nextest run`); the dependencies' `opt-level` in `Cargo.toml` is a backstop, not the fix
+  for a slow test. When a check moves to QSM.rs, say so in the PR body.
+- If a build in a new worktree stops at `env!("QSMXT_SOURCE_COMMIT")` not being defined, the
+  build script's output is stale: `cargo clean -p qsmxt` fixes it.
 - A test too slow to wait for locally (over about 2 minutes) gets
   `#[ignore = "slow: ..."]`: a local `cargo test` skips it and CI runs it with the rest of the
   suite (`--run-ignored all`, see `.github/scripts/nextest_filter.py`). Other `#[ignore]`d tests
@@ -212,5 +234,8 @@ Grep for every changed name and old default before opening the PR.
   reference pipelines). Algorithm details belong in QSM.rs, not in these docs. Regenerate with
   `QSMXT_UPDATE_DOCS=1 cargo test --bin qsmxt cli_reference` and
   `QSMXT_UPDATE_DOCS=1 cargo test -p qsmxt-engine reference_docs`.
+- The docs say how to choose a method, linking to QSM.rs for how each works; there are no
+  per-algorithm pages. They do document the toolbox pipelines (`--pipeline`): what each is taken
+  from, its steps, its intentional differences and its parity result, all generated from QSM.rs.
 - `README.md` covers what QSMxT is, install, quick start, the method tables and pointers to the
   site. No counts ("50+ algorithms").
