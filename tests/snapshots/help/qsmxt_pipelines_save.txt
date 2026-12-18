@@ -409,6 +409,9 @@ Options:
       --no-bf-ukb-mask-trim
           Do not trim the mask by phase reliability (the default), after a `--pipeline` that does
 
+      --bf-offset-order <N>
+          After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none)
+
       --vsharp-deconvolve <BOOL>
           Undo V-SHARP's SMV high-pass with a truncated-SVD deconvolution (default: false)
 
@@ -775,6 +778,9 @@ Options:
           TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term
 
           [possible values: true, false]
+
+      --tfi-offset-order <N>
+          TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term (default: 0, none)
 
       --tfi-data-weighting <TFI_DATA_WEIGHTING>
           TFI: data weighting mode (0=uniform, 1=SNR) (default: 1)

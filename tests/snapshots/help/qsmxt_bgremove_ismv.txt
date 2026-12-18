@@ -21,6 +21,9 @@ Options:
       --output-mask <OUTPUT_MASK>
           Output eroded mask (for algorithms that erode)
 
+      --bf-offset-order <N>
+          After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none)
+
       --ismv-variant <VARIANT>
           iSMV implementation: wen2014 (the authors' paper and code) or qsmjl (QSM.jl's) (default: wen2014)
 

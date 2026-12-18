@@ -191,6 +191,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--no-bf-polish-mask` | Do not polish the background-removal mask (the default), after a `--pipeline` that does. |
 | `--bf-ukb-mask-trim` | Trim the brain mask of voxels with unreliable phase before and after background removal, as UK Biobank's pipeline does (its phase-reliability maps of the first and last echo) |
 | `--no-bf-ukb-mask-trim` | Do not trim the mask by phase reliability (the default), after a `--pipeline` that does. |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none) |
 | `--vsharp-deconvolve <BOOL>` | Undo V-SHARP's SMV high-pass with a truncated-SVD deconvolution (default: false) |
 | `--vsharp-threshold <VSHARP_THRESHOLD>` | V-SHARP deconvolution (TSVD) threshold; only used with --vsharp-deconvolve true (default: 0.05) |
 | `--vsharp-max-radius <VSHARP_MAX_RADIUS>` | V-SHARP: Largest SMV kernel radius, in mm (default: 12) |
@@ -297,6 +298,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--tfi-tol <TFI_TOL>` | TFI: Outer convergence tolerance (default: 0.1) |
 | `--tfi-merit <TFI_MERIT>` | TFI: enable MERIT weighting (default: true) |
 | `--tfi-linear <TFI_LINEAR>` | TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term. |
+| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term (default: 0, none) |
 | `--tfi-data-weighting <TFI_DATA_WEIGHTING>` | TFI: data weighting mode (0=uniform, 1=SNR) (default: 1) |
 | `--tfi-te <TE>` | TFI: the echo time the field is converted to phase at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: spacing) |
 | `--ilsqr-tol <ILSQR_TOL>` | iLSQR tolerance of the streaking-artefact solve (default: 0.001) |
@@ -1835,6 +1837,7 @@ qsmxt bgremove pdf [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none) |
 | `--pdf-tol <PDF_TOL>` | PDF tolerance, relative to the noise level (default: 0.1) |
 | `--pdf-n-cg <PDF_N_CG>` | PDF: Maximum conjugate-gradient iterations (default: 30) |
 | `--pdf-space <SPACE>` | PDF dipole kernel: image (the FFT of the dipole sampled on the voxel grid) or kspace (the analytic k-space kernel) (default: image) |
@@ -1857,6 +1860,7 @@ qsmxt bgremove lbv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none) |
 | `--lbv-tol <LBV_TOL>` | LBV tolerance: stop the coarsest grid's relaxation when its summed absolute update falls below this, in radians over the echo spacing (default: 0.01) |
 | `--lbv-depth <LEVEL>` | LBV coarsest multigrid level, at most 8 (default: log2 of the smallest dimension minus 3) |
 | `--lbv-peel <LAYERS>` | LBV: Boundary layers removed from the mask beyond the first, in voxels (default: 0) |
@@ -1880,6 +1884,7 @@ qsmxt bgremove ismv [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (default: 0, none) |
 | `--ismv-variant <VARIANT>` | iSMV implementation: wen2014 (the authors' paper and code) or qsmjl (QSM.jl's) (default: wen2014) |
 | `--ismv-tol <ISMV_TOL>` | iSMV tolerance: the relative change between iterates it stops at (qsmjl: the residual relative to the first) (default: 5e-5) |
 | `--ismv-max-iter <ISMV_MAX_ITER>` | iSMV max iterations (default: no limit) |
@@ -2319,6 +2324,7 @@ qsmxt invert tfi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--tfi-tol <TFI_TOL>` | TFI: Outer convergence tolerance (default: 0.1) |
 | `--tfi-merit <TFI_MERIT>` | TFI: enable MERIT weighting (default: true) |
 | `--tfi-linear <TFI_LINEAR>` | TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term. |
+| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term (default: 0, none) |
 | `--tfi-data-weighting <TFI_DATA_WEIGHTING>` | TFI: data weighting mode (0=uniform, 1=SNR) (default: 1) |
 | `--tfi-te <TE>` | TFI: the echo time the field is converted to phase at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: spacing) |
 

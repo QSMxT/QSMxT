@@ -74,6 +74,9 @@ Options:
 
           [possible values: true, false]
 
+      --tfi-offset-order <N>
+          TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term (default: 0, none)
+
       --tfi-data-weighting <TFI_DATA_WEIGHTING>
           TFI: data weighting mode (0=uniform, 1=SNR) (default: 1)
 

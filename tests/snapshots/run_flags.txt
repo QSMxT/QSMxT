@@ -462,6 +462,8 @@
     /bg_removal/ukb_mask_trim: false -> true
 --no-bf-ukb-mask-trim
     (no change)
+--bf-offset-order 2
+    /bg_removal/offset_order: 0 -> 2
 --vsharp-deconvolve true
     /bg_removal/vsharp/deconvolve: false -> true
 --vsharp-deconvolve false
@@ -768,6 +770,8 @@
     (no change)
 --tfi-linear false
     /inversion/tfi/linear: true -> false
+--tfi-offset-order 2
+    /inversion/tfi/offset_order: 0 -> 2
 --tfi-data-weighting 2
     /inversion/tfi/data_weighting: 1 -> 2
 --tfi-te 2

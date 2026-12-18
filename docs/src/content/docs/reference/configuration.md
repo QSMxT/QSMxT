@@ -369,6 +369,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `bg_removal.erode_voxels` | whole number, voxels, at least 0 | `0` | `--bf-erode-voxels` | Erode the brain mask before background removal; the field map itself is not masked again. |
 | `bg_removal.polish_mask` | true or false | `false` | `--bf-polish-mask` | Keep the background-removal mask's largest connected component, holes filled, as STI Suite's PolishMask. |
 | `bg_removal.ukb_mask_trim` | true or false | `false` | `--bf-ukb-mask-trim` | Trim the mask by the phase reliability of the first and last echo before and after background removal, as UK Biobank's pipeline does. |
+| `bg_removal.offset_order` | whole number, from 0 to 3 | `0` | `--bf-offset-order` | Remove a polynomial of this degree, fitted over the mask, from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in (0 = none). |
 | `bg_removal.vsharp.deconvolve` | true or false | `false` | `--vsharp-deconvolve` | Undo the SMV high-pass with a truncated-SVD deconvolution. |
 | `bg_removal.vsharp.threshold` | number, greater than 0 | `0.05` | `--vsharp-threshold` | Deconvolution (TSVD) threshold. |
 | `bg_removal.vsharp.max_radius` | number, mm | `12.0` | `--vsharp-max-radius` | Largest SMV kernel radius. |
@@ -478,6 +479,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.tfi.tol` | number | `0.1` | `--tfi-tol` | Outer convergence tolerance. |
 | `inversion.tfi.merit` | true or false | `true` | `--tfi-merit` | Iteratively down-weight voxels whose residual stays large. |
 | `inversion.tfi.linear` | true or false | `true` | `--tfi-linear` | Fit the field linearly, as the TFI paper does; off uses MEDI's exponential data term. |
+| `inversion.tfi.offset_order` | whole number, from 0 to 3 | `0` | `--tfi-offset-order` | Fit a polynomial phase offset of this degree together with χ: a single echo's phase offset, which TFI otherwise puts into χ (0 = none; needs the linear data term). |
 | `inversion.tfi.data_weighting` | choice | `1` | `--tfi-data-weighting` | How the voxels of the field are weighted in the data term. Values: `0`, `1`. |
 | `inversion.tfi.te` | echo time | `"spacing"` | `--tfi-te` | The echo time the field is converted to phase at. Values: `first`, `last`, `spacing`, `sum`, a time in seconds, `{ seconds = … }`. |
 | `inversion.ilsqr.tol` | number | `0.001` | `--ilsqr-tol` | Convergence tolerance. |
