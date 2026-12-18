@@ -159,7 +159,11 @@ pub(super) fn medi(args: InvertMediArgs) -> qsmxt_io::Result<Inverted> {
 }
 
 pub(super) fn tfi(args: InvertTfiArgs) -> qsmxt_io::Result<Inverted> {
-    let cfg = config(&args.common, Q::Tfi, &args.settings.0)?;
+    let mut cfg = config(&args.common, Q::Tfi, &args.settings.0)?;
+    // `--tfi-offset-order auto` (the default) on this field's echo count, as `qsmxt run` resolves it.
+    for m in qsmxt_engine::normalise::single_echo_offsets(&mut cfg, Some(args.scan.echo_times.len())) {
+        info!(target: super::LOG_TARGET, "{m}");
+    }
     let mut config = inversion(&cfg);
     // The original implementation's kernel and arithmetic, for comparison with it: not settings.
     if let Some(k) = args.kernel { config.tfi.kernel = k.into(); }

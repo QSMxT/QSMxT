@@ -52,13 +52,18 @@ fn remove_with(
 }
 
 /// The background-removal config `qsmxt run` builds for `algorithm` with these settings flags
-/// applied.
+/// applied, with `--bf-offset-order auto` (the default) resolved on `scan`'s echo count when the
+/// command takes the scan (PDF, LBV), as `qsmxt run` resolves it; without it, auto is off.
 fn config(
     algorithm: qsmxt_engine::BfAlgorithm, settings: &[qsmxt_engine::schema::cli_apply::Given],
+    scan: Option<&crate::cli::ScanParamArgs>,
 ) -> qsmxt_io::Result<qsm_core::pipeline::BgRemovalConfig> {
     let mut cfg = qsmxt_engine::PipelineConfig::default();
     cfg.bg_removal.algorithm = algorithm;
     qsmxt_io::settings::apply(&mut cfg, settings)?;
+    for m in qsmxt_engine::normalise::single_echo_offsets(&mut cfg, scan.map(|s| s.echo_times.len())) {
+        info!("{m}");
+    }
     Ok(qsmxt_engine::to_pipeline_stages(&cfg).1)
 }
 
@@ -111,22 +116,22 @@ pub fn execute(cmd: BgremoveCommand) -> qsmxt_io::Result<()> {
     let (common, (local_field_data, field_nifti, eroded_mask)) = match cmd {
         BgremoveCommand::Vsharp(args) => vsharp(args)?,
         BgremoveCommand::Pdf(args) => {
-            let out = remove_with(&args.common, config(B::Pdf, &args.settings.0)?, Some(&args.scan), &args.magnitude, "PDF")?;
+            let out = remove_with(&args.common, config(B::Pdf, &args.settings.0, Some(&args.scan))?, Some(&args.scan), &args.magnitude, "PDF")?;
             (args.common, out)
         }
         // LBV's tolerance is in radians over the echo spacing, so it takes the scan's field
         // strength and echo times.
         BgremoveCommand::Lbv(args) => {
-            let out = remove_with(&args.common, config(B::Lbv, &args.settings.0)?, Some(&args.scan), &[], "LBV")?;
+            let out = remove_with(&args.common, config(B::Lbv, &args.settings.0, Some(&args.scan))?, Some(&args.scan), &[], "LBV")?;
             (args.common, out)
         }
         BgremoveCommand::Ismv(args) => {
-            let out = remove_with(&args.common, config(B::Ismv, &args.settings.0)?, None, &[], "iSMV")?;
+            let out = remove_with(&args.common, config(B::Ismv, &args.settings.0, None)?, None, &[], "iSMV")?;
             (args.common, out)
         }
         BgremoveCommand::Sharp(args) => sharp(args)?,
         BgremoveCommand::Resharp(args) => {
-            let out = remove_with(&args.common, config(B::Resharp, &args.settings.0)?, None, &[], "RESHARP")?;
+            let out = remove_with(&args.common, config(B::Resharp, &args.settings.0, None)?, None, &[], "RESHARP")?;
             (args.common, out)
         }
         BgremoveCommand::Bfrnet(args) => bfrnet(args)?,
@@ -134,11 +139,11 @@ pub fn execute(cmd: BgremoveCommand) -> qsmxt_io::Result<()> {
         BgremoveCommand::Harperella(args) => harperella_with(&HarperellaArgs {
             input: args.input, mask: args.mask, output: args.output, output_mask: args.output_mask,
             te: args.te, field_strength: args.field_strength,
-        }, config(B::Harperella, &args.settings.0)?, "HARPERELLA")?,
+        }, config(B::Harperella, &args.settings.0, None)?, "HARPERELLA")?,
         BgremoveCommand::Iharperella(args) => harperella_with(&HarperellaArgs {
             input: args.input, mask: args.mask, output: args.output, output_mask: args.output_mask,
             te: args.te, field_strength: args.field_strength,
-        }, config(B::Iharperella, &args.settings.0)?, "iHARPERELLA")?,
+        }, config(B::Iharperella, &args.settings.0, None)?, "iHARPERELLA")?,
     };
 
     save_nifti(&common.output, &local_field_data, &field_nifti)?;
@@ -153,7 +158,7 @@ pub fn execute(cmd: BgremoveCommand) -> qsmxt_io::Result<()> {
 }
 
 fn vsharp(args: BgremoveVsharpArgs) -> qsmxt_io::Result<Removal> {
-    let mut config = config(qsmxt_engine::BfAlgorithm::Vsharp, &args.settings.0)?;
+    let mut config = config(qsmxt_engine::BfAlgorithm::Vsharp, &args.settings.0, None)?;
     // The SMV ball of one implementation or the other, for comparison with it: not a setting.
     if let Some(ball) = args.ball { config.vsharp.ball = ball.into(); }
     let out = remove_with(&args.common, config, None, &[], "V-SHARP")?;
@@ -161,7 +166,7 @@ fn vsharp(args: BgremoveVsharpArgs) -> qsmxt_io::Result<Removal> {
 }
 
 fn sharp(args: BgremoveSharpArgs) -> qsmxt_io::Result<Removal> {
-    let mut config = config(qsmxt_engine::BfAlgorithm::Sharp, &args.settings.0)?;
+    let mut config = config(qsmxt_engine::BfAlgorithm::Sharp, &args.settings.0, None)?;
     // QSM.jl's variant, for comparison with it: not a setting. Its own defaults (18 × the
     // smallest voxel dimension, 0.05), which depend on the grid, stand for what is not given.
     if let Some(crate::cli::SharpVariantArg::Qsmjl) = args.variant {
@@ -181,6 +186,6 @@ fn bfrnet(args: BgremoveBfrnetArgs) -> qsmxt_io::Result<Removal> {
     // Fetch the ONNX weights with a download bar (cached under $QSM_MODEL_DIR / the cache).
     // On a build without the `dl` feature this errors here with a clear message.
     qsmxt_io::pipeline::runner::prefetch_weights("bfrnet", "bfrnet")?;
-    let out = remove_with(&args.common, config(qsmxt_engine::BfAlgorithm::Bfrnet, &[])?, None, &[], "BFRnet")?;
+    let out = remove_with(&args.common, config(qsmxt_engine::BfAlgorithm::Bfrnet, &[], None)?, None, &[], "BFRnet")?;
     Ok((args.common, out))
 }

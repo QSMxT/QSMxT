@@ -192,9 +192,14 @@ fn echo_times_and_method_settings_from_cli() {
     assert!(config_from_cli(&["qsmxt", "run", "<bids>", "--bf-polish-mask"]).bg_removal.polish_mask);
     assert!(!config_from_cli(&["qsmxt", "run", "<bids>"]).bg_removal.polish_mask);
     let poly = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-offset-order", "3", "--tfi-offset-order", "2"]);
-    assert_eq!((poly.bg_removal.offset_order, poly.inversion.tfi.offset_order), (3, 2));
+    assert_eq!((poly.bg_removal.offset_order, poly.inversion.tfi.offset_order), (Some(3), Some(2)));
+    let off = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-offset-order", "0", "--tfi-offset-order", "0"]);
+    assert_eq!((off.bg_removal.offset_order, off.inversion.tfi.offset_order), (Some(0), Some(0)));
+    let auto = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-offset-order", "auto"]);
+    assert_eq!(auto.bg_removal.offset_order, None);
     let d = config_from_cli(&["qsmxt", "run", "<bids>"]);
-    assert_eq!((d.bg_removal.offset_order, d.inversion.tfi.offset_order), (0, 0));
+    assert_eq!((d.bg_removal.offset_order, d.inversion.tfi.offset_order), (None, None));
+    assert!(qsmxt_engine::generate_command(&off).contains("--bf-offset-order 0"));
     let polished = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-polish-mask"]);
     assert!(qsmxt_engine::generate_command(&polished).contains("--bf-polish-mask"));
     assert!(config_from_cli(&["qsmxt", "run", "<bids>", "--bf-ukb-mask-trim"]).bg_removal.ukb_mask_trim);

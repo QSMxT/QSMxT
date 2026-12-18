@@ -22,6 +22,7 @@ use crate::enums::*;
 mod stages;
 
 pub use stages::to_pipeline_stages;
+pub(crate) use stages::tfi_params;
 
 /// Map a qsmxt-engine dipole inversion algorithm to its qsm-core equivalent.
 fn map_alg(alg: QsmAlgorithm) -> PInvAlg {

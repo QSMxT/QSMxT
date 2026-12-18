@@ -180,6 +180,64 @@ pub fn scan_adjustments(
     out
 }
 
+/// What `auto` (`None`) resolves to for the single-echo phase-offset settings on a scan with
+/// `n_echoes` echoes, set in `c`: the value of QSM.rs's rule for the setting where it applies on
+/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo, and PDF, iSMV or LBV, or TFI), otherwise 0.
+/// An explicit value, 0 included, is left as it is; with the echo count not known, `auto` stays.
+/// TFI's term is set only where TFI can take it (`TfiParams::validate`: the linear data term).
+/// Each value set is added to [`PipelineConfig::required_changes`] and returned, for the log.
+///
+/// Decided 2026-12-18 (Ashley): the correction is on by default for single-echo data, as QSMxT
+/// adjusts per scan for a bipolar readout ([`scan_adjustments`]); 0 turns it off, which the
+/// toolbox pipelines set ([`crate::pipelines`]).
+pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> Vec<String> {
+    use qsm_core::pipeline::rules as core;
+    let mut out = Vec::new();
+    if n_echoes.is_none() {
+        return out;
+    }
+    let facts = core::ScanFacts { echo_count: n_echoes, ..Default::default() };
+    for &(rule_id, setting) in SINGLE_ECHO_OFFSET_RULES {
+        let tfi = setting == "inversion.tfi.offset_order";
+        let slot = if tfi { c.inversion.tfi.offset_order } else { c.bg_removal.offset_order };
+        if slot.is_some() {
+            continue;
+        }
+        let pipeline = crate::bridge::to_qsm_pipeline_config(c);
+        let fires = core::RULES.iter().find(|r| r.id == rule_id)
+            .and_then(|r| core::check(r, &core::RuleInput::pipeline(&pipeline), &facts).map(|_| r));
+        let order = match fires.map(|r| &r.default) {
+            Some(core::Value::Number(v)) => *v as usize,
+            _ => 0,
+        };
+        if tfi && order > 0 {
+            let p = qsm_core::inversion::TfiParams { offset_order: order, ..crate::bridge::tfi_params(c) };
+            if p.validate().is_err() {
+                c.inversion.tfi.offset_order = Some(0);
+                continue;
+            }
+        }
+        if tfi { c.inversion.tfi.offset_order = Some(order) } else { c.bg_removal.offset_order = Some(order) }
+        if order > 0 {
+            let message = format!(
+                "{setting} = {order} (auto): the scan has one echo, whose field keeps the echo's initial phase \
+                 (QSM.rs rule {rule_id}); {setting} = 0 turns it off");
+            if !c.required_changes.contains(&message) {
+                c.required_changes.push(message.clone());
+            }
+            out.push(message);
+        }
+    }
+    out
+}
+
+/// The QSM.rs rules whose value `auto` takes on a single-echo scan, with their settings
+/// ([`single_echo_offsets`]).
+pub const SINGLE_ECHO_OFFSET_RULES: &[(&str, &str)] = &[
+    ("bgremove.single-echo-offset", "bg_removal.offset_order"),
+    ("tfi.single-echo-offset", "inversion.tfi.offset_order"),
+];
+
 /// [`scan_adjustments`] as `required` findings on `config` as given, for a front end that knows
 /// the scan's readout polarity (`facts`).
 pub fn scan_required_findings(config: &PipelineConfig, facts: &crate::recommendations::Facts) -> Vec<Recommendation> {
@@ -283,6 +341,7 @@ impl PipelineConfig {
     pub fn normalised_for(&self, facts: &crate::scan::ScanFacts) -> (PipelineConfig, Vec<Adjustment>) {
         let (mut c, mut out) = self.normalised();
         out.extend(scan_adjustments(&mut c, facts.readout_polarity, Some(facts.n_echoes)));
+        single_echo_offsets(&mut c, Some(facts.n_echoes));
         if crate::requirements::measures_r2prime_for_chisepnet(facts, &c) {
             measure_r2prime_for_chisepnet(&mut c);
         }
@@ -300,6 +359,14 @@ impl PipelineConfig {
             let _ = crate::schema::set(&mut c, a.setting, Value::Bool(true));
             if !c.required_changes.contains(&a.message) {
                 c.required_changes.push(a.message.clone());
+            }
+        }
+        // What `auto` resolved to on the scan ([`single_echo_offsets`]), as the plan resolved it.
+        c.bg_removal.offset_order = c.bg_removal.offset_order.or(plan.config.bg_removal.offset_order);
+        c.inversion.tfi.offset_order = c.inversion.tfi.offset_order.or(plan.config.inversion.tfi.offset_order);
+        for m in plan.config.required_changes.iter().filter(|m| m.contains("(auto)")) {
+            if !c.required_changes.contains(m) {
+                c.required_changes.push(m.clone());
             }
         }
         c
@@ -566,5 +633,54 @@ mod tests {
         saved.pipeline.do_r2primemap = true;
         let (kept, _) = saved.normalised();
         assert!(kept.pipeline.do_r2primemap);
+    }
+
+    fn with_bfr(a: crate::enums::BfAlgorithm) -> PipelineConfig {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Rts;
+        c.bg_removal.algorithm = a;
+        c
+    }
+
+    #[test]
+    fn auto_takes_the_single_echo_rules_value_on_one_echo_and_0_otherwise() {
+        use crate::enums::BfAlgorithm as B;
+        for a in [B::Pdf, B::Ismv, B::Lbv] {
+            let mut c = with_bfr(a);
+            let said = single_echo_offsets(&mut c, Some(1));
+            assert_eq!(c.bg_removal.offset_order, Some(3), "{a:?}");
+            assert!(said.len() == 1 && said[0].contains("bgremove.single-echo-offset") && c.required_changes.contains(&said[0]));
+            let mut c = with_bfr(a);
+            assert!(single_echo_offsets(&mut c, Some(4)).is_empty());
+            assert_eq!(c.bg_removal.offset_order, Some(0), "{a:?}");
+        }
+        // SHARP-type methods suppress the offset themselves.
+        let mut c = with_bfr(B::Vsharp);
+        single_echo_offsets(&mut c, Some(1));
+        assert_eq!(c.bg_removal.offset_order, Some(0));
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Tfi;
+        single_echo_offsets(&mut c, Some(1));
+        assert_eq!(c.inversion.tfi.offset_order, Some(2));
+    }
+
+    #[test]
+    fn an_explicit_value_wins_and_an_unknown_echo_count_leaves_auto() {
+        let mut c = with_bfr(crate::enums::BfAlgorithm::Pdf);
+        c.bg_removal.offset_order = Some(0);
+        assert!(single_echo_offsets(&mut c, Some(1)).is_empty());
+        assert_eq!(c.bg_removal.offset_order, Some(0));
+        let mut c = with_bfr(crate::enums::BfAlgorithm::Pdf);
+        single_echo_offsets(&mut c, None);
+        assert_eq!(c.bg_removal.offset_order, None);
+    }
+
+    #[test]
+    fn auto_leaves_tfis_term_off_where_tfi_cannot_take_it() {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Tfi;
+        c.inversion.tfi.linear = false;
+        assert!(single_echo_offsets(&mut c, Some(1)).is_empty());
+        assert_eq!(c.inversion.tfi.offset_order, Some(0));
     }
 }

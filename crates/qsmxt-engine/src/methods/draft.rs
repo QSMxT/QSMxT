@@ -265,7 +265,7 @@ fn describe_bg_removal(config: &PipelineConfig, doc: &mut Draft) {
              component with its holes filled, and the local field was set to zero outside it."
                 .to_string());
     }
-    let order = config.bg_removal.offset_order;
+    let order = config.bg_removal.offset_order.unwrap_or(0);
     if order > 0 {
         doc.say(&both(Stage::BackgroundRemoval), format!(
             "After background field removal, a polynomial of degree {order} was fitted to the local \

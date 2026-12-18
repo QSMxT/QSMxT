@@ -321,6 +321,12 @@ pub fn planned(qsm_run: &QsmRun, config: &PipelineConfig, log: bool)
             log::info!("{}: {}", qsm_run.key, a.message);
         }
     }
+    // What `auto` makes of the single-echo phase-offset settings on this scan, logged.
+    for m in qsmxt_engine::normalise::single_echo_offsets(&mut completed, Some(facts.n_echoes)) {
+        if log {
+            log::info!("{}: {}", qsm_run.key, m);
+        }
+    }
     // What this run can produce of what was enabled, and the steps that produce it. `qsmxt run`
     // has already refused a requested output the data cannot give and warned about an implied one
     // (`requirements::check_runs`); the plan follows the same rules, so the two cannot disagree.
