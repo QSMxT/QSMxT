@@ -1022,7 +1022,7 @@
 --whqsm-te 2
     /inversion/whqsm/te: "first" -> {"seconds":0.002}
 --hdqsm-alpha-l2 2
-    /inversion/hdqsm/alpha_l2: 0.00003 -> 2.0
+    /inversion/hdqsm/alpha_l2: 6e-6 -> 2.0
 --hdqsm-mu1-l2 2
     /inversion/hdqsm/mu1_l2: null -> 2.0
 --hdqsm-mu2 2

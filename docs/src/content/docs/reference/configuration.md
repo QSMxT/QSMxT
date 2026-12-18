@@ -561,7 +561,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.whqsm.tol_delta` | number | `1e-6` | `--whqsm-tol-delta` | Inner Newton stopping tolerance. |
 | `inversion.whqsm.weight` | choice | `"flat"` | `--whqsm-weight` | How the voxels of the field are weighted in the data term. Values: `flat`, `flat-in-mask`, `max-normalised`, `in-vivo`. |
 | `inversion.whqsm.te` | echo time | `"first"` | `--whqsm-te` | The echo time the field is converted to phase at. Values: `first`, `last`, `spacing`, `sum`, a time in seconds, `{ seconds = … }`. |
-| `inversion.hdqsm.alpha_l2` | number, at least 0 | `0.00003` | `--hdqsm-alpha-l2` | L2-stage TV weight. |
+| `inversion.hdqsm.alpha_l2` | number, at least 0 | `6e-6` | `--hdqsm-alpha-l2` | L2-stage TV weight. |
 | `inversion.hdqsm.mu1_l2` | number, greater than 0 | unset | `--hdqsm-mu1-l2` | L2-stage gradient-consistency ADMM weight. Blank = 100×alpha L2. May be left unset. |
 | `inversion.hdqsm.mu2` | number | `1.0` | `--hdqsm-mu2` | Fidelity consistency weight. |
 | `inversion.hdqsm.max_iter_l1` | whole number | `20` | `--hdqsm-max-iter-l1` | Stage-1 (L1) iterations. |

@@ -393,7 +393,7 @@ config:
       "te": "first"
     },
     "hdqsm": {
-      "alpha_l2": 0.00003,
+      "alpha_l2": 6e-6,
       "mu1_l2": null,
       "mu2": 1.0,
       "max_iter_l1": 20,
