@@ -198,7 +198,7 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
         return out;
     }
     let facts = core::ScanFacts { echo_count: n_echoes, ..Default::default() };
-    for &(rule_id, setting) in SINGLE_ECHO_OFFSET_RULES {
+    for &(rule_id, setting, what) in SINGLE_ECHO_OFFSET_RULES {
         let tfi = setting == "inversion.tfi.offset_order";
         let slot = if tfi { c.inversion.tfi.offset_order } else { c.bg_removal.offset_order };
         if slot.is_some() {
@@ -221,8 +221,9 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
             c.bg_removal.offset_order = Some(order);
         }
         let message = format!(
-            "{setting} = {order} (auto): the scan has one echo, whose field keeps the echo's initial phase \
-             (QSM.rs rule {rule_id}); {setting} = 0 turns it off");
+            "Single-echo phase-offset correction: {}, because the scan has one echo, whose field keeps \
+             the echo's initial phase ({setting} = auto, set to {order}; QSM.rs rule {rule_id})",
+            what.replace("{order}", &order.to_string()));
         if !c.required_changes.contains(&message) {
             c.required_changes.push(message.clone());
         }
@@ -231,12 +232,21 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
     out
 }
 
-/// The QSM.rs rules whose value `auto` takes on a single-echo scan, with their settings
-/// ([`single_echo_offsets`]).
-pub const SINGLE_ECHO_OFFSET_RULES: &[(&str, &str)] = &[
-    ("bgremove.single-echo-offset", "bg_removal.offset_order"),
-    ("tfi.single-echo-offset", "inversion.tfi.offset_order"),
+/// The QSM.rs rules whose value `auto` takes on a single-echo scan, with their settings and what
+/// the methods text's Note says was done ([`single_echo_offsets`]).
+pub const SINGLE_ECHO_OFFSET_RULES: &[(&str, &str, &str)] = &[
+    ("bgremove.single-echo-offset", "bg_removal.offset_order",
+     "a polynomial of degree {order}, fitted over the mask by least squares, was subtracted from the local field after background removal"),
+    ("tfi.single-echo-offset", "inversion.tfi.offset_order",
+     "TFI fitted a polynomial phase offset of degree {order} together with the susceptibility"),
 ];
+
+/// Whether `setting`'s value in `c` is what `auto` resolved to on the scan
+/// ([`single_echo_offsets`]): the methods text then says so in its Note, not in the step's sentence.
+pub fn offset_auto_resolved(c: &PipelineConfig, setting: &str) -> bool {
+    let tag = format!("({setting} = auto,");
+    c.required_changes.iter().any(|m| m.contains(&tag))
+}
 
 /// [`scan_adjustments`] as `required` findings on `config` as given, for a front end that knows
 /// the scan's readout polarity (`facts`).
@@ -364,7 +374,7 @@ impl PipelineConfig {
         // What `auto` resolved to on the scan ([`single_echo_offsets`]), as the plan resolved it.
         c.bg_removal.offset_order = c.bg_removal.offset_order.or(plan.config.bg_removal.offset_order);
         c.inversion.tfi.offset_order = c.inversion.tfi.offset_order.or(plan.config.inversion.tfi.offset_order);
-        for m in plan.config.required_changes.iter().filter(|m| m.contains("(auto)")) {
+        for m in plan.config.required_changes.iter().filter(|m| m.starts_with("Single-echo phase-offset correction:")) {
             if !c.required_changes.contains(m) {
                 c.required_changes.push(m.clone());
             }
@@ -650,6 +660,7 @@ mod tests {
             let said = single_echo_offsets(&mut c, Some(1));
             assert_eq!(c.bg_removal.offset_order, Some(3), "{a:?}");
             assert!(said.len() == 1 && said[0].contains("bgremove.single-echo-offset") && c.required_changes.contains(&said[0]));
+            assert!(offset_auto_resolved(&c, "bg_removal.offset_order") && !offset_auto_resolved(&c, "inversion.tfi.offset_order"));
             let mut c = with_bfr(a);
             assert!(single_echo_offsets(&mut c, Some(4)).is_empty());
             assert_eq!(c, with_bfr(a), "{a:?}: auto stays, and is off");
