@@ -1,11 +1,12 @@
   QSMxT   1 Source   2 Series   3 Subjects & output
-──━━━━━━━━━━── DICOM → BIDS: /tmp/qsmxt-snapshotxxxxxxxxxxxxxx ─ QSMxT <version> · QSM.rs <version> ──
+──━━━━━━━━━━── DICOM → BIDS: /tmp/qsmxt-snap ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Source ──────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
-│  DICOM folder:         /tmp/qsmxt-snapshotxxxxxxxxxxxxxx                                                             │
+│  DICOM folder:         /tmp/qsmxt-snap                                                                               │
 │                                                                                                                      │
 │  -- Found --                                                                                                         │
 │  1 patient · 1 study · 5 series                                                                                      │
 │    Patient synth01 → sub-synth01: 5 series (20240101)                                                                │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -94,7 +95,6 @@
 │                                                                                                                      │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 ┌ Converting ──────────────────────────────────────────────────────────────────────────────────────────────────────────┐
-│[ Convert and exit ]  [ Quit ]  F5 converts to /scratch/temp/34880526/bids_output and exits; q quits without          │
-│converting                                                                                                            │
+│[ Convert and exit ]  [ Quit ]  F5 converts to /tmp/bids_output and exits; q quits without converting                 │
 └──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
  1-3:Tabs  ↑↓:Navigate  Enter:Change  r:Scan again  F5:Convert and exit  q:Quit

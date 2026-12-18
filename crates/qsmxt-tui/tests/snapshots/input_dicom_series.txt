@@ -2,7 +2,7 @@
 ──━━━━━━━━━── Pipeline: QSMxT defaults ─ QSMxT <version> · QSM.rs <version> ──
 ╭ Input ───────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │  Input mode:           [ DICOM -> BIDS ▾ ] (experimental)                                                            │
-│  DICOM directory:      /tmp/qsmxt-snapshotxxxxxxxxxxxxxx/a; /tmp/qsmxt-snapshotxxxxxxxxxxxxxx/b                      │
+│  DICOM directory:      /tmp/qsmxt-snap/a; /tmp/qsmxt-snap/b                                                          │
 │  Output BIDS dir:      (auto: bids_output/)                                                                          │
 │  Config file:          (empty)                                                                                       │
 │                                                                                                                      │
@@ -21,7 +21,7 @@
 │                                                                                                                      │
 │  -- Subjects --                                                                                                      │
 │  Patient synth01       sub-synth01                                                                                   │
-│  7 series of 1 subject → /tmp/qsmxt-snapshotxxxxxxxxxxxxxx/bids_output                                               │
+│  7 series of 1 subject → /tmp/qsmxt-snap/bids_output                                                                 │
 │                                                                                                                      │
 │  dcm2niix not found — DICOM conversion unavailable (reinstall qsmxt or install dcm2niix)                             │
 │                                                                                                                      │
