@@ -191,6 +191,10 @@ fn echo_times_and_method_settings_from_cli() {
     assert_eq!(config_from_cli(&["qsmxt", "run", "<bids>"]).bg_removal.erode_voxels, 0);
     assert!(config_from_cli(&["qsmxt", "run", "<bids>", "--bf-polish-mask"]).bg_removal.polish_mask);
     assert!(!config_from_cli(&["qsmxt", "run", "<bids>"]).bg_removal.polish_mask);
+    let poly = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-offset-order", "3", "--tfi-offset-order", "2"]);
+    assert_eq!((poly.bg_removal.offset_order, poly.inversion.tfi.offset_order), (3, 2));
+    let d = config_from_cli(&["qsmxt", "run", "<bids>"]);
+    assert_eq!((d.bg_removal.offset_order, d.inversion.tfi.offset_order), (0, 0));
     let polished = config_from_cli(&["qsmxt", "run", "<bids>", "--bf-polish-mask"]);
     assert!(qsmxt_engine::generate_command(&polished).contains("--bf-polish-mask"));
     assert!(config_from_cli(&["qsmxt", "run", "<bids>", "--bf-ukb-mask-trim"]).bg_removal.ukb_mask_trim);

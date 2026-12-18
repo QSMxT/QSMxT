@@ -34,7 +34,7 @@ fn facts_for(rule: &Rule) -> Option<Facts> {
         }
         let Test::Range { min, max } = is else { return None };
         match fact {
-            core::Fact::EchoCount => f.echo_count = Some(if max.is_some() { 2 } else { min.unwrap_or(2.0) as usize + 2 }),
+            core::Fact::EchoCount => f.echo_count = Some(match max { Some(m) => *m as usize, None => min.unwrap_or(2.0) as usize + 2 }),
             core::Fact::MinVoxelSize => f.voxel_size = Some((0.5, 0.5, 0.5)),
             core::Fact::FieldStrength => f.field_strength = Some(match (min, max) {
                 (Some(m), _) => m + 0.5,
@@ -79,7 +79,8 @@ fn candidates(core_path: &str) -> Vec<Value> {
                 // The named choices, and numbers.
                 ValueType::NumberOrChoice { .. } => s.value_type.options().into_iter()
                     .map(|o| o.value.clone()).chain([json!(0.1), json!(0.5)]).collect(),
-                ValueType::Int => vec![json!(3), json!(500)],
+                // 0 last: off, which the offset-order rules (at least 2 or 3) depart at.
+                ValueType::Int => vec![json!(3), json!(500), json!(0)],
                 // 0.1 last: HEIDI's default cone threshold, which its truncation rules condition on.
                 ValueType::Float => vec![json!(0.5), json!(3), json!(20), json!(0.1)],
                 ValueType::IntVec3 => vec![json!([2, 2, 2]), json!([30, 30, 30])],

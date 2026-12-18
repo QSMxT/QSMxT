@@ -129,6 +129,7 @@
 --no-bf-polish-mask value=NO_BF_POLISH_MASK num_args=0 action=SetTrue default=false
 --bf-ukb-mask-trim value=BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
 --no-bf-ukb-mask-trim value=NO_BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--bf-offset-order value=N num_args=1 action=Set
 --vsharp-deconvolve value=BOOL num_args=1 action=Set values=true,false
 --vsharp-threshold value=VSHARP_THRESHOLD num_args=1 action=Set
 --vsharp-max-radius value=VSHARP_MAX_RADIUS num_args=1 action=Set
@@ -235,6 +236,7 @@
 --tfi-tol value=TFI_TOL num_args=1 action=Set
 --tfi-merit value=TFI_MERIT num_args=1 action=Set values=true,false
 --tfi-linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-offset-order value=N num_args=1 action=Set
 --tfi-data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
 --tfi-te value=TE num_args=1 action=Set
 --ilsqr-tol value=ILSQR_TOL num_args=1 action=Set
@@ -599,6 +601,7 @@
 --no-bf-polish-mask value=NO_BF_POLISH_MASK num_args=0 action=SetTrue default=false
 --bf-ukb-mask-trim value=BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
 --no-bf-ukb-mask-trim value=NO_BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--bf-offset-order value=N num_args=1 action=Set
 --vsharp-deconvolve value=BOOL num_args=1 action=Set values=true,false
 --vsharp-threshold value=VSHARP_THRESHOLD num_args=1 action=Set
 --vsharp-max-radius value=VSHARP_MAX_RADIUS num_args=1 action=Set
@@ -705,6 +708,7 @@
 --tfi-tol value=TFI_TOL num_args=1 action=Set
 --tfi-merit value=TFI_MERIT num_args=1 action=Set values=true,false
 --tfi-linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-offset-order value=N num_args=1 action=Set
 --tfi-data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
 --tfi-te value=TE num_args=1 action=Set
 --ilsqr-tol value=ILSQR_TOL num_args=1 action=Set
@@ -1163,6 +1167,7 @@
 --no-bf-polish-mask value=NO_BF_POLISH_MASK num_args=0 action=SetTrue default=false
 --bf-ukb-mask-trim value=BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
 --no-bf-ukb-mask-trim value=NO_BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--bf-offset-order value=N num_args=1 action=Set
 --vsharp-deconvolve value=BOOL num_args=1 action=Set values=true,false
 --vsharp-threshold value=VSHARP_THRESHOLD num_args=1 action=Set
 --vsharp-max-radius value=VSHARP_MAX_RADIUS num_args=1 action=Set
@@ -1269,6 +1274,7 @@
 --tfi-tol value=TFI_TOL num_args=1 action=Set
 --tfi-merit value=TFI_MERIT num_args=1 action=Set values=true,false
 --tfi-linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-offset-order value=N num_args=1 action=Set
 --tfi-data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
 --tfi-te value=TE num_args=1 action=Set
 --ilsqr-tol value=ILSQR_TOL num_args=1 action=Set
@@ -1590,6 +1596,7 @@
 --no-bf-polish-mask value=NO_BF_POLISH_MASK num_args=0 action=SetTrue default=false
 --bf-ukb-mask-trim value=BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
 --no-bf-ukb-mask-trim value=NO_BF_UKB_MASK_TRIM num_args=0 action=SetTrue default=false
+--bf-offset-order value=N num_args=1 action=Set
 --vsharp-deconvolve value=BOOL num_args=1 action=Set values=true,false
 --vsharp-threshold value=VSHARP_THRESHOLD num_args=1 action=Set
 --vsharp-max-radius value=VSHARP_MAX_RADIUS num_args=1 action=Set
@@ -1696,6 +1703,7 @@
 --tfi-tol value=TFI_TOL num_args=1 action=Set
 --tfi-merit value=TFI_MERIT num_args=1 action=Set values=true,false
 --tfi-linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-offset-order value=N num_args=1 action=Set
 --tfi-data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
 --tfi-te value=TE num_args=1 action=Set
 --ilsqr-tol value=ILSQR_TOL num_args=1 action=Set
@@ -2311,6 +2319,7 @@
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
+--bf-offset-order value=N num_args=1 action=Set
 --pdf-tol aliases=tol value=PDF_TOL num_args=1 action=Set
 --pdf-n-cg aliases=n-cg value=PDF_N_CG num_args=1 action=Set
 --pdf-space aliases=space value=SPACE num_args=1 action=Set
@@ -2325,6 +2334,7 @@
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
+--bf-offset-order value=N num_args=1 action=Set
 --lbv-tol aliases=tol value=LBV_TOL num_args=1 action=Set
 --lbv-depth aliases=depth value=LEVEL num_args=1 action=Set
 --lbv-peel aliases=peel value=LAYERS num_args=1 action=Set
@@ -2340,6 +2350,7 @@
 --output -o value=OUTPUT num_args=1 action=Set required
 --b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
+--bf-offset-order value=N num_args=1 action=Set
 --ismv-variant aliases=variant value=VARIANT num_args=1 action=Set
 --ismv-tol aliases=tol value=ISMV_TOL num_args=1 action=Set
 --ismv-max-iter aliases=max-iter value=ISMV_MAX_ITER num_args=1 action=Set
@@ -2585,6 +2596,7 @@
 --tfi-tol aliases=tol value=TFI_TOL num_args=1 action=Set
 --tfi-merit aliases=merit value=TFI_MERIT num_args=1 action=Set values=true,false
 --tfi-linear aliases=linear value=TFI_LINEAR num_args=1 action=Set values=true,false
+--tfi-offset-order aliases=offset-order value=N num_args=1 action=Set
 --tfi-data-weighting aliases=data-weighting value=TFI_DATA_WEIGHTING num_args=1 action=Set
 --tfi-te aliases=te value=TE num_args=1 action=Set
 --help -h num_args=0 action=Help

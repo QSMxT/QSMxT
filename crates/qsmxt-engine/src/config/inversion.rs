@@ -121,9 +121,10 @@ impl MediConfig {
     }
 }
 // TFI's `merit`: MEDI_L1's MERIT reweighting; `linear`: the linear data term of Liu et al. 2017
-// (eq. 5) rather than MEDI_L1's exponential one.
+// (eq. 5) rather than MEDI_L1's exponential one; `offset_order`: QSM.rs's polynomial phase-offset
+// term for single-echo fields (an extension, 0 = none).
 param_config!(TfiConfig from qsm_core::inversion::TfiParams {
-    merit: bool, linear: bool,
+    merit: bool, linear: bool, offset_order: usize,
     lambda: f64, precond: f64, data_weighting: i32,
     percentage: f64, cg_tol: f64, cg_max_iter: usize, max_iter: usize, tol: f64, te: EchoTimeChoice
 });

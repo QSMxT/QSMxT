@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --qsm-algorithm rts
 
 ## Config hash
 
-e238db2b390294fd
+bb88e5b0ecdc648b
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

@@ -128,6 +128,11 @@ pub struct BgRemovalConfig {
     /// from the wrapped phase over the untrimmed brain mask, as in UK Biobank's pipeline. Set by
     /// the `uk-biobank` pipeline.
     pub ukb_mask_trim: bool,
+    /// After background removal, subtract the least-squares polynomial of this degree over the
+    /// stage's mask from the local field (qsm-core's `BgRemovalConfig::offset_order`, which has
+    /// the measurements); 0 = none, 1 to 3 otherwise. For single-echo field maps, whose phase
+    /// offset PDF, iSMV and LBV leave in the local field.
+    pub offset_order: usize,
 }
 impl Default for BgRemovalConfig {
     fn default() -> Self {
@@ -140,6 +145,7 @@ impl Default for BgRemovalConfig {
             erode_voxels: 0,
             polish_mask: false,
             ukb_mask_trim: false,
+            offset_order: 0,
         }
     }
 }

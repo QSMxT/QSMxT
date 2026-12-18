@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline medi-toolbox
 
 ## Config hash
 
-f57dac13e15bf921
+2c4f6779f4e71269
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
