@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline chi-sep-ilsqr
 
 ## Config hash
 
-bf24f17c45b10cb3
+ef6cb81186f838fb
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
