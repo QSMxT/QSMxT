@@ -753,10 +753,12 @@ fn geometry_mese_run_is_resampled_like_any_other() {
 
 // --- an algorithm that only understands axial data outranks everything else ---
 
-/// A deep-learning inversion: no B0 direction to set, an axial prior baked into the weights.
+/// A deep-learning inversion: no B0 direction to set, an axial prior baked into the weights, and
+/// QSM.rs's B0-aligned grid off, so it needs axial data.
 fn cfg_with_axial_only_inversion() -> qsmxt_engine::PipelineConfig {
     let mut cfg = qsmxt_engine::PipelineConfig::default();
     cfg.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Qsmnet;
+    cfg.inversion.dl_b0_aligned = qsmxt_engine::config::DlB0Aligned::Off;
     cfg
 }
 
@@ -855,12 +857,16 @@ fn geometry_a_mese_removes_the_r2primenet_reason_to_resample() {
     assert!(meta.b0_direction.2 < 0.99, "B0 comes from the affine");
 }
 
-/// iQFM is iQSM's local-field head, and `map_bf_alg` has no iQFM to map to — it answers for a
-/// placeholder. The gate asks about iQSM instead, so an oblique run is resampled.
+/// `map_bf_alg` has no iQFM to map to — it answers for a placeholder. The gate asks QSM.rs about
+/// iQFM: with the B0-aligned grid on (the default) the run keeps its oblique grid, and with it
+/// off an oblique run is resampled.
 #[test]
-fn geometry_iqfm_on_an_oblique_grid_forces_a_resample() {
+fn geometry_iqfm_on_an_oblique_grid_forces_a_resample_only_without_the_b0_aligned_grid() {
     let mut cfg = qsmxt_engine::PipelineConfig::default();
     cfg.bg_removal.algorithm = qsmxt_engine::BfAlgorithm::Iqfm;
+    let meta = super::resolve_run_geometry(&run_for_geometry(None), &nifti_with(oblique_affine(), (16, 16, 8)), &cfg).unwrap();
+    assert!(meta.source_geometry.is_none(), "QSM.rs rotates around iQFM");
+    cfg.inversion.dl_b0_aligned = qsmxt_engine::config::DlB0Aligned::Off;
     let meta = super::resolve_run_geometry(&run_for_geometry(None), &nifti_with(oblique_affine(), (16, 16, 8)), &cfg).unwrap();
     assert!(meta.source_geometry.is_some(),
             "iQFM learned the same axial prior as iQSM and takes no B0 direction");
