@@ -233,7 +233,29 @@ pub(super) fn say_dl_isotropic(config: &PipelineConfig, doc: &mut Draft) {
     }
 }
 
-/// A network's short name, for the networks `inversion.dl_isotropic` applies to.
+/// The sentence saying which grid each network that takes no B0 direction ran on when the
+/// acquired grid was tilted to B0 (`inversion.dl_b0_aligned`).
+pub(super) fn say_dl_b0_aligned(config: &PipelineConfig, doc: &mut Draft) {
+    let bg = config.bg_removal.algorithm;
+    let inv = config.inversion.algorithm;
+    let background = (bg.takes_dl_b0_aligned() && !crate::bridge::skips_bgremove(config))
+        .then(|| (dl_isotropic_name(bg.as_str()), Stage::BackgroundRemoval as fn(Pass) -> Stage));
+    let inversion = inv.takes_dl_b0_aligned().then(|| (dl_isotropic_name(inv.as_str()), Stage::Inversion as fn(Pass) -> Stage));
+    for (network, stage) in [background, inversion].into_iter().flatten() {
+        doc.say(&both(stage), match config.inversion.dl_b0_aligned {
+            crate::config::DlB0Aligned::Rotate => format!(
+                "Where the voxel grid was tilted {}° or more to B0, {network} was run on a grid rotated \
+                 so that B0 lay along its third axis, with cubic interpolation, and its output was \
+                 interpolated back to the acquired grid.",
+                qsm_core::utils::B0_ALIGNED_MIN_TILT_DEG,
+            ),
+            crate::config::DlB0Aligned::Off => format!("{network} was run on the voxel grid whatever its tilt to B0."),
+        });
+    }
+}
+
+/// A network's short name, for the networks `inversion.dl_isotropic` and
+/// `inversion.dl_b0_aligned` apply to.
 fn dl_isotropic_name(id: &str) -> &str {
     match id {
         "bfrnet" => "BFRnet",
@@ -245,6 +267,8 @@ fn dl_isotropic_name(id: &str) -> &str {
         "qsmgan" => "QSMGAN",
         "ir2qsm" => "IR2QSM",
         "modl-qsm" => "MoDL-QSM",
+        "xqsm" => "xQSM",
+        "qsmnet-plus" => "QSMnet+",
         other => other,
     }
 }

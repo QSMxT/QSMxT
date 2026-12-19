@@ -250,6 +250,7 @@ fn inversion_stage(cfg: &PipelineConfig) -> PInversion {
         // whole-volume. Stored as `(core, halo)` so this crate needn't pull qsm-core's onnx feature.
         tile: cfg.dl_tile(),
         isotropic: cfg.dl_isotropic(),
+        b0_aligned: cfg.dl_b0_aligned(),
         // `b0` and `mask_output` are the dispatcher's: it sets b0 from scan metadata and forces
         // mask_output off when HEIDI consumes the solution, so neither is in LsqrConfig.
         lsqr: qsm_core::inversion::LsqrQsmParams {

@@ -467,6 +467,23 @@ fn test_dl_tiling_methods() {
 }
 
 #[test]
+fn the_methods_say_which_grid_each_network_ran_on_when_tilted_to_b0() {
+    let mut config = PipelineConfig::default();
+    config.inversion.algorithm = QsmAlgorithm::Xqsm;
+    let out = generate_methods(&config);
+    assert!(out.contains("Where the voxel grid was tilted 7.5° or more to B0, xQSM was run on a grid rotated"), "{out}");
+    config.inversion.algorithm = QsmAlgorithm::Rts;
+    config.bg_removal.algorithm = BfAlgorithm::Iqfm;
+    let out = generate_methods(&config);
+    assert_eq!(out.matches("was run on a grid rotated").count(), 1, "iQFM only: {out}");
+    config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
+    let out = generate_methods(&config);
+    assert!(out.contains("iQFM was run on the voxel grid whatever its tilt to B0."), "{out}");
+    config.bg_removal.algorithm = BfAlgorithm::Bfrnet;
+    assert!(!generate_methods(&config).contains("tilt to B0"), "BFRnet takes none");
+}
+
+#[test]
 fn the_methods_say_which_grid_each_isotropic_trained_network_ran_on() {
     let mut config = PipelineConfig::default();
     config.inversion.algorithm = QsmAlgorithm::Nextqsm;

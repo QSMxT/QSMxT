@@ -123,8 +123,9 @@ pub(super) fn config(
 /// field as input; the others take a local (tissue) field.
 fn run_dl_inversion(
     c: &InvertCommonArgs, field_strength: f64, algorithm: qsmxt_engine::QsmAlgorithm, name: &str,
+    settings: &[qsmxt_engine::schema::cli_apply::Given],
 ) -> qsmxt_io::Result<(Vec<f64>, qsm_core::io::NiftiData)> {
-    let cfg = config(c, algorithm, &[])?;
+    let cfg = config(c, algorithm, settings)?;
     invert_with(c, field_strength, &[], Magnitude::None, qsmxt_engine::to_pipeline_stages(&cfg).2, name)
 }
 
@@ -202,11 +203,13 @@ pub(super) fn load_phase_net_inputs(args: &crate::cli::PhaseNetArgs) -> qsmxt_io
 /// Run iQSM, iQSM+ or iQFM on `args` as `qsmxt run` runs it (the raw map, no referencing), and
 /// write the result.
 ///
-/// `echo_weighting` is iQSM's and iQFM's (`--echo-weighting`); iQSM+ has none.
+/// `echo_weighting` is iQSM's and iQFM's (`--echo-weighting`), and `b0_aligned` their
+/// `--dl-b0-aligned`; iQSM+ has neither.
 pub(super) fn run_phase_net(
     args: &crate::cli::PhaseNetArgs,
     net: PhaseNet,
     echo_weighting: qsm_core::inversion::IqsmEchoWeighting,
+    b0_aligned: &[qsmxt_engine::schema::cli_apply::Given],
 ) -> qsmxt_io::Result<()> {
     let (id, name) = net.id_and_name();
     qsmxt_io::pipeline::runner::prefetch_weights(id, name)?;
@@ -216,13 +219,13 @@ pub(super) fn run_phase_net(
     let phases: Vec<&[f64]> = inputs.phases.iter().map(Vec::as_slice).collect();
     let magnitudes: Vec<&[f64]> = inputs.magnitudes.iter().map(Vec::as_slice).collect();
     let mut cfg = qsmxt_engine::PipelineConfig::default();
-    qsmxt_io::settings::apply(&mut cfg, &args.tiling.0)?;
-    let (tile, iso) = (cfg.dl_tile(), cfg.dl_isotropic());
+    qsmxt_io::settings::apply(&mut cfg, &[args.tiling.0.as_slice(), b0_aligned].concat())?;
+    let (tile, iso, b0) = (cfg.dl_tile(), cfg.dl_isotropic(), cfg.dl_b0_aligned());
     let none = qsm_core::pipeline::QsmReference::None;
     let out = match net {
-        PhaseNet::Iqsm => qsm_core::pipeline::run_iqsm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, echo_weighting, iso),
+        PhaseNet::Iqsm => qsm_core::pipeline::run_iqsm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, echo_weighting, iso, b0),
         PhaseNet::IqsmPlus => qsm_core::pipeline::run_iqsm_plus(&phases, &magnitudes, &inputs.mask, &inputs.metadata, none, tile, iso),
-        PhaseNet::Iqfm => qsm_core::pipeline::run_iqfm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, tile, echo_weighting, iso),
+        PhaseNet::Iqfm => qsm_core::pipeline::run_iqfm(&phases, &magnitudes, &inputs.mask, &inputs.metadata, tile, echo_weighting, iso, b0),
     }.map_err(|e| QsmxtError::Config(format!("{name}: {e}")))?;
     save_nifti(&args.output, &out, &inputs.reference)?;
     let what = if net == PhaseNet::Iqfm { "Local field" } else { "Susceptibility map" };
@@ -237,8 +240,8 @@ pub fn execute(cmd: InvertCommand) -> qsmxt_io::Result<()> {
     let cmd = match cmd {
         InvertCommand::Cosmos(args) => return run_cosmos(args),
         InvertCommand::Sti(args) => return run_sti(args),
-        InvertCommand::Iqsm(args) => return run_phase_net(&args.net, PhaseNet::Iqsm, args.echo_weighting.into()),
-        InvertCommand::IqsmPlus(args) => return run_phase_net(&args, PhaseNet::IqsmPlus, Default::default()),
+        InvertCommand::Iqsm(args) => return run_phase_net(&args.net, PhaseNet::Iqsm, args.echo_weighting.into(), &args.b0_aligned.0),
+        InvertCommand::IqsmPlus(args) => return run_phase_net(&args, PhaseNet::IqsmPlus, Default::default(), &[]),
         other => other,
     };
 
@@ -263,16 +266,16 @@ pub fn execute(cmd: InvertCommand) -> qsmxt_io::Result<()> {
         InvertCommand::Medi(args) => methods::medi(args)?,
         InvertCommand::Tfi(args) => methods::tfi(args)?,
         InvertCommand::Tgv(args) => methods::tgv(args)?,
-        InvertCommand::Xqsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Xqsm, "xQSM")?; (args.common, out) }
-        InvertCommand::Qsmnet(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Qsmnet, "QSMnet")?; (args.common, out) }
-        InvertCommand::QsmnetPlus(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::QsmnetPlus, "QSMnet+")?; (args.common, out) }
-        InvertCommand::Qsmnetme(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Qsmnetme, "QSMnetME")?; (args.common, out) }
-        InvertCommand::Autoqsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Autoqsm, "AutoQSM")?; (args.common, out) }
-        InvertCommand::Qsmgan(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Qsmgan, "QSMGAN")?; (args.common, out) }
-        InvertCommand::Ir2qsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Ir2qsm, "IR2QSM")?; (args.common, out) }
-        InvertCommand::Lpcnn(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Lpcnn, "LPCNN")?; (args.common, out) }
-        InvertCommand::ModlQsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::ModlQsm, "MoDL-QSM")?; (args.common, out) }
-        InvertCommand::Nextqsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Nextqsm, "NeXtQSM")?; (args.common, out) }
+        InvertCommand::Xqsm(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::Xqsm, "xQSM", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::Qsmnet(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::Qsmnet, "QSMnet", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::QsmnetPlus(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::QsmnetPlus, "QSMnet+", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::Qsmnetme(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Qsmnetme, "QSMnetME", &[])?; (args.common, out) }
+        InvertCommand::Autoqsm(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Autoqsm, "AutoQSM", &[])?; (args.common, out) }
+        InvertCommand::Qsmgan(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::Qsmgan, "QSMGAN", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::Ir2qsm(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::Ir2qsm, "IR2QSM", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::Lpcnn(args) => { let out = run_dl_inversion(&args.common, args.field_strength, A::Lpcnn, "LPCNN", &[])?; (args.common, out) }
+        InvertCommand::ModlQsm(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::ModlQsm, "MoDL-QSM", &args.b0_aligned.0)?; (args.dl.common, out) }
+        InvertCommand::Nextqsm(args) => { let out = run_dl_inversion(&args.dl.common, args.dl.field_strength, A::Nextqsm, "NeXtQSM", &args.b0_aligned.0)?; (args.dl.common, out) }
         // Returned above; repeated here only to keep the match exhaustive.
         InvertCommand::Cosmos(_) | InvertCommand::Sti(_) | InvertCommand::Iqsm(_)
         | InvertCommand::IqsmPlus(_) => unreachable!("dispatched above"),

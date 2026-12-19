@@ -222,6 +222,11 @@ impl PipelineConfig {
         self.inversion.dl_isotropic.into()
     }
 
+    /// `inversion.dl_b0_aligned` as qsm-core takes it.
+    pub fn dl_b0_aligned(&self) -> qsm_core::utils::B0AlignedResampling {
+        self.inversion.dl_b0_aligned.into()
+    }
+
     /// Whether a network this run uses takes the tiling: a tileable inversion, or a tileable
     /// background removal (BFRnet, iQFM) in a run that removes the background.
     pub fn runs_a_tileable_network(&self) -> bool {
@@ -234,6 +239,13 @@ impl PipelineConfig {
     pub fn runs_a_dl_isotropic_network(&self) -> bool {
         self.inversion.algorithm.takes_dl_isotropic()
             || (self.bg_removal.algorithm.takes_dl_isotropic() && !crate::bridge::skips_bgremove(self))
+    }
+
+    /// Whether a network this run uses takes `inversion.dl_b0_aligned`: such an inversion, or iQFM
+    /// in a run that removes the background.
+    pub fn runs_a_dl_b0_aligned_network(&self) -> bool {
+        self.inversion.algorithm.takes_dl_b0_aligned()
+            || (self.bg_removal.algorithm.takes_dl_b0_aligned() && !crate::bridge::skips_bgremove(self))
     }
 }
 

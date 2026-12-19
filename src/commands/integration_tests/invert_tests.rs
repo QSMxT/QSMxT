@@ -358,3 +358,38 @@ fn test_invert_star() {
     let err = super::invert::execute(star(&["--star-te", "spacing"], &[0.02, 0.01])).unwrap_err();
     assert!(err.to_string().contains("STAR-QSM") && err.to_string().contains("echo spacing"), "{err}");
 }
+
+/// `--dl-b0-aligned` on the standalone networks QSM.rs rotates the grid for (`qsmxt invert
+/// xqsm` and the others, `invert iqsm`, `bgremove iqfm`) reaches their config; the networks it
+/// does not apply to refuse it.
+#[test]
+fn the_dl_b0_aligned_flag_is_on_the_networks_it_applies_to() {
+    use clap::Parser;
+    use qsmxt_engine::config::DlB0Aligned;
+    let parse = |sub: &[&str], extra: &[&str]| {
+        let mut v = vec!["qsmxt"];
+        v.extend_from_slice(sub);
+        v.extend(["in.nii", "-m", "m.nii", "-o", "o.nii"]);
+        if sub[1].starts_with("iq") {
+            v.extend(["--field-strength", "3", "--echo-times", "0.01"]);
+        }
+        v.extend_from_slice(extra);
+        Cli::try_parse_from(v).map(|c| c.command)
+    };
+    let given = |sub: &[&str]| -> DlB0Aligned {
+        let settings = match parse(sub, &["--dl-b0-aligned", "off"]).unwrap() {
+            Command::Invert { command: InvertCommand::Xqsm(a) | InvertCommand::Nextqsm(a) } => a.b0_aligned.0,
+            Command::Invert { command: InvertCommand::Iqsm(a) } | Command::Bgremove { command: BgremoveCommand::Iqfm(a) } => a.b0_aligned.0,
+            other => panic!("{sub:?} parsed as {other:?}"),
+        };
+        let mut c = qsmxt_engine::PipelineConfig::default();
+        qsmxt_io::settings::apply(&mut c, &settings).unwrap();
+        c.inversion.dl_b0_aligned
+    };
+    for sub in [&["invert", "xqsm"][..], &["invert", "nextqsm"], &["invert", "iqsm"], &["bgremove", "iqfm"]] {
+        assert_eq!(given(sub), DlB0Aligned::Off, "{sub:?}");
+    }
+    for sub in [&["invert", "lpcnn"][..], &["invert", "autoqsm"], &["invert", "qsmnetme"], &["invert", "iqsm-plus"], &["bgremove", "bfrnet"]] {
+        assert!(parse(sub, &[]).is_ok() && parse(sub, &["--dl-b0-aligned", "off"]).is_err(), "{sub:?}");
+    }
+}

@@ -109,7 +109,7 @@ pub fn execute(cmd: BgremoveCommand) -> qsmxt_io::Result<()> {
     // iQFM reads every echo's phase rather than a field, so it does not share the match below.
     let cmd = match cmd {
         BgremoveCommand::Iqfm(args) => {
-            return super::invert::run_phase_net(&args.net, super::invert::PhaseNet::Iqfm, args.echo_weighting.into())
+            return super::invert::run_phase_net(&args.net, super::invert::PhaseNet::Iqfm, args.echo_weighting.into(), &args.b0_aligned.0)
         }
         other => other,
     };

@@ -59,21 +59,24 @@ fn method_params(config: &PipelineConfig) -> serde_json::Value {
         QsmAlgorithm::Hdqsm => all(&inv.hdqsm),
         QsmAlgorithm::AmpPe => all(&inv.amp_pe),
         QsmAlgorithm::Lsqr => serde_json::json!({ "lsqr": all(&inv.lsqr) }),
-        a => network_params(config, a.tileable(), a.takes_dl_isotropic()),
+        a => network_params(config, a.tileable(), a.takes_dl_isotropic(), a.takes_dl_b0_aligned()),
     }
 }
 
-/// A network's parameters: it has none of its own, but a tiled run, or one on the scan's grid,
-/// is a different result, so the tiling (when on, for a `tileable` network) and, for a network
-/// that takes it, `inversion.dl_isotropic` are recorded and keyed. Empty for the methods that
-/// take neither.
-pub(crate) fn network_params(config: &PipelineConfig, tileable: bool, takes_dl_isotropic: bool) -> serde_json::Value {
+/// A network's parameters: it has none of its own, but a tiled run, or one on another grid, is a
+/// different result, so the tiling (when on, for a `tileable` network) and, for a network that
+/// takes them, `inversion.dl_isotropic` and `inversion.dl_b0_aligned` are recorded and keyed.
+/// Empty for the methods that take none.
+pub(crate) fn network_params(config: &PipelineConfig, tileable: bool, takes_dl_isotropic: bool, takes_dl_b0_aligned: bool) -> serde_json::Value {
     let mut key = serde_json::json!({});
     if let (true, Some((core, halo))) = (tileable, config.dl_tile()) {
         key["tile"] = serde_json::json!([core, halo]);
     }
     if takes_dl_isotropic {
         key["isotropic"] = serde_json::json!(config.inversion.dl_isotropic);
+    }
+    if takes_dl_b0_aligned {
+        key["b0_aligned"] = serde_json::json!(config.inversion.dl_b0_aligned);
     }
     key
 }
@@ -363,7 +366,7 @@ pub fn iqsm(
     if plus {
         qsm_core::pipeline::run_iqsm_plus(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), config.dl_isotropic())
     } else {
-        qsm_core::pipeline::run_iqsm(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), Default::default(), config.dl_isotropic())
+        qsm_core::pipeline::run_iqsm(phases, magnitudes, mask, &scan_meta, none, config.dl_tile(), Default::default(), config.dl_isotropic(), config.dl_b0_aligned())
     }.map_err(|e| EngineError::Config(format!("{}: {}", alg, e)))
 }
 
@@ -455,6 +458,37 @@ mod tests {
         assert_eq!(crate::stages::background::params(&c).get("isotropic"), Some(&serde_json::json!("finest")));
         c.bg_removal.algorithm = BfAlgorithm::Vsharp;
         assert_eq!(crate::stages::background::params(&c).get("isotropic"), None);
+    }
+
+    /// `inversion.dl_b0_aligned` takes qsm-core's default, reaches QSM.rs's inversion config, and
+    /// is recorded (so keyed) for the networks QSM.rs rotates the grid for, iQFM among the
+    /// background removals, and for no other method.
+    #[test]
+    fn the_dl_b0_aligned_grid_reaches_qsm_rs_and_keys_its_networks_only() {
+        use crate::config::DlB0Aligned;
+        use crate::enums::BfAlgorithm;
+        use qsm_core::utils::B0AlignedResampling as Core;
+        let mut c = PipelineConfig::default();
+        assert_eq!(c.inversion.dl_b0_aligned, DlB0Aligned::from(Core::default()));
+        assert_eq!(crate::to_pipeline_stages(&c).2.b0_aligned, Core::Rotate, "on by default");
+        c.inversion.dl_b0_aligned = DlB0Aligned::Off;
+        assert_eq!(crate::to_pipeline_stages(&c).2.b0_aligned, Core::Off);
+
+        let recorded = |c: &PipelineConfig| params(c).get("b0_aligned").cloned();
+        for alg in [QsmAlgorithm::Iqsm, QsmAlgorithm::Ir2qsm, QsmAlgorithm::Qsmnet, QsmAlgorithm::QsmnetPlus,
+                    QsmAlgorithm::Xqsm, QsmAlgorithm::Qsmgan, QsmAlgorithm::ModlQsm, QsmAlgorithm::Nextqsm] {
+            c.inversion.algorithm = alg;
+            assert_eq!(recorded(&c), Some(serde_json::json!("off")), "{alg}");
+        }
+        for alg in [QsmAlgorithm::Tkd, QsmAlgorithm::Lpcnn, QsmAlgorithm::Autoqsm, QsmAlgorithm::IqsmPlus, QsmAlgorithm::Qsmnetme] {
+            c.inversion.algorithm = alg;
+            assert_eq!(recorded(&c), None, "{alg} does not take it");
+        }
+        let bg = |c: &PipelineConfig| crate::stages::background::params(c).get("b0_aligned").cloned();
+        c.bg_removal.algorithm = BfAlgorithm::Iqfm;
+        assert_eq!(bg(&c), Some(serde_json::json!("off")));
+        c.bg_removal.algorithm = BfAlgorithm::Bfrnet;
+        assert_eq!(bg(&c), None, "BFRnet does not take it");
     }
 
     /// HEIDI seeds itself with an LSQR solve, so an LSQR parameter changes the HEIDI result and

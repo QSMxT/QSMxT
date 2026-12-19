@@ -553,6 +553,29 @@ mod tests {
         assert!(shown(&c), "BFRnet");
     }
 
+    /// `--dl-b0-aligned` shows for the networks QSM.rs rotates the grid for, including iQFM in
+    /// front of a classical inversion, and for nothing else; its option text gives QSM.rs's
+    /// minimum tilt.
+    #[test]
+    fn the_dl_b0_aligned_grid_shows_for_the_networks_that_take_it() {
+        let shown = |c: &PipelineConfig| settings_view(c, &ViewFacts::default()).into_iter()
+            .any(|v| v.path == "inversion.dl_b0_aligned" && v.visible);
+        let mut c = PipelineConfig::default();
+        assert!(!shown(&c), "iLSQR");
+        c.inversion.algorithm = QsmAlgorithm::Xqsm;
+        assert!(shown(&c), "xQSM");
+        c.inversion.algorithm = QsmAlgorithm::Lpcnn;
+        assert!(!shown(&c), "LPCNN");
+        c.bg_removal.algorithm = crate::enums::BfAlgorithm::Bfrnet;
+        assert!(!shown(&c), "BFRnet");
+        c.bg_removal.algorithm = crate::enums::BfAlgorithm::Iqfm;
+        c.inversion.algorithm = QsmAlgorithm::Rts;
+        assert!(shown(&c), "iQFM");
+        let s = crate::schema::setting("inversion.dl_b0_aligned").unwrap();
+        let tilt = format!("{}°", qsm_core::utils::B0_ALIGNED_MIN_TILT_DEG);
+        assert!(s.value_type.options().iter().any(|o| o.help.contains(&tilt)), "{tilt}");
+    }
+
     fn scan() -> ScanFacts {
         ScanFacts {
             voxel_size: Some((1.0, 1.0, 2.0)),
