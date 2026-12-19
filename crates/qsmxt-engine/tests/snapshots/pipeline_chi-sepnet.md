@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline chi-sepnet
 
 ## Config hash
 
-9c394cc29ced06e6
+c63945b5399007d3
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

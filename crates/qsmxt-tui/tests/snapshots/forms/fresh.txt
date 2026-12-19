@@ -549,6 +549,7 @@ config:
   "qsm": {
     "reference": "mean",
     "reference_statistic": "mean",
+    "reference_erosion_mm": 0.0,
     "per_echo": false
   },
   "swi": {

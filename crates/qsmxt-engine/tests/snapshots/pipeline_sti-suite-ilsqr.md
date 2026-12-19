@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline sti-suite-ilsqr
 
 ## Config hash
 
-99c8e2196eff8276
+9b9ec2dc8873f875
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

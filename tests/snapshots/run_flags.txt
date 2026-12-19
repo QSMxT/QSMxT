@@ -150,6 +150,7 @@
     /qsm/reference: "mean" -> "region"
     /qsm/reference_region: null -> "lateral-ventricles"
     /qsm/reference_statistic: "mean" -> "mixture-csf"
+    /qsm/reference_erosion_mm: 0.0 -> 1.0
     /reference_pipeline: null -> "uk-biobank"
     /required_changes: null -> ["Segmentation turned on: Reference = lateral-ventricles needs it (the reference region is measured on a SynthSeg segmentation of the magnitude, which is saved with the outputs)"]
 --from 2
@@ -1120,6 +1121,8 @@
     /qsm/reference_statistic: "mean" -> "median"
 --qsm-reference-statistic mixture-csf
     /qsm/reference_statistic: "mean" -> "mixture-csf"
+--qsm-reference-erosion-mm 2
+    /qsm/reference_erosion_mm: 0.0 -> 2.0
 --do-chisep
     /pipeline/do_r2starmap: false -> true
     /pipeline/do_chi_separation: false -> true

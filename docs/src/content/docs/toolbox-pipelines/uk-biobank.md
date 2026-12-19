@@ -43,11 +43,12 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 | Reference | QSM reference (`--qsm-reference`) | Region | Mean | UK Biobank's released susceptibility map is referenced to the CSF in the ventricles. |
 |  | Reference region (`--qsm-reference`) | Lateral-ventricles | auto | UK Biobank measures its CSF value in the lateral ventricles. |
 |  | Reference statistic (`--qsm-reference-statistic`) | Mixture-model CSF | Mean | UK Biobank's CSF value is the Gaussian mean of a three-component mixture model of the ventricles' susceptibility. |
+|  | Reference region erosion (`--qsm-reference-erosion-mm`) | 1 mm | 0 mm | UK Biobank erodes its ventricle mask by a 1 mm sphere before it measures the CSF value. |
 
 ## Intentional differences from the original
 
 - **V-SHARP's eroded mask is computed exactly, so it keeps a few isolated voxels inside the brain that STI Suite leaves out.** STI Suite leaves them out through rounding in its single-precision FFTs, which no other FFT matches and which does not depend on the data; on QSM-CI's in-vivo scan it was 4 of about 1.3 million voxels.
-- **The CSF reference value is measured in the lateral ventricles of the host's segmentation, on the susceptibility map's own grid, without UK Biobank's 1 mm erosion.** UK Biobank measures it in a ventricle mask that its T2 FLAIR lesion step makes in T1 space and does not release, so a scan without a usable FLAIR scan would get no reference value.
+- **The CSF reference value is measured in the lateral ventricles of the host's segmentation, on the susceptibility map's own grid.** UK Biobank measures it in a ventricle mask that its T2 FLAIR lesion step makes in T1 space and does not release, so a scan without a usable FLAIR scan would get no reference value.
 
 ## Known gaps
 

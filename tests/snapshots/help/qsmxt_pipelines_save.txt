@@ -1196,6 +1196,9 @@ Options:
 
           [possible values: mean, median, mixture-csf]
 
+      --qsm-reference-erosion-mm <QSM_REFERENCE_EROSION_MM>
+          Erode the reference region (--qsm-reference <region>) by a sphere of this radius in mm on the map's grid before its statistic is measured, as FSL's -kernel sphere r -ero. Default 0 (none); UK Biobank erodes its ventricles by 1 mm
+
       --do-chisep
           Compute chi-separation (paramagnetic/diamagnetic susceptibility maps)
 

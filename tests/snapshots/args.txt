@@ -354,6 +354,7 @@
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
 --qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -833,6 +834,7 @@
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
 --qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -1406,6 +1408,7 @@
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
 --qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -1842,6 +1845,7 @@
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
 --qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
