@@ -40,6 +40,9 @@ config:
       10.0,
       5.0
     ],
+    "coil_combination": "mcpc3ds",
+    "phase_scaling": "observed",
+    "field_strength_source": "centre-frequency",
     "bipolar_correction": false,
     "unwrapping_algorithm": "romeo",
     "b0_estimation": "weighted-avg",
@@ -123,6 +126,7 @@ config:
     "combine": "or",
     "refinements": [],
     "custom_mask_tool": null,
+    "supplied_threshold": "above-0.5",
     "two_pass": false,
     "two_pass_sections": null,
     "two_pass_combine": null,
@@ -544,6 +548,7 @@ config:
   },
   "qsm": {
     "reference": "mean",
+    "reference_statistic": "mean",
     "per_echo": false
   },
   "swi": {

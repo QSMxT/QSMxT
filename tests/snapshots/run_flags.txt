@@ -135,15 +135,23 @@
     /qsm/per_echo: false -> true
     /reference_pipeline: null -> "decompose"
 --pipeline uk-biobank
+    /pipeline/do_segmentation: false -> true
+    /field_mapping/coil_combination: "mcpc3ds" -> "ukb"
+    /field_mapping/phase_scaling: "observed" -> "fixed-12-bit"
+    /field_mapping/field_strength_source: "centre-frequency" -> "nominal"
     /field_mapping/unwrapping_algorithm: "romeo" -> "laplacian"
     /field_mapping/laplacian_solver: "dct" -> "fft"
     /field_mapping/laplacian_keep_outside: false -> true
-    /masking/sections: [{"input":"phase-quality","generator":{"op":"threshold","method":"otsu","value":null},"refinements":[{"op":"dilate","iterations":1},{"op":"fill-holes","max_size":0},{"op":"erode","iterations":1}]}] -> [{"input":"magnitude","generator":{"op":"hd-bet","patch":[192,192,96],"tta":false,"tile_step":0.5},"refinements":[{"op":"signal-erode","threshold":0.8,"depth_cap":5,"global_erosions":1,"bias_sigma":12.0,"min_component":1000}]}]
+    /masking/custom_mask_tool: null -> "*"
+    /masking/supplied_threshold: "above-0.5" -> "at-least-0.6"
     /bg_removal/ukb_mask_trim: false -> true
     /inversion/ilsqr/pad_mm: 12.0 -> 64.0
     /inversion/ilsqr/precision: "double" -> "single"
-    /qsm/reference: "mean" -> "none"
+    /qsm/reference: "mean" -> "region"
+    /qsm/reference_region: null -> "lateral-ventricles"
+    /qsm/reference_statistic: "mean" -> "mixture-csf"
     /reference_pipeline: null -> "uk-biobank"
+    /required_changes: null -> ["Segmentation turned on: Reference = lateral-ventricles needs it (the reference region is measured on a SynthSeg segmentation of the magnitude, which is saved with the outputs)"]
 --from 2
     refused: Pipeline configuration error: --from 2: give the need and the results set, as NEED=SET (e.g. chi=medi-toolbox)
 --orientation-group 2
@@ -172,6 +180,18 @@
     /pipeline/fft_padding: false -> true
 --coil-combination-sigma 2 2 2
     /field_mapping/coil_combination_sigma: [10.0,10.0,5.0] -> [2.0,2.0,2.0]
+--coil-combination mcpc3ds
+    (no change)
+--coil-combination ukb
+    /field_mapping/coil_combination: "mcpc3ds" -> "ukb"
+--phase-scaling observed
+    (no change)
+--phase-scaling fixed-12-bit
+    /field_mapping/phase_scaling: "observed" -> "fixed-12-bit"
+--field-strength-source centre-frequency
+    (no change)
+--field-strength-source nominal
+    /field_mapping/field_strength_source: "centre-frequency" -> "nominal"
 --mask-preset robust-threshold
     (no change)
 --mask-preset bet
@@ -206,6 +226,10 @@
     /masking/refinements: [] -> [{"op":"erode","iterations":1}]
 --use-custom-masks 2
     /masking/custom_mask_tool: null -> "2"
+--supplied-mask-threshold above-0.5
+    (no change)
+--supplied-mask-threshold at-least-0.6
+    /masking/supplied_threshold: "above-0.5" -> "at-least-0.6"
 --two-pass
     /masking/two_pass: false -> true
 --bet-fractional-intensity 2
@@ -1090,6 +1114,12 @@
     /qsm/reference: "mean" -> "region"
     /qsm/reference_region: null -> "2"
     /required_changes: null -> ["Segmentation turned on: Reference = 2 needs it (the reference region is measured on a SynthSeg segmentation of the magnitude, which is saved with the outputs)"]
+--qsm-reference-statistic mean
+    (no change)
+--qsm-reference-statistic median
+    /qsm/reference_statistic: "mean" -> "median"
+--qsm-reference-statistic mixture-csf
+    /qsm/reference_statistic: "mean" -> "mixture-csf"
 --do-chisep
     /pipeline/do_r2starmap: false -> true
     /pipeline/do_chi_separation: false -> true

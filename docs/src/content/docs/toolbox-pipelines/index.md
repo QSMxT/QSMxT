@@ -64,6 +64,6 @@ reasons, and any known gaps.
 | [χ-separation toolbox · MEDI](/QSMxT/toolbox-pipelines/chi-sep-medi/) | χ-separation toolbox 1.1.3 | `chi-sep-medi` | [![parity](https://img.shields.io/endpoint?url=https%3A%2F%2Fqsmxt.github.io%2FQSM-CI%2Fparity%2Fbadges%2Ftoolbox-pipeline-chisep-medi.json)](https://qsmxt.github.io/QSM-CI/parity.html#pair-toolbox-pipeline-chisep-medi) |
 | [χ-separation toolbox · χ-sepnet](/QSMxT/toolbox-pipelines/chi-sepnet/) | χ-separation toolbox 1.1.3 | `chi-sepnet` | no whole-pipeline test yet |
 | [DECOMPOSE](/QSMxT/toolbox-pipelines/decompose/) | DECOMPOSE | `decompose` | [![parity](https://img.shields.io/endpoint?url=https%3A%2F%2Fqsmxt.github.io%2FQSM-CI%2Fparity%2Fbadges%2Ftoolbox-pipeline-decompose.json)](https://qsmxt.github.io/QSM-CI/parity.html#pair-toolbox-pipeline-decompose) |
-| [UK Biobank](/QSMxT/toolbox-pipelines/uk-biobank/) | UK Biobank QSM | `uk-biobank` | [![parity](https://img.shields.io/endpoint?url=https%3A%2F%2Fqsmxt.github.io%2FQSM-CI%2Fparity%2Fbadges%2Ftoolbox-pipeline-ukb.json)](https://qsmxt.github.io/QSM-CI/parity.html#pair-toolbox-pipeline-ukb) |
+| [UK Biobank](/QSMxT/toolbox-pipelines/uk-biobank/) | UK Biobank v1.5 | `uk-biobank` | [![parity](https://img.shields.io/endpoint?url=https%3A%2F%2Fqsmxt.github.io%2FQSM-CI%2Fparity%2Fbadges%2Ftoolbox-pipeline-ukb.json)](https://qsmxt.github.io/QSM-CI/parity.html#pair-toolbox-pipeline-ukb) |
 
 <!-- generated:pipelines end -->

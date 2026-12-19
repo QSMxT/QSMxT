@@ -3,7 +3,7 @@
 ╭ Reconstruction › Preprocessing › Geometry ───────────────────────────────────────────────────────────────────────────╮
 │ PREPROCESSING       │   Axial resampling:     [ ]                                                                    │
 │ ▸ Geometry          │                                                                                                │
-│   Masking          ⓘ│   + 5 advanced settings · A                                                                    │
+│   Masking          ⓘ│   + 8 advanced settings · A                                                                    │
 │   Motion            │                                                                                                │
 │                     │                                                                                                │
 │ QSM                 │                                                                                                │

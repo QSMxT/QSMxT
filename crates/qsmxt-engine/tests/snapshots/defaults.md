@@ -4,7 +4,7 @@ qsmxt run <bids_dir>
 
 ## Config hash
 
-db5cba4b97f81e27
+6288084ac1eab5fb
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

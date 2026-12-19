@@ -7,9 +7,9 @@
 │   Motion            │   Crop to mask:         [ ]                                                                    │
 │                     │   FFT padding:          [ ]                                                                    │
 │ QSM                 │   Coil comb. sigma:     10 10 5                                                                │
-│   Compute QSM       │                                                                                                │
-│   Field map        ⓘ│                                                                                                │
-│   Background       ⓘ│                                                                                                │
+│   Compute QSM       │   Coil combination:     [ mcpc3ds ▾ ]                                                          │
+│   Field map        ⓘ│   Phase scaling:        [ observed ▾ ]                                                         │
+│   Background       ⓘ│   Field strength:       [ centre-frequency ▾ ]                                                 │
 │   Inversion        ⓘ│                                                                                                │
 │   COSMOS/STI       –│                                                                                                │
 │   Reference        ⓘ│                                                                                                │

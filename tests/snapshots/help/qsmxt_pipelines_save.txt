@@ -57,6 +57,21 @@ Options:
       --coil-combination-sigma <COIL_COMBINATION_SIGMA> <COIL_COMBINATION_SIGMA> <COIL_COMBINATION_SIGMA>
           MCPC-3D-S coil combination: smoothing sigma for the per-coil phase offsets (3 values, in voxels; default 10 10 5, as in MriResearchTools). Only used for uncombined multi-coil runs
 
+      --coil-combination <COIL_COMBINATION>
+          How uncombined receive coils are combined: `mcpc3ds` (default) or `ukb`, UK Biobank's MCPC-3D-S, which unwraps the echoes' inner product with PRELUDE in the supplied brain mask (--use-custom-masks). Only used for uncombined multi-coil runs
+
+          [possible values: mcpc3ds, ukb]
+
+      --phase-scaling <PHASE_SCALING>
+          How phase not in radians is brought into radians: `observed` (default) maps its range over every echo to [-π, π]; `fixed-12-bit` maps the scanner's 12-bit range, -4096 to 4096 as Siemens phase is stored, to [-π, π]
+
+          [possible values: observed, fixed-12-bit]
+
+      --field-strength-source <FIELD_STRENGTH_SOURCE>
+          The field strength phase is converted to ppm with: `centre-frequency` (default) uses the scanner's ImagingFrequency when the data give it, else the nominal field; `nominal` always uses MagneticFieldStrength
+
+          [possible values: centre-frequency, nominal]
+
       --mask-preset <MASK_PRESET>
           Mask preset: robust-threshold, bet, hd-bet (HD-BET deep-learning brain extraction + signal-gated erosion; needs a deep-learning build), bet-and-phase (BET on the magnitude AND a thresholded phase-quality map, then hole-filled and eroded), rs2-net (RS2-Net deep-learning rodent brain extraction), or mindgrab (MindGrab deep-learning brain extraction for any contrast; needs a deep-learning build) (default: robust-threshold)
 
@@ -82,6 +97,11 @@ Options:
 
       --use-custom-masks [<USE_CUSTOM_MASKS>]
           Prefer a bring-your-own mask from BIDS derivatives when present (else compute it). Bare flag = first matching derivatives tool (alphabetical); give a name (e.g. `bet`) to restrict to `derivatives/<tool>/sub-*/anat/*_mask.nii*`. Always falls back (if omitted: the mask is computed)
+
+      --supplied-mask-threshold <SUPPLIED_MASK_THRESHOLD>
+          Which voxels of a supplied mask (--use-custom-masks) are in the brain: those above 0.5 unless given `at-least-0.6`, UK Biobank's cut of its fractional T1 brain mask. A binary mask is the same either way (default: above-0.5)
+
+          [possible values: above-0.5, at-least-0.6]
 
       --two-pass
           Two-pass artefact reduction: reconstruct a second time against a mask with holes at strong susceptibility sources, and merge the two reconstructions (how: --two-pass-mode). Strong sources (haemorrhage, calcification, implants) make the phase around them unrecoverable; leaving those voxels out keeps their streaking from spreading, while the ordinary mask still supplies values inside the holes. Roughly doubles background removal and inversion time, and is not free of downsides — where the holes were not artefactual it can be worse than a single pass. Based on doi:10.1002/mrm.29048 (Stewart et al.). Off by default. The conventional single-pass map is kept alongside as `_desc-singlepass_Chimap.nii`
@@ -1170,6 +1190,11 @@ Options:
 
       --qsm-reference <SPEC>
           What the susceptibility map's zero is pinned to: `mean` (the mean over the voxels the map is defined on — the brain mask less the rim background-field removal eroded; the default), `none`, or a SynthSeg region — a structure with both sides merged (`thalamus`), one side (`left-thalamus`), the `ventricles` composite, a raw FreeSurfer id (`4`), or a comma-separated list of any of those. A region requires --do-segmentation (turned on automatically, and logged). An unrecognised name lists the valid ones
+
+      --qsm-reference-statistic <QSM_REFERENCE_STATISTIC>
+          What a region reference (--qsm-reference <region>) subtracts: `mean` (default), `median`, or `mixture-csf`, the Gaussian mean of UK Biobank's three-component mixture model of the region's susceptibility
+
+          [possible values: mean, median, mixture-csf]
 
       --do-chisep
           Compute chi-separation (paramagnetic/diamagnetic susceptibility maps)
