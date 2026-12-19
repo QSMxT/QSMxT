@@ -64,6 +64,9 @@ pub(super) enum Mapping {
     /// switch, set together. Shown on the phase-linearity flag, the one that tells `romeo4` (QSMxT's
     /// default) from `romeo3` (the `romeo` command line's).
     RomeoWeights,
+    /// Where the brain mask comes from (`recipe`, `supplied`): `masking.custom_mask_tool`, any
+    /// tool (`*`) for a supplied mask unless one is named, none for the recipe.
+    MaskSource,
     /// ROMEO's template echo, counted from 1 as ROMEO's `--template` and `--romeo-template` count
     /// it; QSMxT's config counts from 0.
     RomeoTemplate,
@@ -136,6 +139,9 @@ pub(super) const SETTINGS: &[(&str, &str, Mapping)] = &[
     ("field_mapping.romeo.weights", "field_mapping.romeo.phase_linearity", Mapping::RomeoWeights),
     ("field_mapping.romeo.template", "field_mapping.romeo.template", Mapping::RomeoTemplate),
     ("reference", "qsm.reference", Mapping::Same),
+    ("reference.region", "qsm.reference_region", Mapping::Same),
+    ("reference.statistic", "qsm.reference_statistic", Mapping::Same),
+    ("masking.source", "masking.custom_mask_tool", Mapping::MaskSource),
     ("qsm_per_echo", "qsm.per_echo", Mapping::Same),
     ("tukey_window", "pipeline.tukey_window", Mapping::Same),
     ("separation.algorithm", "separation.algorithm", Mapping::Same),
@@ -324,6 +330,11 @@ pub(super) fn name_of(path: &str, kind: Mapping, value: &Value) -> String {
             other => other.into(),
         },
         Mapping::RomeoTemplate => text(value),
+        Mapping::MaskSource => match value.as_str().unwrap_or_default() {
+            "supplied" => "a supplied mask".into(),
+            "recipe" => "the mask recipe".into(),
+            other => other.into(),
+        },
         Mapping::Same => {
             let Some(s) = setting(path) else { return text(value) };
             if let Some(o) = s.value_type.options().into_iter().find(|o| o.value == *value) {
@@ -371,6 +382,7 @@ pub(super) fn label_of(core_path: &str) -> String {
         "masking.hd_bet.inference" => "HD-BET inference".into(),
         "segmentation.inference" => "SynthSeg inference".into(),
         "field_mapping.romeo.weights" => "ROMEO weights".into(),
+        "masking.source" => "Brain mask source".into(),
         _ => {
             let path = qsmxt_path(core_path).unwrap_or(core_path);
             setting(path).map_or_else(|| path.to_string(), |s| match s.context {

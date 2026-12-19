@@ -178,6 +178,12 @@ pub fn to_qsm_pipeline_config(cfg: &PipelineConfig) -> qsm_core::pipeline::QsmPi
     }
     qsm_core::pipeline::QsmPipelineConfig {
         masking: qsm_core::pipeline::MaskingConfig {
+            source: if cfg.masking.custom_mask_tool.is_some() {
+                qsm_core::pipeline::MaskSource::Supplied
+            } else {
+                qsm_core::pipeline::MaskSource::Recipe
+            },
+            supplied_threshold: cfg.masking.supplied_threshold.into(),
             // What the masking input is corrected with (QSMxT applies it; QSM.rs's config only
             // records it, for the mask rules).
             inhomogeneity_correction: match (cfg.masking.inhomogeneity_correction, cfg.masking.inhomogeneity_method) {
@@ -194,6 +200,9 @@ pub fn to_qsm_pipeline_config(cfg: &PipelineConfig) -> qsm_core::pipeline::QsmPi
         bg_removal,
         inversion,
         reference,
+        reference_region: crate::referencing::reference_region(cfg).ok().flatten()
+            .map_or(qsm_core::pipeline::ReferenceRegion::Other, |(_, ids)| qsm_core::pipeline::ReferenceRegion::of_labels(&ids)),
+        reference_statistic: cfg.qsm.reference_statistic.into(),
         qsm_per_echo: cfg.qsm.per_echo,
         tukey_window: cfg.pipeline.tukey_window,
     }

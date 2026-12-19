@@ -23,9 +23,10 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
 
     let reference = match cfg.qsm.reference {
         QsmReference::Mean => PRef::Mean,
+        QsmReference::None => PRef::None,
         // A region reference is subtracted by QSMxT, which has the parcellation; the core stage
-        // only masks, or it would mean-reference the map a second time.
-        QsmReference::None | QsmReference::Region => PRef::None,
+        // only masks for it.
+        QsmReference::Region => PRef::Region,
     };
 
     (field_mapping, bg_removal, inversion, reference)
@@ -34,6 +35,9 @@ pub fn to_pipeline_stages(cfg: &PipelineConfig) -> (
 /// The field-mapping stage's config.
 fn field_mapping_stage(cfg: &PipelineConfig) -> PFieldMapping {
     PFieldMapping {
+        coil_combination: cfg.field_mapping.coil_combination.into(),
+        phase_scaling: cfg.field_mapping.phase_scaling.into(),
+        field_strength_source: cfg.field_mapping.field_strength_source.into(),
         unwrapping_algorithm: match cfg.field_mapping.unwrapping_algorithm {
             UnwrappingAlgorithm::Romeo => PUnwrap::Romeo,
             UnwrappingAlgorithm::Laplacian => PUnwrap::Laplacian,

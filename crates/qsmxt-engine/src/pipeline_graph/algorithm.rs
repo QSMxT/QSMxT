@@ -22,7 +22,10 @@ impl Ctx<'_> {
     pub(super) fn algorithm(&self, stage: Stage) -> (Option<String>, Option<String>, Vec<String>) {
         let c = self.config;
         let ((id, label), settings) = match stage {
-            Stage::CoilCombination => (some("mcpc3ds", "MCPC-3D-S"), vec![]),
+            Stage::CoilCombination => match c.field_mapping.coil_combination {
+                CoilCombination::Mcpc3ds => (some("mcpc3ds", "MCPC-3D-S"), vec![]),
+                CoilCombination::Ukb => (some("ukb", "UK Biobank's coil combination"), vec!["in the supplied brain mask".to_string()]),
+            },
             Stage::InhomogeneityCorrection => self.homogeneity_algorithm(),
             Stage::Magnitude => {
                 let s = if self.plan.homogeneity.echoes.is_empty() { vec![] } else { vec!["of the corrected echoes".to_string()] };

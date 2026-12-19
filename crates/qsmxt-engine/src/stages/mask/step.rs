@@ -99,7 +99,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         if let Some(tool) = self.config.masking.custom_mask_tool.clone() {
             match self.store.supplied_mask() {
                 Supplied::Found { origin, data, dims, affine } => {
-                    if let Some(mask) = stages::mask::conform_custom_mask(&data, dims, &affine, &self.meta) {
+                    if let Some(mask) = stages::mask::conform_custom_mask(&data, dims, &affine, &self.meta, self.config.masking.supplied_threshold) {
                         stages::mask::require_voxels(&mask, stages::mask::MaskSource::Supplied(&origin))?;
                         self.log(Level::Info, &format!("Using custom mask from {origin}"));
                         self.decide(Decision::new(Topic::MaskSource, Choice::Supplied,

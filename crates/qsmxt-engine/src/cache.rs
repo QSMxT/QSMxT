@@ -63,7 +63,43 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
                 o.remove("two_pass_mode");
             }
         }
+        // The supplied mask's threshold, left out at its default, so the keys of runs from
+        // before it existed still match.
+        if config.masking.supplied_threshold == crate::enums::SuppliedMaskThreshold::default() {
+            if let Some(o) = m.as_object_mut() {
+                o.remove("supplied_threshold");
+            }
+        }
         m
+    };
+    // The coil combination, phase scaling and field-strength source, each left out at its
+    // default, so the keys of runs from before they existed still match. The field strength
+    // itself is in the field map's parameters.
+    let field_mapping = || {
+        let mut f = serde_json::to_value(&config.field_mapping).unwrap_or_default();
+        let d = crate::config::FieldMappingConfig::default();
+        if let Some(o) = f.as_object_mut() {
+            for (key, default) in [
+                ("coil_combination", config.field_mapping.coil_combination == d.coil_combination),
+                ("phase_scaling", config.field_mapping.phase_scaling == d.phase_scaling),
+                ("field_strength_source", config.field_mapping.field_strength_source == d.field_strength_source),
+            ] {
+                if default {
+                    o.remove(key);
+                }
+            }
+        }
+        f
+    };
+    // A region reference's statistic, left out at its default (the mean).
+    let qsm = || {
+        let mut q = serde_json::to_value(&config.qsm).unwrap_or_default();
+        if config.qsm.reference_statistic == crate::enums::ReferenceStatistic::default() {
+            if let Some(o) = q.as_object_mut() {
+                o.remove("reference_statistic");
+            }
+        }
+        q
     };
     // The single-echo offset polynomial, left out when off (0), so the keys of runs from before it
     // existed still match.
@@ -119,7 +155,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         }
         Stage::Motion => json!({ "motion_correction": config.motion_correction, "registration": config.registration }),
         Stage::Swi => json!({ "swi": config.swi }),
-        Stage::FieldMap => json!({ "field_mapping": config.field_mapping }),
+        Stage::FieldMap => json!({ "field_mapping": field_mapping() }),
         // The reliable pass of a `local` two-pass run fills background removal's eroded rim
         // around the holes (qsm-core `fill_eroded_rim`).
         Stage::BackgroundRemoval(Pass::Reliable) if config.masking.two_pass_mode == crate::enums::TwoPassMode::Local =>
@@ -134,7 +170,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // runs from before it existed still match).
         Stage::TwoPassCombination if config.inversion.heidi.enabled => json!({ "masking": masking(), "heidi": config.inversion.heidi }),
         Stage::TwoPassCombination => json!({ "masking": masking() }),
-        Stage::Reference | Stage::SinglePassReference => json!({ "qsm": config.qsm }),
+        Stage::Reference | Stage::SinglePassReference => json!({ "qsm": qsm() }),
         Stage::Segmentation => json!({ "segmentation": config.segmentation }),
         Stage::Smwi => json!({ "smwi": config.smwi }),
         Stage::ChiSeparation => json!({ "separation": config.separation }),

@@ -55,6 +55,10 @@ pub struct MaskingConfig {
     /// `None` = always compute the mask from `sections`.
     #[serde(default)]
     pub custom_mask_tool: Option<String>,
+    /// How a supplied mask is made binary: above 0.5 (default) or at least 0.6, UK Biobank's cut
+    /// (qsm-core `SuppliedMaskThreshold`).
+    #[serde(default)]
+    pub supplied_threshold: SuppliedMaskThreshold,
     /// Reconstruct a second time against a mask whose holes are intact, and keep that
     /// reconstruction wherever it is defined. See [`two_pass_sections`](Self::two_pass_sections).
     #[serde(default)]
@@ -86,6 +90,7 @@ impl Default for MaskingConfig {
             combine: MaskCombine::default(),
             refinements: vec![],
             custom_mask_tool: None,
+            supplied_threshold: SuppliedMaskThreshold::Above0_5,
             two_pass: false,
             two_pass_sections: None,
             two_pass_combine: None,

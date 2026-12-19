@@ -132,10 +132,20 @@ pub(super) fn print_dry_run(
             "  {} ({} echo(es){}, {}x{}x{}, B0={:.1}T{}, est. {})",
             run.key,
             run.echoes.len(),
-            if n_coils > 1 { format!(" x {} uncombined coils (MCPC-3D-S)", n_coils) } else { String::new() },
+            if n_coils > 1 {
+                let combination = match config.field_mapping.coil_combination {
+                    qsmxt_engine::enums::CoilCombination::Mcpc3ds => "MCPC-3D-S",
+                    qsmxt_engine::enums::CoilCombination::Ukb => "UK Biobank's coil combination",
+                };
+                format!(" x {n_coils} uncombined coils ({combination})")
+            } else { String::new() },
             nx, ny, nz,
             run.magnetic_field_strength,
-            qsmxt_io::pipeline::requirements::centre_frequency_note(run),
+            if config.field_mapping.field_strength_source == qsmxt_engine::enums::FieldStrengthSource::Nominal {
+                ", ppm from the nominal field".to_string()
+            } else {
+                qsmxt_io::pipeline::requirements::centre_frequency_note(run)
+            },
             qsmxt_engine::memory::format_bytes(est),
         );
         if let Ok((_, changes)) = qsmxt_io::pipeline::requirements::run_config(run, config) {

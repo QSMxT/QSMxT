@@ -654,6 +654,34 @@ pub fn inhomogeneity_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<S
         "{e}. Lower --n4-shrink-factor, or use --inhomogeneity-method makehomogeneous"))
 }
 
+/// Why UK Biobank's coil combination cannot run on this scan, if it cannot: it unwraps the HIP in
+/// the supplied brain mask (qsm-core `ukb_coil_combine`), and there is no fallback for this
+/// choice. Only for uncombined coils, where the combination runs.
+pub fn ukb_coil_mask_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let ukb = config.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb;
+    (ukb && f.n_coils > 1 && !(config.masking.custom_mask_tool.is_some() && f.custom_mask)).then(|| {
+        let looked = match config.masking.custom_mask_tool.as_deref() {
+            Some(tool) => format!("no supplied brain mask was found (--use-custom-masks {tool})"),
+            None => "no brain mask is supplied".to_string(),
+        };
+        format!("UK Biobank's coil combination (--coil-combination ukb) unwraps the coils' phase in the supplied \
+                 brain mask, and {looked}. Supply UK Biobank's mask under derivatives/<tool>/ with \
+                 --use-custom-masks <tool>, or choose --coil-combination mcpc3ds.")
+    })
+}
+
+/// A warning when UK Biobank's pipeline or coil combination meets phase the scanner already
+/// combined: UK Biobank combines the uncombined channels itself, so the result is not its.
+pub fn ukb_combined_phase_note(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let ukb = config.reference_pipeline.as_deref() == Some("uk-biobank")
+        || config.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb;
+    (ukb && config.pipeline.do_qsm && f.n_coils <= 1).then(|| {
+        "This scan's phase is already combined across coils. UK Biobank's pipeline combines the uncombined \
+         coil channels with its own coil combination, which does not run on it, so results will differ \
+         from UK Biobank's.".to_string()
+    })
+}
+
 /// Why `n_coils` uncombined coils of `n_echoes` echoes cannot be combined, if they cannot.
 pub fn coil_combination_problem(n_echoes: usize, n_coils: usize) -> Option<String> {
     (n_coils > 1 && n_echoes < 2).then(|| format!(
@@ -695,6 +723,35 @@ mod tests {
     }
 
     const EVEN: [f64; 4] = [0.005, 0.010, 0.015, 0.020];
+
+    /// UK Biobank's coil combination is refused at plan time, naming the setting, when no
+    /// supplied mask is found for uncombined coils; with one found it runs. UK Biobank's pipeline
+    /// on phase the scanner combined is warned about, not refused.
+    #[test]
+    fn ukb_coil_combination_needs_a_found_mask_and_combined_phase_is_warned_about() {
+        let mut c = PipelineConfig::default();
+        c.field_mapping.coil_combination = crate::enums::CoilCombination::Ukb;
+        let mut coils = run(&EVEN, true);
+        coils.n_coils = 4;
+        let problem = |f: &ScanFacts, c: &PipelineConfig| scan_check(f, c).problems.into_iter()
+            .find(|p| p.setting == Some("field_mapping.coil_combination") && p.severity == Severity::Error);
+        let p = problem(&coils, &c).expect("refused without a supplied mask");
+        assert!(p.message.contains("--coil-combination ukb") && p.message.contains("--use-custom-masks"), "{}", p.message);
+        c.masking.custom_mask_tool = Some("ukb".into());
+        assert!(problem(&coils, &c).unwrap().message.contains("--use-custom-masks ukb"), "the tool looked under");
+        coils.custom_mask = true;
+        assert!(problem(&coils, &c).is_none());
+        // Combined phase: the combination does not run, so nothing is refused, but it is warned of.
+        let combined = run(&EVEN, true);
+        assert!(problem(&combined, &c).is_none());
+        let warned = |c: &PipelineConfig| scan_check(&combined, c).warnings.iter().any(|w| w.contains("already combined across coils"));
+        assert!(warned(&c));
+        let mut ukb = PipelineConfig::default();
+        crate::pipelines::choose(&mut ukb, "uk-biobank", &crate::schema::ViewFacts::default()).unwrap();
+        assert!(warned(&ukb), "UK Biobank's pipeline on combined phase");
+        assert!(!warned(&PipelineConfig::default()));
+        assert!(!scan_check(&coils, &ukb).warnings.iter().any(|w| w.contains("already combined")), "uncombined coils");
+    }
 
     /// HEIDI's checks QSM.rs's rules cannot make: a TKD threshold above a cone threshold other
     /// than the default, the echo time, and a multi-orientation run. At the default cone

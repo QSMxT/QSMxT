@@ -62,17 +62,21 @@ fn describe_intro(config: &PipelineConfig, tool: &str, doc: &mut Draft) {
         .filter(|id| crate::pipelines::chosen(config, id))
         .and_then(qsm_core::pipeline::reference_pipelines::reference_pipeline) {
         doc.say(&[], format!("Processing followed the {} pipeline.", p.toolbox));
-        // UK Biobank's brain mask comes from its T1-weighted images, which QSMxT does not use: the
-        // pipeline masks with HD-BET instead (QSM.rs `ukb.mask-hd-bet`, decision 202).
+        // UK Biobank's brain mask comes from its T1-weighted images, which the pipeline takes as a
+        // supplied mask (QSM.rs `ukb.mask-supplied`); a run that computes its mask says so.
         if p.id == "uk-biobank" {
+            // UK Biobank releases its maps in ppb.
+            doc.say(&[], "Susceptibility values are in ppm (UK Biobank reports ppb, 1000 times larger).".to_string());
             let hd_bet = config.masking.sections.iter().any(|s| matches!(s.generator, crate::masking::MaskOp::HdBet { .. }));
-            doc.say(&[], if hd_bet {
+            if config.masking.custom_mask_tool.is_none() {
+                doc.say(&[], if hd_bet {
                 "In place of the UK Biobank pipeline's brain mask from its T1-weighted images, the HD-BET mask \
                  described below was used.".to_string()
             } else {
                 "The brain mask was made from the gradient-echo images as described below, \
                  in place of the UK Biobank pipeline's mask from its T1-weighted images.".to_string()
-            });
+                });
+            }
         }
     }
 
@@ -331,12 +335,19 @@ fn describe_referencing(config: &PipelineConfig, doc: &mut Draft) {
                 Some(tool) => format!("'{tool}' segmentation label{plural}"),
                 None => format!("SynthSeg label{plural}"),
             };
+            let statistic = match config.qsm.reference_statistic {
+                ReferenceStatistic::Mean => "the mean susceptibility",
+                ReferenceStatistic::Median => "the median susceptibility",
+                ReferenceStatistic::MixtureCsf =>
+                    "the Gaussian mean of a three-component mixture model of the susceptibility, as UK Biobank measures its CSF reference,",
+            };
             doc.say(&[Stage::Reference, Stage::SinglePassReference], format!(
-                "Susceptibility values were referenced to the mean susceptibility in the \
+                "Susceptibility values were referenced to {statistic} in the \
                  {pretty} ({labels}), computed within {RECON_MASK}."
             ));
         }
     }
+
     if says_per_echo(config) {
         doc.say(&[Stage::Reference],
             "For multi-echo data, the susceptibility map reported is the mean across echoes of the \

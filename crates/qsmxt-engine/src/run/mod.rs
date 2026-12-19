@@ -719,8 +719,10 @@ pub(crate) fn chi_bound_decision(config: &PipelineConfig, b0: f64, echo_times: &
 /// one (decided 2026-11-10: every run, as the MEDI and χ-separation toolboxes do), else with γ̄
 /// times the nominal field strength. Only the fallback is recorded ([`Topic::CentreFrequency`]),
 /// so the methods text can say it.
-pub(crate) fn centre_frequency_decision(facts: &ScanFacts) -> Option<Decision> {
-    facts.imaging_frequency.is_none().then(|| {
+pub(crate) fn centre_frequency_decision(facts: &ScanFacts, config: &PipelineConfig) -> Option<Decision> {
+    // The nominal field by choice is the setting's, which the methods text names itself.
+    let by_choice = config.field_mapping.field_strength_source == crate::enums::FieldStrengthSource::Nominal;
+    (facts.imaging_frequency.is_none() && !by_choice).then(|| {
         Decision::new(Topic::CentreFrequency, Choice::Unavailable,
             "Phase was converted to ppm with the nominal field strength: the data gave no centre \
              frequency (ImagingFrequency).")

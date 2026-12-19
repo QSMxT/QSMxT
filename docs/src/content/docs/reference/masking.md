@@ -89,8 +89,11 @@ QSM_GUI's, which `--pipeline sti-suite-ilsqr` sets up with `--bf-polish-mask`
 (after V-SHARP, the mask's largest component with its holes filled, as the GUI's
 `PolishMask`) and an unreferenced χ.
 
-The [UK Biobank pipeline](/QSMxT/toolbox-pipelines/uk-biobank/) masks with HD-BET on the
-magnitude; its page gives the mask's settings and why.
+The [UK Biobank pipeline](/QSMxT/toolbox-pipelines/uk-biobank/) masks with UK Biobank's own
+T1 brain mask on the SWI grid (`QSM_mask`), supplied with `--use-custom-masks <tool>` and cut at
+0.6 (`--supplied-mask-threshold at-least-0.6`); without it, HD-BET on the magnitude
+(`--mask magnitude,hd-bet:window,signal-erode`) came closest to that mask. Its page gives the
+settings and why.
 
 BET's surface settings (`--bet-smoothness`, `--bet-gradient-threshold`,
 `--bet-iterations`, `--bet-subdivisions`, `--bet-voxel-scale`) and its

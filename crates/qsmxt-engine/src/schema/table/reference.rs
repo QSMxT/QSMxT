@@ -14,5 +14,13 @@ pub(super) fn defs() -> Vec<Def> {
         .parse(P::Text).value_name("SPEC"),
         d("qsm.reference_region", Reference, "Reference region", "The SynthSeg region whose mean susceptibility is zero. Requires Segmentation", Regions).basic().optional().flag("--qsm-reference").parent("qsm.reference")
         .when(|x| x.c.qsm.reference == QsmReference::Region),
+        d("qsm.reference_statistic", Reference, "Reference statistic", "", Enum(vec![
+            o("mean", "mean", "Mean", "Subtract the region's mean susceptibility (default)"),
+            o("median", "median", "Median", "Subtract the region's median susceptibility"),
+            o("mixture-csf", "mixture-csf", "Mixture-model CSF", "Subtract the Gaussian mean of UK Biobank's three-component mixture model of the region's susceptibility"),
+        ])).flag("--qsm-reference-statistic").parent("qsm.reference")
+        .when(|x| x.c.qsm.reference == QsmReference::Region)
+        .gui("What a region reference subtracts: the region's mean, median, or UK Biobank's mixture-model CSF value")
+        .cli("What a region reference (--qsm-reference <region>) subtracts: `mean` (default), `median`, or `mixture-csf`, the Gaussian mean of UK Biobank's three-component mixture model of the region's susceptibility"),
     ]
 }

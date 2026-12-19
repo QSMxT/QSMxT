@@ -197,6 +197,10 @@ impl Ctx<'_> {
                     writes.extend(self.combined_echo(e, chain.first_is_last()));
                 }
                 writes.push(Item::CoilCombinationMask);
+                // UK Biobank's unwraps the HIP in the supplied brain mask.
+                if c.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb {
+                    reads.push(Item::SuppliedMask);
+                }
             }
             Stage::TukeyWindow => {
                 let chain = self.chain();

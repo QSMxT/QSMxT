@@ -11,7 +11,7 @@ pub mod stats;
 
 /// The `mask` step's parameters.
 pub fn params(config: &PipelineConfig) -> serde_json::Value {
-    serde_json::json!({
+    let mut p = serde_json::json!({
         "sections": config.masking.sections.iter().map(|s| format!("{}", s)).collect::<Vec<_>>(),
         "combine": format!("{}", config.masking.combine),
         "refinements": config.masking.refinements.iter().map(|o| format!("{}", o)).collect::<Vec<_>>(),
@@ -19,7 +19,13 @@ pub fn params(config: &PipelineConfig) -> serde_json::Value {
         // Every recipe's mask leaves out the voxels where the scanner wrote no phase
         // ([`ScannerMasked`]); masks from before that are made again.
         "scanner_masked_phase": 1,
-    })
+    });
+    // Left out at its default, so the keys of runs from before it existed still match.
+    if config.masking.custom_mask_tool.is_some()
+        && config.masking.supplied_threshold != crate::enums::SuppliedMaskThreshold::default() {
+        p["supplied_threshold"] = serde_json::json!(config.masking.supplied_threshold.as_str());
+    }
+    p
 }
 
 /// The reliable-phase mask step's parameters (`mask` + [`crate::cache::RELIABLE_SUFFIX`]).
@@ -412,12 +418,14 @@ pub fn preview(
 }
 
 /// A supplied mask (`data` on its own grid, `dims` and `affine`) on the run's working grid:
-/// binarised at 0.5 and, when its grid is not the working grid, resampled onto the axial grid by
-/// nearest neighbour. `None` when it still does not fit the working grid.
+/// binarised by `masking.supplied_threshold` (above 0.5, or at least 0.6) and, when its grid is
+/// not the working grid, resampled onto the axial grid by nearest neighbour. `None` when it still
+/// does not fit the working grid.
 pub fn conform_custom_mask(
     data: &[f64], dims: (usize, usize, usize), affine: &[f64; 16], meta: &RunMetadata,
+    threshold: crate::enums::SuppliedMaskThreshold,
 ) -> Option<Vec<u8>> {
-    let raw: Vec<u8> = data.iter().map(|&v| if v > 0.5 { 1u8 } else { 0u8 }).collect();
+    let raw = qsm_core::pipeline::SuppliedMaskThreshold::from(threshold).binarise(data);
     let mask = if dims == meta.dims {
         raw
     } else {
@@ -464,7 +472,7 @@ pub fn require_voxels(mask: &[u8], source: MaskSource) -> Result<(), EngineError
                  from, and that erosions do not remove the whole brain (--mask, --mask-refine).")
         }
         MaskSource::Supplied(origin) => format!(
-            "the supplied brain mask {origin} is empty: no voxel is above 0.5. Supply a mask with \
+            "the supplied brain mask {origin} is empty: no voxel passes its threshold (--supplied-mask-threshold). Supply a mask with \
              the brain in it, or drop --use-custom-masks to compute one."),
     }))
 }
@@ -776,7 +784,7 @@ mod tests {
     fn a_custom_mask_on_the_working_grid_is_binarised_as_it_is() {
         let meta = crate::stages::magnitude::tests::meta_4x4x4();
         let data: Vec<f64> = (0..64).map(|i| if i % 2 == 0 { 0.9 } else { 0.1 }).collect();
-        let m = conform_custom_mask(&data, meta.dims, &meta.affine, &meta).unwrap();
+        let m = conform_custom_mask(&data, meta.dims, &meta.affine, &meta, Default::default()).unwrap();
         assert_eq!(m.iter().filter(|&&v| v == 1).count(), 32);
     }
 }

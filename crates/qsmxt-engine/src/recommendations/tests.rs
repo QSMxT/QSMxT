@@ -78,6 +78,7 @@ fn candidates(core_path: &str) -> Vec<Value> {
         Mapping::QsmartFitThreshold => ids(&["absolute-40", "percentile-99"]),
         Mapping::RomeoWeights => ids(&["romeo3", "romeo4", "romeo2", "romeo6", "bestpath"]),
         Mapping::RomeoTemplate => vec![json!(1), json!(2)],
+        Mapping::MaskSource => ids(&["recipe", "supplied"]),
         Mapping::Same => {
             let s = schema::setting(path).unwrap();
             match &s.value_type {
