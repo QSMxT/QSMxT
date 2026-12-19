@@ -330,11 +330,7 @@ pub(super) fn name_of(path: &str, kind: Mapping, value: &Value) -> String {
             other => other.into(),
         },
         Mapping::RomeoTemplate => text(value),
-        Mapping::MaskSource => match value.as_str().unwrap_or_default() {
-            "supplied" => "a supplied mask".into(),
-            "recipe" => "the mask recipe".into(),
-            other => other.into(),
-        },
+        Mapping::MaskSource => mask_source_name(value),
         Mapping::Same => {
             let Some(s) = setting(path) else { return text(value) };
             if let Some(o) = s.value_type.options().into_iter().find(|o| o.value == *value) {
@@ -345,6 +341,15 @@ pub(super) fn name_of(path: &str, kind: Mapping, value: &Value) -> String {
                 _ => text(value),
             }
         }
+    }
+}
+
+/// A mask source's name (`supplied`, `recipe`).
+fn mask_source_name(value: &Value) -> String {
+    match value.as_str().unwrap_or_default() {
+        "supplied" => "a supplied mask".into(),
+        "recipe" => "the mask recipe".into(),
+        other => other.into(),
     }
 }
 

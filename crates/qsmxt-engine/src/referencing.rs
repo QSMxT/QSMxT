@@ -276,7 +276,7 @@ mod tests {
         let (_, off) = reference_to_region(&chi, &brain, &roi, "r", ReferenceStatistic::Median).unwrap();
         assert_eq!(off, Offset { ppm: 2.0, voxels: 3 });
         let values: Vec<f64> = (0..200).map(|i| ((i * 37) % 101) as f64 / 100.0 - 0.5).collect();
-        let (_, off) = reference_to_region(&values, &vec![1; 200], &vec![1; 200], "r", ReferenceStatistic::MixtureCsf).unwrap();
+        let (_, off) = reference_to_region(&values, &[1; 200], &[1; 200], "r", ReferenceStatistic::MixtureCsf).unwrap();
         assert_eq!(off.ppm, qsm_core::pipeline::mixture_csf(&values).unwrap().csf, "qsm-core's estimator, as it is");
     }
 
