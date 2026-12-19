@@ -459,11 +459,15 @@ pub struct Facts {
     /// holds the data measured it (`qsm_core::utils::bipolar_signature`): with the polarity not
     /// known, bipolar correction is then suggested (`qsmxt.bipolar-signature`).
     pub bipolar_signature: Option<bool>,
+    /// B0's direction in voxel coordinates on the grid the run reconstructs on (after any axial
+    /// resampling): QSM.rs's rules on PDF's kernel fire when it is oblique to the grid.
+    pub b0_direction: Option<(f64, f64, f64)>,
 }
 
 impl Facts {
-    /// A scan's facts ([`crate::scan::ScanFacts`]); the voxel size only when the front end read it.
-    pub fn of_scan(f: &crate::scan::ScanFacts) -> Self {
+    /// A scan's facts ([`crate::scan::ScanFacts`]); the voxel size only when the front end read it,
+    /// and B0's direction as a run of `config` will have it ([`crate::scan::planned_b0_direction`]).
+    pub fn of_scan(f: &crate::scan::ScanFacts, config: &PipelineConfig) -> Self {
         Facts {
             echo_count: Some(f.n_echoes),
             echo_times: Some(f.echo_times.clone()),
@@ -474,6 +478,7 @@ impl Facts {
             measured_r2prime: Some(f.mese_echo_times.is_some() || f.custom_r2prime),
             readout_polarity: f.readout_polarity,
             bipolar_signature: None,
+            b0_direction: crate::scan::planned_b0_direction(f, config),
         }
     }
 
@@ -490,6 +495,7 @@ impl Facts {
             measured_r2prime: None,
             readout_polarity: None,
             bipolar_signature: None,
+            b0_direction: Some(m.b0_direction),
         }
     }
 
@@ -510,6 +516,7 @@ impl Facts {
             measured_r2prime: v.measured_r2prime,
             readout_polarity: v.readout_polarity,
             bipolar_signature: None,
+            b0_direction: v.b0_direction.map(|[x, y, z]| (x, y, z)),
         }
     }
 
@@ -521,6 +528,7 @@ impl Facts {
             dims: self.dims,
             manufacturer: self.manufacturer.as_deref().map(core::Manufacturer::from_name),
             echo_times: self.echo_times.clone(),
+            b0_direction: self.b0_direction,
             target: core::Target::current(),
         }
     }

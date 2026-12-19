@@ -21,6 +21,10 @@ pub struct ScanFacts {
     /// depend on it stay silent until it is known: [`crate::recommendations`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub voxel_size: Option<(f64, f64, f64)>,
+    /// The first phase image's affine, when the front end read its header: with it, the B0
+    /// direction a run reconstructs with is known before the run ([`planned_b0_direction`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub affine: Option<[f64; 16]>,
     pub n_echoes: usize,
     /// Echo times in seconds, in echo order.
     pub echo_times: Vec<f64>,
@@ -168,6 +172,7 @@ impl ScanFacts {
         Ok(ScanFacts {
             dims,
             voxel_size: None,
+            affine: None,
             n_echoes: sidecars.len(),
             echo_times: sidecars.iter().map(|sc| sc.echo_time).collect(),
             has_magnitude,
@@ -188,6 +193,14 @@ impl ScanFacts {
             readout_polarity: sidecars.iter().find_map(|sc| sc.readout_polarity),
             phase_in_radians: None,
         })
+    }
+}
+
+impl ScanFacts {
+    /// B0's direction in voxel coordinates on the acquired grid: the sidecar's `B0_dir`, else the
+    /// affine's ([`ScanFacts::affine`]); `None` when neither is known.
+    pub fn acquired_b0_direction(&self) -> Option<(f64, f64, f64)> {
+        self.b0_dir.or_else(|| self.affine.map(|a| qsm_core::geometry::b0_direction_from_affine(&a)))
     }
 }
 
@@ -304,6 +317,7 @@ pub fn typical_scan() -> ScanFacts {
     ScanFacts {
         dims: (256, 256, 176),
         voxel_size: None,
+        affine: None,
         n_echoes: 5,
         echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
         has_magnitude: true,
@@ -422,71 +436,107 @@ pub fn resolve_geometry(
         );
     }
 
+    match grid_choice(&affine, facts, config) {
+        GridChoice::Sidecar(dir) => {
+            meta.b0_direction = dir;
+            log::info!("B0 direction {:?} (from the JSON sidecar)", dir);
+        }
+        GridChoice::Axial { forced_by } => {
+            if let Some(axial_only) = &forced_by {
+                log::info!(
+                    "Resampling to axial because {} {} no B0 direction and {} it is +z; B0 is \
+                     {:.1}° from the slice normal here",
+                    axial_only.join(", "),
+                    if axial_only.len() == 1 { "takes" } else { "take" },
+                    if axial_only.len() == 1 { "it assumes" } else { "they assume" },
+                    tilt
+                );
+            }
+            // A matched MESE used to veto this, on both branches: the GRE would move to a cardinal
+            // grid and the MESE, read straight from BIDS, would be left behind. It no longer does,
+            // because the MESE is no longer assumed to share the GRE's grid — `qsmxt` resamples it
+            // onto whatever grid is chosen here. That also makes a MESE acquired on its own grid
+            // usable, which is the ordinary case and used to be discarded.
+            let grid = qsm_core::geometry::axial_grid_for(dims.0, dims.1, dims.2, &affine);
+            let why = if forced_by.is_some() {
+                "required by the chosen algorithm".to_string()
+            } else {
+                format!("obliquity {obliquity:.1}° > threshold {threshold:.1}°")
+            };
+            log::info!(
+                "Resampling to axial: {}x{}x{} -> {}x{}x{} ({}); B0 becomes (0, 0, 1)",
+                dims.0, dims.1, dims.2,
+                grid.dims.0, grid.dims.1, grid.dims.2, why
+            );
+            if facts.mese_echo_times.is_some() {
+                log::info!("The matched MESE acquisition will be resampled onto the same grid");
+            }
+            meta.source_geometry = Some((dims, affine));
+            meta.dims = grid.dims;
+            meta.voxel_size = grid.voxel_size;
+            meta.affine = grid.affine;
+            meta.b0_direction = (0.0, 0.0, 1.0);
+        }
+        GridChoice::Acquired(dir) => {
+            // No resampling: build the kernel on the acquired grid, with B0 where it actually points.
+            meta.b0_direction = dir;
+            if tilt > 0.5 {
+                log::info!(
+                    "B0 direction ({:.3}, {:.3}, {:.3}) from the affine; pass --axial-resampling to \
+                     resample to axial instead",
+                    meta.b0_direction.0, meta.b0_direction.1, meta.b0_direction.2
+                );
+            }
+        }
+    }
+    meta
+}
+
+/// The grid a run reconstructs on and its B0 direction, as [`resolve_geometry`] decides them.
+enum GridChoice {
+    /// The acquired grid, with the sidecar's `B0_dir`.
+    Sidecar((f64, f64, f64)),
+    /// Resampled to an axial grid, where B0 is `(0, 0, 1)`: forced by the algorithms named (which
+    /// take no B0 direction), or by `pipeline.axial_resampling` (`None`).
+    Axial { forced_by: Option<Vec<String>> },
+    /// The acquired grid, with B0 from the affine.
+    Acquired((f64, f64, f64)),
+}
+
+fn grid_choice(affine: &[f64; 16], facts: &ScanFacts, config: &PipelineConfig) -> GridChoice {
     // An algorithm that only understands axial data settles the question before anything else
     // does. It takes no B0 direction, so neither a sidecar nor the affine can help it: the only
     // way to reconstruct correctly is to move the data. Below the obliquity threshold the tilt
     // is small enough not to bother.
     let axial_only = crate::bridge::axial_only_algorithms(config, orientation_facts(facts, config));
-    let forced_axial = !axial_only.is_empty() && tilted_for_axial_only(&affine);
-    if forced_axial {
-        log::info!(
-            "Resampling to axial because {} {} no B0 direction and {} it is +z; B0 is \
-             {:.1}° from the slice normal here",
-            axial_only.join(", "),
-            if axial_only.len() == 1 { "takes" } else { "take" },
-            if axial_only.len() == 1 { "it assumes" } else { "they assume" },
-            tilt
-        );
+    if !axial_only.is_empty() && tilted_for_axial_only(affine) {
+        return GridChoice::Axial { forced_by: Some(axial_only) };
     }
-
     // A sidecar B0_dir is authoritative for anything that can use a direction at all.
-    if !forced_axial {
-        if let Some(dir) = facts.b0_dir {
-            meta.b0_direction = dir;
-            log::info!("B0 direction {:?} (from the JSON sidecar)", dir);
-            return meta;
-        }
+    if let Some(dir) = facts.b0_dir {
+        return GridChoice::Sidecar(dir);
     }
+    let obliquity = qsm_core::geometry::obliquity_from_affine(affine);
+    if config.pipeline.axial_resampling && obliquity > config.pipeline.obliquity_threshold {
+        return GridChoice::Axial { forced_by: None };
+    }
+    GridChoice::Acquired(qsm_core::geometry::b0_direction_from_affine(affine))
+}
 
-    let resample = forced_axial || (config.pipeline.axial_resampling && obliquity > threshold);
-    if resample {
-        // A matched MESE used to veto this, on both branches: the GRE would move to a cardinal
-        // grid and the MESE, read straight from BIDS, would be left behind. It no longer does,
-        // because the MESE is no longer assumed to share the GRE's grid — `qsmxt` resamples it
-        // onto whatever grid is chosen here. That also makes a MESE acquired on its own grid
-        // usable, which is the ordinary case and used to be discarded.
-        let grid = qsm_core::geometry::axial_grid_for(dims.0, dims.1, dims.2, &affine);
-        let why = if forced_axial {
-            "required by the chosen algorithm".to_string()
-        } else {
-            format!("obliquity {obliquity:.1}° > threshold {threshold:.1}°")
-        };
-        log::info!(
-            "Resampling to axial: {}x{}x{} -> {}x{}x{} ({}); B0 becomes (0, 0, 1)",
-            dims.0, dims.1, dims.2,
-            grid.dims.0, grid.dims.1, grid.dims.2, why
-        );
-        if facts.mese_echo_times.is_some() {
-            log::info!("The matched MESE acquisition will be resampled onto the same grid");
-        }
-        meta.source_geometry = Some((dims, affine));
-        meta.dims = grid.dims;
-        meta.voxel_size = grid.voxel_size;
-        meta.affine = grid.affine;
-        meta.b0_direction = (0.0, 0.0, 1.0);
-        return meta;
+/// The B0 direction, in voxel coordinates, that a run of `config` on this scan reconstructs with
+/// ([`resolve_geometry`]'s), when it is known before the run: from the affine when the front end
+/// read it ([`ScanFacts::affine`]); without it, the sidecar's `B0_dir` when no algorithm that
+/// needs axial data runs. `None` otherwise.
+pub fn planned_b0_direction(facts: &ScanFacts, config: &PipelineConfig) -> Option<(f64, f64, f64)> {
+    match facts.affine {
+        Some(affine) => Some(match grid_choice(&affine, facts, config) {
+            GridChoice::Sidecar(dir) | GridChoice::Acquired(dir) => dir,
+            GridChoice::Axial { .. } => (0.0, 0.0, 1.0),
+        }),
+        None => facts.b0_dir.filter(|_| {
+            crate::bridge::axial_only_algorithms(config, orientation_facts(facts, config)).is_empty()
+        }),
     }
-
-    // No resampling: build the kernel on the acquired grid, with B0 where it actually points.
-    meta.b0_direction = qsm_core::geometry::b0_direction_from_affine(&affine);
-    if tilt > 0.5 {
-        log::info!(
-            "B0 direction ({:.3}, {:.3}, {:.3}) from the affine; pass --axial-resampling to \
-             resample to axial instead",
-            meta.b0_direction.0, meta.b0_direction.1, meta.b0_direction.2
-        );
-    }
-    meta
 }
 
 /// qsm-core's scan metadata for a stage working on the run's (working) grid, with the slice
@@ -737,6 +787,30 @@ mod tests {
         assert!(config.normalised_as_planned(&plan).field_mapping.bipolar_correction);
         let mono = ScanFacts { readout_polarity: Some(ReadoutPolarity::Monopolar), ..facts };
         assert!(!crate::plan::plan(&config, &mono).config.field_mapping.bipolar_correction);
+    }
+
+    /// The B0 direction known before a run is the one the run reconstructs with: the affine's on
+    /// the acquired grid, the sidecar's when it gives one, (0, 0, 1) when the run resamples to
+    /// axial; without the affine, the sidecar's, unless the run may resample.
+    #[test]
+    fn the_planned_b0_direction_is_the_runs() {
+        let (c, s) = (10f64.to_radians().cos(), 10f64.to_radians().sin());
+        let tilted = [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let facts = ScanFacts { affine: Some(tilted), ..crate::plan::tests::facts() };
+        let config = PipelineConfig::default();
+        let run = |f: &ScanFacts, c: &PipelineConfig| resolve_geometry(f.dims, (1.0, 1.0, 1.0), tilted, f, c).b0_direction;
+        let planned = planned_b0_direction(&facts, &config).unwrap();
+        assert_eq!(planned, run(&facts, &config));
+        assert!(qsm_core::bgremove::b0_is_oblique(planned), "{planned:?}");
+        assert_eq!(facts.acquired_b0_direction(), Some(planned));
+        let mut resampling = config.clone();
+        resampling.pipeline.axial_resampling = true;
+        assert_eq!(planned_b0_direction(&facts, &resampling), Some((0.0, 0.0, 1.0)));
+        assert_eq!(run(&facts, &resampling), (0.0, 0.0, 1.0));
+        let sidecar = ScanFacts { b0_dir: Some((0.0, 0.0, 1.0)), ..facts.clone() };
+        assert_eq!(planned_b0_direction(&sidecar, &resampling), Some((0.0, 0.0, 1.0)));
+        assert_eq!(planned_b0_direction(&ScanFacts { affine: None, ..sidecar }, &config), Some((0.0, 0.0, 1.0)));
+        assert_eq!(planned_b0_direction(&ScanFacts { affine: None, ..facts }, &config), None);
     }
 
     /// A configuration that cannot resample is never resampled, however oblique the scan; one

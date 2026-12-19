@@ -63,6 +63,8 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
     ScanFacts {
         dims: run.dims,
         voxel_size: None,
+        // The header alone; a header that cannot be read is left to the run, which says why.
+        affine: run.echoes.first().and_then(|e| crate::nifti::geometry::read_grid(&e.phase_nifti).ok()).map(|g| g.affine),
         n_echoes: run.echoes.len(),
         echo_times: run.echo_times.clone(),
         has_magnitude: run.has_magnitude,

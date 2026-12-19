@@ -130,6 +130,7 @@ impl App {
             manufacturer: f.manufacturer,
             readout_polarity: f.readout_polarity,
             echo_times: f.echo_times,
+            b0_direction: f.b0_direction.map(|(x, y, z)| [x, y, z]),
             ..Default::default()
         }
     }

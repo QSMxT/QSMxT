@@ -55,7 +55,7 @@ mod tests {
 
     fn facts(has_magnitude: bool) -> ScanFacts {
         ScanFacts {
-            dims: (64, 64, 64), voxel_size: None, n_echoes: 3, echo_times: vec![0.004, 0.008, 0.012],
+            dims: (64, 64, 64), voxel_size: None, affine: None, n_echoes: 3, echo_times: vec![0.004, 0.008, 0.012],
             has_magnitude, magnitude_unused: None, n_coils: 1, real_imaginary: false, field_strength: 3.0,
             nominal_field_strength: None, imaging_frequency: None, b0_dir: None, mese_echo_times: None,
             custom_mask: false, custom_dseg: false, custom_qsm: false, custom_r2: false,

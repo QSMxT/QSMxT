@@ -703,6 +703,7 @@ pub fn run_peak_bytes(scan: &RunScan, config: &PipelineConfig, profile: &MemoryP
     let facts = ScanFacts {
         dims: scan.dims,
         voxel_size: None,
+        affine: None,
         n_echoes,
         echo_times: (1..=n_echoes).map(|e| 0.005 * e as f64).collect(),
         has_magnitude: scan.has_magnitude,
@@ -741,6 +742,7 @@ mod tests {
         ScanFacts {
             dims: (184, 256, 128),
             voxel_size: None,
+            affine: None,
             n_echoes: 5,
             echo_times: vec![0.005, 0.011, 0.017, 0.023, 0.029],
             has_magnitude: true,

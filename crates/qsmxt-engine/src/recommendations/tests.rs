@@ -5,18 +5,25 @@
 use super::*;
 use crate::schema::{self, ValueType, ViewFacts};
 
+/// B0 tilted 10° from the voxel grid's z axis, about x.
+const TILTED_B0: (f64, f64, f64) = (0.0, 0.173_648_177_666_930_35, 0.984_807_753_012_208);
+
 /// The facts a rule's conditions need: multi-echo, at most two echoes, a fine voxel size. `None`
 /// for a rule that needs a browser (QSMxT's tests run natively).
 fn facts_for(rule: &Rule) -> Option<Facts> {
     let mut f = Facts {
         echo_count: Some(4), field_strength: Some(3.0), voxel_size: Some((1.0, 1.0, 1.0)), dims: Some((64, 64, 32)),
         manufacturer: None, measured_r2prime: None, readout_polarity: None, bipolar_signature: None,
-        echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]),
+        echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]), b0_direction: Some((0.0, 0.0, 1.0)),
     };
     for c in rule.when {
         let Condition::Fact { fact, is } = c else { continue };
         if let core::Fact::UnevenEchoSpacing = fact {
             f.echo_times = Some(vec![0.004, 0.009, 0.016, 0.020]);
+            continue;
+        }
+        if let core::Fact::ObliqueB0 = fact {
+            f.b0_direction = Some(TILTED_B0);
             continue;
         }
         // A vendor rule: the first manufacturer it names, as a sidecar spells it, or one it does
@@ -56,6 +63,7 @@ fn candidates(core_path: &str) -> Vec<Value> {
         Mapping::HdBetInference => ids(&["full-volume", "sliding-window", "low-memory"]),
         Mapping::LaplacianSolver => ids(&["dct", "fft-12", "fft", "mirror", "mgpcg"]),
         Mapping::VsharpGrid => ids(&["native", "isotropic-finest", "isotropic-1mm"]),
+        Mapping::PdfSpace => ids(&["kspace", "imagespace"]),
         Mapping::SynthSegInference => ids(&["full-volume", "low-memory"]),
         Mapping::SynthSegPatch => vec![json!(96), json!(160)],
         Mapping::MaskInput => ids(&["magnitude-first", "magnitude", "magnitude-last", "phase-quality"]),
@@ -156,7 +164,7 @@ fn native_rules() -> impl Iterator<Item = (&'static Rule, Facts)> {
 
 fn known() -> Facts {
     Facts { echo_count: Some(4), field_strength: Some(3.0), voxel_size: Some((1.0, 1.0, 1.0)), dims: Some((64, 64, 32)), manufacturer: None, measured_r2prime: None, readout_polarity: None, bipolar_signature: None,
-            echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]) }
+            echo_times: Some(vec![0.004, 0.008, 0.012, 0.016]), b0_direction: None }
 }
 
 /// The complex fit on unevenly spaced echoes is QSM.rs's discouraged `complex-fit.uneven-echoes`:
@@ -174,6 +182,67 @@ fn the_complex_fit_on_uneven_echoes_is_discouraged() {
     assert!(!recommendations(&c, &Facts { echo_times: None, ..known() }).iter().any(|r| r.rule == "complex-fit.uneven-echoes"));
     accept(&mut c, &found, Accept { recommendations: true, reference: false }, &uneven);
     assert_eq!(c.field_mapping.b0_estimation, crate::enums::B0Estimation::WeightedAvg);
+}
+
+/// PDF's kernel on a grid tilted to B0: the image-space kernel is QSM.rs's discouraged
+/// `pdf.space-oblique`, named in QSMxT's terms and applied as QSMxT's `kspace`; with B0 along the
+/// grid's z axis, or not known, nothing is found. The default is qsm-core's, the k-space kernel.
+#[test]
+fn pdf_s_image_space_kernel_is_discouraged_on_a_tilted_grid_only() {
+    use crate::PdfSpace;
+    assert_eq!(crate::PdfConfig::default().space, PdfSpace::Kspace);
+    assert_eq!(PdfSpace::from(qsm_core::bgremove::PdfParams::default().space), PdfSpace::Kspace);
+    let mut c = PipelineConfig::default();
+    c.bg_removal.algorithm = crate::enums::BfAlgorithm::Pdf;
+    c.bg_removal.pdf.space = PdfSpace::Image;
+    let tilted = Facts { b0_direction: Some(TILTED_B0), ..known() };
+    let found = recommendations(&c, &tilted);
+    let r = found.iter().find(|r| r.rule == "pdf.space-oblique").expect("found on a tilted grid");
+    assert_eq!((r.strength, r.setting.as_str()), (Strength::Discouraged, "bg_removal.pdf.space"));
+    assert_eq!((r.current_text(), r.recommended.name.as_str()), ("Image space".to_string(), "k-space"), "{r:?}");
+    for facts in [Facts { b0_direction: Some((0.0, 0.0, 1.0)), ..known() }, known()] {
+        assert!(!recommendations(&c, &facts).iter().any(|r| r.rule.starts_with("pdf.space")), "{facts:?}");
+    }
+    accept(&mut c, &found, Accept { recommendations: true, reference: false }, &tilted);
+    assert_eq!(c.bg_removal.pdf.space, PdfSpace::Kspace);
+    assert!(!recommendations(&c, &tilted).iter().any(|r| r.rule == "pdf.space-oblique"));
+    // QSM.rs's `imagespace` is QSMxT's `image`.
+    set(&mut c, "bg_removal.pdf.space", &json!("imagespace")).unwrap();
+    assert_eq!(c.bg_removal.pdf.space, PdfSpace::Image);
+    assert!(set(&mut c, "bg_removal.pdf.space", &json!("real")).is_err());
+}
+
+/// The MEDI toolbox pipeline on a grid tilted to B0 keeps `PDF.m`'s image-space kernel, the
+/// authors' setting (`medi.pdf-imagespace`), and the kernel is then discouraged
+/// (`pdf.space-oblique`); with B0 along z it keeps the default kernel and nothing is found.
+#[test]
+fn the_medi_toolbox_keeps_pdf_m_s_kernel_on_a_tilted_grid() {
+    use crate::PdfSpace;
+    let tilted = Facts { b0_direction: Some(TILTED_B0), ..known() };
+    let c = crate::pipelines::target(&PipelineConfig::default(), "medi-toolbox", &view_facts(&tilted)).unwrap();
+    assert_eq!((c.bg_removal.algorithm, c.bg_removal.pdf.space), (crate::enums::BfAlgorithm::Pdf, PdfSpace::Image));
+    let found = recommendations(&c, &tilted);
+    assert!(found.iter().any(|r| r.rule == "pdf.space-oblique" && r.strength == Strength::Discouraged), "{found:?}");
+    assert!(!found.iter().any(|r| r.rule == "medi.pdf-imagespace"), "the authors' kernel is kept");
+    let axial = Facts { b0_direction: Some((0.0, 0.0, 1.0)), ..known() };
+    let c = crate::pipelines::target(&PipelineConfig::default(), "medi-toolbox", &view_facts(&axial)).unwrap();
+    assert_eq!(c.bg_removal.pdf.space, PdfSpace::Kspace);
+    assert!(!recommendations(&c, &axial).iter().any(|r| r.rule.contains("space")));
+}
+
+/// B0's direction reaches the rules from a loaded run's metadata (the run record's findings) and
+/// from the settings view's facts.
+#[test]
+fn b0_s_direction_reaches_the_rules() {
+    let (c, s) = (10f64.to_radians().cos(), 10f64.to_radians().sin());
+    let tilted_grid = [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+    let mut meta = crate::scan::resolve_geometry((8, 8, 8), (1.0, 1.0, 1.0), tilted_grid,
+        &crate::plan::tests::facts(), &PipelineConfig::default());
+    assert!(qsm_core::bgremove::b0_is_oblique(Facts::of_run(&meta).b0_direction.unwrap()));
+    meta.b0_direction = (0.0, 0.0, 1.0);
+    assert_eq!(Facts::of_run(&meta).b0_direction, Some((0.0, 0.0, 1.0)));
+    let tilted = Facts { b0_direction: Some(TILTED_B0), ..known() };
+    assert_eq!(Facts::of_view(&view_facts(&tilted)).b0_direction, Some(TILTED_B0));
 }
 
 /// A bipolar readout makes bipolar correction a required change, applied by the run
@@ -330,7 +399,8 @@ fn view_facts(f: &Facts) -> ViewFacts {
     ViewFacts {
         num_echoes: f.echo_count, field_strength: f.field_strength,
         voxel_size: f.voxel_size.map(|(x, y, z)| [x, y, z]), dims: f.dims.map(|(x, y, z)| [x, y, z]),
-        manufacturer: f.manufacturer.clone(), echo_times: f.echo_times.clone(), ..Default::default()
+        manufacturer: f.manufacturer.clone(), echo_times: f.echo_times.clone(),
+        b0_direction: f.b0_direction.map(|(x, y, z)| [x, y, z]), ..Default::default()
     }
 }
 

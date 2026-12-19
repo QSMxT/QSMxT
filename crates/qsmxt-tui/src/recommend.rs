@@ -216,9 +216,15 @@ impl App {
             super::app::InputMode::Bids => self.pipeline_view.read_echo_times(),
             _ => None,
         };
+        // B0's direction on the first selected run's acquired grid, for the rules on PDF's kernel;
+        // unknown for NIfTI input until the plan.
+        let b0_direction = match self.input_mode {
+            super::app::InputMode::Bids => self.pipeline_view.read_b0_direction(),
+            _ => None,
+        };
         let echo_count: Option<usize> = self.filter_state.num_echoes.trim().parse().ok();
         let echo_times = echo_times.map(|t| t.into_iter().take(echo_count.unwrap_or(usize::MAX)).collect());
-        Facts { echo_count, field_strength, manufacturer, measured_r2prime, readout_polarity, echo_times, ..Default::default() }
+        Facts { echo_count, field_strength, manufacturer, measured_r2prime, readout_polarity, echo_times, b0_direction, ..Default::default() }
     }
 
     /// Every rule that applies to the form's config, departed from or not.
