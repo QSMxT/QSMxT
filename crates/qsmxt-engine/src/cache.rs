@@ -482,6 +482,7 @@ mod tests {
         assert_ne!(step_cache_key(st("mask-reliable"), None, &p, &u), step_cache_key(st("mask-reliable"), None, &p, &t));
         let mut old = serde_json::to_value(&t.masking).unwrap();
         old.as_object_mut().unwrap().remove("two_pass_combine");
+        old.as_object_mut().unwrap().remove("supplied_threshold");
         assert_eq!(consumed_config(st("mask-reliable"), &t)["masking"], old);
     }
 

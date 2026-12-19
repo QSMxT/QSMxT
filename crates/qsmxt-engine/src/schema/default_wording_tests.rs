@@ -41,7 +41,8 @@ fn same_number(a: &str, b: f64) -> bool {
 fn agrees(words: &str, default: &Value) -> Option<bool> {
     let num = Regex::new(&format!("^(?:{NUM})(?:\\s+{NUM})*")).unwrap();
     let numbers = |w: &str| num.find(w).map(|m| m.as_str().split_whitespace().map(str::to_string).collect::<Vec<_>>());
-    let first_word = words.split([' ', ',', ';', '.']).next().unwrap_or("");
+    // A full stop ends the word; a point inside it is part of a value's name (`above-0.5`).
+    let first_word = words.split([' ', ',', ';']).next().unwrap_or("").trim_end_matches('.');
     match default {
         Value::Bool(b) => match first_word {
             "on" | "true" => Some(*b),

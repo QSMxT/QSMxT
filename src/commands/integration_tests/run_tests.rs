@@ -966,3 +966,58 @@ fn a_single_echo_uncombined_coil_run_is_an_error_not_a_panic() {
     ).unwrap_err().to_string();
     assert!(err.contains("MCPC-3D-S"), "{err}");
 }
+
+/// UK Biobank's coil combination runs on uncombined coils in the supplied brain mask, and the
+/// methods text names it; without a supplied mask the run is refused before it starts, naming
+/// the setting.
+#[test]
+fn ukb_coil_combination_runs_in_the_supplied_mask_and_is_refused_without_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let bids = dir.path().join("bids");
+    testutils::create_coil_only_bids(&bids, 2, 0.0);
+    let ukb_args = |out: &std::path::Path| {
+        let mut args = default_run_args(bids.clone(), out.to_path_buf());
+        args.pipeline.add(&["--coil-combination", "ukb"]);
+        args.pipeline.add(&["--qsm-algorithm", "tkd"]);
+        args.pipeline.add(&["--unwrapping-algorithm", "laplacian"]);
+        args.dry = false;
+        args.local.no_mem_limit = true;
+        args
+    };
+    let refused = dir.path().join("refused");
+    let err = super::run::execute(ukb_args(&refused)).unwrap_err().to_string();
+    assert!(err.contains("--coil-combination ukb") && err.contains("--use-custom-masks"), "{err}");
+
+    let mask_dir = bids.join("derivatives/ukb/sub-1/ses-1/anat");
+    fs_err::create_dir_all(&mask_dir).unwrap();
+    testutils::write_mask(&mask_dir.join("sub-1_ses-1_acq-swi_mask.nii"));
+    let out = dir.path().join("out");
+    let mut args = ukb_args(&out);
+    args.pipeline.add(&["--use-custom-masks", "ukb"]);
+    super::run::execute(args).unwrap();
+    let deriv = out.join("derivatives/qsmxt");
+    let methods = fs_err::read_to_string(deriv.join("methods.md")).unwrap();
+    assert!(methods.contains("UK Biobank's coil combination"), "{methods}");
+    assert!(deriv.join("sub-1/ses-1/anat").read_dir().unwrap().flatten()
+        .any(|e| e.file_name().to_string_lossy().ends_with("_Chimap.nii")), "no susceptibility map");
+}
+
+/// `--pipeline uk-biobank` with `--use-custom-masks <tool>` plans UK Biobank's chain: the named
+/// tool's mask, its coil combination reading it, and the dry run's methods text saying so.
+#[test]
+fn the_uk_biobank_pipeline_plans_its_chain_with_the_named_mask() {
+    let dir = tempfile::tempdir().unwrap();
+    let bids = dir.path().join("bids");
+    testutils::create_coil_only_bids(&bids, 2, 0.0);
+    let mask_dir = bids.join("derivatives/ukb/sub-1/ses-1/anat");
+    fs_err::create_dir_all(&mask_dir).unwrap();
+    testutils::write_mask(&mask_dir.join("sub-1_ses-1_acq-swi_mask.nii"));
+    let mut args = default_run_args(bids.clone(), dir.path().join("out"));
+    args.pipeline.add(&["--pipeline", "uk-biobank"]);
+    args.pipeline.add(&["--use-custom-masks", "ukb"]);
+    let config = super::run::build_config(None, Some(&bids), &args.pipeline).unwrap();
+    assert_eq!(config.masking.custom_mask_tool.as_deref(), Some("ukb"));
+    assert_eq!(config.field_mapping.coil_combination, qsmxt_engine::enums::CoilCombination::Ukb);
+    assert_eq!(config.reference_pipeline.as_deref(), Some("uk-biobank"));
+    super::run::execute(args).unwrap();
+}
