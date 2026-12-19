@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline medi-toolbox
 
 ## Config hash
 
-593677def1a86fce
+87413dccc262740e
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -13,7 +13,7 @@ scale_phase              skipped    -
 mask                     will_run   be81155c6b6e0d6f
 motion                   skipped    -
 unwrap                   will_run   4ae7bc5735883f49
-bgremove                 will_run   f9355b4b840602c3
+bgremove                 will_run   86fc9ae0dd54f41f
 invert                   will_run   9b660f2e71fc8a71
 reference                will_run   965ae69dfcceed4f
 output_space             skipped    -

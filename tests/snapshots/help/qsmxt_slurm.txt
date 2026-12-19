@@ -522,7 +522,7 @@ Options:
           PDF: Maximum conjugate-gradient iterations (default: 30)
 
       --pdf-space <SPACE>
-          PDF dipole kernel: image (the FFT of the dipole sampled on the voxel grid) or kspace (the analytic k-space kernel) (default: image)
+          PDF dipole kernel when B0 is oblique to the voxel grid: kspace (the analytic k-space kernel) or image (the FFT of the dipole sampled on the voxel grid) (default: kspace)
 
       --pdf-n-pad <VOXELS>
           PDF zero-padding around the mask's bounding box, in voxels; 0 runs on the full volume (default: 40)

@@ -490,9 +490,9 @@
 --pdf-n-cg 2
     /bg_removal/pdf/n_cg: 30 -> 2
 --pdf-space image
-    (no change)
+    /bg_removal/pdf/space: "kspace" -> "image"
 --pdf-space kspace
-    /bg_removal/pdf/space: "image" -> "kspace"
+    (no change)
 --pdf-n-pad 2
     /bg_removal/pdf/n_pad: 40 -> 2
 --lbv-tol 2

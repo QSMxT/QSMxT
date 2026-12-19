@@ -142,7 +142,7 @@ config:
     "pdf": {
       "tol": 0.1,
       "n_cg": 30,
-      "space": "image",
+      "space": "kspace",
       "n_pad": 40
     },
     "lbv": {

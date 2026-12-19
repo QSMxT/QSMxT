@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline sti-suite-star
 
 ## Config hash
 
-3ffc293b51d4c1f8
+63a89255b9dafe8c
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -14,7 +14,7 @@ inhomog                  will_run   b537e5cae9ec9938
 mask                     will_run   489f108399b10fb1
 motion                   skipped    -
 unwrap                   will_run   a4313a686df285a
-bgremove                 will_run   6fd8ee4747dee677
+bgremove                 will_run   8a1d49bf1bac3037
 invert                   will_run   3269790d3818a7c5
 reference                will_run   965ae69dfcceed4f
 output_space             skipped    -
