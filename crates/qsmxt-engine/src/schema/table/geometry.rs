@@ -40,5 +40,24 @@ pub(super) fn defs() -> Vec<Def> {
         .when(|x| x.multi_coil).full("Coil combination sigma")
         .gui("MCPC-3D-S smoothing of the per-coil phase offsets (x y z); only for uncombined multi-coil data")
         .cli("MCPC-3D-S coil combination: smoothing sigma for the per-coil phase offsets (3 values, in voxels; default 10 10 5, as in MriResearchTools). Only used for uncombined multi-coil runs"),
+        d("field_mapping.coil_combination", Geometry, "Coil combination", "", Enum(vec![
+            o("mcpc3ds", "mcpc3ds", "MCPC-3D-S", "MCPC-3D-S as in MriResearchTools, with the run's unwrapper (default)"),
+            o("ukb", "ukb", "UK Biobank", "UK Biobank's MCPC-3D-S: PRELUDE in the supplied brain mask; needs --use-custom-masks"),
+        ])).flag("--coil-combination")
+        .when(|x| x.multi_coil)
+        .gui("How uncombined receive coils are combined; UK Biobank's needs a supplied brain mask")
+        .cli("How uncombined receive coils are combined: `mcpc3ds` (default) or `ukb`, UK Biobank's MCPC-3D-S, which unwraps the echoes' inner product with PRELUDE in the supplied brain mask (--use-custom-masks). Only used for uncombined multi-coil runs"),
+        d("field_mapping.phase_scaling", Geometry, "Phase scaling", "", Enum(vec![
+            o("observed", "observed", "Observed range", "Phase not in radians is mapped from its observed range over every echo to [-π, π] (default)"),
+            o("fixed-12-bit", "fixed-12-bit", "Fixed 12-bit", "Phase is mapped from the scanner's 12-bit range, -4096 to 4096 as Siemens phase is stored, to [-π, π]"),
+        ])).flag("--phase-scaling")
+        .gui("How phase not in radians is brought into radians")
+        .cli("How phase not in radians is brought into radians: `observed` (default) maps its range over every echo to [-π, π]; `fixed-12-bit` maps the scanner's 12-bit range, -4096 to 4096 as Siemens phase is stored, to [-π, π]"),
+        d("field_mapping.field_strength_source", Geometry, "Field strength", "", Enum(vec![
+            o("centre-frequency", "centre-frequency", "Centre frequency", "Convert to ppm with the scanner's centre frequency (ImagingFrequency) when the data give it, else the nominal field (default)"),
+            o("nominal", "nominal", "Nominal", "Convert to ppm with the nominal field strength (MagneticFieldStrength)"),
+        ])).flag("--field-strength-source")
+        .gui("The field strength phase is converted to ppm with")
+        .cli("The field strength phase is converted to ppm with: `centre-frequency` (default) uses the scanner's ImagingFrequency when the data give it, else the nominal field; `nominal` always uses MagneticFieldStrength"),
     ]
 }

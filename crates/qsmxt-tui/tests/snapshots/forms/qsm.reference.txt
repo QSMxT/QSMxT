@@ -5,7 +5,7 @@ config:
 command:
   + --qsm-reference ventricles
   + --do-segmentation
-methods: 76d0c92202e39d85 (33 lines)
+methods: fa1b2bb52c47bf6f (34 lines)
 
 ## qsm.reference = ventricles, segmentation_source = custom dseg
 config:
@@ -15,7 +15,7 @@ config:
 command:
   + --qsm-reference ventricles
   + --use-custom-dseg
-methods: 9f3bfc0be2613110 (28 lines)
+methods: bcf5de5ad904529e (29 lines)
 
 ## qsm.reference = ventricles, toggle export_dicom
 config:
@@ -26,5 +26,5 @@ command:
   + --qsm-reference ventricles
   + --do-segmentation
   + --export-dicom
-methods: 13cdd5839c65af63 (33 lines)
+methods: 6ee3f3282fd3d9c9 (34 lines)
 

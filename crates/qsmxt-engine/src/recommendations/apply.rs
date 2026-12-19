@@ -159,6 +159,16 @@ pub(crate) fn set(config: &mut PipelineConfig, core_path: &str, value: &Value) -
         Mapping::LaplacianSolver | Mapping::QsmartFitThreshold | Mapping::RomeoWeights
         | Mapping::RomeoTemplate => set_field_mapping(config, kind, id, value)?,
         Mapping::VsharpGrid | Mapping::PdfSpace | Mapping::SynthSegInference | Mapping::SynthSegPatch => set_other(config, kind, id, value)?,
+        // A supplied mask from any tool, unless a tool is already named.
+        Mapping::MaskSource => match id {
+            "supplied" => {
+                if config.masking.custom_mask_tool.is_none() {
+                    config.masking.custom_mask_tool = Some("*".into());
+                }
+            }
+            "recipe" => config.masking.custom_mask_tool = None,
+            other => return Err(format!("unknown mask source {other}")),
+        },
         Mapping::Erosion | Mapping::MinIntensity | Mapping::Majority | Mapping::LargestComponent
         | Mapping::Imfill | Mapping::CloseRadius => set_mask_refinement(config, kind, value)?,
     }

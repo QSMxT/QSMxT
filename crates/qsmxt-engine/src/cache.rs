@@ -63,6 +63,13 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
                 o.remove("two_pass_mode");
             }
         }
+        // The supplied mask's threshold, left out at its default, so the keys of runs from
+        // before it existed still match.
+        if config.masking.supplied_threshold == crate::enums::SuppliedMaskThreshold::default() {
+            if let Some(o) = m.as_object_mut() {
+                o.shift_remove("supplied_threshold");
+            }
+        }
         m
     };
     // The single-echo offset polynomial, left out when off (0), so the keys of runs from before it
@@ -119,7 +126,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         }
         Stage::Motion => json!({ "motion_correction": config.motion_correction, "registration": config.registration }),
         Stage::Swi => json!({ "swi": config.swi }),
-        Stage::FieldMap => json!({ "field_mapping": config.field_mapping }),
+        Stage::FieldMap => json!({ "field_mapping": field_mapping_read(config) }),
         // The reliable pass of a `local` two-pass run fills background removal's eroded rim
         // around the holes (qsm-core `fill_eroded_rim`).
         Stage::BackgroundRemoval(Pass::Reliable) if config.masking.two_pass_mode == crate::enums::TwoPassMode::Local =>
@@ -134,7 +141,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // runs from before it existed still match).
         Stage::TwoPassCombination if config.inversion.heidi.enabled => json!({ "masking": masking(), "heidi": config.inversion.heidi }),
         Stage::TwoPassCombination => json!({ "masking": masking() }),
-        Stage::Reference | Stage::SinglePassReference => json!({ "qsm": config.qsm }),
+        Stage::Reference | Stage::SinglePassReference => json!({ "qsm": qsm_read(config) }),
         Stage::Segmentation => json!({ "segmentation": config.segmentation }),
         Stage::Smwi => json!({ "smwi": config.smwi }),
         Stage::ChiSeparation => json!({ "separation": config.separation }),
@@ -146,6 +153,44 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         Stage::Relaxometry | Stage::R2 | Stage::Analysis | Stage::Load | Stage::ResampleAxial | Stage::ComplexToMagPhase
         | Stage::ScalePhase => serde_json::Value::Null,
     }
+}
+
+/// The `field_mapping` section the field map is keyed on: the coil combination, phase scaling and
+/// field-strength source each left out at its default (keeping the other keys' order), so the
+/// keys of runs from before they existed still match. The field strength itself is in the field
+/// map's parameters.
+fn field_mapping_read(config: &PipelineConfig) -> serde_json::Value {
+    let mut f = serde_json::to_value(&config.field_mapping).unwrap_or_default();
+    let (fm, d) = (&config.field_mapping, crate::config::FieldMappingConfig::default());
+    if let Some(o) = f.as_object_mut() {
+        for (key, default) in [
+            ("coil_combination", fm.coil_combination == d.coil_combination),
+            ("phase_scaling", fm.phase_scaling == d.phase_scaling),
+            ("field_strength_source", fm.field_strength_source == d.field_strength_source),
+        ] {
+            if default {
+                o.shift_remove(key);
+            }
+        }
+    }
+    f
+}
+
+/// The `qsm` section the reference is keyed on: a region reference's statistic and erosion left
+/// out at their defaults (the mean, none).
+fn qsm_read(config: &PipelineConfig) -> serde_json::Value {
+    let mut q = serde_json::to_value(&config.qsm).unwrap_or_default();
+    if config.qsm.reference_statistic == crate::enums::ReferenceStatistic::default() {
+        if let Some(o) = q.as_object_mut() {
+            o.shift_remove("reference_statistic");
+        }
+    }
+    if config.qsm.reference_erosion_mm == 0.0 {
+        if let Some(o) = q.as_object_mut() {
+            o.shift_remove("reference_erosion_mm");
+        }
+    }
+    q
 }
 
 /// The part of the `inversion` section an inversion step reads: the algorithm, its own settings
@@ -446,6 +491,7 @@ mod tests {
         assert_ne!(step_cache_key(st("mask-reliable"), None, &p, &u), step_cache_key(st("mask-reliable"), None, &p, &t));
         let mut old = serde_json::to_value(&t.masking).unwrap();
         old.as_object_mut().unwrap().remove("two_pass_combine");
+        old.as_object_mut().unwrap().shift_remove("supplied_threshold");
         assert_eq!(consumed_config(st("mask-reliable"), &t)["masking"], old);
     }
 

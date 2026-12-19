@@ -57,15 +57,20 @@ fn unreadable_background_value_is_refused() {
     unreadable(&mut app, "bg_removal.vsharp.max_radius", "abc", "--vsharp-max-radius abc: not a number");
 }
 
-/// The Reference page has no typed row: a method and a region, both chosen from lists.
+/// The Reference page's one typed row, a region reference's erosion, is refused when unreadable;
+/// the method and the region are chosen from lists.
 #[test]
-fn the_reference_page_has_nothing_typed() {
+fn unreadable_reference_value_is_refused() {
     let typed: Vec<_> = schema::settings().iter()
         .filter(|s| s.section == Section::Reference && s.off.is_none())
         .filter(|s| matches!(s.value_type, ValueType::Int | ValueType::Float | ValueType::IntVec3
             | ValueType::FloatVec3 | ValueType::IntList | ValueType::Text))
         .map(|s| s.path).collect();
-    assert!(typed.is_empty(), "test an unreadable value of {typed:?}");
+    assert_eq!(typed, ["qsm.reference_erosion_mm"]);
+    let mut app = App::new_for_trial();
+    let region = crate::settings_rows::options("qsm.reference").0.iter().position(|o| *o == "ventricles").unwrap();
+    app.set_field_select("qsm.reference", region);
+    unreadable(&mut app, "qsm.reference_erosion_mm", "abc", "--qsm-reference-erosion-mm abc: not a number");
 }
 
 #[test]

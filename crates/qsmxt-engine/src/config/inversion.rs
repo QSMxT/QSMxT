@@ -590,6 +590,14 @@ pub struct QsmConfig {
     /// they never saw. Resolved by `qsmxt_engine::regions::resolve` where it is used.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reference_region: Option<String>,
+    /// What a `region` reference subtracts: the region's mean (default), median, or UK Biobank's
+    /// mixture-model CSF value (qsm-core `RegionStatistic`).
+    #[serde(default)]
+    pub reference_statistic: ReferenceStatistic,
+    /// The radius, mm, of the sphere a `region` reference's region is eroded by before its
+    /// statistic (qsm-core `erode_sphere_mm`); 0, the default, erodes nothing. UK Biobank's is 1.
+    #[serde(default)]
+    pub reference_erosion_mm: f64,
     /// Reconstruct a QSM from each echo on its own instead of one from the echo-combined field
     /// (qsm-core's `QsmPipelineConfig::qsm_per_echo`): each echo's phase is unwrapped and divided
     /// by its own echo time, its background removed and its field inverted and referenced, and
@@ -599,7 +607,7 @@ pub struct QsmConfig {
     pub per_echo: bool,
 }
 impl Default for QsmConfig {
-    fn default() -> Self { Self { reference: QsmReference::Mean, reference_region: None, per_echo: false } }
+    fn default() -> Self { Self { reference: QsmReference::Mean, reference_region: None, reference_statistic: ReferenceStatistic::Mean, reference_erosion_mm: 0.0, per_echo: false } }
 }
 
 impl QsmConfig {

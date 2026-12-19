@@ -7,7 +7,7 @@ use crate::plan::Stage;
 use crate::record::{Choice, Decision, Topic};
 use crate::run::{Done, Run};
 use crate::stages;
-use crate::store::{Data, Item, StageStore};
+use crate::store::{Data, Item, StageStore, Supplied};
 
 impl<S: StageStore + ?Sized> Run<'_, S> {
     /// Where the phase steps read and write each echo in this run ([`stages::phase::Chain`]).
@@ -84,15 +84,15 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         if chain.coils {
             return self.scale_coil_phases();
         }
-        let params = stages::phase::params(&self.meta, &chain);
+        let params = stages::phase::with_scaling(stages::phase::params(&self.meta, &chain), self.config);
         let Some(key) = self.begin(Stage::ScalePhase, None, &params, "Skipping scale_phase (cached)",
                                    "Rescaling phase to radians") else { return Ok(()) };
         let n = self.n_echoes();
         let mut outputs = Vec::new();
-        // One conversion for every echo (qsm_core::pipeline::scale_phases_to_pi): echoes scaled
+        // One conversion for every echo (qsm_core::pipeline::PhaseScaling): echoes scaled
         // separately would not keep the phase differences between them.
         let mut phases = (1..=n).map(|e| self.store.real(&Item::AcquiredPhase(e))).collect::<Result<Vec<_>, _>>()?;
-        qsm_core::pipeline::scale_phases_to_pi(&mut phases);
+        qsm_core::pipeline::PhaseScaling::from(self.config.field_mapping.phase_scaling).apply(&mut phases);
         for (e, phase) in (1..=n).zip(&phases) {
             self.put_echo(e, (chain.first_phase(e), phase), None, &mut outputs)?;
         }
@@ -105,7 +105,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
     /// conversion, on the acquired grid, and kept (in double precision) for the coil combination.
     fn scale_coil_phases(&mut self) -> Result<(), S::Error> {
         let coils = self.store.coils();
-        let params = stages::phase::coil_scale_params(&self.meta, &coils);
+        let params = stages::phase::with_scaling(stages::phase::coil_scale_params(&self.meta, &coils), self.config);
         let Some(key) = self.begin(Stage::ScalePhase, None, &params, "Skipping scale_phase (cached)",
                                    "Rescaling every coil's phase to radians") else { return Ok(()) };
         let n = self.n_echoes();
@@ -115,8 +115,8 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                 phases.push(self.acquired_volume(&Item::CoilPhase(c, e))?);
             }
         }
-        // One conversion for every coil and echo (qsm_core::pipeline::scale_phases_to_pi).
-        qsm_core::pipeline::scale_phases_to_pi(&mut phases);
+        // One conversion for every coil and echo (qsm_core::pipeline::PhaseScaling).
+        qsm_core::pipeline::PhaseScaling::from(self.config.field_mapping.phase_scaling).apply(&mut phases);
         let mut outputs = Vec::with_capacity(phases.len());
         let grid = self.meta.source_geometry.map(|(dims, affine)| stages::output_space::acquired(dims, &affine));
         let items = (1..=coils.len()).flat_map(|c| (1..=n).map(move |e| Item::ScaledCoilPhase(c, e)));
@@ -204,10 +204,14 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                  uncombined coils. Combine the coils first (on the scanner, or with another tool).",
                 coils.len())).into());
         }
-        let params = stages::phase::coil_params(self.config, &self.meta, &coils, &chain);
-        let Some(key) = self.begin(Stage::CoilCombination, Some("mcpc3ds"), &params, "Skipping coil combination (cached)",
-                                   "MCPC-3D-S coil combination") else { return Ok(()) };
-        self.log(Level::Info, &format!("Coil combination (MCPC-3D-S): {} coils x {n} echoes", coils.len()));
+        let ukb = self.config.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb;
+        let (algorithm, name) = if ukb { ("ukb", "UK Biobank's coil combination") } else { ("mcpc3ds", "MCPC-3D-S coil combination") };
+        let supplied: &[Item] = if ukb { &[Item::SuppliedMask] } else { &[] };
+        let params = self.with_supplied(stages::phase::coil_params(self.config, &self.meta, &coils, &chain), supplied);
+        let Some(key) = self.begin(Stage::CoilCombination, Some(algorithm), &params, "Skipping coil combination (cached)",
+                                   name) else { return Ok(()) };
+        self.log(Level::Info, &format!("{name}: {} coils x {n} echoes", coils.len()));
+        let ukb_mask = if ukb { Some(self.ukb_coil_mask()?) } else { None };
         let (mut phases, mut magnitudes) = (Vec::new(), Vec::new());
         for (c, number) in coils.iter().enumerate().map(|(i, &number)| (i + 1, number)) {
             let (mut cp, mut cm) = (Vec::with_capacity(n), Vec::with_capacity(n));
@@ -223,7 +227,10 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             phases.push(cp);
             magnitudes.push(cm);
         }
-        let combined = stages::phase::combine_coils(&phases, &magnitudes, &self.meta, self.config)?;
+        let combined = match &ukb_mask {
+            Some(mask) => stages::phase::combine_coils_ukb(&phases, &magnitudes, mask, &self.meta)?,
+            None => stages::phase::combine_coils(&phases, &magnitudes, &self.meta, self.config)?,
+        };
         drop((phases, magnitudes));
         let mut outputs = Vec::new();
         for e in 1..=n {
@@ -239,9 +246,34 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         outputs.push(Item::CoilCombinationMask);
         self.complete(Done {
-            stage: Stage::CoilCombination, algorithm: Some("mcpc3ds"), params: &params, outcome: None, key: &key,
+            stage: Stage::CoilCombination, algorithm: Some(algorithm), params: &params, outcome: None, key: &key,
             outputs: &outputs,
         })
+    }
+
+    /// The supplied brain mask UK Biobank's coil combination unwraps in, binarised by
+    /// `masking.supplied_threshold`, on the acquired grid. No fallback: the plan refuses the
+    /// choice without a supplied mask, and this refuses one that cannot be read or is on another
+    /// grid.
+    fn ukb_coil_mask(&mut self) -> Result<Vec<u8>, S::Error> {
+        let acquired = stages::phase::acquired_grid(&self.meta);
+        let threshold = self.config.masking.supplied_threshold;
+        let refuse = |why: String| -> S::Error { crate::EngineError::Config(format!(
+            "UK Biobank's coil combination (--coil-combination ukb) needs the supplied brain mask on the \
+             acquired grid: {why}. Supply it with --use-custom-masks, or choose --coil-combination mcpc3ds.")).into() };
+        match self.store.supplied_mask() {
+            Supplied::Found { origin, data, dims, .. } if dims == acquired.dims => {
+                let mask = qsm_core::pipeline::SuppliedMaskThreshold::from(threshold).binarise(&data);
+                stages::mask::require_voxels(&mask, stages::mask::MaskSource::Supplied(&origin))?;
+                self.log(Level::Info, &format!("Coil combination in the supplied mask {origin}"));
+                Ok(mask)
+            }
+            Supplied::Found { origin, dims, .. } => Err(refuse(format!(
+                "{origin} is {}x{}x{}, the acquisition {}x{}x{}",
+                dims.0, dims.1, dims.2, acquired.dims.0, acquired.dims.1, acquired.dims.2))),
+            Supplied::Unreadable { origin, error } => Err(refuse(format!("{origin} could not be read ({error})"))),
+            Supplied::Missing { searched } => Err(refuse(format!("none was found for {searched}"))),
+        }
     }
 
     /// The k-space Tukey window on every echo, on the acquired grid: the phase in radians and the

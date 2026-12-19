@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --two-pass --motion-correction --do-chisep --do-magnitude -
 
 ## Config hash
 
-6a04ef99542b1279
+476e6df3285e912
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

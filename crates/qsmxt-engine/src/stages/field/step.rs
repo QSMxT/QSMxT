@@ -16,11 +16,15 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let params = stages::field::params(self.config, &self.meta);
         let Some(key) = self.begin(Stage::FieldMap, Some(&algorithm), &params, "Skipping unwrap (cached)",
                                    "Phase unwrapping / echo combination") else { return Ok(()) };
-        match centre_frequency_decision(self.facts) {
+        match centre_frequency_decision(self.facts, self.config) {
             Some(d) => {
                 self.log(Level::Warn, &format!("{} ({})", d.reason, d.detail.as_deref().unwrap_or_default()));
                 self.decide(d);
             }
+            None if self.config.field_mapping.field_strength_source == crate::enums::FieldStrengthSource::Nominal =>
+                self.log(Level::Info, &format!(
+                    "Phase converted to ppm with the nominal field strength, {:.4} T (--field-strength-source nominal)",
+                    self.meta.field_strength)),
             None => self.log(Level::Info, &format!(
                 "Phase converted to ppm with the scanner's centre frequency, {:.4} MHz ({:.4} T)",
                 self.facts.imaging_frequency.unwrap_or_default(), self.facts.field_strength)),

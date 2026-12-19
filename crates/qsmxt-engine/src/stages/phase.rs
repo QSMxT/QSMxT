@@ -206,6 +206,15 @@ pub fn params(meta: &RunMetadata, chain: &Chain) -> serde_json::Value {
     }
 }
 
+/// A phase-scaling step's parameters with the scaling, left out at its default (the observed
+/// range) so the keys of runs from before it existed still match.
+pub fn with_scaling(mut params: serde_json::Value, config: &PipelineConfig) -> serde_json::Value {
+    if config.field_mapping.phase_scaling != crate::enums::PhaseScaling::default() {
+        params["phase_scaling"] = serde_json::json!(config.field_mapping.phase_scaling.as_str());
+    }
+    params
+}
+
 /// The `scale_phase` step's parameters for uncombined coils: every coil's echoes rescaled, on the
 /// acquired grid, for the coil combination.
 pub fn coil_scale_params(meta: &RunMetadata, coil_numbers: &[u32]) -> serde_json::Value {
@@ -372,6 +381,21 @@ pub fn slice_chopping_json(c: &qsm_core::complex::SliceChopping) -> serde_json::
 
 /// The coil combination's parameters, keyed as [`params`] keys a scan's phase scaling.
 pub fn coil_params(config: &PipelineConfig, meta: &RunMetadata, coil_numbers: &[u32], chain: &Chain) -> serde_json::Value {
+    if config.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb {
+        let mut p = serde_json::json!({
+            "coil_combination": "ukb",
+            "n_coils": coil_numbers.len(),
+            "n_echoes": meta.n_echoes,
+            "coil_numbers": coil_numbers,
+            "echo_times": meta.echo_times,
+            "supplied_threshold": config.masking.supplied_threshold.as_str(),
+            "magnitude": MAGNITUDE_KEPT,
+        });
+        if !chain.first_is_last() {
+            p["writes"] = serde_json::json!("acquired_grid");
+        }
+        return p;
+    }
     let mut p = serde_json::json!({
         "coil_combination": "mcpc3ds",
         "n_coils": coil_numbers.len(),
@@ -428,6 +452,14 @@ pub fn combine_coils(
     )?)
 }
 
+/// Uncombined coils' echoes combined by UK Biobank's coil combination on the acquired grid
+/// (qsm-core `ukb_coil_combine`): the HIP unwrapped by PRELUDE in `mask`, the supplied brain mask.
+pub fn combine_coils_ukb(
+    phases: &[Vec<Vec<f64>>], magnitudes: &[Vec<Vec<f64>>], mask: &[u8], meta: &RunMetadata,
+) -> Result<qsm_core::fieldmap::CoilCombinationResult, EngineError> {
+    Ok(qsm_core::fieldmap::ukb_coil_combine(phases, magnitudes, &meta.echo_times, mask, &acquired_grid(meta))?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -469,6 +501,41 @@ mod tests {
             assert!(!negates_real_imaginary_phase(Some(m)), "{m}");
         }
         assert!(!negates_real_imaginary_phase(None));
+    }
+
+    /// UK Biobank's coil combination keys its step by its name and the supplied mask's threshold,
+    /// not by MCPC-3D-S's sigma or unwrapper; fixed 12-bit phase scaling keys the scaling step,
+    /// and the defaults leave both keys as they were.
+    #[test]
+    fn ukb_coil_combination_and_fixed_scaling_key_their_steps() {
+        use crate::enums::{CoilCombination, PhaseScaling};
+        let m = meta((4, 4, 4));
+        let mut cfg = PipelineConfig::default();
+        let mcpc = coil_params(&cfg, &m, &[1, 2], &ALONE);
+        assert_eq!(mcpc["coil_combination"], "mcpc3ds");
+        assert_eq!(with_scaling(params(&m, &ALONE), &cfg), params(&m, &ALONE));
+        cfg.field_mapping.coil_combination = CoilCombination::Ukb;
+        cfg.field_mapping.phase_scaling = PhaseScaling::Fixed12Bit;
+        let ukb = coil_params(&cfg, &m, &[1, 2], &ALONE);
+        assert_eq!((ukb["coil_combination"].as_str(), ukb["supplied_threshold"].as_str()), (Some("ukb"), Some("above-0.5")));
+        assert!(ukb.get("sigma").is_none() && ukb.get("hip_unwrapping").is_none(), "{ukb}");
+        assert_eq!(with_scaling(params(&m, &ALONE), &cfg)["phase_scaling"], "fixed-12-bit");
+    }
+
+    /// UK Biobank's coil combination runs qsm-core's `ukb_coil_combine` in the mask given.
+    #[test]
+    fn ukb_coil_combination_runs_in_the_supplied_mask() {
+        let mut m = meta((4, 4, 2));
+        m.n_echoes = 2;
+        m.echo_times = vec![0.005, 0.010];
+        let n = 32;
+        let phases: Vec<Vec<Vec<f64>>> = (0..2).map(|c| (1..=2).map(|e| vec![0.1 * (e + c) as f64; n]).collect()).collect();
+        let mags: Vec<Vec<Vec<f64>>> = (0..2).map(|_| (0..2).map(|_| vec![1.0; n]).collect()).collect();
+        let mask = vec![1u8; n];
+        let got = combine_coils_ukb(&phases, &mags, &mask, &m).unwrap();
+        let want = qsm_core::fieldmap::ukb_coil_combine(&phases, &mags, &m.echo_times, &mask, &acquired_grid(&m)).unwrap();
+        assert_eq!(got.phases, want.phases);
+        assert!(combine_coils_ukb(&phases, &mags, &vec![0u8; n], &m).is_err(), "an empty mask is refused");
     }
 
     /// PRELUDE's labelling and partitions reach MCPC-3D-S's HIP unwrap and key the step; other

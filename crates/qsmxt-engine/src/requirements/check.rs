@@ -108,6 +108,14 @@ fn input_problems_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check) 
             settings: vec![path, "n4.shrink_factor"], reason: why.clone(), message: why,
         });
     }
+    if let Some(why) = ukb_coil_mask_problem(f, config) {
+        let path = "field_mapping.coil_combination";
+        out.errors.push(why.clone());
+        out.problems.push(Problem {
+            severity: Severity::Error, setting: Some(path), implied_by: None,
+            settings: vec![path, "masking.custom_mask_tool"], reason: why.clone(), message: why,
+        });
+    }
     if let Some(why) = tukey_window_problem(f, config) {
         let path = "pipeline.tukey_window";
         out.errors.push(format!("--tukey-window {why}"));
@@ -202,6 +210,14 @@ fn notes_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check) {
         out.problems.push(Problem {
             severity: Severity::Warning, setting: Some("inversion.medi.csf"), implied_by: None,
             settings: vec!["inversion.medi.csf"], reason: note.clone(), message: note,
+        });
+    }
+    if let Some(note) = ukb_combined_phase_note(f, config) {
+        let path = "field_mapping.coil_combination";
+        out.warnings.push(note.clone());
+        out.problems.push(Problem {
+            severity: Severity::Warning, setting: Some(path), implied_by: None,
+            settings: vec![path], reason: note.clone(), message: note,
         });
     }
     if let Some(note) = motion_correction_note(f, config) {

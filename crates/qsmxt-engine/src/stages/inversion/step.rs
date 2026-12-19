@@ -253,7 +253,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let declared = supports.iter().map(|s| self.store.mask(s)).collect::<Result<Vec<_>, _>>()?;
         let declared_refs: Vec<&[u8]> = declared.iter().map(|m| m.as_slice()).collect();
         let crate::referencing::Referenced { chi, support, offset } =
-            crate::referencing::reference_chi(self.config, &chi, &declared_refs, dseg.as_deref())?;
+            crate::referencing::reference_chi(self.config, &chi, &self.working_grid(), &declared_refs, dseg.as_deref())?;
         self.put(out, Data::Real(&chi))?;
         let mut outputs = vec![out];
         if !single_pass {
@@ -286,7 +286,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             let declared_item = if skip_bgremove { self.pass_mask(Pass::Main) } else { Item::EchoLocalFieldMask(e) };
             let declared = self.store.mask(&declared_item)?;
             let crate::referencing::Referenced { chi, support, offset } =
-                crate::referencing::reference_chi(self.config, &raw, &[&declared], dseg)?;
+                crate::referencing::reference_chi(self.config, &raw, &self.working_grid(), &[&declared], dseg)?;
             self.put(Item::EchoChi(e), Data::Real(&chi))?;
             let mut fields = crate::referencing::sidecar_fields(self.config, offset.as_ref());
             fields.insert("EchoTime".into(), json!(self.meta.echo_times[e - 1]));
@@ -308,7 +308,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         self.log(Level::Info, &format!("QSM: the mean of {n} echoes' maps"));
         let crate::referencing::Referenced { chi, support, offset } =
-            crate::referencing::reference_chi(self.config, &mean, &[&common], dseg)?;
+            crate::referencing::reference_chi(self.config, &mean, &self.working_grid(), &[&common], dseg)?;
         self.put(Item::Chi, Data::Real(&chi))?;
         self.put(Item::ChiSupport, Data::Mask(&support))?;
         self.store.annotate(&Item::Chi, crate::referencing::sidecar_fields(self.config, offset.as_ref()))?;
@@ -316,5 +316,10 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.complete(Done {
             stage, algorithm: Some(method), params, outcome: None, key, outputs: &outputs,
         })
+    }
+
+    /// The grid the run's maps are on.
+    fn working_grid(&self) -> qsm_core::Grid {
+        qsm_core::Grid { dims: self.meta.dims, voxel_size: self.meta.voxel_size }
     }
 }

@@ -33,12 +33,16 @@
 --crop-margin-mm value=CROP_MARGIN_MM num_args=1 action=Set
 --fft-padding value=FFT_PADDING num_args=0 action=SetTrue default=false
 --coil-combination-sigma value=COIL_COMBINATION_SIGMA num_args=3 action=Append
+--coil-combination value=COIL_COMBINATION num_args=1 action=Set values=mcpc3ds,ukb
+--phase-scaling value=PHASE_SCALING num_args=1 action=Set values=observed,fixed-12-bit
+--field-strength-source value=FIELD_STRENGTH_SOURCE num_args=1 action=Set values=centre-frequency,nominal
 --mask-preset value=MASK_PRESET num_args=1 action=Set values=robust-threshold,bet,hd-bet,bet-and-phase,rs2-net,mindgrab,(mouse-bet)
 --masking-input value=MASKING_INPUT num_args=1 action=Set values=magnitude-first,magnitude,magnitude-last,phase-quality
 --mask value=MASK_SECTIONS_CLI num_args=1 action=Append
 --mask-combine value=MASK_COMBINE num_args=1 action=Set values=or,and
 --mask-refine value=MASK_REFINEMENTS_CLI num_args=1 action=Append
 --use-custom-masks value=USE_CUSTOM_MASKS num_args=0..=1 action=Set
+--supplied-mask-threshold value=SUPPLIED_MASK_THRESHOLD num_args=1 action=Set values=above-0.5,at-least-0.6
 --two-pass value=TWO_PASS num_args=0 action=SetTrue default=false
 --bet-fractional-intensity value=BET_FRACTIONAL_INTENSITY num_args=1 action=Set
 --bet-voxel-scale value=FACTOR num_args=1 action=Set
@@ -349,6 +353,8 @@
 --no-orientation-registration value=NO_ORIENTATION_REGISTRATION num_args=0 action=SetTrue default=false
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
+--qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -507,12 +513,16 @@
 --crop-margin-mm value=CROP_MARGIN_MM num_args=1 action=Set
 --fft-padding value=FFT_PADDING num_args=0 action=SetTrue default=false
 --coil-combination-sigma value=COIL_COMBINATION_SIGMA num_args=3 action=Append
+--coil-combination value=COIL_COMBINATION num_args=1 action=Set values=mcpc3ds,ukb
+--phase-scaling value=PHASE_SCALING num_args=1 action=Set values=observed,fixed-12-bit
+--field-strength-source value=FIELD_STRENGTH_SOURCE num_args=1 action=Set values=centre-frequency,nominal
 --mask-preset value=MASK_PRESET num_args=1 action=Set values=robust-threshold,bet,hd-bet,bet-and-phase,rs2-net,mindgrab,(mouse-bet)
 --masking-input value=MASKING_INPUT num_args=1 action=Set values=magnitude-first,magnitude,magnitude-last,phase-quality
 --mask value=MASK_SECTIONS_CLI num_args=1 action=Append
 --mask-combine value=MASK_COMBINE num_args=1 action=Set values=or,and
 --mask-refine value=MASK_REFINEMENTS_CLI num_args=1 action=Append
 --use-custom-masks value=USE_CUSTOM_MASKS num_args=0..=1 action=Set
+--supplied-mask-threshold value=SUPPLIED_MASK_THRESHOLD num_args=1 action=Set values=above-0.5,at-least-0.6
 --two-pass value=TWO_PASS num_args=0 action=SetTrue default=false
 --bet-fractional-intensity value=BET_FRACTIONAL_INTENSITY num_args=1 action=Set
 --bet-voxel-scale value=FACTOR num_args=1 action=Set
@@ -823,6 +833,8 @@
 --no-orientation-registration value=NO_ORIENTATION_REGISTRATION num_args=0 action=SetTrue default=false
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
+--qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -1075,12 +1087,16 @@
 --crop-margin-mm value=CROP_MARGIN_MM num_args=1 action=Set
 --fft-padding value=FFT_PADDING num_args=0 action=SetTrue default=false
 --coil-combination-sigma value=COIL_COMBINATION_SIGMA num_args=3 action=Append
+--coil-combination value=COIL_COMBINATION num_args=1 action=Set values=mcpc3ds,ukb
+--phase-scaling value=PHASE_SCALING num_args=1 action=Set values=observed,fixed-12-bit
+--field-strength-source value=FIELD_STRENGTH_SOURCE num_args=1 action=Set values=centre-frequency,nominal
 --mask-preset value=MASK_PRESET num_args=1 action=Set values=robust-threshold,bet,hd-bet,bet-and-phase,rs2-net,mindgrab,(mouse-bet)
 --masking-input value=MASKING_INPUT num_args=1 action=Set values=magnitude-first,magnitude,magnitude-last,phase-quality
 --mask value=MASK_SECTIONS_CLI num_args=1 action=Append
 --mask-combine value=MASK_COMBINE num_args=1 action=Set values=or,and
 --mask-refine value=MASK_REFINEMENTS_CLI num_args=1 action=Append
 --use-custom-masks value=USE_CUSTOM_MASKS num_args=0..=1 action=Set
+--supplied-mask-threshold value=SUPPLIED_MASK_THRESHOLD num_args=1 action=Set values=above-0.5,at-least-0.6
 --two-pass value=TWO_PASS num_args=0 action=SetTrue default=false
 --bet-fractional-intensity value=BET_FRACTIONAL_INTENSITY num_args=1 action=Set
 --bet-voxel-scale value=FACTOR num_args=1 action=Set
@@ -1391,6 +1407,8 @@
 --no-orientation-registration value=NO_ORIENTATION_REGISTRATION num_args=0 action=SetTrue default=false
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
+--qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set
@@ -1506,12 +1524,16 @@
 --crop-margin-mm value=CROP_MARGIN_MM num_args=1 action=Set
 --fft-padding value=FFT_PADDING num_args=0 action=SetTrue default=false
 --coil-combination-sigma value=COIL_COMBINATION_SIGMA num_args=3 action=Append
+--coil-combination value=COIL_COMBINATION num_args=1 action=Set values=mcpc3ds,ukb
+--phase-scaling value=PHASE_SCALING num_args=1 action=Set values=observed,fixed-12-bit
+--field-strength-source value=FIELD_STRENGTH_SOURCE num_args=1 action=Set values=centre-frequency,nominal
 --mask-preset value=MASK_PRESET num_args=1 action=Set values=robust-threshold,bet,hd-bet,bet-and-phase,rs2-net,mindgrab,(mouse-bet)
 --masking-input value=MASKING_INPUT num_args=1 action=Set values=magnitude-first,magnitude,magnitude-last,phase-quality
 --mask value=MASK_SECTIONS_CLI num_args=1 action=Append
 --mask-combine value=MASK_COMBINE num_args=1 action=Set values=or,and
 --mask-refine value=MASK_REFINEMENTS_CLI num_args=1 action=Append
 --use-custom-masks value=USE_CUSTOM_MASKS num_args=0..=1 action=Set
+--supplied-mask-threshold value=SUPPLIED_MASK_THRESHOLD num_args=1 action=Set values=above-0.5,at-least-0.6
 --two-pass value=TWO_PASS num_args=0 action=SetTrue default=false
 --bet-fractional-intensity value=BET_FRACTIONAL_INTENSITY num_args=1 action=Set
 --bet-voxel-scale value=FACTOR num_args=1 action=Set
@@ -1822,6 +1844,8 @@
 --no-orientation-registration value=NO_ORIENTATION_REGISTRATION num_args=0 action=SetTrue default=false
 --multi-orientation-force value=MULTI_ORIENTATION_FORCE num_args=0 action=SetTrue default=false
 --qsm-reference value=SPEC num_args=1 action=Set
+--qsm-reference-statistic value=QSM_REFERENCE_STATISTIC num_args=1 action=Set values=mean,median,mixture-csf
+--qsm-reference-erosion-mm value=QSM_REFERENCE_EROSION_MM num_args=1 action=Set
 --do-chisep value=DO_CHI_SEPARATION num_args=0 action=SetTrue default=false
 --chisep value=CHI_SEPARATION_ALGORITHM num_args=1 action=Set values=r2star-qsm,decompose,chi-sep-ilsqr,chi-sep-medi,wavesep,hc-chisep,susep-net,chi-sepnet
 --r2star-qsm-r-const-3t value=R2STAR_QSM_R_CONST_3T num_args=1 action=Set

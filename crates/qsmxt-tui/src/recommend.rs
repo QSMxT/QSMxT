@@ -1844,7 +1844,9 @@ mod tests {
     fn every_rule_setting_has_a_row() {
         for (core_path, _) in qsmxt_engine::qsm_core::pipeline::rules::SETTINGS {
             let path = rec::qsmxt_path(core_path).unwrap();
-            let row = path == "masking.sections" || super::super::app::FIELD_PATHS.iter().any(|(_, p)| *p == path);
+            // The mask recipe and the reference picker (which lists the regions) are widgets of their own.
+            let row = ["masking.sections", "qsm.reference_region"].contains(&path)
+                || super::super::app::FIELD_PATHS.iter().any(|(_, p)| *p == path);
             assert!(row, "{core_path} ({path}) has no TUI row");
         }
     }

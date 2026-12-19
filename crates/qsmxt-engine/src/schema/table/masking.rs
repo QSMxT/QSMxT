@@ -17,6 +17,13 @@ pub(super) fn defs() -> Vec<Def> {
         .gui("Use a mask from <bids>/derivatives/<tool>/ instead of computing one: * for any tool, or a tool name (e.g. bet); empty to always compute it. Where none is found, the mask is computed")
         .cli("Prefer a bring-your-own mask from BIDS derivatives when present (else compute it). Bare flag = first matching derivatives tool (alphabetical); give a name (e.g. `bet`) to restrict to `derivatives/<tool>/sub-*/anat/*_mask.nii*`. Always falls back")
         .default_missing("*"),
+        d("masking.supplied_threshold", Masking, "Supplied mask threshold", "", Enum(vec![
+            o("above-0.5", "above-0.5", "Above 0.5", "Keep the supplied mask's voxels above 0.5 (default)"),
+            o("at-least-0.6", "at-least-0.6", "At least 0.6", "Keep the supplied mask's voxels of at least 0.6, as UK Biobank cuts its fractional T1 brain mask"),
+        ])).flag("--supplied-mask-threshold").parent("masking.custom_mask_tool")
+        .when(|x| x.c.masking.custom_mask_tool.is_some())
+        .gui("Which voxels of a supplied, possibly fractional, mask are in the brain")
+        .cli("Which voxels of a supplied mask (--use-custom-masks) are in the brain: those above 0.5 unless given `at-least-0.6`, UK Biobank's cut of its fractional T1 brain mask. A binary mask is the same either way"),
         d("masking.two_pass", Masking, "Two-pass artefact reduction", "Reconstruct again on a mask with holes at strong susceptibility sources and merge the two — keeps streaking from those sources out of the rest of the brain, at roughly double the reconstruction time (doi:10.1002/mrm.29048)", Bool).basic().flag("--two-pass")
         .cli("Two-pass artefact reduction: reconstruct a second time against a mask with holes at strong susceptibility sources, and merge the two reconstructions (how: --two-pass-mode). Strong sources (haemorrhage, calcification, implants) make the phase around them unrecoverable; leaving those voxels out keeps their streaking from spreading, while the ordinary mask still supplies values inside the holes. Roughly doubles background removal and inversion time, and is not free of downsides — where the holes were not artefactual it can be worse than a single pass. Based on doi:10.1002/mrm.29048 (Stewart et al.). Off by default. The conventional single-pass map is kept alongside as `_desc-singlepass_Chimap.nii`"),
         // QSM.rs bet/evolution.rs: f = 6/(1/rmin - 1/rmax) is NaN at 0.

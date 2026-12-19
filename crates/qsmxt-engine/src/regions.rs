@@ -27,6 +27,9 @@ pub const COMPOSITES: &[(&str, &[i32])] = &[
     // Lateral (+ inferior lateral), 3rd and 4th ventricles — the CSF spaces a QSM paper means by
     // "CSF reference". Excludes label 24, which is v2-only and covers extraventricular CSF too.
     ("ventricles", &[4, 5, 14, 15, 43, 44]),
+    // Lateral and inferior lateral ventricles only: the region UK Biobank measures its CSF
+    // reference in (qsm-core `ReferenceRegion::LateralVentricles`).
+    ("lateral-ventricles", &qsm_core::pipeline::ReferenceRegion::LATERAL_VENTRICLE_LABELS),
 ];
 
 /// A region the reference can be set to, as the pickers present it.

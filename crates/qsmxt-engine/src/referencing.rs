@@ -13,7 +13,7 @@
 //! [`defined_support`].
 
 use crate::config::PipelineConfig;
-use crate::enums::QsmReference;
+use crate::enums::{QsmReference, ReferenceStatistic};
 use crate::error::EngineError;
 
 /// The reference step's parameters.
@@ -30,6 +30,13 @@ pub fn params(config: &PipelineConfig, segmentation: Option<&str>) -> Result<ser
     if let Some((spec, ids)) = reference_region(config)? {
         params["region"] = serde_json::json!(spec);
         params["region_ids"] = serde_json::json!(ids);
+        if config.qsm.reference_erosion_mm > 0.0 {
+            params["erosion_mm"] = serde_json::json!(config.qsm.reference_erosion_mm);
+        }
+        // Left out at the mean, so the keys of runs from before it existed still match.
+        if config.qsm.reference_statistic != ReferenceStatistic::Mean {
+            params["statistic"] = serde_json::json!(config.qsm.reference_statistic.as_str());
+        }
         params["segmentation"] = serde_json::json!(segmentation);
     }
     Ok(params)
@@ -59,10 +66,10 @@ pub struct Referenced {
 /// ([`defined_support`]); the map comes back 0 outside that support.
 ///
 /// Used for every susceptibility map QSMxT publishes — each run's and the multi-orientation
-/// (COSMOS) map — so all are referenced the same way. `dseg` must be on `chi`'s grid; it is needed
-/// only for a region reference.
+/// (COSMOS) map — so all are referenced the same way. `dseg` must be on `chi`'s grid (`grid`); it is
+/// needed only for a region reference, whose region is eroded by `qsm.reference_erosion_mm` first.
 pub fn reference_chi(
-    config: &PipelineConfig, chi: &[f64], declared: &[&[u8]], dseg: Option<&[f64]>,
+    config: &PipelineConfig, chi: &[f64], grid: &qsm_core::Grid, declared: &[&[u8]], dseg: Option<&[f64]>,
 ) -> Result<Referenced, EngineError> {
     if let Some(m) = declared.iter().find(|m| m.len() != chi.len()) {
         return Err(EngineError::DimensionMismatch(format!(
@@ -81,8 +88,9 @@ pub fn reference_chi(
                 "segmentation has {} voxels but the susceptibility map has {}",
                 dseg.len(), chi.len())));
         }
-        let roi = region_mask(dseg, &ids);
-        let (out, off) = reference_to_region(chi, &support, &roi, &spec)?;
+        // UK Biobank erodes its ventricle mask by a 1 mm sphere first (`qsm.reference_erosion_mm`).
+        let roi = qsm_core::utils::erode_sphere_mm(&region_mask(dseg, &ids), grid, config.qsm.reference_erosion_mm);
+        let (out, off) = reference_to_region(chi, &support, &roi, &spec, config.qsm.reference_statistic)?;
         return Ok(Referenced { chi: out, support, offset: Some(off) });
     }
     let (_, _, _, ref_method_core) = crate::bridge::to_pipeline_stages(config);
@@ -111,6 +119,9 @@ pub fn sidecar_fields(
         if let Ok(ids) = crate::regions::resolve(&spec, config.segmentation.version) {
             obj.insert("QsmReferenceLabels".into(), serde_json::json!(ids));
         }
+        if config.qsm.reference_statistic != ReferenceStatistic::Mean {
+            obj.insert("QsmReferenceStatistic".into(), serde_json::json!(config.qsm.reference_statistic.as_str()));
+        }
     }
     obj
 }
@@ -130,7 +141,8 @@ pub fn defined_support(declared: &[&[u8]], chi: &[f64]) -> Vec<u8> {
         .collect()
 }
 
-/// Subtract the region's mean susceptibility from the map's support.
+/// Subtract the region's mean susceptibility (or its median, or UK Biobank's mixture-model CSF
+/// value: `statistic`) from the map's support.
 ///
 /// `roi` selects where the offset is measured; `brain` — the map's support, see
 /// [`defined_support`] — selects what is kept. Voxels outside it are written as zero, exactly as
@@ -144,16 +156,17 @@ pub fn defined_support(declared: &[&[u8]], chi: &[f64]) -> Vec<u8> {
 /// different reference produces a map that looks fine and cannot be compared with its cohort —
 /// the whole reason for referencing to tissue in the first place.
 pub fn reference_to_region(
-    chi: &[f64], brain: &[u8], roi: &[u8], region: &str,
+    chi: &[f64], brain: &[u8], roi: &[u8], region: &str, statistic: ReferenceStatistic,
 ) -> Result<(Vec<f64>, Offset), EngineError> {
     let mut sum = 0.0;
-    let mut count = 0usize;
+    let mut values = Vec::new();
     for ((&c, &b), &r) in chi.iter().zip(brain).zip(roi) {
         if b > 0 && r > 0 && c.is_finite() {
             sum += c;
-            count += 1;
+            values.push(c);
         }
     }
+    let count = values.len();
     if count == 0 {
         return Err(EngineError::Config(format!(
             "QSM reference region `{region}` has no voxels where the susceptibility map is \
@@ -169,12 +182,24 @@ pub fn reference_to_region(
              noisy, and the map's zero with it"
         );
     }
-    let offset = sum / count as f64;
-    log::info!("Referencing χ to `{region}`: {count} voxels, offset {offset:.6} ppm");
+    let offset = match statistic {
+        ReferenceStatistic::Mean => sum / count as f64,
+        ReferenceStatistic::Median => median(&mut values),
+        ReferenceStatistic::MixtureCsf => qsm_core::pipeline::mixture_csf(&values)
+            .map_err(|e| EngineError::Config(format!("QSM reference region `{region}`: {e}")))?.csf,
+    };
+    log::info!("Referencing χ to the {statistic} of `{region}`: {count} voxels, offset {offset:.6} ppm");
     let out = chi.iter().zip(brain)
         .map(|(&c, &b)| if b > 0 { c - offset } else { 0.0 })
         .collect();
     Ok((out, Offset { ppm: offset, voxels: count }))
+}
+
+/// The median of `values` (not empty), the mean of the middle two for an even count.
+fn median(values: &mut [f64]) -> f64 {
+    values.sort_by(f64::total_cmp);
+    let n = values.len();
+    if n % 2 == 1 { values[n / 2] } else { (values[n / 2 - 1] + values[n / 2]) / 2.0 }
 }
 
 /// What was subtracted, and from how many voxels it was measured.
@@ -226,7 +251,7 @@ mod tests {
         let chi = vec![1.0, 3.0, 10.0, 20.0];
         let brain = vec![1, 1, 1, 0];
         let roi = vec![1, 1, 0, 0];
-        let (out, off) = reference_to_region(&chi, &brain, &roi, "test").unwrap();
+        let (out, off) = reference_to_region(&chi, &brain, &roi, "test", ReferenceStatistic::Mean).unwrap();
         // Offset is mean(1, 3) = 2, subtracted everywhere inside the brain mask.
         assert_eq!(out, vec![-1.0, 1.0, 8.0, 0.0]);
         assert_eq!(off, Offset { ppm: 2.0, voxels: 2 }, "the offset is reported, not just applied");
@@ -241,22 +266,34 @@ mod tests {
         let chi = vec![4.0, 4.0, 0.0, 0.0];
         let brain = vec![1, 1, 0, 0];
         let roi = vec![1, 1, 1, 1];
-        let (out, off) = reference_to_region(&chi, &brain, &roi, "test").unwrap();
+        let (out, off) = reference_to_region(&chi, &brain, &roi, "test", ReferenceStatistic::Mean).unwrap();
         assert_eq!(out, vec![0.0, 0.0, 0.0, 0.0], "offset should be 4.0, not 2.0");
         assert_eq!(off.ppm, 4.0);
         assert_eq!(off.voxels, 2, "only the voxels inside both masks count");
     }
 
+    /// The median and the mixture-model CSF value are measured on the same voxels as the mean.
+    #[test]
+    fn the_statistic_picks_what_is_subtracted() {
+        let chi = vec![1.0, 2.0, 9.0, 5.0];
+        let (brain, roi) = (vec![1, 1, 1, 1], vec![1, 1, 1, 0]);
+        let (_, off) = reference_to_region(&chi, &brain, &roi, "r", ReferenceStatistic::Median).unwrap();
+        assert_eq!(off, Offset { ppm: 2.0, voxels: 3 });
+        let values: Vec<f64> = (0..200).map(|i| ((i * 37) % 101) as f64 / 100.0 - 0.5).collect();
+        let (_, off) = reference_to_region(&values, &[1; 200], &[1; 200], "r", ReferenceStatistic::MixtureCsf).unwrap();
+        assert_eq!(off.ppm, qsm_core::pipeline::mixture_csf(&values).unwrap().csf, "qsm-core's estimator, as it is");
+    }
+
     /// An empty region fails loudly rather than silently referencing to something else.
     #[test]
     fn an_empty_region_is_an_error() {
-        let err = reference_to_region(&[1.0, 2.0], &[1, 1], &[0, 0], "left-thalamus").unwrap_err();
+        let err = reference_to_region(&[1.0, 2.0], &[1, 1], &[0, 0], "left-thalamus", ReferenceStatistic::Mean).unwrap_err();
         let msg = format!("{err}");
         assert!(msg.contains("left-thalamus"), "{msg}");
         assert!(msg.contains("no voxels"), "{msg}");
 
         // A region that exists only outside the brain mask is just as empty.
-        assert!(reference_to_region(&[1.0, 2.0], &[1, 0], &[0, 1], "x").is_err());
+        assert!(reference_to_region(&[1.0, 2.0], &[1, 0], &[0, 1], "x", ReferenceStatistic::Mean).is_err());
     }
 
     /// The support is where the reconstruction wrote a value: inside a declared mask, and not
@@ -306,13 +343,37 @@ mod tests {
         assert!(format!("{}", params(&config, None).unwrap_err()).starts_with("--qsm-reference:"));
     }
 
+    /// A line of `n` voxels, 1 mm apart.
+    fn grid(n: usize) -> qsm_core::Grid {
+        qsm_core::Grid { dims: (n, 1, 1), voxel_size: (1.0, 1.0, 1.0) }
+    }
+
+    /// A region reference erodes its region by `qsm.reference_erosion_mm` before its statistic,
+    /// with qsm-core's sphere erosion, and keys the step on it; 0 erodes nothing.
+    #[test]
+    fn the_region_is_eroded_before_its_statistic() {
+        let mut config = PipelineConfig::default();
+        config.qsm.reference = QsmReference::Region;
+        config.qsm.reference_region = Some("4".into());
+        let chi = [1.0, 2.0, 30.0, 4.0, 5.0];
+        let dseg = [0.0, 4.0, 4.0, 4.0, 0.0];
+        let support = [&[1u8; 5][..]];
+        let plain = reference_chi(&config, &chi, &grid(5), &support, Some(&dseg)).unwrap();
+        assert_eq!(plain.offset.unwrap(), Offset { ppm: 12.0, voxels: 3 });
+        assert!(params(&config, None).unwrap().get("erosion_mm").is_none());
+        config.qsm.reference_erosion_mm = 1.0;
+        let eroded = reference_chi(&config, &chi, &grid(5), &support, Some(&dseg)).unwrap();
+        assert_eq!(eroded.offset.unwrap(), Offset { ppm: 30.0, voxels: 1 }, "only the region's centre is left");
+        assert_eq!(params(&config, None).unwrap()["erosion_mm"], 1.0);
+    }
+
     /// A map and a support of different sizes are refused as the dimension error they are.
     #[test]
     fn a_mis_sized_support_is_a_dimension_error() {
         let config = PipelineConfig::default();
-        let err = reference_chi(&config, &[1.0, 2.0], &[&[1u8]], None).err().unwrap();
+        let err = reference_chi(&config, &[1.0, 2.0], &grid(2), &[&[1u8]], None).err().unwrap();
         assert!(matches!(err, EngineError::DimensionMismatch(_)), "{err}");
-        let ok = reference_chi(&config, &[1.0, 3.0, 0.0], &[&[1u8, 1, 1]], None).unwrap();
+        let ok = reference_chi(&config, &[1.0, 3.0, 0.0], &grid(3), &[&[1u8, 1, 1]], None).unwrap();
         assert_eq!(ok.chi, vec![-1.0, 1.0, 0.0]);
         assert_eq!(ok.offset, Some(Offset { ppm: 2.0, voxels: 2 }));
     }

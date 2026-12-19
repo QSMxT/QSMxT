@@ -445,25 +445,30 @@ mod tests {
     use super::*;
     use crate::recommendations::Recommendation;
 
-    /// A pipeline that runs a deep-learning model (UK Biobank's HD-BET mask, χ-sepnet) is
-    /// refused, with the reason, by a build without deep learning, and offered by one with it.
+    /// A pipeline that runs a deep-learning model (χ-sepnet) is refused, with the reason, by a
+    /// build without deep learning, and offered by one with it. UK Biobank's runs none: HD-BET is
+    /// only an option there.
     #[test]
     fn a_deep_learning_pipeline_needs_a_deep_learning_build() {
         let c = PipelineConfig::default();
-        for id in ["uk-biobank", "chi-sepnet"] {
-            let want = (!cfg!(feature = "onnx")).then_some(NEEDS_DEEP_LEARNING);
-            assert_eq!(unavailable(&c, id), want, "{id}");
-        }
+        let want = (!cfg!(feature = "onnx")).then_some(NEEDS_DEEP_LEARNING);
+        assert_eq!(unavailable(&c, "chi-sepnet"), want);
+        assert_eq!(unavailable(&c, "uk-biobank"), None);
         assert_eq!(unavailable(&c, "medi-toolbox"), None);
     }
 
-    /// UK Biobank's pipeline masks with HD-BET, and the methods text says it replaces UK
-    /// Biobank's own mask.
+    /// UK Biobank's pipeline masks with its supplied T1 brain mask, cut at 0.6, and the methods
+    /// text says χ is in ppm. HD-BET in its place stays an option, which the methods text names.
     #[test]
-    fn uk_biobank_masks_with_hd_bet() {
+    fn uk_biobank_masks_with_its_supplied_mask_and_hd_bet_is_an_option() {
         let mut c = PipelineConfig::default();
         choose(&mut c, "uk-biobank", &ViewFacts::default()).unwrap();
-        assert!(c.masking.sections.iter().all(|s| matches!(s.generator, crate::masking::MaskOp::HdBet { .. })), "{:?}", c.masking.sections);
+        assert_eq!(c.masking.custom_mask_tool.as_deref(), Some("*"));
+        assert_eq!(c.masking.supplied_threshold, crate::enums::SuppliedMaskThreshold::AtLeast0_6);
+        let text = crate::methods::generate_methods(&c);
+        assert!(text.contains("Susceptibility values are in ppm") && !text.contains("In place of"), "{text}");
+        c.masking.custom_mask_tool = None;
+        c.masking.sections = crate::masking::hd_bet_mask_sections();
         let text = crate::methods::generate_methods(&c);
         assert!(text.contains("In place of the UK Biobank pipeline's brain mask from its T1-weighted images, the HD-BET mask"), "{text}");
     }
@@ -656,12 +661,15 @@ mod tests {
     /// UK Biobank's pipeline (QSM.rs's `uk-biobank`): its phase-reliability mask trimming, which
     /// is what selects it, around STI Suite's functions called with UK Biobank's own arguments
     /// (MRPhaseUnwrap with 64 voxels of padding on the masked phase, TE·exp(−TE/40 ms) echo
-    /// weights, V-SHARP, iLSQR with 100 iterations and 64 mm of padding in single precision), χ
-    /// unreferenced, and none of the STI GUI's own choices. iLSQR chosen alone is STI Suite's
+    /// weights, V-SHARP, iLSQR with 100 iterations and 64 mm of padding in single precision), with
+    /// v1.5's supplied mask, coil combination, phase scaling, field strength and CSF reference (its
+    /// region eroded by 1 mm), and
+    /// none of the STI GUI's own choices. iLSQR chosen alone is STI Suite's
     /// pipeline, never UK Biobank's. The command line names the pipeline, not the settings.
     #[test]
     fn the_uk_biobank_pipeline_runs_its_own_chain_and_ilsqr_alone_does_not_pick_it() {
-        use crate::enums::{B0WeightType, BfAlgorithm, LaplacianSolver, QsmAlgorithm, QsmReference, UnwrappingAlgorithm};
+        use crate::enums::{B0WeightType, BfAlgorithm, CoilCombination, FieldStrengthSource, LaplacianSolver, PhaseScaling,
+                           QsmAlgorithm, QsmReference, ReferenceStatistic, SuppliedMaskThreshold, UnwrappingAlgorithm};
         let mut c = PipelineConfig::default();
         choose(&mut c, "uk-biobank", &facts()).unwrap();
         assert!(c.bg_removal.ukb_mask_trim && !c.bg_removal.polish_mask);
@@ -674,13 +682,19 @@ mod tests {
         assert_eq!((fm.b0_weight_type, fm.b0_weight_assumed_t2star_ms), (B0WeightType::AssumedDecay, 40.0));
         assert!(fm.laplacian_keep_outside, "UK Biobank hands V-SHARP the whole volume");
         assert_eq!(c.bg_removal.algorithm, BfAlgorithm::Vsharp);
-        assert_eq!(c.qsm.reference, QsmReference::None);
-        // UK Biobank's own mask (its registered T1 brain mask) is not part of an SWI run: the
-        // pipeline masks with HD-BET in its place (QSM.rs ukb.mask-hd-bet), and nothing else of
-        // the masking is the pipeline's.
-        assert!(c.masking.sections.iter().all(|s| matches!(s.generator, crate::masking::MaskOp::HdBet { .. })), "{:?}", c.masking.sections);
+        // UK Biobank v1.5: its coil combination, fixed 12-bit phase scaling and nominal field, and
+        // its released map's mixture-model CSF value on the lateral ventricles.
+        assert_eq!((fm.coil_combination, fm.phase_scaling, fm.field_strength_source),
+                   (CoilCombination::Ukb, PhaseScaling::Fixed12Bit, FieldStrengthSource::Nominal));
+        assert_eq!((c.qsm.reference, c.qsm.reference_region.as_deref(), c.qsm.reference_statistic),
+                   (QsmReference::Region, Some("lateral-ventricles"), ReferenceStatistic::MixtureCsf));
+        assert_eq!(c.qsm.reference_erosion_mm, 1.0, "UK Biobank erodes its ventricles by a 1 mm sphere");
+        // UK Biobank's own mask (its T1 brain mask on the SWI grid) is supplied, cut at 0.6
+        // (QSM.rs ukb.mask-supplied, ukb.mask-supplied-threshold), and nothing else of the masking
+        // is the pipeline's.
         let mut masking = c.masking.clone();
-        masking.sections = PipelineConfig::default().masking.sections;
+        assert_eq!((masking.custom_mask_tool.take().as_deref(), masking.supplied_threshold), (Some("*"), SuppliedMaskThreshold::AtLeast0_6));
+        masking.supplied_threshold = SuppliedMaskThreshold::default();
         assert_eq!(masking, PipelineConfig::default().masking);
         let cmd = crate::command::generate_command(&c);
         assert!(cmd.contains("--pipeline uk-biobank") && !cmd.contains("--bf-ukb-mask-trim"), "{cmd}");
@@ -848,9 +862,10 @@ mod tests {
         assert!(c.pipeline.do_swi);
     }
 
-    /// MEDI's, QSMART's, HEIDI's, STI Suite's, UK Biobank's and the χ-separation toolbox's iterative pipelines
-    /// reference nothing after the inversion, as their toolboxes; the others keep QSMxT's mean.
-    /// MEDI's methods text says so.
+    /// MEDI's, QSMART's, HEIDI's, STI Suite's and the χ-separation toolbox's iterative pipelines
+    /// reference nothing after the inversion, as their toolboxes; UK Biobank's references its
+    /// released map to a region (its CSF); the others keep QSMxT's mean. MEDI's methods text says
+    /// so.
     #[test]
     fn toolboxes_that_reference_nothing() {
         use crate::enums::QsmReference;
@@ -858,8 +873,13 @@ mod tests {
             let mut c = PipelineConfig::default();
             choose(&mut c, p.id, &facts()).unwrap();
             let none = ["medi-toolbox", "qsmart", "heidi", "sti-suite-ilsqr", "sti-suite-star", "chi-sep-ilsqr",
-                        "chi-sep-medi", "uk-biobank"].contains(&p.id);
-            assert_eq!(c.qsm.reference, if none { QsmReference::None } else { QsmReference::Mean }, "{}", p.id);
+                        "chi-sep-medi"].contains(&p.id);
+            let want = match p.id {
+                "uk-biobank" => QsmReference::Region,
+                _ if none => QsmReference::None,
+                _ => QsmReference::Mean,
+            };
+            assert_eq!(c.qsm.reference, want, "{}", p.id);
         }
         let mut c = PipelineConfig::default();
         choose(&mut c, "medi-toolbox", &facts()).unwrap();

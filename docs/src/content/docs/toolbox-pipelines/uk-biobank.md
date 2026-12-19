@@ -1,6 +1,6 @@
 ---
 title: "UK Biobank"
-description: "UK Biobank QSM's pipeline in QSMxT: qsmxt run --pipeline uk-biobank."
+description: "UK Biobank v1.5's pipeline in QSMxT: qsmxt run --pipeline uk-biobank."
 sidebar:
   order: 10
 ---
@@ -13,13 +13,13 @@ qsmxt run study/bids --pipeline uk-biobank
 
 In the TUI: the Pipeline tab, **UK Biobank**.
 
-**Based on:** UK Biobank's QSM pipeline (UKBiobank_QSM.m) · Wang et al. 2022.
+**Based on:** UK Biobank's QSM pipeline v1.5 (UKBiobank_QSM.m) · Wang et al. 2022.
 
 **Parity:** [![parity](https://img.shields.io/endpoint?url=https%3A%2F%2Fqsmxt.github.io%2FQSM-CI%2Fparity%2Fbadges%2Ftoolbox-pipeline-ukb.json)](https://qsmxt.github.io/QSM-CI/parity.html#pair-toolbox-pipeline-ukb) QSM-CI's parity check against the original toolbox, for the latest QSMxT release ([how parity is checked](/QSMxT/toolbox-pipelines/#parity)).
 
 ## Use it when
 
-You want results comparable with UK Biobank's released susceptibility maps, from the SWI scan alone.
+You want results comparable with UK Biobank's released susceptibility maps, from its per-channel SWI data and its T1 brain mask on the SWI grid.
 
 ## Steps and settings
 
@@ -27,7 +27,11 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 
 | Stage | Setting | This pipeline | QSMxT default | Why |
 | --- | --- | --- | --- | --- |
-| Masking | Mask | `magnitude,hd-bet:window,signal-erode` | `phase-quality,threshold:otsu,dilate:1,fill-holes:0,erode:1` | UK Biobank's own mask comes from its T1 scan, which an SWI run does not have; HD-BET on the magnitude came closest to it. HD-BET runs in sliding windows, as in the comparison that chose it. |
+| Geometry | Coil combination (`--coil-combination`) | UK Biobank | MCPC-3D-S | UK Biobank combines its receive channels with its own MCPC-3D-S, unwrapping the echoes' inner product with PRELUDE in its brain mask. |
+|  | Phase scaling (`--phase-scaling`) | Fixed 12-bit | Observed range | UK Biobank maps the scanner's 12-bit phase range to [-π, π], whatever range a scan's phase reaches. |
+|  | Field strength (`--field-strength-source`) | Nominal | Centre frequency | UK Biobank converts to ppm with the nominal field strength the DICOM header gives. |
+| Masking | Custom mask (`--use-custom-masks`) | \* | auto | UK Biobank masks with its T1 brain mask brought onto the SWI, which it releases with the scan, not with a mask made from the SWI. |
+|  | Supplied mask threshold (`--supplied-mask-threshold`) | At least 0.6 | Above 0.5 | UK Biobank keeps the voxels of its fractional T1 brain mask of at least 0.6. |
 | Field map | Phase unwrapping (`--unwrapping-algorithm`) | Laplacian | ROMEO | UK Biobank unwraps each echo with STI Suite's Laplacian unwrapping. |
 |  | Laplacian solver (`--laplacian-solver`) | FFT | DCT | UK Biobank's Laplacian unwrapping is FFT-based, with 64 voxels of padding. |
 |  | Laplacian field kept outside the mask (`--laplacian-keep-outside`) | on | off | UK Biobank gives V-SHARP the unwrapped field over the whole volume, and V-SHARP reads it outside the mask. |
@@ -36,12 +40,15 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 | Background | UK Biobank mask trim (`--bf-ukb-mask-trim`) | on | off | UK Biobank trims its mask to voxels with reliable phase, before and after background removal. |
 | Inversion | Padding (`--ilsqr-pad-mm`) | 64 mm | 12 mm | UK Biobank pads iLSQR's grid by 64 mm per side. |
 |  | Precision (`--ilsqr-precision`) | Single | Double | STI Suite's iLSQR runs its least-squares solves in single precision. |
-| Reference | QSM reference (`--qsm-reference`) | None | Mean | UK Biobank keeps iLSQR's susceptibility as it is, without referencing it. |
+| Reference | QSM reference (`--qsm-reference`) | Region | Mean | UK Biobank's released susceptibility map is referenced to the CSF in the ventricles. |
+|  | Reference region (`--qsm-reference`) | Lateral-ventricles | auto | UK Biobank measures its CSF value in the lateral ventricles. |
+|  | Reference statistic (`--qsm-reference-statistic`) | Mixture-model CSF | Mean | UK Biobank's CSF value is the Gaussian mean of a three-component mixture model of the ventricles' susceptibility. |
+|  | Reference region erosion (`--qsm-reference-erosion-mm`) | 1 mm | 0 mm | UK Biobank erodes its ventricle mask by a 1 mm sphere before it measures the CSF value. |
 
 ## Intentional differences from the original
 
-- **Where the original toolbox converts phase to ppm with the nominal field strength (such as 3 T), this pipeline uses the scanner's centre frequency (ImagingFrequency) whenever the scan's metadata records it.** The centre frequency is the field the scanner actually ran at, while the nominal value can be several per cent off (Siemens' 3 T systems run at about 2.89 T), and every susceptibility value scales with it.
-- **The brain mask is HD-BET on the magnitude, in 192×192×96 sliding windows, followed by signal-gated erosion.** UK Biobank masks with its T1 structural brain mask registered to the SWI, which a run from the SWI alone does not have; on UK Biobank data HD-BET came closest to it of the masks an SWI alone can give (about 3.4 mm higher at the brain's inferior edge, otherwise close).
+- **V-SHARP's eroded mask is computed exactly, so it keeps a few isolated voxels inside the brain that STI Suite leaves out.** STI Suite leaves them out through rounding in its single-precision FFTs, which no other FFT matches and which does not depend on the data; on QSM-CI's in-vivo scan it was 4 of about 1.3 million voxels.
+- **The CSF reference value is measured in the lateral ventricles of the host's segmentation, on the susceptibility map's own grid.** UK Biobank measures it in a ventricle mask that its T2 FLAIR lesion step makes in T1 space and does not release, so a scan without a usable FLAIR scan would get no reference value.
 
 ## Known gaps
 
@@ -51,5 +58,5 @@ On UK Biobank's own scans (3 mm slices, oblique), V-SHARP's local field differs 
 
 - Wang, C., et al. (2022). "Phenotypic and genetic associations of quantitative magnetic susceptibility in UK Biobank brain imaging." *Nature Neuroscience*, 25(6):818-831. https://doi.org/10.1038/s41593-022-01074-w
 - Li, W., et al. (2015). "A method for estimating and removing streaking artifacts in quantitative susceptibility mapping." *NeuroImage*, 108:111-122. https://doi.org/10.1016/j.neuroimage.2014.12.043
-- Isensee, F., Schell, M., Pflueger, I., et al. (2019). "Automated brain extraction of multisequence MRI using artificial neural networks." *Human Brain Mapping*, 40(17):4952-4964. https://doi.org/10.1002/hbm.24750
+- Eckstein, K., et al. (2018). "Computationally Efficient Combination of Multi-channel Phase Data From Multi-echo Acquisitions (ASPIRE)." *Magnetic Resonance in Medicine*, 79:2996-3006. https://doi.org/10.1002/mrm.26963
 - Stewart, A. (2026). QSMxT. https://github.com/QSMxT/QSMxT

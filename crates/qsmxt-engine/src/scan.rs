@@ -262,6 +262,16 @@ pub fn working_field_strength(nominal: f64, imaging_frequency: Option<f64>) -> f
     }
 }
 
+/// The field strength a run converts phase to ppm with: the scan's working field strength
+/// ([`working_field_strength`]), or its nominal one with
+/// `field_mapping.field_strength_source = nominal`.
+pub fn run_field_strength(facts: &ScanFacts, config: &PipelineConfig) -> f64 {
+    match config.field_mapping.field_strength_source {
+        crate::enums::FieldStrengthSource::CentreFrequency => facts.field_strength,
+        crate::enums::FieldStrengthSource::Nominal => facts.nominal_field_strength.unwrap_or(facts.field_strength),
+    }
+}
+
 impl QsmSidecar {
     /// A sidecar giving only the echo time and field strength.
     pub fn bare(echo_time: f64, magnetic_field_strength: f64) -> Self {
@@ -423,7 +433,7 @@ pub fn resolve_geometry(
         n_echoes: facts.n_echoes,
         echo_times: facts.echo_times.clone(),
         b0_direction: (0.0, 0.0, 1.0),
-        field_strength: facts.field_strength,
+        field_strength: run_field_strength(facts, config),
         has_magnitude: facts.has_magnitude,
         source_geometry: None, slice_geometry: None, orientation: None,
         phase_in_radians: false,

@@ -19,9 +19,12 @@ pub(super) fn prelude_changes(fm: &FieldMappingConfig, d: &FieldMappingConfig) -
 /// What phase was converted to ppm with: the scanner's centre frequency, which is QSMxT's rule,
 /// unless runs recorded falling back to the nominal field strength ([`Topic::CentreFrequency`]):
 /// all of them, or some ("where the data gave it").
-pub(super) fn describe_centre_frequency(ran: Ran, doc: &mut Draft) {
+pub(super) fn describe_centre_frequency(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
     let fell_back = ran.count(Topic::CentreFrequency, Choice::Unavailable);
-    doc.say(&[Stage::FieldMap], if fell_back == 0 {
+    let nominal = config.field_mapping.field_strength_source == crate::enums::FieldStrengthSource::Nominal;
+    doc.say(&[Stage::FieldMap], if nominal {
+        "Phase was converted to ppm with the nominal field strength (MagneticFieldStrength)."
+    } else if fell_back == 0 {
         "Phase was converted to ppm with the scanner's centre frequency (ImagingFrequency)."
     } else if fell_back >= ran.runs() {
         "Phase was converted to ppm with the nominal field strength, as the data gave no centre \
@@ -42,7 +45,15 @@ pub(super) fn says_per_echo(config: &PipelineConfig) -> bool {
 }
 
 pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
-    describe_centre_frequency(ran, doc);
+    if config.field_mapping.phase_scaling == crate::enums::PhaseScaling::Fixed12Bit {
+        doc.say(&[Stage::ScalePhase], "Phase was mapped to radians from the scanner's 12-bit range.".to_string());
+    }
+    if config.field_mapping.coil_combination == crate::enums::CoilCombination::Ukb {
+        doc.say(&[Stage::CoilCombination],
+            "Uncombined receive coils were combined with UK Biobank's coil combination: MCPC-3D-S with the \
+             first two echoes' Hermitian inner product unwrapped by PRELUDE in the supplied brain mask.".to_string());
+    }
+    describe_centre_frequency(config, ran, doc);
     let fm = &config.field_mapping;
     let d = FieldMappingConfig::default();
     describe_motion_correction(config, ran, doc);

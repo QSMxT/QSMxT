@@ -125,6 +125,15 @@ pub struct FieldMappingConfig {
     /// of uncombined multi-coil runs. Default [10, 10, 5] = MriResearchTools / QSMxT 8.x.
     #[serde(default = "default_coil_combination_sigma")]
     pub coil_combination_sigma: [f64; 3],
+    /// How uncombined coils are combined: MCPC-3D-S (default) or UK Biobank's, which needs a
+    /// supplied brain mask (qsm-core `CoilCombination`).
+    pub coil_combination: CoilCombination,
+    /// How stored phase is brought into radians: from its observed range (default) or the
+    /// scanner's fixed 12-bit range (qsm-core `PhaseScaling`).
+    pub phase_scaling: PhaseScaling,
+    /// Where the field strength phase is converted to ppm with comes from: the centre frequency
+    /// when the scan gives it (default) or the nominal field (qsm-core `FieldStrengthSource`).
+    pub field_strength_source: FieldStrengthSource,
     pub bipolar_correction: bool,
     pub unwrapping_algorithm: UnwrappingAlgorithm,
     pub b0_estimation: B0Estimation,
@@ -296,6 +305,9 @@ impl Default for FieldMappingConfig {
             phase_offset_removal: true,
             phase_offset_sigma_mm: qsm_core::pipeline::FieldMappingConfig::default().phase_offset_sigma_mm,
             coil_combination_sigma: default_coil_combination_sigma(),
+            coil_combination: CoilCombination::Mcpc3ds,
+            phase_scaling: PhaseScaling::Observed,
+            field_strength_source: FieldStrengthSource::CentreFrequency,
             bipolar_correction: false,
             unwrapping_algorithm: UnwrappingAlgorithm::Romeo,
             b0_estimation: B0Estimation::WeightedAvg,

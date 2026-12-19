@@ -175,6 +175,9 @@ impl App {
         if shows("masking.custom_mask_tool") {
             self.push_rows(&mut rows, setting("masking.custom_mask_tool"), 0);
         }
+        if shows("masking.supplied_threshold") {
+            self.push_rows(&mut rows, setting("masking.supplied_threshold"), 1);
+        }
 
         self.push_mask_section_rows(&mask, &mut rows, false, &shows);
         rows.push(PipelineRow::MaskOpAddSection { two_pass: false });
