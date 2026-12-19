@@ -82,6 +82,24 @@ affine, where it used to be dropped and R2′ silently never computed. Where the
 MESE's field of view does not cover all of the brain, R2 and a measured R2′ are
 reported only inside it, and the log says how much of the mask that was.
 
+### PDF on a tilted grid
+
+PDF fits the background with a dipole kernel. When B0 is along a voxel axis it
+uses the analytic k-space kernel. When B0 is oblique to the voxel grid (from the
+sidecar's `B0_dir` or the affine, as above), it uses the kernel `--pdf-space`
+names: `kspace` by default, or `image`, the FFT of the dipole sampled on the
+voxel grid, which `PDF.m` uses by default. On a simulated head tilted 10° and 30°,
+the k-space kernel gave the same local field as with no tilt and the image-space
+kernel did worse; the measurement is in QSM.rs's
+[`PdfParams::space`](https://github.com/astewartau/QSM.rs/blob/main/src/bgremove/pdf.rs) docs.
+
+On a tilted grid, `qsmxt run` warns about `--pdf-space image` before the run
+(rule `pdf.space-oblique`, which `--accept-recommendations` applies). The MEDI
+toolbox pipeline keeps `PDF.m`'s kernel there as the authors' setting (rule
+`medi.pdf-imagespace`), so it runs with `image` and shows the same warning. On
+an axial scan, or after `--axial-resampling` puts B0 along z, neither rule
+applies.
+
 ## Anisotropic voxels
 
 iQFM, iQSM, iQSM+, NeXtQSM, BFRnet, QSMnet, QSMGAN, IR2QSM and MoDL-QSM were

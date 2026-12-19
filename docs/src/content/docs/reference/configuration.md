@@ -379,7 +379,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `bg_removal.vsharp.grid_spacing` | number, mm, greater than 0 | `1.0` | `--vsharp-grid-spacing` | Isotropic working-grid spacing. |
 | `bg_removal.pdf.tol` | number | `0.1` | `--pdf-tol` | Convergence tolerance, relative to the noise level. |
 | `bg_removal.pdf.n_cg` | whole number, at least 1 | `30` | `--pdf-n-cg` | Maximum conjugate-gradient iterations. |
-| `bg_removal.pdf.space` | choice | `"image"` | `--pdf-space` | The dipole kernel the background is fitted with. Values: `image`, `kspace`. |
+| `bg_removal.pdf.space` | choice | `"kspace"` | `--pdf-space` | The dipole kernel the background is fitted with when B0 is oblique to the voxel grid; with B0 along a voxel axis PDF uses the k-space kernel. Values: `image`, `kspace`. |
 | `bg_removal.pdf.n_pad` | whole number, voxels, at least 0 | `40` | `--pdf-n-pad` | Zero-padding around the mask's bounding box; 0 runs on the full volume. |
 | `bg_removal.lbv.tol` | number, at least 0 | `0.01` | `--lbv-tol` | Stop the coarsest grid's relaxation when its summed absolute update falls below this. |
 | `bg_removal.lbv.depth` | whole number, from 0 to 8 | unset | `--lbv-depth` | Coarsest multigrid level. Blank = automatic (log2 of the smallest dimension minus 3). May be left unset. |
