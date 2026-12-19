@@ -581,6 +581,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.tile_size` | whole number, voxels | unset | `--tile-size` | Run the network on overlapping tiles: bounded memory, approximate. Off = whole volume. Tile size: Core size of each overlapping tile. Unset turns it off. |
 | `inversion.tile_halo` | whole number, voxels | unset | `--tile-halo` | Context margin around each tile (empty = 8). May be left unset. |
 | `inversion.dl_isotropic` | choice | `"finest"` | `--dl-isotropic` | The grid the network runs on when the voxels are anisotropic. Values: `finest`, `off`. |
+| `inversion.dl_b0_aligned` | choice | `"rotate"` | `--dl-b0-aligned` | The grid the network runs on when the scan's grid is tilted to B0. Values: `rotate`, `off`. |
 
 ### QSM: Multi-orientation
 

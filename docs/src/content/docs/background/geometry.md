@@ -111,6 +111,19 @@ Isotropic data runs unchanged. `--dl-isotropic off` runs them on the acquired
 grid, as their authors' code does (iQSM+'s and QSMGAN's authors resample as well).
 The other methods are not affected.
 
+## Networks on a grid tilted to B0
+
+iQSM, iQFM, IR2QSM, QSMnet, QSMnet+, xQSM, QSMGAN, MoDL-QSM and NeXtQSM take no
+B0 direction (or, for their learned part, none that it uses). By default
+(`--dl-b0-aligned rotate`) QSM.rs runs each of them on a grid rotated so that B0
+lies along its third axis when the grid they are given is tilted 7.5° or more to
+B0, and takes the output back; below 7.5° they run unchanged. `--dl-b0-aligned off`
+runs them on the grid as given, as their authors' code does. In `qsmxt run` these
+networks are given axial data (see [Which methods need axial data](#which-methods-need-axial-data)),
+so the setting acts in `qsmxt invert` and `qsmxt bgremove iqfm` on a tilted
+volume. The measurement is in QSM.rs's
+[`B0AlignedResampling`](https://github.com/astewartau/QSM.rs/blob/main/src/utils/b0_aligned.rs) docs.
+
 ## Output space
 
 A run that was resampled to axial reconstructs on the resampled grid, and by

@@ -401,6 +401,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 | `--multi-orientation-algorithm <MULTI_ORIENTATION_ALGORITHM>` | Which reconstruction to run over each orientation group (default: cosmos) Values: `cosmos`, `sti`. |
 | `--multi-orientation-lambda <MULTI_ORIENTATION_LAMBDA>` | Regularization for the multi-orientation reconstruction (COSMOS k-space L2, or STI ridge) (default: 0) |
 | `--orientation-reference <PATTERN>` | The orientation each group is registered onto, and whose grid and segmentation the group map uses: a glob over the run key (`*acq-Neutral*`) or a word in it. Must match one run per group. Default: the first run in name order. |
@@ -2013,6 +2014,7 @@ qsmxt bgremove iqfm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--echo-weighting <ECHO_WEIGHTING>` | Echo weighting of the multi-echo combination: `mag2-te2` weights each echo by (magnitude × TE)², the inverse of its noise variance, as in the authors' Python code; `mag-te2` by magnitude × TE², as in the authors' MATLAB code. Values: `mag-te2`, `mag2-te2`. Default: `mag2-te2`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 <!-- generated:cli-bgremove-subcommands end -->
 
@@ -2675,6 +2677,7 @@ qsmxt invert xqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert qsmnet`
 
@@ -2694,6 +2697,7 @@ qsmxt invert qsmnet [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert qsmnet-plus`
 
@@ -2713,6 +2717,7 @@ qsmxt invert qsmnet-plus [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert qsmnetme`
 
@@ -2770,6 +2775,7 @@ qsmxt invert qsmgan [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert ir2qsm`
 
@@ -2789,6 +2795,7 @@ qsmxt invert ir2qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert lpcnn`
 
@@ -2827,6 +2834,7 @@ qsmxt invert modl-qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert nextqsm`
 
@@ -2846,6 +2854,7 @@ qsmxt invert nextqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla (scan metadata) Default: `3`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert iqsm`
 
@@ -2868,6 +2877,7 @@ qsmxt invert iqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
 | `--echo-weighting <ECHO_WEIGHTING>` | Echo weighting of the multi-echo combination: `mag2-te2` weights each echo by (magnitude × TE)², the inverse of its noise variance, as in the authors' Python code; `mag-te2` by magnitude × TE², as in the authors' MATLAB code. Values: `mag-te2`, `mag2-te2`. Default: `mag2-te2`. |
+| `--dl-b0-aligned <DL_B0_ALIGNED>` | DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid. Values: `rotate`, `off`. |
 
 ### `qsmxt invert iqsm-plus`
 
