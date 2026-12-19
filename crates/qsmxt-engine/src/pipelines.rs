@@ -662,7 +662,8 @@ mod tests {
     /// is what selects it, around STI Suite's functions called with UK Biobank's own arguments
     /// (MRPhaseUnwrap with 64 voxels of padding on the masked phase, TE·exp(−TE/40 ms) echo
     /// weights, V-SHARP, iLSQR with 100 iterations and 64 mm of padding in single precision), with
-    /// v1.5's supplied mask, coil combination, phase scaling, field strength and CSF reference, and
+    /// v1.5's supplied mask, coil combination, phase scaling, field strength and CSF reference (its
+    /// region eroded by 1 mm), and
     /// none of the STI GUI's own choices. iLSQR chosen alone is STI Suite's
     /// pipeline, never UK Biobank's. The command line names the pipeline, not the settings.
     #[test]
@@ -687,6 +688,7 @@ mod tests {
                    (CoilCombination::Ukb, PhaseScaling::Fixed12Bit, FieldStrengthSource::Nominal));
         assert_eq!((c.qsm.reference, c.qsm.reference_region.as_deref(), c.qsm.reference_statistic),
                    (QsmReference::Region, Some("lateral-ventricles"), ReferenceStatistic::MixtureCsf));
+        assert_eq!(c.qsm.reference_erosion_mm, 1.0, "UK Biobank erodes its ventricles by a 1 mm sphere");
         // UK Biobank's own mask (its T1 brain mask on the SWI grid) is supplied, cut at 0.6
         // (QSM.rs ukb.mask-supplied, ukb.mask-supplied-threshold), and nothing else of the masking
         // is the pipeline's.

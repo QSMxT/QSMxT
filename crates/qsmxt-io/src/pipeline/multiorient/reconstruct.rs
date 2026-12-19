@@ -394,7 +394,7 @@ fn write_cosmos(
     } else {
         None
     };
-    let referenced = qsmxt_engine::referencing::reference_chi(config, &raw, &[s.mask], dseg.as_deref())?;
+    let referenced = qsmxt_engine::referencing::reference_chi(config, &raw, s.grid, &[s.mask], dseg.as_deref())?;
     let reference_fields = qsmxt_engine::referencing::sidecar_fields(config, referenced.offset.as_ref());
 
     let path = r.output.cosmos_path(key);

@@ -30,6 +30,9 @@ pub fn params(config: &PipelineConfig, segmentation: Option<&str>) -> Result<ser
     if let Some((spec, ids)) = reference_region(config)? {
         params["region"] = serde_json::json!(spec);
         params["region_ids"] = serde_json::json!(ids);
+        if config.qsm.reference_erosion_mm > 0.0 {
+            params["erosion_mm"] = serde_json::json!(config.qsm.reference_erosion_mm);
+        }
         // Left out at the mean, so the keys of runs from before it existed still match.
         if config.qsm.reference_statistic != ReferenceStatistic::Mean {
             params["statistic"] = serde_json::json!(config.qsm.reference_statistic.as_str());
@@ -63,10 +66,10 @@ pub struct Referenced {
 /// ([`defined_support`]); the map comes back 0 outside that support.
 ///
 /// Used for every susceptibility map QSMxT publishes — each run's and the multi-orientation
-/// (COSMOS) map — so all are referenced the same way. `dseg` must be on `chi`'s grid; it is needed
-/// only for a region reference.
+/// (COSMOS) map — so all are referenced the same way. `dseg` must be on `chi`'s grid (`grid`); it is
+/// needed only for a region reference, whose region is eroded by `qsm.reference_erosion_mm` first.
 pub fn reference_chi(
-    config: &PipelineConfig, chi: &[f64], declared: &[&[u8]], dseg: Option<&[f64]>,
+    config: &PipelineConfig, chi: &[f64], grid: &qsm_core::Grid, declared: &[&[u8]], dseg: Option<&[f64]>,
 ) -> Result<Referenced, EngineError> {
     if let Some(m) = declared.iter().find(|m| m.len() != chi.len()) {
         return Err(EngineError::DimensionMismatch(format!(
@@ -85,7 +88,8 @@ pub fn reference_chi(
                 "segmentation has {} voxels but the susceptibility map has {}",
                 dseg.len(), chi.len())));
         }
-        let roi = region_mask(dseg, &ids);
+        // UK Biobank erodes its ventricle mask by a 1 mm sphere first (`qsm.reference_erosion_mm`).
+        let roi = qsm_core::utils::erode_sphere_mm(&region_mask(dseg, &ids), grid, config.qsm.reference_erosion_mm);
         let (out, off) = reference_to_region(chi, &support, &roi, &spec, config.qsm.reference_statistic)?;
         return Ok(Referenced { chi: out, support, offset: Some(off) });
     }
@@ -339,13 +343,37 @@ mod tests {
         assert!(format!("{}", params(&config, None).unwrap_err()).starts_with("--qsm-reference:"));
     }
 
+    /// A line of `n` voxels, 1 mm apart.
+    fn grid(n: usize) -> qsm_core::Grid {
+        qsm_core::Grid { dims: (n, 1, 1), voxel_size: (1.0, 1.0, 1.0) }
+    }
+
+    /// A region reference erodes its region by `qsm.reference_erosion_mm` before its statistic,
+    /// with qsm-core's sphere erosion, and keys the step on it; 0 erodes nothing.
+    #[test]
+    fn the_region_is_eroded_before_its_statistic() {
+        let mut config = PipelineConfig::default();
+        config.qsm.reference = QsmReference::Region;
+        config.qsm.reference_region = Some("4".into());
+        let chi = [1.0, 2.0, 30.0, 4.0, 5.0];
+        let dseg = [0.0, 4.0, 4.0, 4.0, 0.0];
+        let support = [&[1u8; 5][..]];
+        let plain = reference_chi(&config, &chi, &grid(5), &support, Some(&dseg)).unwrap();
+        assert_eq!(plain.offset.unwrap(), Offset { ppm: 12.0, voxels: 3 });
+        assert!(params(&config, None).unwrap().get("erosion_mm").is_none());
+        config.qsm.reference_erosion_mm = 1.0;
+        let eroded = reference_chi(&config, &chi, &grid(5), &support, Some(&dseg)).unwrap();
+        assert_eq!(eroded.offset.unwrap(), Offset { ppm: 30.0, voxels: 1 }, "only the region's centre is left");
+        assert_eq!(params(&config, None).unwrap()["erosion_mm"], 1.0);
+    }
+
     /// A map and a support of different sizes are refused as the dimension error they are.
     #[test]
     fn a_mis_sized_support_is_a_dimension_error() {
         let config = PipelineConfig::default();
-        let err = reference_chi(&config, &[1.0, 2.0], &[&[1u8]], None).err().unwrap();
+        let err = reference_chi(&config, &[1.0, 2.0], &grid(2), &[&[1u8]], None).err().unwrap();
         assert!(matches!(err, EngineError::DimensionMismatch(_)), "{err}");
-        let ok = reference_chi(&config, &[1.0, 3.0, 0.0], &[&[1u8, 1, 1]], None).unwrap();
+        let ok = reference_chi(&config, &[1.0, 3.0, 0.0], &grid(3), &[&[1u8, 1, 1]], None).unwrap();
         assert_eq!(ok.chi, vec![-1.0, 1.0, 0.0]);
         assert_eq!(ok.offset, Some(Offset { ppm: 2.0, voxels: 2 }));
     }

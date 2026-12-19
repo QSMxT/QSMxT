@@ -141,6 +141,7 @@ pub(super) const SETTINGS: &[(&str, &str, Mapping)] = &[
     ("reference", "qsm.reference", Mapping::Same),
     ("reference.region", "qsm.reference_region", Mapping::Same),
     ("reference.statistic", "qsm.reference_statistic", Mapping::Same),
+    ("reference.erosion_mm", "qsm.reference_erosion_mm", Mapping::Same),
     ("masking.source", "masking.custom_mask_tool", Mapping::MaskSource),
     ("qsm_per_echo", "qsm.per_echo", Mapping::Same),
     ("tukey_window", "pipeline.tukey_window", Mapping::Same),

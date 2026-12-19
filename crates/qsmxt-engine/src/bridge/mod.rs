@@ -203,6 +203,7 @@ pub fn to_qsm_pipeline_config(cfg: &PipelineConfig) -> qsm_core::pipeline::QsmPi
         reference_region: crate::referencing::reference_region(cfg).ok().flatten()
             .map_or(qsm_core::pipeline::ReferenceRegion::Other, |(_, ids)| qsm_core::pipeline::ReferenceRegion::of_labels(&ids)),
         reference_statistic: cfg.qsm.reference_statistic.into(),
+        reference_erosion_mm: cfg.qsm.reference_erosion_mm,
         qsm_per_echo: cfg.qsm.per_echo,
         tukey_window: cfg.pipeline.tukey_window,
     }

@@ -176,13 +176,18 @@ fn field_mapping_read(config: &PipelineConfig) -> serde_json::Value {
     f
 }
 
-/// The `qsm` section the reference is keyed on: a region reference's statistic left out at its
-/// default (the mean).
+/// The `qsm` section the reference is keyed on: a region reference's statistic and erosion left
+/// out at their defaults (the mean, none).
 fn qsm_read(config: &PipelineConfig) -> serde_json::Value {
     let mut q = serde_json::to_value(&config.qsm).unwrap_or_default();
     if config.qsm.reference_statistic == crate::enums::ReferenceStatistic::default() {
         if let Some(o) = q.as_object_mut() {
             o.shift_remove("reference_statistic");
+        }
+    }
+    if config.qsm.reference_erosion_mm == 0.0 {
+        if let Some(o) = q.as_object_mut() {
+            o.shift_remove("reference_erosion_mm");
         }
     }
     q

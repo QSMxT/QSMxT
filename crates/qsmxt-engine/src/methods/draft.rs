@@ -341,9 +341,13 @@ fn describe_referencing(config: &PipelineConfig, doc: &mut Draft) {
                 ReferenceStatistic::MixtureCsf =>
                     "the Gaussian mean of a three-component mixture model of the susceptibility, as UK Biobank measures its CSF reference,",
             };
+            let eroded = match config.qsm.reference_erosion_mm {
+                r if r > 0.0 => format!(" eroded by a {r} mm sphere"),
+                _ => String::new(),
+            };
             doc.say(&[Stage::Reference, Stage::SinglePassReference], format!(
                 "Susceptibility values were referenced to {statistic} in the \
-                 {pretty} ({labels}), computed within {RECON_MASK}."
+                 {pretty} ({labels}){eroded}, computed within {RECON_MASK}."
             ));
         }
     }

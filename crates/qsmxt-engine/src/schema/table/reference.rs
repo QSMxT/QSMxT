@@ -22,5 +22,9 @@ pub(super) fn defs() -> Vec<Def> {
         .when(|x| x.c.qsm.reference == QsmReference::Region)
         .gui("What a region reference subtracts: the region's mean, median, or UK Biobank's mixture-model CSF value")
         .cli("What a region reference (--qsm-reference <region>) subtracts: `mean` (default), `median`, or `mixture-csf`, the Gaussian mean of UK Biobank's three-component mixture model of the region's susceptibility"),
+        d("qsm.reference_erosion_mm", Reference, "Reference region erosion (mm)", "Radius of the sphere the reference region is eroded by before its statistic is measured; 0 erodes nothing", Float).min(0.0).units("mm").flag("--qsm-reference-erosion-mm").parent("qsm.reference")
+        .when(|x| x.c.qsm.reference == QsmReference::Region).full("Reference region erosion")
+        .gui("Radius of the sphere the reference region is eroded by before its statistic; UK Biobank erodes its ventricles by 1 mm")
+        .cli("Erode the reference region (--qsm-reference <region>) by a sphere of this radius in mm on the map's grid before its statistic is measured, as FSL's -kernel sphere r -ero. Default 0 (none); UK Biobank erodes its ventricles by 1 mm"),
     ]
 }
