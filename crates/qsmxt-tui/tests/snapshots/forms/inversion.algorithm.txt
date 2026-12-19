@@ -133,27 +133,6 @@ command:
   + --qsm-algorithm amp-pe
 methods: 6af83176592192d8 (20 lines)
 
-## inversion.algorithm = xqsm
-config:
-  /inversion/algorithm: "ilsqr" -> "xqsm"
-command:
-  + --qsm-algorithm xqsm
-methods: 15900b443b4f7307 (19 lines)
-
-## inversion.algorithm = qsmnet
-config:
-  /inversion/algorithm: "ilsqr" -> "qsmnet"
-command:
-  + --qsm-algorithm qsmnet
-methods: 32df089e9d7e5c18 (20 lines)
-
-## inversion.algorithm = qsmnet-plus
-config:
-  /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
-command:
-  + --qsm-algorithm qsmnet-plus
-methods: fc5313479b9033cd (20 lines)
-
 ## inversion.algorithm = autoqsm
 config:
   /inversion/algorithm: "ilsqr" -> "autoqsm"
@@ -161,47 +140,12 @@ command:
   + --qsm-algorithm autoqsm
 methods: 648c988d5d02ccb3 (18 lines)
 
-## inversion.algorithm = qsmgan
-config:
-  /inversion/algorithm: "ilsqr" -> "qsmgan"
-command:
-  + --qsm-algorithm qsmgan
-methods: 5c0ec9b892f6b089 (20 lines)
-
-## inversion.algorithm = ir2qsm
-config:
-  /inversion/algorithm: "ilsqr" -> "ir2qsm"
-command:
-  + --qsm-algorithm ir2qsm
-methods: 1b5a88a93acad429 (13 lines)
-
 ## inversion.algorithm = lpcnn
 config:
   /inversion/algorithm: "ilsqr" -> "lpcnn"
 command:
   + --qsm-algorithm lpcnn
 methods: b549e4b14b334dc6 (19 lines)
-
-## inversion.algorithm = modl-qsm
-config:
-  /inversion/algorithm: "ilsqr" -> "modl-qsm"
-command:
-  + --qsm-algorithm modl-qsm
-methods: 31531db99f9ba0aa (13 lines)
-
-## inversion.algorithm = nextqsm
-config:
-  /inversion/algorithm: "ilsqr" -> "nextqsm"
-command:
-  + --qsm-algorithm nextqsm
-methods: 3549514d05cc8fa4 (18 lines)
-
-## inversion.algorithm = iqsm
-config:
-  /inversion/algorithm: "ilsqr" -> "iqsm"
-command:
-  + --qsm-algorithm iqsm
-methods: a437745ac58c5223 (17 lines)
 
 ## inversion.algorithm = iqsm-plus
 config:
@@ -311,33 +255,6 @@ command:
   + --whqsm-te 20
 methods: 73c95052a35cd00d (19 lines)
 
-## inversion.algorithm = xqsm, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "xqsm"
-command:
-  + --qsm-algorithm xqsm
-  + --do-r2primemap
-methods: 1c161c84a4efa28f (27 lines)
-
-## inversion.algorithm = qsmnet, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "qsmnet"
-command:
-  + --qsm-algorithm qsmnet
-  + --do-r2primemap
-methods: 0a838703fcb363a0 (28 lines)
-
-## inversion.algorithm = qsmnet-plus, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
-command:
-  + --qsm-algorithm qsmnet-plus
-  + --do-r2primemap
-methods: 9bf97af9d3105f83 (28 lines)
-
 ## inversion.algorithm = autoqsm, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
@@ -347,24 +264,6 @@ command:
   + --do-r2primemap
 methods: 20898818bffd4e2b (26 lines)
 
-## inversion.algorithm = qsmgan, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "qsmgan"
-command:
-  + --qsm-algorithm qsmgan
-  + --do-r2primemap
-methods: e498676c80fc35ed (28 lines)
-
-## inversion.algorithm = ir2qsm, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "ir2qsm"
-command:
-  + --qsm-algorithm ir2qsm
-  + --do-r2primemap
-methods: 9c75faa6cfb03a2d (23 lines)
-
 ## inversion.algorithm = lpcnn, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
@@ -373,33 +272,6 @@ command:
   + --qsm-algorithm lpcnn
   + --do-r2primemap
 methods: a92418673ce7a550 (27 lines)
-
-## inversion.algorithm = modl-qsm, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "modl-qsm"
-command:
-  + --qsm-algorithm modl-qsm
-  + --do-r2primemap
-methods: 20da88bd57979ba6 (23 lines)
-
-## inversion.algorithm = nextqsm, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "nextqsm"
-command:
-  + --qsm-algorithm nextqsm
-  + --do-r2primemap
-methods: 6fba60e3e774cd8a (26 lines)
-
-## inversion.algorithm = iqsm, toggle pipeline.do_r2primemap
-config:
-  /pipeline/do_r2primemap: false -> true
-  /inversion/algorithm: "ilsqr" -> "iqsm"
-command:
-  + --qsm-algorithm iqsm
-  + --do-r2primemap
-methods: e704aa7ecd30f935 (25 lines)
 
 ## inversion.algorithm = iqsm-plus, toggle pipeline.do_r2primemap
 config:

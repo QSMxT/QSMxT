@@ -70,152 +70,351 @@ command:
   + --tile-size 128
 methods: f211da545db57499 (30 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = xqsm
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off
+config:
+  /bg_removal/algorithm: "vsharp" -> "iqfm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --bf-algorithm iqfm
+  + --dl-b0-aligned off
+methods: ec6ed730708ebb0a (29 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = xqsm
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "xqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm xqsm
-methods: b3fcca1e10995a77 (19 lines)
+  + --dl-b0-aligned off
+methods: 8d723cfa6e14a9ab (19 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmnet"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet
-methods: f3a7d1768526a2b1 (21 lines)
+  + --dl-b0-aligned off
+methods: 1e9b765e8a6848eb (21 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet-plus
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet-plus
-methods: edfc03c1058e8835 (21 lines)
+  + --dl-b0-aligned off
+methods: fc0996693bd0e76d (21 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmgan
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmgan"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmgan
-methods: 8ccb79be816edeff (21 lines)
+  + --dl-b0-aligned off
+methods: 95d10595a4d9fe83 (21 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = ir2qsm
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "ir2qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm ir2qsm
-methods: 9d23913bf3f87211 (13 lines)
+  + --dl-b0-aligned off
+methods: 30d045021eeb88e7 (13 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = lpcnn
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "lpcnn"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm lpcnn
-methods: 97fa8dd40022955c (20 lines)
+  + --dl-b0-aligned off
+methods: aee8df5b1cdbe002 (20 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = modl-qsm
 config:
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "modl-qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm modl-qsm
-methods: fc70815314c10342 (13 lines)
+  + --dl-b0-aligned off
+methods: 1d5aaec3e414f330 (13 lines)
 
-## bg_removal.algorithm = iqfm, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = nextqsm
+config:
+  /inversion/algorithm: "ilsqr" -> "nextqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm nextqsm
+  + --dl-b0-aligned off
+methods: 3ca223b06bdced7c (18 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = iqsm
+config:
+  /inversion/algorithm: "ilsqr" -> "iqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm iqsm
+  + --dl-b0-aligned off
+methods: e3ed272ac211108f (17 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 25349ff1d320c3c0 (37 lines)
+methods: 06bb9ecdf63ee86e (37 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = xqsm, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = xqsm, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "xqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm xqsm
+  + --dl-b0-aligned off
+methods: bed82857d3d27691 (19 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = xqsm, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "xqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm xqsm
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 047a2f325a03ff9b (27 lines)
+methods: 4d9d4617637ce20f (27 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "qsmnet"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmnet
+  + --dl-b0-aligned off
+methods: 97653acd26df2020 (20 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmnet"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 29613c1572596a51 (29 lines)
+methods: 14a033c521b2c573 (29 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmnet-plus, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet-plus, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmnet-plus
+  + --dl-b0-aligned off
+methods: bebdf604dfd5a5df (20 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet-plus, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmnet-plus
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 966bf36dcf2c6bfd (29 lines)
+methods: 138578aaa395b485 (29 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = qsmgan, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmgan, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "qsmgan"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmgan
+  + --dl-b0-aligned off
+methods: 6b9086f447591227 (20 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmgan, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "qsmgan"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm qsmgan
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 3bed39dbc67165ef (29 lines)
+methods: 92d5d3e6b3f049f3 (29 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = ir2qsm, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = ir2qsm, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "ir2qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm ir2qsm
+  + --dl-b0-aligned off
+methods: fdfeb24c02eb6329 (13 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = ir2qsm, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "ir2qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm ir2qsm
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 19c5775233c80d4d (23 lines)
+methods: 9bc04b2e03676717 (23 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = lpcnn, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = lpcnn, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "lpcnn"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm lpcnn
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 3c9801f6c44ec010 (28 lines)
+methods: c225934d3619509e (28 lines)
 
-## bg_removal.algorithm = iqfm, inversion.algorithm = modl-qsm, toggle pipeline.do_r2primemap
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = modl-qsm, bg_removal.algorithm = vsharp
+config:
+  /inversion/algorithm: "ilsqr" -> "modl-qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm modl-qsm
+  + --dl-b0-aligned off
+methods: 3102a7bb48a3bb7a (13 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = modl-qsm, toggle pipeline.do_r2primemap
 config:
   /pipeline/do_r2primemap: false -> true
   /bg_removal/algorithm: "vsharp" -> "iqfm"
   /inversion/algorithm: "ilsqr" -> "modl-qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
 command:
   + --bf-algorithm iqfm
   + --qsm-algorithm modl-qsm
+  + --dl-b0-aligned off
   + --do-r2primemap
-methods: 212781b37b367036 (23 lines)
+methods: c4e6553d88faf510 (23 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = nextqsm, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "nextqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm nextqsm
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: 6c70aaa678411552 (26 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = iqsm, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "iqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm iqsm
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: 110bad1e32095831 (25 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = xqsm, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "xqsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm xqsm
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: e0739af48642f081 (27 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "qsmnet"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmnet
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: 8ac315d2bcb6d2d8 (28 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmnet-plus, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "qsmnet-plus"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmnet-plus
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: ee058b5734d68eed (28 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = qsmgan, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "qsmgan"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm qsmgan
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: 8c347c2c1f3304fb (28 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = ir2qsm, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "ir2qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm ir2qsm
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: af5ad2ad1a48b72d (23 lines)
+
+## bg_removal.algorithm = iqfm, inversion.dl_b0_aligned = off, inversion.algorithm = modl-qsm, bg_removal.algorithm = vsharp, toggle pipeline.do_r2primemap
+config:
+  /pipeline/do_r2primemap: false -> true
+  /inversion/algorithm: "ilsqr" -> "modl-qsm"
+  /inversion/dl_b0_aligned: "rotate" -> "off"
+command:
+  + --qsm-algorithm modl-qsm
+  + --dl-b0-aligned off
+  + --do-r2primemap
+methods: 639e7633b0f41b36 (23 lines)
 
