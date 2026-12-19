@@ -168,8 +168,9 @@ fn every_setting_has_a_row() {
     for (_, app) in explore() {
         shown.extend(tui_shown(&app).into_keys());
     }
-    // How a mask's sections combine shows once it has two, which the exploration does not add.
-    let combine = ["masking.combine", "masking.two_pass_combine"];
+    // How a mask's sections combine shows once it has two, and a supplied mask's threshold once a
+    // custom mask tool is named, which the exploration does neither of.
+    let combine = ["masking.combine", "masking.two_pass_combine", "masking.supplied_threshold"];
     let missing: Vec<&str> = schema::settings().iter().map(|s| s.path)
         .filter(|p| !shown.contains(p) && !combine.contains(p)).collect();
     assert!(missing.is_empty(), "no TUI row shows {missing:?}");

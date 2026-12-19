@@ -71,9 +71,10 @@ fn command_for(config: &PipelineConfig, base: &PipelineConfig, pipeline: Option<
             }
             "multi-orientation-algorithm" if m.enabled() => say(&mut parts, &["--multi-orientation-algorithm", &m.algorithm.to_string()]),
             "orientation-group" | "orientation-reference" | "multi-orientation-algorithm" => {}
-            // --do-analysis implies segmentation, so saying both adds noise.
+            // --do-analysis implies segmentation, so saying both adds noise; so does a pipeline
+            // whose region reference turns it on (UK Biobank's).
             "do-segmentation" => {
-                if config.pipeline.do_segmentation && !config.pipeline.do_analysis {
+                if config.pipeline.do_segmentation && !config.pipeline.do_analysis && !base.pipeline.do_segmentation {
                     parts.push("--do-segmentation".into());
                 }
             }
