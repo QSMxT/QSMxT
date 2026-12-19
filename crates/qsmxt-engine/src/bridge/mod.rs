@@ -623,7 +623,7 @@ mod tests {
         }
         i.whqsm.weight = crate::WhqsmWeight::InVivo;
         (i.nltv.rho, i.nltv.tol_newton, i.rts.tau, i.rts.gamma) = (Some(0.3), 1e-5, 0.5, 2.0);
-        cfg.bg_removal.pdf.space = crate::PdfSpace::Kspace;
+        cfg.bg_removal.pdf.space = crate::PdfSpace::Image;
         (cfg.bg_removal.pdf.n_cg, cfg.bg_removal.pdf.n_pad) = (300, 0);
         cfg.bg_removal.harperella.pad = [1, 2, 3];
         cfg.bg_removal.iharperella.pad = [4, 5, 6];
@@ -631,7 +631,7 @@ mod tests {
         assert_eq!(core(&inv), [E::Sum; 9]);
         assert_eq!(inv.whqsm.weight, qsm_core::inversion::WhQsmWeight::InVivo);
         assert_eq!((inv.nltv.rho, inv.nltv.tol_newton, inv.rts.tau, inv.rts.gamma), (Some(0.3), 1e-5, 0.5, 2.0));
-        assert_eq!(bg.pdf.space, qsm_core::bgremove::DipoleKernelSpace::KSpace);
+        assert_eq!(bg.pdf.space, qsm_core::bgremove::DipoleKernelSpace::ImageSpace);
         assert_eq!((bg.pdf.n_cg, bg.pdf.n_pad, bg.harperella.pad, bg.iharperella.pad),
                    (300, 0, [1, 2, 3], [4, 5, 6]));
     }
