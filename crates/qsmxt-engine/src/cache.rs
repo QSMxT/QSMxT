@@ -67,13 +67,14 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         // before it existed still match.
         if config.masking.supplied_threshold == crate::enums::SuppliedMaskThreshold::default() {
             if let Some(o) = m.as_object_mut() {
-                o.remove("supplied_threshold");
+                o.shift_remove("supplied_threshold");
             }
         }
         m
     };
     // The coil combination, phase scaling and field-strength source, each left out at its
-    // default, so the keys of runs from before they existed still match. The field strength
+    // default (keeping the other keys' order), so the keys of runs from before they existed
+    // still match. The field strength
     // itself is in the field map's parameters.
     let field_mapping = || {
         let mut f = serde_json::to_value(&config.field_mapping).unwrap_or_default();
@@ -85,7 +86,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
                 ("field_strength_source", config.field_mapping.field_strength_source == d.field_strength_source),
             ] {
                 if default {
-                    o.remove(key);
+                    o.shift_remove(key);
                 }
             }
         }
@@ -96,7 +97,7 @@ pub fn consumed_config(stage: Stage, config: &PipelineConfig) -> serde_json::Val
         let mut q = serde_json::to_value(&config.qsm).unwrap_or_default();
         if config.qsm.reference_statistic == crate::enums::ReferenceStatistic::default() {
             if let Some(o) = q.as_object_mut() {
-                o.remove("reference_statistic");
+                o.shift_remove("reference_statistic");
             }
         }
         q
@@ -482,7 +483,7 @@ mod tests {
         assert_ne!(step_cache_key(st("mask-reliable"), None, &p, &u), step_cache_key(st("mask-reliable"), None, &p, &t));
         let mut old = serde_json::to_value(&t.masking).unwrap();
         old.as_object_mut().unwrap().remove("two_pass_combine");
-        old.as_object_mut().unwrap().remove("supplied_threshold");
+        old.as_object_mut().unwrap().shift_remove("supplied_threshold");
         assert_eq!(consumed_config(st("mask-reliable"), &t)["masking"], old);
     }
 
