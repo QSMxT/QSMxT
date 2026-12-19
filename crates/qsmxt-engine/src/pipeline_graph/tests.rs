@@ -297,7 +297,11 @@ fn magnitude_weighted_and_iqsm_graphs() {
     assert_consistent(&g);
     config.inversion.algorithm = QsmAlgorithm::Iqsm;
     let g = graph(&config, &facts());
-    // iQSM only understands axial data, so the echoes it reads may be resampled first.
+    assert!(g.node("resample_axial").is_none(), "iQSM on a B0-aligned grid keeps the scan's grid");
+    // With `inversion.dl_b0_aligned` off, iQSM only understands axial data, so the echoes it
+    // reads may be resampled first.
+    config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
+    let g = graph(&config, &facts());
     assert!(g.node("unwrap").is_none() && g.has_edge("resample_axial", "invert"));
     assert_eq!(g.node("resample_axial").unwrap().enabled_by, None);
     assert_eq!(g.node("invert").unwrap().models, ["iqsm"]);

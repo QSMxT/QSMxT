@@ -860,6 +860,8 @@ pub(crate) mod tests {
         // An inversion that only understands axial data may need it, whatever the setting.
         let mut c = PipelineConfig::default();
         c.inversion.algorithm = QsmAlgorithm::Xqsm;
+        assert_eq!(phase_steps(&c, &with_b0), ["scale_phase"], "xQSM on a B0-aligned grid");
+        c.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
         assert_eq!(phase_steps(&c, &with_b0), ["scale_phase", "resample_axial"]);
         // Nothing reads the echoes: no phase steps at all.
         let mut c = PipelineConfig::default();

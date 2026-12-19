@@ -403,8 +403,7 @@ pub struct RunOrientationFacts {
 ///   strategy cannot be added without answering the orientation question for it.
 /// - **iQFM** has no `BgRemovalAlgorithm`: its input is phase rather than a total field, so the
 ///   runner intercepts it and `map_bf_alg` sends it to a placeholder. Asking the placeholder about
-///   orientation answers for the wrong method; it is the local-field head of the *same* network as
-///   iQSM, so it takes iQSM's answer.
+///   orientation answers for the wrong method, so QSM.rs's `iqfm_orientation_support` answers.
 pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -> Vec<String> {
     let mut out = Vec::new();
     let mut note = |requires: bool, stage: &str, name: String| {
@@ -414,21 +413,23 @@ pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -
     };
 
     if cfg.pipeline.do_qsm {
-        let inv = map_alg(cfg.inversion.algorithm);
-        note(inv.orientation_support().requires_axial(), "dipole inversion",
+        // The inversion's support follows `inversion.dl_b0_aligned`: the networks QSM.rs runs on
+        // a B0-aligned grid take the scan's grid with `rotate`, and need axial data with `off`.
+        let b0_aligned = cfg.dl_b0_aligned();
+        note(to_pipeline_stages(cfg).2.orientation_support().requires_axial(), "dipole inversion",
              cfg.inversion.algorithm.to_string());
 
         // QSMART runs its own inversion inside, so that is the one that matters.
         if cfg.inversion.algorithm == QsmAlgorithm::Qsmart {
             let inner = map_alg(cfg.inversion.qsmart.inversion);
-            note(inner.orientation_support().requires_axial(), "QSMART inversion",
+            note(inner.orientation_support(b0_aligned).requires_axial(), "QSMART inversion",
                  cfg.inversion.qsmart.inversion.to_string());
         }
 
-        // iQFM is iQSM's local-field head, so ask about iQSM: `map_bf_alg` has no iQFM to map to
-        // and would answer for its placeholder instead.
+        // iQFM has no `BgRemovalAlgorithm` of its own (`map_bf_alg` would answer for its
+        // placeholder): QSM.rs answers for it on its own.
         let bf = match cfg.bg_removal.algorithm {
-            BfAlgorithm::Iqfm => map_alg(QsmAlgorithm::Iqsm).orientation_support(),
+            BfAlgorithm::Iqfm => qsm_core::pipeline::iqfm_orientation_support(b0_aligned),
             other => map_bf_alg(other).orientation_support(),
         };
         note(bf.requires_axial(), "background field removal",
@@ -1016,15 +1017,17 @@ mod tests {
     }
 
     /// iQFM has no `BgRemovalAlgorithm` of its own, so `map_bf_alg` sends it to a placeholder.
-    /// Asking the placeholder about orientation answers for V-SHARP. iQFM is the local-field head
-    /// of the same network as iQSM, which is axial-only, so it must be gated.
+    /// Asking the placeholder about orientation answers for V-SHARP. QSM.rs answers for iQFM: it
+    /// runs on a B0-aligned grid with `inversion.dl_b0_aligned` `rotate` (the scan's grid is
+    /// kept), and needs axial data with `off`.
     #[test]
-    fn iqfm_is_gated_like_the_iqsm_network_it_is() {
+    fn iqfm_is_gated_as_qsm_rs_says() {
         let mut cfg = PipelineConfig::default();
         cfg.bg_removal.algorithm = crate::enums::BfAlgorithm::Iqfm;
+        assert!(!gate(&cfg, true).iter().any(|s| s.contains("iqfm")), "rotate");
+        cfg.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
         let listed = gate(&cfg, true);
-        assert!(listed.iter().any(|s| s.contains("iqfm")),
-                "iQFM is iQSM's other head and learned the same axial prior: {listed:?}");
+        assert!(listed.iter().any(|s| s.contains("iqfm")), "off: {listed:?}");
         // The placeholder it maps to must not be what answered.
         assert_eq!(map_bf_alg(crate::enums::BfAlgorithm::Iqfm), PBgAlg::Vsharp);
         assert!(!PBgAlg::Vsharp.orientation_support().requires_axial());

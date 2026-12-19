@@ -832,7 +832,29 @@ mod tests {
         assert!(!can_resample(&with_b0, &config) && !resampled(&config, &with_b0), "the sidecar's B0 is used");
         config.pipeline.axial_resampling = false;
         config.inversion.algorithm = crate::enums::QsmAlgorithm::Xqsm;
-        assert!(can_resample(&with_b0, &config) && resampled(&config, &with_b0), "xQSM needs axial data");
+        config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
+        assert!(can_resample(&with_b0, &config) && resampled(&config, &with_b0), "xQSM off needs axial data");
+    }
+
+    /// An oblique scan with IR2QSM keeps its grid with `inversion.dl_b0_aligned` `rotate` (QSM.rs
+    /// runs the network on a B0-aligned grid), and is resampled to axial with `off`; the plan
+    /// and the run agree.
+    #[test]
+    fn ir2qsm_keeps_an_oblique_grid_unless_the_b0_aligned_grid_is_off() {
+        let (c, s) = (20f64.to_radians().cos(), 20f64.to_radians().sin());
+        let oblique = [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+        let facts = ScanFacts { affine: Some(oblique), ..crate::plan::tests::facts() };
+        let mut config = PipelineConfig::default();
+        config.inversion.algorithm = crate::enums::QsmAlgorithm::Ir2qsm;
+        let run = |config: &PipelineConfig| resolve_geometry(facts.dims, (1.0, 1.0, 1.0), oblique, &facts, config);
+        let planned = |config: &PipelineConfig| crate::plan::plan(config, &facts).has(crate::plan::Stage::ResampleAxial);
+        let meta = run(&config);
+        assert!(meta.source_geometry.is_none() && !planned(&config) && !can_resample(&facts, &config), "rotate");
+        assert!(qsm_core::bgremove::b0_is_oblique(meta.b0_direction), "the network is given the tilted B0");
+        config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
+        let meta = run(&config);
+        assert!(meta.source_geometry.is_some() && planned(&config), "off");
+        assert_eq!(meta.b0_direction, (0.0, 0.0, 1.0));
     }
 
     /// N4 gets the geometry ITK reads from the scan's header: for an oblique, neurologically
