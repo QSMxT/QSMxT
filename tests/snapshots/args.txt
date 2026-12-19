@@ -339,6 +339,7 @@
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -812,6 +813,7 @@
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -1379,6 +1381,7 @@
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -1809,6 +1812,7 @@
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --multi-orientation-algorithm value=MULTI_ORIENTATION_ALGORITHM num_args=1 action=Set values=cosmos,sti
 --multi-orientation-lambda value=MULTI_ORIENTATION_LAMBDA num_args=1 action=Set
 --orientation-reference value=PATTERN num_args=1 action=Set
@@ -2434,6 +2438,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --echo-weighting value=ECHO_WEIGHTING num_args=1 action=Set default=mag2-te2 values=mag-te2,mag2-te2
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert
@@ -2854,6 +2859,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert qsmnet
@@ -2865,6 +2871,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert qsmnet-plus
@@ -2876,6 +2883,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert qsmnetme
@@ -2909,6 +2917,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert ir2qsm
@@ -2920,6 +2929,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert lpcnn
@@ -2942,6 +2952,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert nextqsm
@@ -2953,6 +2964,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set default=3
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert iqsm
@@ -2967,6 +2979,7 @@
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
 --echo-weighting value=ECHO_WEIGHTING num_args=1 action=Set default=mag2-te2 values=mag-te2,mag2-te2
+--dl-b0-aligned value=DL_B0_ALIGNED num_args=1 action=Set values=rotate,off
 --help -h num_args=0 action=Help
 
 ## qsmxt invert iqsm-plus

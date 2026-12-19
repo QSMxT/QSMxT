@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline sti-suite-star
 
 ## Config hash
 
-63a89255b9dafe8c
+b43eb8f22c40de12
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 

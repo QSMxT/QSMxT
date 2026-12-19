@@ -1135,6 +1135,11 @@ Options:
 
           [possible values: finest, off]
 
+      --dl-b0-aligned <DL_B0_ALIGNED>
+          DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid
+
+          [possible values: rotate, off]
+
       --multi-orientation-algorithm <MULTI_ORIENTATION_ALGORITHM>
           Which reconstruction to run over each orientation group (default: cosmos)
 

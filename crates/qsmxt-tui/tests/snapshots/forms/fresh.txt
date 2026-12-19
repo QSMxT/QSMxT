@@ -439,7 +439,8 @@ config:
       "denoise_reference_itk": false,
       "te": "last"
     },
-    "dl_isotropic": "finest"
+    "dl_isotropic": "finest",
+    "dl_b0_aligned": "rotate"
   },
   "separation": {
     "algorithm": "r2star-qsm",

@@ -1063,6 +1063,10 @@
     (no change)
 --dl-isotropic off
     /inversion/dl_isotropic: "finest" -> "off"
+--dl-b0-aligned rotate
+    (no change)
+--dl-b0-aligned off
+    /inversion/dl_b0_aligned: "rotate" -> "off"
 --multi-orientation-algorithm cosmos
     (no change)
 --multi-orientation-algorithm sti
