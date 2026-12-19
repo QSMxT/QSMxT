@@ -1,6 +1,6 @@
 ## Command
 
-qsmxt run <bids_dir> --pipeline uk-biobank --do-segmentation
+qsmxt run <bids_dir> --pipeline uk-biobank
 
 ## Config hash
 
