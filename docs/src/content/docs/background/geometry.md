@@ -9,9 +9,10 @@ The dipole kernel is built in the voxel grid, so an acquisition whose slices
 are tilted relative to B0 has to be handled explicitly. QSMxT applies the first
 of these that fits:
 
-1. **A deep-learning method forces resampling to axial.** These learned the
-   dipole relationship from axially-acquired data and take no direction
-   argument, so nothing else can help them.
+1. **A deep-learning method that needs axial data forces resampling to axial.**
+   These learned the dipole relationship from axially-acquired data and take no
+   direction argument, so nothing else can help them. The networks QSM.rs runs
+   on a B0-aligned grid do not need it ([below](#networks-on-a-grid-tilted-to-b0)).
 2. **A `B0_dir` in the JSON sidecar wins.** It describes the acquisition better
    than the affine can.
 3. **`--axial-resampling` resamples to axial** when the obliquity exceeds
@@ -39,7 +40,8 @@ see [Output space](#output-space).
 | all classical dipole inversions, HEIDI, PDF, χ-sep iLSQR and MEDI | correct as acquired — B0 is an explicit parameter |
 | QSMnetME, χ-sepnet (its default route) | correct as acquired — rotate their inputs to B0 along z themselves, as their authors' toolbox does |
 | SHARP, V-SHARP, RESHARP, iSMV, LBV, HARPERELLA, iHARPERELLA, BFRnet | unaffected — never uses B0 |
-| the other deep-learning inversions, SUSEP-Net, R2PRIMEnet, iQFM, χ-sepnet with `--chi-sepnet-route native` | **resampled first** — assumes B0 is +z |
+| iQSM, iQFM, IR2QSM, QSMnet, QSMnet+, xQSM, QSMGAN, MoDL-QSM, NeXtQSM | correct as acquired — QSM.rs runs them on a B0-aligned grid (`--dl-b0-aligned rotate`, the default); **resampled first** with `--dl-b0-aligned off` |
+| AutoQSM, LPCNN, iQSM+, SUSEP-Net, R2PRIMEnet, χ-sepnet with `--chi-sepnet-route native` | **resampled first** — assumes B0 is +z |
 
 Background removal by the spherical mean value property is genuinely
 direction-independent rather than merely untested, which is why PDF is the only
@@ -65,13 +67,12 @@ magnitude and phase together; if you use `qsmxt resample` by hand, pass
 `--phase` with `--magnitude` rather than resampling phase as a plain volume.
 :::
 
-R2PRIMEnet is in the third row because it is a χ-sepnet-family network, trained
+R2PRIMEnet is in the last row because it is a χ-sepnet-family network, trained
 on the same axial data and taking no B0 direction. It only runs when R2′ is
 being estimated rather than measured, so whether a run is resampled on its
 account depends on whether that run has an R2 to subtract: a MESE (or
 `--use-custom-r2`) with `--r2prime-strategy auto` measures R2′ instead, and
-nothing is resampled. iQFM is there because it is the local-field head of the
-same network as iQSM.
+nothing is resampled.
 
 A matching MESE acquisition no longer changes any of this. The MESE is resampled
 onto whatever grid the run reconstructs on, so an oblique run with a MESE
@@ -81,6 +82,24 @@ refused. The MESE is also no longer required to share the GRE's grid at all: a
 affine, where it used to be dropped and R2′ silently never computed. Where the
 MESE's field of view does not cover all of the brain, R2 and a measured R2′ are
 reported only inside it, and the log says how much of the mask that was.
+
+### PDF on a tilted grid
+
+PDF fits the background with a dipole kernel. When B0 is along a voxel axis it
+uses the analytic k-space kernel. When B0 is oblique to the voxel grid (from the
+sidecar's `B0_dir` or the affine, as above), it uses the kernel `--pdf-space`
+names: `kspace` by default, or `image`, the FFT of the dipole sampled on the
+voxel grid, which `PDF.m` uses by default. On a simulated head tilted 10° and 30°,
+the k-space kernel gave the same local field as with no tilt and the image-space
+kernel did worse; the measurement is in QSM.rs's
+[`PdfParams::space`](https://github.com/astewartau/QSM.rs/blob/main/src/bgremove/pdf.rs) docs.
+
+On a tilted grid, `qsmxt run` warns about `--pdf-space image` before the run
+(rule `pdf.space-oblique`, which `--accept-recommendations` applies). The MEDI
+toolbox pipeline keeps `PDF.m`'s kernel there as the authors' setting (rule
+`medi.pdf-imagespace`), so it runs with `image` and shows the same warning. On
+an axial scan, or after `--axial-resampling` puts B0 along z, neither rule
+applies.
 
 ## Anisotropic voxels
 
@@ -92,6 +111,19 @@ smallest voxel dimension and takes the output back to the acquired grid.
 Isotropic data runs unchanged. `--dl-isotropic off` runs them on the acquired
 grid, as their authors' code does (iQSM+'s and QSMGAN's authors resample as well).
 The other methods are not affected.
+
+## Networks on a grid tilted to B0
+
+iQSM, iQFM, IR2QSM, QSMnet, QSMnet+, xQSM, QSMGAN, MoDL-QSM and NeXtQSM take no
+B0 direction (or, for their learned part, none that it uses). By default
+(`--dl-b0-aligned rotate`) QSM.rs runs each of them on a grid rotated so that B0
+lies along its third axis when the grid they are given is tilted 7.5° or more to
+B0, and takes the output back; below 7.5° they run on the scan's grid unchanged.
+`qsmxt run` then keeps the acquired grid for them. `--dl-b0-aligned off` runs
+them on the grid as given, as their authors' code does, so `qsmxt run` resamples
+the whole scan to axial for them, as for the other networks that need axial data.
+The measurement is in QSM.rs's
+[`B0AlignedResampling`](https://github.com/astewartau/QSM.rs/blob/main/src/utils/b0_aligned.rs) docs.
 
 ## Output space
 

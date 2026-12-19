@@ -20,6 +20,9 @@ pub(super) enum Mapping {
     LaplacianSolver,
     /// `native`, `isotropic-finest`, `isotropic-1mm` or `isotropic`: the grid and its spacing.
     VsharpGrid,
+    /// PDF's kernel for an oblique B0 by `PDF.m`'s names (`kspace`, `imagespace`;
+    /// `DipoleKernelSpace::id`): QSMxT's `kspace` and `image`.
+    PdfSpace,
     /// `full-volume`, `low-memory` or `sliding-window`: SynthSeg's `patch`.
     SynthSegInference,
     /// SynthSeg's window edge: its `patch`.
@@ -84,6 +87,7 @@ pub(super) const SETTINGS: &[(&str, &str, Mapping)] = &[
     ("bg_removal.vsharp.min_radius", "bg_removal.vsharp.min_radius", Mapping::Same),
     ("bg_removal.vsharp.radius_step", "bg_removal.vsharp.radius_step", Mapping::Same),
     ("bg_removal.vsharp.grid", "bg_removal.vsharp.grid", Mapping::VsharpGrid),
+    ("bg_removal.pdf.space", "bg_removal.pdf.space", Mapping::PdfSpace),
     ("bg_removal.iharperella.rim", "bg_removal.iharperella.rim", Mapping::Same),
     ("bg_removal.ismv.variant", "bg_removal.ismv.variant", Mapping::Same),
     ("bg_removal.ismv.tol", "bg_removal.ismv.tol", Mapping::Same),
@@ -250,6 +254,7 @@ pub(super) fn name_of(path: &str, kind: Mapping, value: &Value) -> String {
             "isotropic" => "isotropic grid".into(),
             other => other.into(),
         },
+        Mapping::PdfSpace => pdf_space(&text(value)).map_or_else(|| text(value), |v| name_of(path, Mapping::Same, &json!(v.as_str()))),
         Mapping::SynthSegInference => match value.as_str().unwrap_or_default() {
             "full-volume" => "whole volume".into(),
             "low-memory" => "low-memory sliding window".into(),
@@ -330,6 +335,12 @@ pub(super) fn name_of(path: &str, kind: Mapping, value: &Value) -> String {
             }
         }
     }
+}
+
+/// QSMxT's PDF kernel for QSM.rs's id of it ([`qsm_core::bgremove::DipoleKernelSpace::id`]).
+pub(super) fn pdf_space(id: &str) -> Option<crate::PdfSpace> {
+    use qsm_core::bgremove::DipoleKernelSpace as K;
+    [K::KSpace, K::ImageSpace].into_iter().find(|k| k.id() == id).map(Into::into)
 }
 
 /// The current value(s) of a QSM.rs setting in QSMxT's terms: for a [`Mapping::Same`] setting, the

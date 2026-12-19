@@ -406,6 +406,16 @@ mod tests {
     }
 
     #[test]
+    fn the_command_carries_the_dl_b0_aligned_grid_only_when_off() {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = crate::enums::QsmAlgorithm::Xqsm;
+        assert!(!generate_command(&c).says("--dl-b0-aligned"), "default");
+        c.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
+        let cmd = generate_command(&c);
+        assert!(cmd.says("--dl-b0-aligned off"), "{cmd}");
+    }
+
+    #[test]
     fn test_dl_tiling_command() {
         use crate::enums::QsmAlgorithm;
         // Off by default: no tiling flags for a DL algorithm.
@@ -706,10 +716,10 @@ mod tests {
         assert!(cmd.says("--rts-tau 0.5") && cmd.says("--rts-gamma 2"), "{cmd}");
         c.bg_removal.algorithm = BfAlgorithm::Pdf;
         c.bg_removal.pdf.n_cg = 300;
-        c.bg_removal.pdf.space = PdfSpace::Kspace;
+        c.bg_removal.pdf.space = PdfSpace::Image;
         c.bg_removal.pdf.n_pad = 0;
         let cmd = generate_command(&c);
-        assert!(cmd.says("--pdf-n-cg 300") && cmd.says("--pdf-space kspace") && cmd.says("--pdf-n-pad 0"), "{cmd}");
+        assert!(cmd.says("--pdf-n-cg 300") && cmd.says("--pdf-space image") && cmd.says("--pdf-n-pad 0"), "{cmd}");
         for (alg, flag) in [(BfAlgorithm::Harperella, "--harperella-pad"), (BfAlgorithm::Iharperella, "--iharperella-pad")] {
             let mut c = PipelineConfig::default();
             c.bg_removal.algorithm = alg;
@@ -748,12 +758,12 @@ mod tests {
     #[test]
     fn echo_times_and_method_settings_in_config_files() {
         let c: PipelineConfig = toml::from_str("[inversion.medi]\nte = \"first\"\n[inversion.tgv]\nte = { seconds = 0.03 }\n\
-            [inversion.whqsm]\nweight = \"max-normalised\"\n[bg_removal.pdf]\nspace = \"kspace\"\n\
+            [inversion.whqsm]\nweight = \"max-normalised\"\n[bg_removal.pdf]\nspace = \"image\"\n\
             [bg_removal.harperella]\npad = [1, 2, 3]\n").unwrap();
         assert_eq!(c.inversion.medi.te, EchoTimeChoice::First);
         assert_eq!(c.inversion.tgv.te, EchoTimeChoice::Seconds(0.03));
         assert_eq!(c.inversion.whqsm.weight, WhqsmWeight::MaxNormalised);
-        assert_eq!(c.bg_removal.pdf.space, PdfSpace::Kspace);
+        assert_eq!(c.bg_removal.pdf.space, PdfSpace::Image);
         assert_eq!(c.bg_removal.harperella.pad, [1, 2, 3]);
         assert!(toml::from_str::<PipelineConfig>("[inversion.ndi]\nte = \"median\"\n").is_err());
         let back: PipelineConfig = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();

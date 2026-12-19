@@ -46,16 +46,8 @@ select inversion.algorithm 17
 select inversion.algorithm 18
 select inversion.algorithm 19
 select inversion.algorithm 20
-select inversion.algorithm 21
-select inversion.algorithm 22
-select inversion.algorithm 23
 select inversion.algorithm 25
-select inversion.algorithm 26
-select inversion.algorithm 27
 select inversion.algorithm 28
-select inversion.algorithm 29
-select inversion.algorithm 30
-select inversion.algorithm 31
 select inversion.algorithm 32
 select qsm.reference 2
 toggle pipeline.do_chi_separation
@@ -73,14 +65,7 @@ toggle pipeline.do_qsm, toggle export_dicom
 select field_mapping.unwrapping_algorithm 1, select field_mapping.laplacian_solver 1
 select field_mapping.b0_estimation 3, select field_mapping.qsmart_fit_threshold_mode 0
 select bg_removal.algorithm 8, toggle inversion.tile_size
-select bg_removal.algorithm 9, select inversion.algorithm 21
-select bg_removal.algorithm 9, select inversion.algorithm 22
-select bg_removal.algorithm 9, select inversion.algorithm 23
-select bg_removal.algorithm 9, select inversion.algorithm 26
-select bg_removal.algorithm 9, select inversion.algorithm 27
-select bg_removal.algorithm 9, select inversion.algorithm 28
-select bg_removal.algorithm 9, select inversion.algorithm 29
-select bg_removal.algorithm 9, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1
 select inversion.algorithm 6, select inversion.nltv.te 4
 select inversion.algorithm 7, toggle inversion.medi.msmv
 select inversion.algorithm 7, select inversion.medi.te 4
@@ -92,16 +77,8 @@ select inversion.algorithm 14, select inversion.ndi.te 4
 select inversion.algorithm 15, select inversion.fansi.te 4
 select inversion.algorithm 17, select inversion.l1qsm.te 4
 select inversion.algorithm 18, select inversion.whqsm.te 4
-select inversion.algorithm 21, toggle pipeline.do_r2primemap
-select inversion.algorithm 22, toggle pipeline.do_r2primemap
-select inversion.algorithm 23, toggle pipeline.do_r2primemap
 select inversion.algorithm 25, toggle pipeline.do_r2primemap
-select inversion.algorithm 26, toggle pipeline.do_r2primemap
-select inversion.algorithm 27, toggle pipeline.do_r2primemap
 select inversion.algorithm 28, toggle pipeline.do_r2primemap
-select inversion.algorithm 29, toggle pipeline.do_r2primemap
-select inversion.algorithm 30, toggle pipeline.do_r2primemap
-select inversion.algorithm 31, toggle pipeline.do_r2primemap
 select inversion.algorithm 32, toggle pipeline.do_r2primemap
 select qsm.reference 2, select segmentation_source 1
 select qsm.reference 2, toggle export_dicom
@@ -120,90 +97,50 @@ toggle pipeline.do_r2primemap, toggle export_dicom
 toggle export_dicom, toggle pipeline.do_magnitude
 toggle export_dicom, toggle pipeline.do_t2starmap
 toggle pipeline.do_qsm, toggle export_dicom, toggle pipeline.do_segmentation
-select bg_removal.algorithm 9, select inversion.algorithm 21, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 22, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 23, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 26, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 27, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 28, toggle pipeline.do_r2primemap
-select bg_removal.algorithm 9, select inversion.algorithm 29, toggle pipeline.do_r2primemap
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 21
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 22
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 23
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 21
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 22
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 23
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 26
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 27
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 28
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 29
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 30
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 31
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, toggle pipeline.do_r2primemap
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 25
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 26
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 27
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 28
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 29
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 30
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 31
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 32
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select separation.r2prime_strategy 1
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1
 toggle pipeline.do_swi, toggle export_dicom, toggle swi.filtered_phase
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 21
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 22
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 23
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 26
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 27
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 28
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 29
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 21, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 22, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 23, select separation.r2prime_strategy 1
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 21, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 21, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 22, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 22, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 23, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 23, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 26, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 26, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 27, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 27, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 28, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 29, select bg_removal.algorithm 0
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 29, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 30, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 31, toggle pipeline.do_r2primemap
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 25, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 26, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 27, select separation.r2prime_strategy 1
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 28, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 29, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 30, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 31, select separation.r2prime_strategy 1
 toggle pipeline.do_chi_separation, select separation.algorithm 6, select inversion.algorithm 32, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 21
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 22
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 23
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 25
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 26
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 27
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 28
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 29
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 30
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 31
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 32
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 21, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 22, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 23, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 26, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 27, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 28, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 6, select bg_removal.algorithm 9, select inversion.algorithm 29, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 21
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 22
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 23
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 26
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 27
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 28
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 29
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 21, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 22, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 23, select separation.r2prime_strategy 1
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 21, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 22, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 23, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 26, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 27, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
+select bg_removal.algorithm 9, select inversion.dl_b0_aligned 1, select inversion.algorithm 29, select bg_removal.algorithm 0, toggle pipeline.do_r2primemap
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 25, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 26, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 27, select separation.r2prime_strategy 1
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 28, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 29, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 30, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 31, select separation.r2prime_strategy 1
 toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select inversion.algorithm 32, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 21, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 22, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 23, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 26, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 27, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 28, select separation.r2prime_strategy 1
-toggle pipeline.do_chi_separation, select separation.algorithm 7, select separation.chi_sepnet.route 1, select bg_removal.algorithm 9, select inversion.algorithm 29, select separation.r2prime_strategy 1

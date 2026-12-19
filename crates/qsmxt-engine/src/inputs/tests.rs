@@ -87,7 +87,7 @@ fn facts_come_from_the_headers_and_sidecars() {
     // The same facts as from the sidecars alone.
     let sidecars: Vec<_> = inputs.echoes.iter().map(|e| QsmSidecar::from_json(e.sidecar.as_ref().unwrap()).unwrap()).collect();
     let from_sidecars = ScanFacts::from_sidecars((4, 4, 4), &sidecars, true).unwrap();
-    assert_eq!(report.facts, Some(ScanFacts { voxel_size: Some((1.0, 1.0, 1.0)), ..from_sidecars }));
+    assert_eq!(report.facts, Some(ScanFacts { voxel_size: Some((1.0, 1.0, 1.0)), affine: Some(AFFINE), ..from_sidecars }));
 }
 
 /// The voxel size comes from the first echo's first image: the rules that depend on it read it.

@@ -357,8 +357,10 @@ magnitude of every echo. The noise map is made whichever B0 estimation made the 
 It runs at most `--pdf-n-cg` conjugate-gradient iterations (default 30), on the mask's
 bounding box zero-padded by
 `--pdf-n-pad` voxels (default 40; 0 runs on the full volume, and 1 is refused). `--pdf-space`
-picks the dipole kernel: `image` (the FFT of the dipole sampled on the voxel grid, the
-default) or `kspace` (the analytic k-space kernel). With PDF chosen, QSMxT recommends 300
+picks the dipole kernel used when B0 is oblique to the voxel grid: `kspace` (the analytic
+k-space kernel, the default) or `image` (the FFT of the dipole sampled on the voxel grid,
+`PDF.m`'s default); with B0 along a voxel axis PDF uses the k-space kernel
+([tilted grids](/QSMxT/background/geometry/#pdf-on-a-tilted-grid)). With PDF chosen, QSMxT recommends 300
 iterations (rule `pdf.cg-iterations`): 30 can stop far from convergence, and 300 costs about
 30 s more per 1 mm whole-brain scan.
 

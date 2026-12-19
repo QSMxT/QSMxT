@@ -59,6 +59,7 @@ pub(crate) fn phantom_at(affine: [f64; 16], tes: &[f64]) -> (ScanFacts, MemorySt
         dims: (N, N, N), n_echoes: tes.len(), echo_times: tes.to_vec(), has_magnitude: true,
         magnitude_unused: None,
         voxel_size: None,
+        affine: None,
         n_coils: 1, real_imaginary: false, field_strength: 3.0, nominal_field_strength: Some(3.0),
         // 3 T exactly: an ordinary scan converts with its centre frequency and records nothing.
         imaging_frequency: Some(3.0 * qsm_core::constants::GAMMA_BAR_MHZ_PER_T), b0_dir: None,

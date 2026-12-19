@@ -51,6 +51,7 @@ fn an_axial_only_inversion_on_axial_data_keeps_the_steps_before_it() {
     let mut config = config();
     run_once(&config, &facts, &mut store);
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
+    config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
     let events = run_until_done_or_failed(&config, &facts, &mut store);
     assert_eq!(events.cached, ["load", "mask", "unwrap", "bgremove"]);
     assert_eq!(events.computed.first().map(String::as_str), Some("invert"), "{:?}", events.computed);
@@ -67,6 +68,7 @@ fn an_axial_only_inversion_on_oblique_data_recomputes_from_the_load_step() {
     let first = run_once(&config, &facts, &mut store);
     assert!(store.grid().is_some_and(|m| m.source_geometry.is_none()), "TKD takes the tilt as it is");
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
+    config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
     let events = run_until_done_or_failed(&config, &facts, &mut store);
     assert!(events.cached.is_empty(), "{:?}", events.cached);
     // The same steps, with the echoes resampled before anything reads them (the phantom's phase
@@ -99,6 +101,7 @@ fn the_header_orientation_reaches_the_run_only_on_the_acquired_grid() {
     assert!(meta.source_geometry.is_none());
     assert_eq!(meta.orientation, Some(orientation));
     config.inversion.algorithm = QsmAlgorithm::Xqsm;
+    config.inversion.dl_b0_aligned = crate::config::DlB0Aligned::Off;
     let meta = loaded(&config);
     assert!(meta.source_geometry.is_some(), "resampled for xQSM");
     assert_eq!(meta.orientation, None);

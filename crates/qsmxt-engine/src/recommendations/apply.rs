@@ -158,7 +158,7 @@ pub(crate) fn set(config: &mut PipelineConfig, core_path: &str, value: &Value) -
         | Mapping::Inhomogeneity | Mapping::BetFraction | Mapping::ThresholdMethod => set_mask_recipe(config, kind, id, value)?,
         Mapping::LaplacianSolver | Mapping::QsmartFitThreshold | Mapping::RomeoWeights
         | Mapping::RomeoTemplate => set_field_mapping(config, kind, id, value)?,
-        Mapping::VsharpGrid | Mapping::SynthSegInference | Mapping::SynthSegPatch => set_other(config, kind, id, value)?,
+        Mapping::VsharpGrid | Mapping::PdfSpace | Mapping::SynthSegInference | Mapping::SynthSegPatch => set_other(config, kind, id, value)?,
         Mapping::Erosion | Mapping::MinIntensity | Mapping::Majority | Mapping::LargestComponent
         | Mapping::Imfill | Mapping::CloseRadius => set_mask_refinement(config, kind, value)?,
     }
@@ -339,7 +339,7 @@ fn set_field_mapping(config: &mut PipelineConfig, kind: Mapping, id: &str, value
     Ok(())
 }
 
-/// V-SHARP's grid and SynthSeg's inference.
+/// V-SHARP's grid, PDF's kernel and SynthSeg's inference.
 fn set_other(config: &mut PipelineConfig, kind: Mapping, id: &str, value: &Value) -> Result<(), String> {
     match kind {
         Mapping::VsharpGrid => {
@@ -354,6 +354,9 @@ fn set_other(config: &mut PipelineConfig, kind: Mapping, id: &str, value: &Value
                 "isotropic" => VsharpGrid::Isotropic,
                 other => return Err(format!("unknown V-SHARP grid {other}")),
             };
+        }
+        Mapping::PdfSpace => {
+            config.bg_removal.pdf.space = super::mapping::pdf_space(id).ok_or_else(|| format!("unknown PDF kernel {id}"))?;
         }
         Mapping::SynthSegInference => {
             config.segmentation.patch = crate::config::synthseg_patch(match id {

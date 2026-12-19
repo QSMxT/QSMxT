@@ -27,7 +27,7 @@ pub(crate) struct Found {
 
 /// Each run's facts for the rules, by run key.
 fn facts(runs: &[QsmRun], config: &PipelineConfig) -> Vec<(String, Facts)> {
-    runs.iter().map(|r| (r.key.to_string(), Facts::of_scan(&qsmxt_io::pipeline::requirements::scan_facts(r, config)))).collect()
+    runs.iter().map(|r| (r.key.to_string(), Facts::of_scan(&qsmxt_io::pipeline::requirements::scan_facts(r, config), config))).collect()
 }
 
 /// Every finding on `config` across the dataset's runs (each run's `--pipeline` completed on its
@@ -329,5 +329,46 @@ mod tests {
         let accepted = accept(&mut c, &runs, which);
         assert!(has(&accepted.applied), "{:?}", accepted.applied);
         assert_eq!(c.field_mapping.unwrapping_algorithm, UnwrappingAlgorithm::MediRegionGrowing);
+    }
+
+    /// `bids`' images, saved again on a grid tilted `deg` degrees about x (the affine's; no
+    /// sidecar gives `B0_dir`).
+    fn tilt(bids: &std::path::Path, deg: f64) {
+        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        let affine = [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+        for entry in fs_err::read_dir(bids.join("sub-1/anat")).unwrap() {
+            let path = entry.unwrap().path();
+            if path.extension().is_some_and(|e| e == "nii") {
+                let n = qsm_core::io::read_nifti_file(&path).unwrap();
+                qsm_core::io::save_nifti_to_file(&path, &n.data, n.dims, n.voxel_size, &affine).unwrap();
+            }
+        }
+    }
+
+    /// `qsmxt run` warns at plan time about PDF's image-space kernel on a scan whose grid is tilted
+    /// to B0 (QSM.rs's `pdf.space-oblique`), and not on an axial scan or with the default kernel.
+    /// `--pipeline medi-toolbox` keeps `PDF.m`'s kernel there, and is warned the same way.
+    #[test]
+    fn pdf_s_image_space_kernel_is_warned_about_on_a_tilted_scan() {
+        let dir = tempfile::tempdir().unwrap();
+        let (axial, tilted) = (dir.path().join("axial"), dir.path().join("tilted"));
+        qsmxt_io::testutils::create_multi_echo_bids(&axial);
+        qsmxt_io::testutils::create_multi_echo_bids(&tilted);
+        tilt(&tilted, 10.0);
+        let config_of = |flags: &[&str]| {
+            crate::commands::run::build_config(None, None, &crate::cli_settings::SettingsArgs::from_flags(flags)).unwrap()
+        };
+        let warned = |bids: &std::path::Path, config: &PipelineConfig| {
+            let runs = qsmxt_io::bids::discovery::discover_runs(bids, &Default::default()).unwrap();
+            found_lines(config, &runs).into_iter().filter(|(_, l)| l.contains("pdf.space-oblique")).collect::<Vec<_>>()
+        };
+        let image = config_of(&["--bf-algorithm", "pdf", "--pdf-space", "image"]);
+        let lines = warned(&tilted, &image);
+        assert!(matches!(lines.as_slice(), [(true, l)] if l.starts_with("Discouraged: ") && l.contains("Image space")), "{lines:?}");
+        assert!(warned(&axial, &image).is_empty());
+        assert!(warned(&tilted, &config_of(&["--bf-algorithm", "pdf"])).is_empty(), "the default kernel");
+        let medi = config_of(&["--pipeline", "medi-toolbox"]);
+        assert_eq!(warned(&tilted, &medi).len(), 1);
+        assert!(warned(&axial, &medi).is_empty());
     }
 }

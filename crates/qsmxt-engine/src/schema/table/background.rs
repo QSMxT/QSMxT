@@ -123,12 +123,12 @@ fn pdf() -> Vec<Def> {
         d("bg_removal.pdf.n_cg", Background, "CG iter", "Maximum conjugate-gradient iterations", Int).min(1.0).flag("--pdf-n-cg")
         .of(Of::Background).full("CG iterations"),
         d("bg_removal.pdf.space", Background, "Kernel", "", Enum(vec![
-            o("image", "image", "Image space", "The FFT of the dipole field sampled on the voxel grid (default)"),
-            o("kspace", "kspace", "k-space", "The analytic k-space dipole kernel"),
+            o("image", "image", "Image space", "The FFT of the dipole field sampled on the voxel grid (PDF.m's default)"),
+            o("kspace", "kspace", "k-space", "The analytic k-space dipole kernel (default)"),
         ])).flag("--pdf-space")
         .of(Of::Background)
-        .gui("The dipole kernel the background is fitted with")
-        .cli("PDF dipole kernel: image (the FFT of the dipole sampled on the voxel grid) or kspace (the analytic k-space kernel)")
+        .gui("The dipole kernel the background is fitted with when B0 is oblique to the voxel grid; with B0 along a voxel axis PDF uses the k-space kernel")
+        .cli("PDF dipole kernel when B0 is oblique to the voxel grid: kspace (the analytic k-space kernel) or image (the FFT of the dipole sampled on the voxel grid)")
         .parse(P::Named).value_name("SPACE"),
         // QSM.rs bgremove/pdf.rs refuses 1 (PdfConfig::validate).
         d("bg_removal.pdf.n_pad", Background, "Pad (voxels)", "Zero-padding around the mask's bounding box, voxels; 0 = the full volume", Int).min(0.0).units("voxels").flag("--pdf-n-pad")

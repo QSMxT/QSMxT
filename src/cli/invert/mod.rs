@@ -15,6 +15,9 @@ crate::flag_set! {
     /// The deep-learning networks' overlap-tiling and grid on anisotropic voxels, under their
     /// `qsmxt run` names.
     TileFlags = ["inversion.tile_size", "inversion.tile_halo", "inversion.dl_isotropic"], short = false;
+    /// The grid of the deep-learning networks that take no B0 direction on a scan tilted to B0,
+    /// under its `qsmxt run` name.
+    B0AlignedFlags = ["inversion.dl_b0_aligned"], short = false;
     RtsFlags = ["inversion.rts."];
     TvFlags = ["inversion.tv."];
     TkdFlags = ["inversion.tkd."];
@@ -117,25 +120,25 @@ pub enum InvertCommand {
     /// AMP-PE (Approximate Message Passing with Parameter Estimation)
     AmpPe(InvertAmpPeArgs),
     /// xQSM deep-learning dipole inversion (weights downloaded on first use)
-    Xqsm(InvertDlArgs),
+    Xqsm(InvertDlB0Args),
     /// QSMnet deep-learning dipole inversion (weights downloaded on first use)
-    Qsmnet(InvertDlArgs),
+    Qsmnet(InvertDlB0Args),
     /// QSMnet+ deep-learning dipole inversion (weights downloaded on first use)
-    QsmnetPlus(InvertDlArgs),
+    QsmnetPlus(InvertDlB0Args),
     /// QSMnetME deep-learning dipole inversion, the χ-separation toolbox's QSM network (weights downloaded on first use)
     Qsmnetme(InvertDlArgs),
     /// AutoQSM single-step reconstruction — input is the TOTAL field (weights downloaded on first use)
     Autoqsm(InvertDlArgs),
     /// QSMGAN deep-learning dipole inversion (weights downloaded on first use)
-    Qsmgan(InvertDlArgs),
+    Qsmgan(InvertDlB0Args),
     /// IR2QSM deep-learning dipole inversion (weights downloaded on first use)
-    Ir2qsm(InvertDlArgs),
+    Ir2qsm(InvertDlB0Args),
     /// LPCNN deep-learning dipole inversion (weights downloaded on first use)
     Lpcnn(InvertDlArgs),
     /// MoDL-QSM deep-learning dipole inversion → χ33/STI component (weights downloaded on first use)
-    ModlQsm(InvertDlArgs),
+    ModlQsm(InvertDlB0Args),
     /// NeXtQSM single-step reconstruction — input is the TOTAL field (weights downloaded on first use)
-    Nextqsm(InvertDlArgs),
+    Nextqsm(InvertDlB0Args),
     /// iQSM single-step reconstruction — input is every echo's WRAPPED phase (weights downloaded
     /// on first use)
     Iqsm(IqsmArgs),
@@ -187,6 +190,9 @@ pub struct IqsmArgs {
     /// `mag-te2` by magnitude × TE², as in the authors' MATLAB code
     #[arg(long, value_enum, default_value_t = IqsmEchoWeightingArg::Mag2Te2)]
     pub echo_weighting: IqsmEchoWeightingArg,
+    /// Deep-learning grid on a scan tilted to B0.
+    #[command(flatten)]
+    pub b0_aligned: crate::cli_settings::SettingsOf<B0AlignedFlags>,
 }
 
 /// `--echo-weighting` of `qsmxt invert iqsm` and `qsmxt bgremove iqfm`.
@@ -218,4 +224,15 @@ pub struct InvertDlArgs {
     /// B0 field strength in Tesla (scan metadata)
     #[arg(long, default_value_t = 3.0)]
     pub field_strength: f64,
+}
+
+/// Args for the deep-learning dipole inversions QSM.rs runs on a B0-aligned grid when the scan's
+/// grid is tilted to B0: [`InvertDlArgs`] and that grid's flag.
+#[derive(Parser, Debug)]
+pub struct InvertDlB0Args {
+    #[command(flatten)]
+    pub dl: InvertDlArgs,
+    /// Deep-learning grid on a scan tilted to B0.
+    #[command(flatten)]
+    pub b0_aligned: crate::cli_settings::SettingsOf<B0AlignedFlags>,
 }

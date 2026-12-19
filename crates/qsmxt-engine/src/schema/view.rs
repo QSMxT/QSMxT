@@ -50,6 +50,11 @@ pub struct ViewFacts {
     /// the rules on echo spacing.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub echo_times: Option<Vec<f64>>,
+    /// B0's direction in voxel coordinates on the acquired grid, when every run gives the same
+    /// ([`ScanFacts::acquired_b0_direction`]): QSM.rs's rules on PDF's kernel read it. A run's own
+    /// check also accounts for axial resampling ([`crate::recommendations::Facts::of_scan`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub b0_direction: Option<[f64; 3]>,
 }
 
 impl ViewFacts {
@@ -72,6 +77,7 @@ impl ViewFacts {
             measured_r2prime: common(scans.iter().map(|s| Some(s.mese_echo_times.is_some() || s.custom_r2prime))),
             readout_polarity: common(scans.iter().map(|s| s.readout_polarity)),
             echo_times: common(scans.iter().map(|s| Some(s.echo_times.clone()))),
+            b0_direction: common(scans.iter().map(|s| s.acquired_b0_direction().map(|(x, y, z)| [x, y, z]))),
         }
     }
 
@@ -547,10 +553,34 @@ mod tests {
         assert!(shown(&c), "BFRnet");
     }
 
+    /// `--dl-b0-aligned` shows for the networks QSM.rs rotates the grid for, including iQFM in
+    /// front of a classical inversion, and for nothing else; its option text gives QSM.rs's
+    /// minimum tilt.
+    #[test]
+    fn the_dl_b0_aligned_grid_shows_for_the_networks_that_take_it() {
+        let shown = |c: &PipelineConfig| settings_view(c, &ViewFacts::default()).into_iter()
+            .any(|v| v.path == "inversion.dl_b0_aligned" && v.visible);
+        let mut c = PipelineConfig::default();
+        assert!(!shown(&c), "iLSQR");
+        c.inversion.algorithm = QsmAlgorithm::Xqsm;
+        assert!(shown(&c), "xQSM");
+        c.inversion.algorithm = QsmAlgorithm::Lpcnn;
+        assert!(!shown(&c), "LPCNN");
+        c.bg_removal.algorithm = crate::enums::BfAlgorithm::Bfrnet;
+        assert!(!shown(&c), "BFRnet");
+        c.bg_removal.algorithm = crate::enums::BfAlgorithm::Iqfm;
+        c.inversion.algorithm = QsmAlgorithm::Rts;
+        assert!(shown(&c), "iQFM");
+        let s = crate::schema::setting("inversion.dl_b0_aligned").unwrap();
+        let tilt = format!("{}°", qsm_core::utils::B0_ALIGNED_MIN_TILT_DEG);
+        assert!(s.value_type.options().iter().any(|o| o.help.contains(&tilt)), "{tilt}");
+    }
+
     fn scan() -> ScanFacts {
         ScanFacts {
             voxel_size: Some((1.0, 1.0, 2.0)),
             manufacturer: Some("Philips".into()),
+            b0_dir: Some((0.0, 0.0, 1.0)),
             ..crate::plan::tests::facts()
         }
     }
@@ -569,6 +599,7 @@ mod tests {
             measured_r2prime: Some(false),
             readout_polarity: None,
             echo_times: Some(scan().echo_times),
+            b0_direction: Some([0.0, 0.0, 1.0]),
         });
     }
 
@@ -600,6 +631,7 @@ mod tests {
             dims: (16, 16, 16),
             manufacturer: Some("GE".into()),
             echo_times: scan().echo_times[..4].to_vec(),
+            b0_dir: Some((0.0, 0.1, 0.99)),
             ..scan()
         };
         assert_eq!(ViewFacts::from_scans(&[scan(), other]), ViewFacts {

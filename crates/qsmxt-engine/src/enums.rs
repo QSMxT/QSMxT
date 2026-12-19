@@ -262,11 +262,12 @@ impl BfAlgorithm {
 }
 
 mirror_enum! {
-    /// The kernel PDF fits the background with (qsm-core `DipoleKernelSpace`; `PDF.m`'s `space`).
-    #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+    /// The kernel PDF fits the background with when B0 is oblique to the voxel grid (qsm-core
+    /// `DipoleKernelSpace`; `PDF.m`'s `space`). The config's default is qsm-core's
+    /// (`PdfParams::default()`).
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
     pub enum PdfSpace: qsm_core::bgremove::DipoleKernelSpace {
-        /// The FFT of the dipole field sampled on the voxel grid (`'imagespace'`).
-        #[default]
+        /// The FFT of the dipole field sampled on the voxel grid (`'imagespace'`, `PDF.m`'s default).
         Image => "image" = ImageSpace,
         /// The analytic k-space kernel (`'kspace'`).
         Kspace => "kspace" = KSpace,

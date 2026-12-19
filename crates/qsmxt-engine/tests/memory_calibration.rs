@@ -82,6 +82,7 @@ fn facts_on(fx: &Value, echoes: usize, dims: &Value) -> ScanFacts {
     ScanFacts {
         dims: (dims[0], dims[1], dims[2]),
         voxel_size: None,
+        affine: None,
         n_echoes: echoes,
         echo_times: tes[..echoes].to_vec(),
         has_magnitude: true,

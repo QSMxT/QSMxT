@@ -112,6 +112,7 @@ impl ScanInputs {
                 let facts = ScanFacts {
                     dims: grid.dims,
                     voxel_size: Some(grid.voxel_size),
+                    affine: Some(grid.affine),
                     n_echoes: n,
                     echo_times,
                     has_magnitude,

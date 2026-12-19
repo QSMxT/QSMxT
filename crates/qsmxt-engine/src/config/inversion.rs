@@ -31,6 +31,36 @@ impl BfAlgorithm {
     }
 }
 
+crate::enums::mirror_enum! {
+    /// The grid the deep-learning networks that take no B0 direction run on when the scan's grid
+    /// is tilted to B0 (qsm-core `B0AlignedResampling`). The config's default is qsm-core's.
+    #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+    pub enum DlB0Aligned: qsm_core::utils::B0AlignedResampling {
+        /// A grid rotated so that B0 lies along its third axis, when B0 is at least QSM.rs's
+        /// `B0_ALIGNED_MIN_TILT_DEG` from the scan's third axis, and the output back to the scan's grid.
+        Rotate => "rotate" = Rotate,
+        /// The scan's grid, as the originals run.
+        Off => "off" = Off,
+    }
+}
+
+impl QsmAlgorithm {
+    /// A network QSM.rs runs on a B0-aligned grid when the scan's grid is tilted to B0
+    /// (`inversion.dl_b0_aligned`).
+    pub fn takes_dl_b0_aligned(self) -> bool {
+        use QsmAlgorithm as A;
+        matches!(self, A::Iqsm | A::Ir2qsm | A::Qsmnet | A::QsmnetPlus | A::Xqsm | A::Qsmgan | A::ModlQsm | A::Nextqsm)
+    }
+}
+
+impl BfAlgorithm {
+    /// A network QSM.rs runs on a B0-aligned grid when the scan's grid is tilted to B0
+    /// (`inversion.dl_b0_aligned`): iQFM.
+    pub fn takes_dl_b0_aligned(self) -> bool {
+        self == Self::Iqfm
+    }
+}
+
 // ─── Algorithm parameter configs (each ~1-3 lines) ───
 
 // `pad` (RTS, TV, TKD, TSVD, Tikhonov, NLTV): QSM.jl's zero padding before the FFTs, voxels per
@@ -517,6 +547,11 @@ pub struct InversionConfig {
     /// [`BfAlgorithm::takes_dl_isotropic`] name run on when the voxels are anisotropic: isotropic at
     /// the finest voxel size (default) or the scan's grid (`off`, the originals' grid).
     pub dl_isotropic: DlIsotropic,
+    /// The grid the networks [`QsmAlgorithm::takes_dl_b0_aligned`] or
+    /// [`BfAlgorithm::takes_dl_b0_aligned`] name run on when the scan's grid is tilted to B0:
+    /// rotated so that B0 lies along its third axis (`rotate`, qsm-core's default) or the scan's
+    /// grid (`off`, the originals' grid).
+    pub dl_b0_aligned: DlB0Aligned,
 }
 /// Context margin per side (voxels) of a tiled deep-learning inversion when `tile_halo` is
 /// omitted — qsm-core's `TileConfig` default.
@@ -538,6 +573,7 @@ impl Default for InversionConfig {
             hdqsm: HdqsmConfig::default(), amp_pe: AmpPeConfig::default(),
             lsqr: LsqrConfig::default(), heidi: HeidiConfig::default(),
             tile_size: None, tile_halo: None, dl_isotropic: DlIsotropic::default(),
+            dl_b0_aligned: qsm_core::utils::B0AlignedResampling::default().into(),
         }
     }
 }

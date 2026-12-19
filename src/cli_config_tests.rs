@@ -168,13 +168,13 @@ fn echo_times_and_method_settings_from_cli() {
                [E::Last, E::First, E::Sum, E::Spacing, E::First, E::Seconds(0.0125), E::Last, E::First, E::Spacing]);
     let c = config_from_cli(&["qsmxt", "run", "<bids>", "--whqsm-weight", "in-vivo", "--nltv-rho", "0.2",
         "--nltv-tol-newton", "1e-5", "--rts-tau", "0.5", "--rts-gamma", "2", "--pdf-n-cg", "30",
-        "--pdf-space", "kspace", "--pdf-n-pad", "0", "--harperella-pad", "1", "2", "3",
+        "--pdf-space", "image", "--pdf-n-pad", "0", "--harperella-pad", "1", "2", "3",
         "--iharperella-pad", "4", "5", "6", "--fansi-mu1", "0.1", "--tv-rho", "0.3"]);
     assert_eq!(c.inversion.whqsm.weight, qsmxt_engine::WhqsmWeight::InVivo);
     assert_eq!((c.inversion.nltv.rho, c.inversion.nltv.tol_newton), (Some(0.2), 1e-5));
     assert_eq!((c.inversion.rts.tau, c.inversion.rts.gamma), (0.5, 2.0));
     assert_eq!((c.bg_removal.pdf.n_cg, c.bg_removal.pdf.space, c.bg_removal.pdf.n_pad),
-               (30, qsmxt_engine::PdfSpace::Kspace, 0));
+               (30, qsmxt_engine::PdfSpace::Image, 0));
     assert_eq!((c.bg_removal.harperella.pad, c.bg_removal.iharperella.pad), ([1, 2, 3], [4, 5, 6]));
     assert_eq!((c.inversion.fansi.mu1, c.inversion.tv.rho), (Some(0.1), Some(0.3)));
     // `auto` overrides a value from a config file with the derived one.

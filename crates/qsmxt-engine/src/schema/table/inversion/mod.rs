@@ -603,5 +603,12 @@ fn tiling() -> Vec<Def> {
         .when(|x| x.c.runs_a_dl_isotropic_network())
         .gui("The grid the network runs on when the voxels are anisotropic")
         .cli("DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way"),
+        d("inversion.dl_b0_aligned", Inversion, "Tilted grid", "", Enum(vec![
+            o("rotate", "rotate", "B0-aligned", "Run the network on a grid rotated so that B0 lies along its third axis when the scan's grid is tilted 7.5° or more to B0, and take its output back to the scan's grid (default)"),
+            o("off", "off", "Scan grid", "Run the network on the scan's grid, as the original implementations do"),
+        ])).flag("--dl-b0-aligned").parent("inversion.algorithm")
+        .when(|x| x.c.runs_a_dl_b0_aligned_network())
+        .gui("The grid the network runs on when the scan's grid is tilted to B0")
+        .cli("DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid"),
     ]
 }

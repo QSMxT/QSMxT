@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline chi-sep-medi
 
 ## Config hash
 
-52d5c1d1165bf2ca
+68bc9541f37068fe
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -15,7 +15,7 @@ motion                   skipped    -
 t2star_r2star            will_run   71883b65a3d0ba9d
 r2_r2prime               will_run   cb5c308f771c4c69
 unwrap                   will_run   37f19506c9ba036b
-bgremove                 will_run   dd1cecf888d2fbe4
+bgremove                 will_run   20a20efa1b7414a4
 invert                   will_run   820bed4fd3b86978
 reference                will_run   965ae69dfcceed4f
 chi_separation           will_run   a149e189daf57f2c

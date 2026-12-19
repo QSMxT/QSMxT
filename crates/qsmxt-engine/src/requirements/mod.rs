@@ -669,6 +669,7 @@ mod tests {
         ScanFacts {
             dims: (4, 4, 4),
             voxel_size: None,
+            affine: None,
             n_echoes: echo_times.len(),
             echo_times: echo_times.to_vec(),
             has_magnitude,

@@ -172,7 +172,7 @@ fn method_problems_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check)
 
 /// What a chosen method cannot run without, from QSM.rs's pipeline rules.
 fn required_rules_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check) {
-    for r in crate::recommendations::recommendations(config, &crate::recommendations::Facts::of_scan(f)) {
+    for r in crate::recommendations::recommendations(config, &crate::recommendations::Facts::of_scan(f, config)) {
         if r.strength != crate::recommendations::Strength::Required || r.applied_by_run() {
             continue;
         }

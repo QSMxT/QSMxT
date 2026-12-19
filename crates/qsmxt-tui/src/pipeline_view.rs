@@ -115,6 +115,16 @@ impl PipelineView {
         sidecar_readout_polarity(&run.echoes.first()?.phase_json)
     }
 
+    /// B0's direction in voxel coordinates on the acquired grid of the run last read: its
+    /// sidecar's `B0_dir`, else its first phase image's affine's (read from the header).
+    pub fn read_b0_direction(&self) -> Option<(f64, f64, f64)> {
+        let run = self.run.as_ref().and_then(|(_, r)| r.as_ref().ok())?;
+        run.b0_dir.or_else(|| {
+            let grid = qsmxt_io::nifti::geometry::read_grid(&run.echoes.first()?.phase_nifti).ok()?;
+            Some(qsm_core::geometry::b0_direction_from_affine(&grid.affine))
+        })
+    }
+
     /// The manufacturer in the first echo's sidecar of the run last read, when it gives one.
     pub fn read_manufacturer(&self) -> Option<String> {
         let run = self.run.as_ref().and_then(|(_, r)| r.as_ref().ok())?;

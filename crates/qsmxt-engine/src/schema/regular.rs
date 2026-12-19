@@ -152,7 +152,7 @@ mod tests {
             "bg_removal.lbv.precision", "bg_removal.ismv.variant", "bg_removal.harperella.rim", "bg_removal.iharperella.rim",
             "inversion.tgv.te", "inversion.nltv.te", "inversion.medi.smv_shrink_mask", "inversion.medi.msmv_prefilter",
             "inversion.medi.merit", "inversion.medi.csf_erode", "inversion.medi.data_weighting", "inversion.medi.te",
-            "inversion.tfi.merit", "inversion.tfi.data_weighting", "inversion.tfi.te", "inversion.ilsqr.precision", "inversion.dl_isotropic",
+            "inversion.tfi.merit", "inversion.tfi.data_weighting", "inversion.tfi.te", "inversion.ilsqr.precision", "inversion.dl_isotropic", "inversion.dl_b0_aligned",
             "inversion.star.te", "inversion.lsqr.fit_global_offset", "inversion.heidi.apply_laplacian_correction",
             "inversion.heidi.te", "inversion.heidi.denoise", "inversion.heidi.denoise_reference_itk",
             "inversion.qsmart.vessel_magnitude", "inversion.qsmart.offset_grid", "inversion.qsmart.vessel_size_units",

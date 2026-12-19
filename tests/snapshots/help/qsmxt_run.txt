@@ -477,7 +477,7 @@ Options:
           PDF: Maximum conjugate-gradient iterations (default: 30)
 
       --pdf-space <SPACE>
-          PDF dipole kernel: image (the FFT of the dipole sampled on the voxel grid) or kspace (the analytic k-space kernel) (default: image)
+          PDF dipole kernel when B0 is oblique to the voxel grid: kspace (the analytic k-space kernel) or image (the FFT of the dipole sampled on the voxel grid) (default: kspace)
 
       --pdf-n-pad <VOXELS>
           PDF zero-padding around the mask's bounding box, in voxels; 0 runs on the full volume (default: 40)
@@ -1167,6 +1167,11 @@ Options:
           DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way
 
           [possible values: finest, off]
+
+      --dl-b0-aligned <DL_B0_ALIGNED>
+          DL networks that take no B0 direction, on a grid tilted to B0: `rotate` (default) runs the network on a grid rotated so that B0 lies along its third axis when the tilt is 7.5° or more, and takes its output back to the scan's grid; `off` runs it on the scan's grid
+
+          [possible values: rotate, off]
 
       --multi-orientation-algorithm <MULTI_ORIENTATION_ALGORITHM>
           Which reconstruction to run over each orientation group (default: cosmos)

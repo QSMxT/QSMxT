@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline heidi
 
 ## Config hash
 
-92e40340b1128223
+a28e4f8027336f35
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -14,7 +14,7 @@ inhomog                  will_run   b537e5cae9ec9938
 mask                     will_run   489f108399b10fb1
 motion                   skipped    -
 unwrap                   will_run   867e114aaee73e0e
-bgremove                 will_run   34e054fce95c6864
+bgremove                 will_run   cb184e6a24f77224
 invert                   will_run   c2585aaaf2fb5e17
 reference                will_run   965ae69dfcceed4f
 output_space             skipped    -
