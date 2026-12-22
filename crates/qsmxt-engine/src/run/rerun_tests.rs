@@ -130,6 +130,25 @@ fn the_load_key_of_a_run_without_axial_only_algorithms_is_unchanged() {
     assert!(store.cached_scan(&key).is_some(), "the load step is recorded under the key earlier releases used");
 }
 
+/// Changing the field strength's source on a scan whose nominal and working field strengths
+/// differ (a Siemens "3 T") recomputes from the load step, with the new one; where they are the
+/// same it changes nothing, and the cache stays.
+#[test]
+fn another_field_strength_source_recomputes_only_where_it_changes_the_field_strength() {
+    for (nominal, changes) in [(3.0, true), (2.89, false)] {
+        let (mut facts, mut store) = phantom();
+        (facts.field_strength, facts.nominal_field_strength) = (2.89, Some(nominal));
+        let mut config = config();
+        run_once(&config, &facts, &mut store);
+        assert_eq!(store.grid().unwrap().field_strength, 2.89);
+        config.field_mapping.field_strength_source = crate::enums::FieldStrengthSource::Nominal;
+        let events = run_once(&config, &facts, &mut store);
+        assert_eq!(store.grid().unwrap().field_strength, nominal);
+        assert_eq!(events.cached.is_empty(), changes, "{nominal} T: {:?}", events.cached);
+        assert_eq!(events.computed.iter().any(|s| s == "load"), changes, "{nominal} T: {:?}", events.computed);
+    }
+}
+
 /// A store with every step of `config`'s plan recorded as a run records it (under its key,
 /// with what it read and wrote), computing nothing: a dry run's shadow of `store`. `None`
 /// when the run would stop at a step.
