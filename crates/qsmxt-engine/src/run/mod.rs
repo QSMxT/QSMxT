@@ -258,7 +258,7 @@ fn load<S: StageStore + ?Sized>(
     }
     // The grid every other step works on is decided here, so a setting that changes it leaves
     // nothing cached valid.
-    let geometry = json!({
+    let mut geometry = json!({
         "axial_resampling": config.pipeline.axial_resampling,
         "obliquity_threshold": config.pipeline.obliquity_threshold,
         "ignore_slice_gap": config.pipeline.ignore_slice_gap,
@@ -276,6 +276,12 @@ fn load<S: StageStore + ?Sized>(
         // front end said or from the phase itself.
         "phase_units": facts.phase_in_radians.map_or(json!("checked"), |r| json!(r)),
     });
+    // The field strength is resolved here too. In the key only where the setting changes it, so
+    // every other run's cache stays valid.
+    let field_strength = crate::scan::run_field_strength(facts, config);
+    if field_strength != facts.field_strength {
+        geometry["field_strength"] = json!(field_strength);
+    }
     let key = crate::cache::step_params_hash(None, &geometry);
     let done = |meta: &RunMetadata, state: StepState, mut decisions: Vec<Decision>| {
         decisions.extend(crate::scan::grid_decision(meta, facts, config));
