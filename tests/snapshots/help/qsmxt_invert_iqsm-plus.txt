@@ -23,9 +23,7 @@ Options:
           Echo times in seconds, every echo's, in order
 
       --b0-direction <B0_DIRECTION> <B0_DIRECTION> <B0_DIRECTION>
-          B0 direction (3 values)
-
-          [default: 0 0 1]
+          B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
 
       --tile-size <TILE_SIZE>
           DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once)
