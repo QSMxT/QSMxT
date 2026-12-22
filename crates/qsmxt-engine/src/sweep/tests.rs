@@ -199,4 +199,13 @@ fn variants_that_differ_in_a_setting_a_step_reads_are_all_kept() {
         let (kept, dropped) = dedupe(e.variants, &crate::plan::tests::facts());
         assert_eq!(kept.len(), 2, "{axes:?}: {dropped:?}");
     }
+    // What no step reads does not tell variants apart: the pipeline's label, a dismissed
+    // recommendation.
+    let facts = crate::plan::tests::facts();
+    let labelled = PipelineConfig {
+        reference_pipeline: Some("qsmxt-defaults".into()),
+        dismissed_recommendations: vec![crate::config::Dismissal { rule: "rts.bg-vsharp".into(), chosen: "pdf".into() }],
+        ..Default::default()
+    };
+    assert_eq!(fingerprint(&labelled, &facts), fingerprint(&PipelineConfig::default(), &facts));
 }

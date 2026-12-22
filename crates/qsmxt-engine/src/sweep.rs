@@ -436,14 +436,14 @@ pub fn expand(spec: &SweepSpec, base: &PipelineConfig, lookup: PipelineLookup) -
     out
 }
 
-/// What a run of `config` on the scan `facts` describes computes, as one string: the configuration
-/// as completed for the scan and as its settings file holds it ([`PipelineConfig::used_only`]),
-/// which is all of it that any step's cache key reads ([`crate::cache::step_cache_key`] and each
-/// step's parameters). Two configurations with the same fingerprint differ only in settings the
-/// pipeline does not use.
+/// What a run of `config` on the scan `facts` describes computes, as one string: the hash of the
+/// configuration as planned for the scan ([`crate::cache::config_hash`]), which takes the settings
+/// the pipeline uses ([`PipelineConfig::used_only`]), all that any step's cache key reads
+/// ([`crate::cache::step_cache_key`] and each step's parameters). Two configurations with the same
+/// fingerprint differ only in settings the pipeline does not use, the pipeline's label, or the
+/// recommendations dismissed.
 pub fn fingerprint(config: &PipelineConfig, facts: &crate::scan::ScanFacts) -> String {
-    let plan = crate::plan::plan(config, facts);
-    crate::cache::key_hash(&serde_json::to_string(&plan.config.used_only()).unwrap_or_default())
+    crate::cache::config_hash(&crate::plan::plan(config, facts).config)
 }
 
 /// The variants of `expansion` that compute something of their own on the scan `facts`
