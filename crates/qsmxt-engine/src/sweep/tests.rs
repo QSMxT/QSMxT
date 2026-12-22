@@ -182,3 +182,21 @@ fn every_built_in_pipeline_expands_by_its_id_or_its_display_name() {
         }
     }
 }
+
+/// Settings a step reads through its parameters or the load step, and not through the part of
+/// the configuration a step key names, still tell variants apart.
+#[test]
+fn variants_that_differ_in_a_setting_a_step_reads_are_all_kept() {
+    for axes in [
+        ["qsm-algorithm=qsmnet", "dl-isotropic=finest,off"],
+        ["qsm-algorithm=xqsm", "dl-b0-aligned=rotate,off"],
+        ["qsm-algorithm=rts", "ignore-slice-gap=true,false"],
+    ] {
+        let mut spec = SweepSpec { name: "d".into(), max_variants: MAX_VARIANTS, ..Default::default() };
+        spec.axes = axes.iter().map(|a| axis_from_flag(a).unwrap()).collect();
+        let e = expand(&spec, &PipelineConfig::default(), &builtin_only);
+        assert!(e.problems.is_empty(), "{:?}", e.problems);
+        let (kept, dropped) = dedupe(e.variants, &crate::plan::tests::facts());
+        assert_eq!(kept.len(), 2, "{axes:?}: {dropped:?}");
+    }
+}
