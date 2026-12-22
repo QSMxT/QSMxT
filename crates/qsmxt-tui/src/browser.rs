@@ -450,7 +450,8 @@ impl App {
             Change::SaveConfig(path) => {
                 let config = crate::command::config_from_app(self).map_err(|e| e.to_string())?;
                 let toml = config.to_toml().map_err(|e| e.to_string())?;
-                std::fs::write(&path, toml).map_err(|e| format!("{path}: {e}"))?;
+                // Written whole: the page reads it back as soon as it is there.
+                qsmxt_io::write_atomic(std::path::Path::new(&path), toml).map_err(|e| e.to_string())?;
                 Ok(format!("settings written to {path}"))
             }
             Change::Flags(words) => self.set_page_flags(&words).map(|()| words.join(" ")),
