@@ -526,13 +526,13 @@ fn offsets_echo_combination_and_bipolar_correction_are_said_only_where_they_ran(
         let md = methods_for_dataset(&c, &merge(records), "qsmxt").to_markdown();
         md.split("## Note").next().unwrap_or_default().to_string()
     };
-    let single = text(&[one.clone()]);
+    let single = text(std::slice::from_ref(&one));
     for absent in ["Phase offset removal", "phase offset removal", "weighted average", "ipolar"] {
         assert!(!single.contains(absent), "{absent}: {single}");
     }
-    let two_echoes = text(&[two.clone()]);
+    let two_echoes = text(std::slice::from_ref(&two));
     assert!(two_echoes.contains("Phase offset removal was performed using MCPC-3D-S") && !two_echoes.contains("ipolar"), "{two_echoes}");
-    let all = text(&[three.clone()]);
+    let all = text(std::slice::from_ref(&three));
     assert!(all.contains("Phase offset removal (Eckstein et al., 2018) and bipolar gradient correction (Eckstein, 2021) were applied."), "{all}");
     let mixed = text(&[three, two, one]);
     assert!(mixed.contains("For multi-echo data, phase offset removal was performed using MCPC-3D-S"), "{mixed}");
