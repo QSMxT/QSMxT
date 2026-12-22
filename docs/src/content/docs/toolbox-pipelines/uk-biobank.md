@@ -34,7 +34,7 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 |  | Supplied mask threshold (`--supplied-mask-threshold`) | At least 0.6 | Above 0.5 | UK Biobank keeps the voxels of its fractional T1 brain mask of at least 0.6. |
 | Field map | Phase unwrapping (`--unwrapping-algorithm`) | Laplacian | ROMEO | UK Biobank unwraps each echo with STI Suite's Laplacian unwrapping. |
 |  | Laplacian solver (`--laplacian-solver`) | FFT | DCT | UK Biobank's Laplacian unwrapping is FFT-based, with 64 voxels of padding. |
-|  | Laplacian field kept outside the mask (`--laplacian-keep-outside`) | on | off | UK Biobank gives V-SHARP the unwrapped field over the whole volume, and V-SHARP reads it outside the mask. |
+|  | Laplacian field kept outside the mask (`--laplacian-keep-outside`) | on | off | UK Biobank gives V-SHARP the unwrapped field over the whole volume, with MRPhaseUnwrap's own constant, and V-SHARP reads it outside the mask and, at the volume's end slices, does not remove a constant. |
 |  | Phase offset removal (`--phase-offset-removal`) | off, for scans with two or more echoes | on | UK Biobank removes phase offsets when it combines the coils, and unwraps the combined echoes with no further offset removal. |
 |  | Echo weighting (`--b0-weight-type`) | Assumed decay, for scans with two or more echoes | Phase SNR | UK Biobank weights the echoes by TE·exp(−TE/T2\*) with T2\* = 40 ms. |
 | Background | UK Biobank mask trim (`--bf-ukb-mask-trim`) | on | off | UK Biobank trims its mask to voxels with reliable phase, before and after background removal. |
@@ -48,7 +48,7 @@ Choosing it resets every reconstruction stage to QSMxT's defaults, then sets the
 ## Intentional differences from the original
 
 - **V-SHARP's eroded mask is computed exactly, so it keeps a few isolated voxels inside the brain that STI Suite leaves out.** STI Suite leaves them out through rounding in its single-precision FFTs, which no other FFT matches and which does not depend on the data; on QSM-CI's in-vivo scan it was 4 of about 1.3 million voxels.
-- **The CSF reference value is measured in the lateral ventricles of the host's segmentation, on the susceptibility map's own grid.** UK Biobank measures it in a ventricle mask that its T2 FLAIR lesion step makes in T1 space and does not release, so a scan without a usable FLAIR scan would get no reference value.
+- **The CSF reference value is measured in the lateral ventricles of the host's segmentation, on the susceptibility map's own grid.** UK Biobank measures it in a ventricle mask that its T2 FLAIR lesion step makes in T1 space and does not release, so a scan without a usable FLAIR scan would get no reference value; on UK Biobank data the value here came out 3.4 ppb below UK Biobank's on average (0.7-5.0 ppb, lower in every scan checked), so referenced values sit that much higher than UK Biobank's released ones.
 
 ## Known gaps
 
