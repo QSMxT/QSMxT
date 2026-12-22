@@ -50,8 +50,10 @@ export interface PipelinesHost {
   newPipeline(bids?: string): void;
   /** A saved pipeline's Edit: `qsmxt pipelines edit <arg> --tui` in a tab of its own. */
   editPipeline(arg: string, name: string, bids?: string): void;
-  /** The TUI's settings written to `path`; false when they could not be. */
-  saveTuiSettings(path: string): Promise<boolean>;
+  /** The TUI's settings written to `path`, read back; undefined when they could not be. */
+  saveTuiSettings(path: string): Promise<Uint8Array | undefined>;
+  /** A file a `qsmxt` process has just written, read back (`readBack`); undefined when there is none. */
+  readBack(path: string): Promise<Uint8Array | undefined>;
   download(bytes: Uint8Array, name: string): void;
   /** Lists changed: redraw what shows them. */
   changed(): void;

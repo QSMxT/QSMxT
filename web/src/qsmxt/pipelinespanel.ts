@@ -300,8 +300,10 @@ export class PipelinesPanel {
       const path = `/tmp/qsmxt-import/export-${item.arg.replace(/[^\w.-]/g, "_")}.toml`;
       h.vfs.mkdirp("/tmp/qsmxt-import");
       const r = await h.quiet(["pipelines", "export", item.arg, path, ...(item.dataset ? ["--bids", item.dataset] : [])]);
-      if (r.code !== 0 || !h.vfs.exists(path)) return h.note((r.stderr || "Export failed").trim(), "error");
-      h.download(h.vfs.readFile(path).slice(), `${item.arg}.toml`);
+      const bytes = r.code === 0 ? await h.readBack(path) : undefined;
+      if (!bytes) return h.note((r.stderr || "Export failed").trim(), "error");
+      h.download(bytes, `${item.arg}.toml`);
+      h.vfs.remove(path);
     })()]);
     if (library) {
       if (datasets.length) {
