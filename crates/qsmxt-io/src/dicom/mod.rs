@@ -9,6 +9,7 @@ pub mod classification;
 mod coils;
 pub mod convert;
 pub mod export;
+mod headers;
 pub mod scan_cache;
 #[cfg(any(test, feature = "testutils"))]
 pub mod synth;
@@ -392,6 +393,18 @@ fn pixel_bytes(path: &Path) -> Option<Vec<u8>> {
     obj.get(tags::PIXEL_DATA)?.to_bytes().ok().map(|b| b.into_owned())
 }
 
+/// Compares two series by reading their files: pixel data, and headers ([`headers`]).
+struct FileCompare;
+
+impl CompareSeries for FileCompare {
+    fn identical(&mut self, a: &DicomSeries, b: &DicomSeries) -> bool {
+        same_pixels(a, b)
+    }
+    fn header_differences(&mut self, a: &DicomSeries, b: &DicomSeries) -> Option<Vec<HeaderDiff>> {
+        headers::header_differences(a, b)
+    }
+}
+
 /// Whether two series hold the same pixel data, file by file in instance order.
 fn same_pixels(a: &DicomSeries, b: &DicomSeries) -> bool {
     a.files.len() == b.files.len()
@@ -494,7 +507,7 @@ fn scan_with_cache(dirs: &[PathBuf], progress: Arc<AtomicUsize>, cache: Option<&
         return Err(msg);
     }
 
-    let mut session = build_session(files, same_pixels);
+    let mut session = build_session(files, FileCompare);
     if !empty.is_empty() {
         session.report.warnings.insert(0, format!(
             "{} empty (0-byte) file{} found, e.g. {}; the series {} belonged to may be incomplete",

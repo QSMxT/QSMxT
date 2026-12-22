@@ -49,6 +49,8 @@ pub struct Series {
     pub rescale: Option<(f64, f64)>,
     /// EchoNumbers of a single-echo series, when it is not 1.
     pub echo_number: Option<u32>,
+    /// Further text attributes, e.g. ImageComments.
+    pub headers: Vec<(Tag, VR, String)>,
 }
 
 impl Series {
@@ -77,6 +79,7 @@ impl Series {
             same_echo_tags: false,
             rescale: None,
             echo_number: None,
+            headers: Vec::new(),
         }
     }
     pub fn protocol(mut self, p: &str) -> Self { self.protocol = p.into(); self }
@@ -95,6 +98,7 @@ impl Series {
     pub fn same_echo_tags(mut self) -> Self { self.same_echo_tags = true; self }
     pub fn echo_number(mut self, n: u32) -> Self { self.echo_number = Some(n); self }
     pub fn rescale(mut self, slope: f64, intercept: f64) -> Self { self.rescale = Some((slope, intercept)); self }
+    pub fn header(mut self, tag: Tag, vr: VR, value: &str) -> Self { self.headers.push((tag, vr, value.into())); self }
 }
 
 fn ds(v: f64) -> String {
@@ -176,6 +180,9 @@ fn slice(s: &Series, echo: usize, k: usize, instance: usize) -> InMemDicomObject
     if let Some(t) = s.ge_image_type {
         put(Tag(0x0043, 0x0010), VR::LO, "GEMS_PARM_01".into());
         put(Tag(0x0043, 0x102F), VR::SS, PrimitiveValue::from(t));
+    }
+    for (tag, vr, v) in &s.headers {
+        put(*tag, *vr, v.as_str().into());
     }
     let pixels: Vec<u16> = (0..64u16).map(|i| s.seed.wrapping_add(i * 3 + (k as u16) * 11 + (echo as u16) * 5) % 4000).collect();
     put(tags::PIXEL_DATA, VR::OW, PrimitiveValue::U16(pixels.into()));
@@ -269,6 +276,9 @@ pub const FIXTURES: &[&str] = &[
     "same_echo_tags",
     "philips_radian_phase",
     "paravision_study",
+    "paravision_denoised",
+    "reconstruction_other_field",
+    "three_reconstructions",
 ];
 
 /// Write fixture `name` into `dir`.
@@ -409,6 +419,22 @@ fn write_quirk_fixture(name: &str, dir: &Path) {
             write_series(dir, &mk("301p", &["ORIGINAL", "PRIMARY", "PHASE MAP", "P", "FFE"]).rescale(std::f64::consts::TAU / 4096.0, -std::f64::consts::PI).first_instance(100));
         }
         "paravision_study" => super::synth_enhanced::write_paravision_study(dir),
+        "paravision_denoised" => super::synth_enhanced::write_paravision_denoised(dir),
+        "reconstruction_other_field" => {
+            // A second reconstruction made with other software.
+            for (n, it) in [(9, M), (10, P)] {
+                write_series(dir, &Series::new(&n.to_string(), n, gre, it).header(tags::SOFTWARE_VERSIONS, VR::LO, "syngo MR XA30"));
+            }
+            for (n, it) in [(11, M), (12, P)] {
+                write_series(dir, &Series::new(&n.to_string(), n, gre, it).header(tags::SOFTWARE_VERSIONS, VR::LO, "syngo MR XA60"));
+            }
+        }
+        "three_reconstructions" => {
+            for (n, it, comment) in [(9, M, ""), (10, P, ""), (11, M, "Filter A"), (12, P, "Filter A"), (13, M, "Filter B"), (14, P, "Filter B")] {
+                let s = Series::new(&n.to_string(), n, gre, it).tes(&[5.0, 10.0]);
+                write_series(dir, &if comment.is_empty() { s } else { s.header(tags::IMAGE_COMMENTS, VR::LT, comment) });
+            }
+        }
         other => panic!("no fixture {other}"),
     }
 }

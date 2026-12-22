@@ -35,6 +35,8 @@ pub struct Enhanced {
     pub rescale: (f64, f64),
     /// AcquisitionTime, HHMMSS.
     pub time: String,
+    /// ImageComments, if any.
+    pub comments: Option<String>,
 }
 
 impl Enhanced {
@@ -57,6 +59,7 @@ impl Enhanced {
             // Phase stored as integers scaled to radians.
             rescale: if phase { (std::f64::consts::TAU / 4096.0, -std::f64::consts::PI) } else { (1.0, 0.0) },
             time: "100000".into(),
+            comments: None,
         }
     }
     pub fn coils(mut self, n: usize) -> Self { self.coils = n; self }
@@ -69,6 +72,7 @@ impl Enhanced {
     pub fn diffusion(mut self) -> Self { self.diffusion = true; self }
     pub fn units(mut self, u: &str) -> Self { self.units = Some(u.into()); self }
     pub fn time(mut self, t: &str) -> Self { self.time = t.into(); self }
+    pub fn comments(mut self, c: &str) -> Self { self.comments = Some(c.into()); self }
 
     fn uid(&self) -> String {
         format!("1.2.826.0.1.3680043.10.1234.7{}", self.number)
@@ -229,6 +233,9 @@ pub fn write_enhanced(dir: &Path, s: &Enhanced) -> PathBuf {
     put(tags::BITS_STORED, VR::US, PrimitiveValue::from(12u16));
     put(tags::HIGH_BIT, VR::US, PrimitiveValue::from(11u16));
     put(tags::PIXEL_REPRESENTATION, VR::US, PrimitiveValue::from(0u16));
+    if let Some(c) = &s.comments {
+        put(tags::IMAGE_COMMENTS, VR::LT, c.as_str().into());
+    }
 
     let coils = s.coils.max(1);
     let mut dims = Vec::new();
@@ -299,4 +306,18 @@ pub fn write_paravision_study(dir: &Path) {
     let dti = Enhanced::mge(130001, "DTI_EPI", "MAGNITUDE").image_type(&["ORIGINAL", "PRIMARY", "VOLUME", "NONE"])
         .sequence("GRADIENT", "Bruker:DtiEpi").diffusion().tes(&[32.0]).time("103000");
     write_enhanced(dir, &dti);
+}
+
+/// A ParaVision multi-echo gradient echo reconstructed twice, plain (combined magnitude 60001,
+/// each coil's magnitude and phase 60003, 60004) and denoised (60005, 60007, 60008): the
+/// reconstructions differ only in ImageComments, as ParaVision writes its denoising.
+pub fn write_paravision_denoised(dir: &Path) {
+    let mge = "T2star_map_3D_QSM";
+    let denoised = r#"Denoising {"level":100,"name":"synthetic","nickname":"Large"}"#;
+    write_enhanced(dir, &Enhanced::mge(60001, mge, "MAGNITUDE"));
+    write_enhanced(dir, &Enhanced::mge(60005, mge, "MAGNITUDE").comments(denoised));
+    write_enhanced(dir, &Enhanced::mge(60003, mge, "MAGNITUDE").coils(2));
+    write_enhanced(dir, &Enhanced::mge(60004, mge, "PHASE").coils(2));
+    write_enhanced(dir, &Enhanced::mge(60007, mge, "MAGNITUDE").coils(2).comments(denoised));
+    write_enhanced(dir, &Enhanced::mge(60008, mge, "PHASE").coils(2).comments(denoised));
 }

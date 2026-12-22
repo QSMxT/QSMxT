@@ -25,8 +25,9 @@ dataset, which is what QSMxT runs on. This is the same for every scanner.
    Your gradient-echo scan should appear as `part-mag` and `part-phase` images (`MEGRE` for
    several echoes, `T2starw` for one), marked **for QSM**: those are what `qsmxt run`
    reconstructs QSM from. A series that is converted but not marked (a magnitude with no phase,
-   a structural) is not used for QSM. Anything else goes to `extra_data/`. Warnings after the
-   list point out incomplete exports.
+   a structural) is not used for QSM. Anything else goes to `extra_data/`. A scan reconstructed
+   more than once is converted once ([below](#several-reconstructions-of-one-scan)). Warnings
+   after the list point out incomplete exports.
 
 2. Convert:
 
@@ -70,6 +71,30 @@ starting values.
 In the full TUI (`qsmxt tui`), choose **Input mode → DICOM -> BIDS** instead: the same Series
 table (`Enter` changes a role, `d` leaves a series out) and subjects, under the DICOM directory
 and output fields, and **Convert to BIDS**. Give several DICOM folders separated by `;`.
+
+## Several reconstructions of one scan
+
+A scanner can reconstruct one acquisition more than once, for example plainly and with
+denoising, and export each as its own series. When nothing QSMxT names series by (image type,
+description) tells them apart, QSMxT compares their headers and says which ones differ. Only the
+first reconstruction, the one with the lowest series number, is converted, so `qsmxt run` does
+not process the same scan twice. The others are listed, not converted, with what differs:
+
+```
+acq-MGE  MGE  [Phase, for QSM] 6×TEs=[4.0…29.0]ms (uncombined, 2 coils) -> sub-01_acq-MGE_coil-<NN>_echo-<N>_part-phase_MEGRE (converted; series 60008 is another reconstruction of this acquisition, differing in Image Comments)
+acq-MGE  MGE  [Skip] 6×TEs=[4.0…29.0]ms (uncombined, 2 coils) -> not converted (another reconstruction of series 60004 'MGE', left out unless chosen; differs in Image Comments: Denoising {"level":100,…)
+```
+
+`--json` gives each such series a `reconstruction` entry: which one it is (`index`), of how many
+(`count`), the first one's series number, and the headers that differ (`differs`, each a
+`field` and the value). The headers compared are the ones that can describe a reconstruction:
+UIDs, dates and times, series and instance numbers, sizes, pixel value ranges and scaling are
+left out. If no header differs, the note says only the pixel values do.
+
+To convert another reconstruction, open the Series table (`--tui`) and press `d` on its row. It
+is named with a number, `rec-2`, `rec-3`, … in series-number order (`rec-uncombined2` next to
+`rec-uncombined`), whichever ones are converted, and `qsmxt run` processes each reconstruction
+converted as a run of its own. Press `d` on the first one to leave it out instead.
 
 ## Check it worked
 

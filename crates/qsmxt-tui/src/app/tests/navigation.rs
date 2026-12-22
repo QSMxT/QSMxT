@@ -309,6 +309,27 @@ fn a_dicom_series_type_is_chosen_from_a_list() {
     assert_eq!(type_now(&app), SeriesType::Phase);
 }
 
+/// A reconstruction the scan left out comes back as what it is with d, and goes again with d.
+#[test]
+fn d_brings_back_a_reconstruction_the_scan_left_out() {
+    use qsmxt_engine::dicom::{DicomAcquisition, DicomSeries, DicomSession, DicomStudy, DicomSubject, Reconstruction, SeriesType};
+    let mut app = App::new();
+    let recon = |index| Some(Reconstruction { index, count: 2, first_series: 1, differs: Vec::new() });
+    let mk = |n: i32, t: SeriesType, index| DicomSeries { series_uid: n.to_string(), description: "gre".into(), series_number: n,
+        series_type: t, auto_type: SeriesType::Magnitude, recon: recon(index), ..Default::default() };
+    app.dicom_state.session = Some(DicomSession { subjects: vec![DicomSubject { patient_id: "p".into(), label: None, studies: vec![DicomStudy {
+        study_date: "20240101".into(), acquisitions: vec![DicomAcquisition { name: "gre".into(), run_number: 1,
+            series: vec![mk(1, SeriesType::Magnitude, 1), mk(2, SeriesType::Skip, 2)] }] }] }],
+        ..Default::default() });
+    let type_of = |app: &App, i: usize| app.dicom_state.session.as_ref().unwrap().subjects[0].studies[0].acquisitions[0].series[i].series_type;
+    assert_eq!(app.dicom_state.session.as_ref().unwrap().unique_series_count(), 2, "a row each");
+    app.dicom_state.toggle_skip(1);
+    assert_eq!(type_of(&app, 1), SeriesType::Magnitude);
+    app.dicom_state.toggle_skip(1);
+    assert_eq!(type_of(&app, 1), SeriesType::Skip);
+    assert_eq!(type_of(&app, 0), SeriesType::Magnitude);
+}
+
 /// A threshold's method (the generator's, or a refinement's from a loaded config) is chosen
 /// from a list.
 #[test]

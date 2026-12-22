@@ -14,7 +14,9 @@ millimetres.
   marks the multi-echo gradient echo it can reconstruct QSM from, takes reconstructions that keep
   each coil's image apart into [uncombined coils](/QSMxT/data/uncombined-coils/), and puts
   spin-echo, diffusion and localiser scans, field maps and fitted parameter maps in
-  `extra_data/`.
+  `extra_data/`. A scan reconstructed twice (plainly and with denoising, say) is converted once,
+  the first reconstruction; the other is listed with the header that differs and can be
+  [chosen instead or as well](/QSMxT/how-to/convert-dicom/#several-reconstructions-of-one-scan).
 
 ## What it doesn't do / limits
 
