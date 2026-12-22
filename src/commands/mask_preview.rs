@@ -161,7 +161,7 @@ impl Previewer {
         let matches = crate::cli_settings::augment(clap::Command::new("qsmxt run").no_binary_name(true))
             .try_get_matches_from(&request.flags)
             .map_err(|e| QsmxtError::Config(e.to_string()))?;
-        let settings = qsmxt_io::settings::RunSettings { given: crate::cli_settings::given(&matches), values: Vec::new() };
+        let settings = qsmxt_io::settings::RunSettings { given: crate::cli_settings::given(&matches), ..Default::default() };
         let base = request.settings.as_deref().cloned().unwrap_or_else(|| self.base.clone());
         let mut config = qsmxt_io::settings::build_config(base, &settings)?;
         if let Some(recipe) = &request.masking {

@@ -112,7 +112,7 @@ impl SettingsArgs {
     pub fn from_flags(argv: &[&str]) -> Self {
         let m = augment(Command::new("qsmxt")).try_get_matches_from(std::iter::once("qsmxt").chain(argv.iter().copied()))
             .unwrap_or_else(|e| panic!("{argv:?}: {e}"));
-        SettingsArgs(RunSettings { given: given(&m), values: Vec::new() })
+        SettingsArgs(RunSettings { given: given(&m), ..Default::default() })
     }
 
     /// These flags added, each in place of the same flag given before (the tests' runs).
@@ -137,7 +137,7 @@ impl clap::Args for SettingsArgs {
 
 impl clap::FromArgMatches for SettingsArgs {
     fn from_arg_matches(matches: &clap::ArgMatches) -> Result<Self, clap::Error> {
-        Ok(SettingsArgs(RunSettings { given: given(matches), values: Vec::new() }))
+        Ok(SettingsArgs(RunSettings { given: given(matches), ..Default::default() }))
     }
     fn update_from_arg_matches(&mut self, matches: &clap::ArgMatches) -> Result<(), clap::Error> {
         self.given = given(matches);
