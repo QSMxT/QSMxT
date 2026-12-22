@@ -538,4 +538,16 @@ fn offsets_echo_combination_and_bipolar_correction_are_said_only_where_they_ran(
     assert!(mixed.contains("For multi-echo data, phase offset removal was performed using MCPC-3D-S"), "{mixed}");
     assert!(mixed.contains("For data with three or more echoes, bipolar gradient correction"), "{mixed}");
     assert!(mixed.contains("For multi-echo data, the B0 field map was estimated as a weighted average"), "{mixed}");
+
+    // The plan's text, before the run, for a scan of one echo and of two.
+    let planned = |n: usize| {
+        let (mut facts, _) = phantom();
+        facts.n_echoes = n;
+        facts.echo_times.truncate(n);
+        methods_structured(&c, &crate::plan::plan(&c, &facts), "qsmxt").to_markdown()
+    };
+    let (one, two) = (planned(1), planned(2));
+    assert!(!one.contains("hase offset removal") && !one.contains("weighted average"), "{one}");
+    assert!(one.split("## Note").next().is_some_and(|t| !t.contains("ipolar")), "{one}");
+    assert!(two.split("## Note").next().is_some_and(|t| t.contains("Phase offset removal was performed") && !t.contains("ipolar")), "{two}");
 }

@@ -342,11 +342,16 @@ fn sentences_name_the_steps_they_describe() {
 }
 
 /// What a run that decided nothing at run time did, step by step: every step of `plan` computed,
-/// with the findings `config` has before a scan is known (a run's own scan may add to them).
+/// with the findings `config` has before a scan is known (a run's own scan may add to them), and
+/// what the field map does with the scan's echoes, which the plan already knows
+/// ([`crate::run::echo_decisions`]).
 fn as_planned(plan: &crate::plan::Plan, config: &PipelineConfig) -> RunRecord {
     RunRecord {
         steps: plan.steps.iter().map(|s| crate::record::StepRecord {
-            id: s.name.clone(), label: s.label.clone(), state: crate::record::StepState::Computed, decisions: vec![],
+            id: s.name.clone(), label: s.label.clone(), state: crate::record::StepState::Computed,
+            decisions: if s.stage == crate::plan::Stage::FieldMap && !crate::bridge::per_echo(config, plan.n_echoes) {
+                crate::run::echo_decisions(config, plan.n_echoes)
+            } else { vec![] },
         }).collect(),
         resampled: None,
         recommendations: crate::recommendations::recorded(config, &Default::default()),

@@ -79,11 +79,11 @@ pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mu
     // One echo has no phase offsets to remove and nothing to combine
     // ([`crate::stages::field::removes_phase_offsets`], recorded as [`Topic::EchoCombination`]):
     // said of multi-echo runs only, and "for multi-echo data" where some runs had one echo.
-    let single = ran.runs() > 0 && ran.count(Topic::EchoCombination, Choice::NotApplied) == ran.runs();
+    let single = ran.one_echo();
     let multi = multi_echo_scope(ran);
     let offsets = fm.phase_offset_removal && !per_echo && !single;
     // Bipolar correction runs on three or more echoes ([`Topic::BipolarCorrection`]).
-    let bipolar = offsets && fm.bipolar_correction && !ran.only(Topic::BipolarCorrection, &[Choice::NotApplied]);
+    let bipolar = offsets && fm.bipolar_correction && !ran.no_bipolar();
     let bipolar_some = ran.count(Topic::BipolarCorrection, Choice::NotApplied) > 0;
     if offsets && bipolar && !bipolar_some {
         doc.cite_method(MethodStage::PhaseCorrection, "mcpc-3d-s");

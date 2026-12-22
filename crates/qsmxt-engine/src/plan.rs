@@ -317,6 +317,9 @@ pub struct Plan {
     /// What the inhomogeneity correction step corrects ([`Stage::InhomogeneityCorrection`]; empty
     /// when the plan has none).
     pub homogeneity: crate::stages::magnitude::Targets,
+    /// The scan's echo count, for the plan's methods text ([`crate::methods::methods_structured`]).
+    #[serde(skip)]
+    pub n_echoes: usize,
 }
 
 /// A step estimated to need more memory than the host has ([`Plan::over_budget`]).
@@ -444,6 +447,7 @@ pub fn plan_for(config: &PipelineConfig, facts: &ScanFacts, profile: &MemoryProf
         two_pass,
         motion_corrected,
         homogeneity: Default::default(),
+        n_echoes: facts.n_echoes,
     };
     // The steps nothing reads or publishes go first, so the inhomogeneity correction is planned
     // only for what the remaining steps ask of it.
