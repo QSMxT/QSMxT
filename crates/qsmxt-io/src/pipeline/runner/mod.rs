@@ -311,18 +311,12 @@ pub fn planned(qsm_run: &QsmRun, config: &PipelineConfig, log: bool)
             log::info!("{}: {}: {} → {} (the pipeline's on this scan)", qsm_run.key, c.label, c.from_text, c.to_text);
         }
     }
-    // What the scan's acquisition needs (bipolar correction for a bipolar readout): a required
-    // change, made here and logged, so the run's state, steps and methods text all take it
-    // (`qsmxt_engine::normalise::scan_adjustments`; decision 183).
+    // What the scan's acquisition needs (bipolar correction for a bipolar readout) and what
+    // `auto` makes of the single-echo phase-offset settings: made here and logged, so the run's
+    // state, steps and methods text all take them (decision 183).
     let mut completed = completed;
     let facts = requirements::scan_facts(qsm_run, &completed);
-    for a in qsmxt_engine::normalise::scan_adjustments(&mut completed, facts.readout_polarity, Some(facts.n_echoes)) {
-        if log {
-            log::info!("{}: {}", qsm_run.key, a.message);
-        }
-    }
-    // What `auto` makes of the single-echo phase-offset settings on this scan, logged.
-    for m in qsmxt_engine::normalise::single_echo_offsets(&mut completed, Some(facts.n_echoes)) {
+    for m in requirements::adjust_to_scan(&mut completed, &facts) {
         if log {
             log::info!("{}: {}", qsm_run.key, m);
         }
@@ -375,6 +369,7 @@ fn run_one_pass(
 ) -> crate::Result<()> {
     let sourced = crate::sources::resolve(qsm_run, config).map_err(QsmxtError::Config)?;
     let (completed, facts, plan) = planned(qsm_run, config, true)?;
+    let given = config;
     let config = &completed;
     let state_path = output.state_path(&qsm_run.key);
     let state = PipelineState::load_or_create(&state_path, config, &qsm_run.key, force);
@@ -382,7 +377,7 @@ fn run_one_pass(
         log::warn!("{note}");
     }
     let mut store = FileStore {
-        run: qsm_run, config, output: output.clone(), meta: None, state, state_path,
+        run: qsm_run, config, given, output: output.clone(), meta: None, state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
         working_grid_kept: false,
         shared: step_store::StepStore::for_output(&output.output_dir, &qsm_run.key.to_string()),
@@ -512,6 +507,7 @@ pub fn record_orientation_group(
     if !file.record.set_orientation_group(group) {
         return Ok(());
     }
+    let config = &requirements::completed_on(config, &file.scan);
     let plan = qsmxt_engine::plan::plan(config, &file.scan);
     write_run_files(run, config, &file.scan, &plan, &file.record, output)
 }
@@ -527,6 +523,7 @@ pub(crate) fn record_dicom_export(
     if !file.record.set_dicom_exported(exported) {
         return Ok(());
     }
+    let config = &requirements::completed_on(config, &file.scan);
     let plan = qsmxt_engine::plan::plan(config, &file.scan);
     write_run_files(run, config, &file.scan, &plan, &file.record, output)
 }
@@ -761,7 +758,7 @@ fn run_engine_step(
     let facts = requirements::scan_facts(run, config);
     let plan = qsmxt_engine::plan::plan(config, &facts);
     let mut store = FileStore {
-        run, config, output: output.clone(), meta: Some(meta.clone()), state, state_path,
+        run, config, given: config, output: output.clone(), meta: Some(meta.clone()), state, state_path,
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
         metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
     };

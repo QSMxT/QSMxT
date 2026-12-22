@@ -16,6 +16,26 @@ pub fn run_config(run: &QsmRun, config: &PipelineConfig) -> crate::Result<(Pipel
         .map_err(crate::error::QsmxtError::Config)
 }
 
+/// What the scan's acquisition requires of `config` (bipolar correction for a bipolar readout,
+/// [`qsmxt_engine::normalise::scan_adjustments`]) and what `auto` makes of the single-echo
+/// phase-offset settings, made in place. Returns a message for each change, for the log.
+pub fn adjust_to_scan(config: &mut PipelineConfig, facts: &ScanFacts) -> Vec<String> {
+    let mut said: Vec<String> = qsmxt_engine::normalise::scan_adjustments(config, facts.readout_polarity, Some(facts.n_echoes))
+        .into_iter().map(|a| a.message).collect();
+    said.extend(qsmxt_engine::normalise::single_echo_offsets(config, Some(facts.n_echoes)));
+    said
+}
+
+/// `config` as a run on a scan with `facts` took it ([`crate::pipeline::runner::planned`]), for
+/// a run that is done, whose record keeps its scan's facts. A pipeline that cannot be completed
+/// on them stays as given.
+pub fn completed_on(config: &PipelineConfig, facts: &ScanFacts) -> PipelineConfig {
+    let mut completed = qsmxt_engine::pipelines::on_scan(config, &qsmxt_engine::schema::ViewFacts::from(facts))
+        .map_or_else(|_| config.clone(), |(c, _)| c);
+    adjust_to_scan(&mut completed, facts);
+    completed
+}
+
 /// The config the runs will run, for text about them all (the dry run's methods, graph and
 /// settings): each run's [`run_config`] when they all agree, else `config` as given. A run whose
 /// config cannot be completed is logged here; the run itself reports the error when it starts.
@@ -99,9 +119,14 @@ pub fn check_runs(runs: &[QsmRun], config: &PipelineConfig) -> crate::Result<()>
     if !missing.is_empty() {
         return Err(crate::error::QsmxtError::Config(missing.join("\n")));
     }
+    // Each run's configuration as its scan completes it, which is what the run takes. One that
+    // cannot be completed is checked as given; the run reports why when it starts.
     let mut check = Check::default();
     for run in runs {
-        check_scan(&run.key.to_string(), &scan_facts(run, config), config, &mut check);
+        match crate::pipeline::runner::planned(run, config, false) {
+            Ok((completed, facts, _)) => check_scan(&run.key.to_string(), &facts, &completed, &mut check),
+            Err(_) => check_scan(&run.key.to_string(), &scan_facts(run, config), config, &mut check),
+        }
     }
     Ok(check.finish()?)
 }
@@ -149,6 +174,21 @@ mod tests {
     }
 
     /// A custom derivative the config names but the dataset does not have is not found.
+    /// A bipolar readout turns bipolar correction on in the run, and MEDI's bipolar fit refuses
+    /// uneven echoes: the check sees the configuration the run will take.
+    #[test]
+    fn the_check_sees_the_configuration_the_scan_completes() {
+        let dir = tempfile::tempdir().unwrap();
+        let json = dir.path().join("p.json");
+        fs_err::write(&json, r#"{"EchoTime": 0.004, "MagneticFieldStrength": 3, "ReadoutPolarity": "bipolar"}"#).unwrap();
+        let mut r = run(&[0.004, 0.008, 0.014], true);
+        r.echoes[0].phase_json = json;
+        let mut c = PipelineConfig::default();
+        c.field_mapping.b0_estimation = qsmxt_engine::B0Estimation::ComplexFit;
+        let err = check_runs(&[r], &c).unwrap_err().to_string();
+        assert!(err.contains("--bipolar-correction"), "{err}");
+    }
+
     #[test]
     fn a_named_custom_derivative_that_is_not_there_is_not_found() {
         let mut c = PipelineConfig::default();

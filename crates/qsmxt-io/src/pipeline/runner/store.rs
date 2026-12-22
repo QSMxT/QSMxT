@@ -33,6 +33,9 @@ const LOG_TARGET: &str = "qsmxt_io::pipeline::runner";
 pub(super) struct FileStore<'a> {
     pub(super) run: &'a QsmRun,
     pub(super) config: &'a PipelineConfig,
+    /// The configuration as given, before the scan completed it ([`super::planned`]); the
+    /// dataset steps ask whether a run completed under it.
+    pub(super) given: &'a PipelineConfig,
     /// The run's outputs, named in the space they are published in once the grid is known.
     pub(super) output: DerivativeOutputs,
     /// The run's grid, once loaded.
@@ -778,7 +781,7 @@ impl StageStore for FileStore<'_> {
         if let Some(s) = self.shared.as_mut() {
             s.release();
         }
-        self.state.mark_run_complete(self.config);
+        self.state.mark_run_complete(self.config, self.given);
         self.state.save(&self.state_path)
     }
 }
