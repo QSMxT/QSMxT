@@ -4,7 +4,7 @@ use log::Level;
 
 use crate::plan::Stage;
 use crate::record::{Choice, Decision, Topic};
-use crate::run::{Done, Run, centre_frequency_decision, complex_fit_decision, echo_decisions};
+use crate::run::{Done, Run, centre_frequency_decision, complex_fit_decision};
 use crate::stages;
 use crate::store::{Data, Item, StageStore};
 
@@ -67,7 +67,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         if let Some(d) = complex_fit_decision(self.config, &self.meta) {
             self.decide(d);
         }
-        for d in echo_decisions(self.config, n) {
+        for d in stages::field::echo_decisions(self.config, n) {
             self.decide(d);
         }
         if field.excluded > 0 {

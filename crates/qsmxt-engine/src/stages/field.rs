@@ -2,6 +2,7 @@
 
 use crate::config::PipelineConfig;
 use crate::error::EngineError;
+use crate::record::{Choice, Decision, Topic};
 use crate::scan::{scan_metadata, RunMetadata};
 
 mod step;
@@ -19,6 +20,29 @@ pub(crate) fn removes_phase_offsets(config: &PipelineConfig, n_echoes: usize) ->
 /// more echoes (QSM.rs `pipeline::field_mapping`, step 2 of the offset-removal path).
 pub(crate) fn corrects_bipolar(config: &PipelineConfig, n_echoes: usize) -> bool {
     config.field_mapping.bipolar_correction && n_echoes >= 3 && removes_phase_offsets(config, n_echoes)
+}
+
+/// What the field map did with `n_echoes` echoes ([`Topic::EchoCombination`],
+/// [`Topic::BipolarCorrection`]), so the methods text says it only of the runs that did it.
+/// Nothing for a complex fit, which fits the echoes itself.
+pub(crate) fn echo_decisions(config: &PipelineConfig, n_echoes: usize) -> Vec<Decision> {
+    if config.field_mapping.b0_estimation == crate::enums::B0Estimation::ComplexFit {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if n_echoes == 1 {
+        out.push(Decision::new(Topic::EchoCombination, Choice::NotApplied,
+            "The scan has one echo: no phase offsets were removed and no echoes were combined."));
+    }
+    if config.field_mapping.bipolar_correction && removes_phase_offsets(config, n_echoes) {
+        out.push(if corrects_bipolar(config, n_echoes) {
+            Decision::new(Topic::BipolarCorrection, Choice::Applied, "Bipolar correction was applied.")
+        } else {
+            Decision::new(Topic::BipolarCorrection, Choice::NotApplied,
+                "Bipolar correction was not applied: it needs at least three echoes.")
+        });
+    }
+    out
 }
 
 /// The algorithm the `unwrap` step is recorded and cached under: `phase_offset_removal` when the
