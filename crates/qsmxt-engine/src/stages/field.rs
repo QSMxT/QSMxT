@@ -9,16 +9,22 @@ mod step;
 /// Whether the echoes' phase offsets are removed before unwrapping: multi-echo, asked for, with
 /// any unwrapper (Laplacian unwrapping takes out only their harmonic part: QSM.rs
 /// `pipeline::field_mapping`, *Phase offsets and Laplacian unwrapping*), and not MEDI's complex
-/// fit, which fits its own phase offset.
-fn removes_phase_offsets(config: &PipelineConfig, meta: &RunMetadata) -> bool {
-    meta.n_echoes > 1 && !crate::bridge::per_echo(config, meta.n_echoes) && config.field_mapping.phase_offset_removal
+/// fit, which fits its own phase offset. The run, its graph and its methods text all ask this.
+pub(crate) fn removes_phase_offsets(config: &PipelineConfig, n_echoes: usize) -> bool {
+    n_echoes > 1 && !crate::bridge::per_echo(config, n_echoes) && config.field_mapping.phase_offset_removal
         && config.field_mapping.b0_estimation != crate::enums::B0Estimation::ComplexFit
+}
+
+/// Whether bipolar correction runs: switched on, with the phase offsets removed, on three or
+/// more echoes (QSM.rs `pipeline::field_mapping`, step 2 of the offset-removal path).
+pub(crate) fn corrects_bipolar(config: &PipelineConfig, n_echoes: usize) -> bool {
+    config.field_mapping.bipolar_correction && n_echoes >= 3 && removes_phase_offsets(config, n_echoes)
 }
 
 /// The algorithm the `unwrap` step is recorded and cached under: `phase_offset_removal` when the
 /// offsets are removed first, the unwrapping algorithm otherwise.
 pub fn algorithm(config: &PipelineConfig, meta: &RunMetadata) -> String {
-    if removes_phase_offsets(config, meta) {
+    if removes_phase_offsets(config, meta.n_echoes) {
         "phase_offset_removal".into()
     } else {
         format!("{}", config.field_mapping.unwrapping_algorithm)
@@ -156,7 +162,7 @@ pub fn map_field(
         let fit = if fit == ComplexFit::Te { "Fit_ppm_complex_TE, for unevenly spaced echoes" } else { fit.name() };
         log::info!("Field mapping: complex fit of {} echoes ({fit}), then {} unwrapping of the fitted phase",
             meta.n_echoes, unwrap_name);
-    } else if removes_phase_offsets(config, meta) {
+    } else if removes_phase_offsets(config, meta.n_echoes) {
         log::info!("Field mapping: offset removal + {} unwrapping ({} echoes)", unwrap_name, meta.n_echoes);
     } else if meta.n_echoes > 1 {
         log::info!("Field mapping: {} unwrapping ({} echoes)", unwrap_name, meta.n_echoes);

@@ -76,21 +76,26 @@ pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mu
         describe_complex_fit(config, ran, doc);
         return;
     }
-    match (fm.phase_offset_removal && !per_echo, fm.bipolar_correction && fm.phase_offset_removal && !per_echo) {
-        (true, true) => {
-            doc.cite_method(MethodStage::PhaseCorrection, "mcpc-3d-s");
+    // One echo has no phase offsets to remove and nothing to combine
+    // ([`crate::stages::field::removes_phase_offsets`], recorded as [`Topic::EchoCombination`]):
+    // said of multi-echo runs only, and "for multi-echo data" where some runs had one echo.
+    let single = ran.runs() > 0 && ran.count(Topic::EchoCombination, Choice::NotApplied) == ran.runs();
+    let multi = multi_echo_scope(ran);
+    let offsets = fm.phase_offset_removal && !per_echo && !single;
+    // Bipolar correction runs on three or more echoes ([`Topic::BipolarCorrection`]).
+    let bipolar = offsets && fm.bipolar_correction && !ran.only(Topic::BipolarCorrection, &[Choice::NotApplied]);
+    let bipolar_some = ran.count(Topic::BipolarCorrection, Choice::NotApplied) > 0;
+    if offsets && bipolar && !bipolar_some {
+        doc.cite_method(MethodStage::PhaseCorrection, "mcpc-3d-s");
+        doc.cite_method(MethodStage::PhaseCorrection, "bipolar-correction");
+        doc.say(&[Stage::FieldMap], multi(format!("Phase offset removal (Eckstein et al., 2018{sigma}) and bipolar gradient correction (Eckstein, 2021) were applied.")));
+    } else if offsets {
+        doc.cite_method(MethodStage::PhaseCorrection, "mcpc-3d-s");
+        doc.say(&[Stage::FieldMap], multi(format!("Phase offset removal was performed using MCPC-3D-S (Eckstein et al., 2018{sigma}).")));
+        if bipolar {
             doc.cite_method(MethodStage::PhaseCorrection, "bipolar-correction");
-            doc.say(&[Stage::FieldMap], format!("Phase offset removal (Eckstein et al., 2018{sigma}) and bipolar gradient correction (Eckstein, 2021) were applied."));
+            doc.say(&[Stage::FieldMap], "For data with three or more echoes, bipolar gradient correction (Eckstein, 2021) was applied.".to_string());
         }
-        (true, false) => {
-            doc.cite_method(MethodStage::PhaseCorrection, "mcpc-3d-s");
-            doc.say(&[Stage::FieldMap], format!("Phase offset removal was performed using MCPC-3D-S (Eckstein et al., 2018{sigma})."));
-        }
-        (false, true) => {
-            doc.cite_method(MethodStage::PhaseCorrection, "bipolar-correction");
-            doc.say(&[Stage::FieldMap], "Bipolar gradient correction (Eckstein, 2021) was applied.".to_string());
-        }
-        (false, false) => {}
     }
     // Where the phase offset could not be estimated there is no field ([`Topic::FieldMask`]); said
     // when a run left any voxel out.
@@ -102,11 +107,27 @@ pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mu
     // Unwrapping
     describe_unwrapping(config, doc);
 
-    // A per-echo QSM combines no echoes into a B0 field map.
-    if per_echo {
+    // A per-echo QSM, or one echo, combines no echoes into a B0 field map.
+    if per_echo || single {
         return;
     }
-    describe_b0_estimation(config, doc);
+    describe_b0_estimation(config, multi, doc);
+}
+
+/// A sentence about combining echoes, as the runs the text describes need it: as it is when
+/// every run had several echoes or nothing is known of them, else begun "For multi-echo data,"
+/// ([`Topic::EchoCombination`]).
+fn multi_echo_scope(ran: Ran) -> impl Fn(String) -> String {
+    let some_single = ran.count(Topic::EchoCombination, Choice::NotApplied) > 0;
+    // (Every run having one echo is said by leaving the sentences out.)
+    move |s: String| {
+        if !some_single {
+            return s;
+        }
+        let mut chars = s.chars();
+        let first = chars.next().map(|c| c.to_lowercase().collect::<String>()).unwrap_or_default();
+        format!("For multi-echo data, {first}{}", chars.as_str())
+    }
 }
 
 /// Motion correction before field mapping.
@@ -202,7 +223,8 @@ fn describe_unwrapping(config: &PipelineConfig, doc: &mut Draft) {
 }
 
 /// How the unwrapped echoes were combined into the B0 field map.
-fn describe_b0_estimation(config: &PipelineConfig, doc: &mut Draft) {
+fn describe_b0_estimation(config: &PipelineConfig, multi: impl Fn(String) -> String, doc: &mut Draft) {
+    let say = |doc: &mut Draft, s: String| doc.say(&[Stage::FieldMap], multi(s));
     let fm = &config.field_mapping;
     let d = FieldMappingConfig::default();
     // B0 estimation. The linear fit's settings are shared with the robust fit.
@@ -217,16 +239,16 @@ fn describe_b0_estimation(config: &PipelineConfig, doc: &mut Draft) {
                     String::new()
                 };
                 doc.cite(&paper("wang2022"));
-                doc.say(&[Stage::FieldMap], format!(
+                say(doc, format!(
                     "The B0 field map was estimated as a weighted average of the unwrapped echo phases with per-echo weights TE·exp(−TE/T2*), computed from the echo times and an assumed T2*{t2star} and identical in every voxel (Wang et al., 2022)."));
             } else {
                 let mut changed = Changed::default();
                 changed.add(fm.b0_weight_type != d.b0_weight_type, || format!("{} weighting", fm.b0_weight_type));
-                doc.say(&[Stage::FieldMap], format!("The B0 field map was estimated as a weighted average of the unwrapped echo phases{}.", changed.with()));
+                say(doc, format!("The B0 field map was estimated as a weighted average of the unwrapped echo phases{}.", changed.with()));
             }
         }
         B0Estimation::LinearFit => {
-            doc.say(&[Stage::FieldMap], format!("The B0 field map was estimated using magnitude-weighted linear fit of phase vs echo time{}.", linear.with()));
+            say(doc, format!("The B0 field map was estimated using magnitude-weighted linear fit of phase vs echo time{}.", linear.with()));
         }
         B0Estimation::RobustFit => {
             let (r, rd) = (&fm.robust_fit, &d.robust_fit);
@@ -235,7 +257,7 @@ fn describe_b0_estimation(config: &PipelineConfig, doc: &mut Draft) {
             changed.add(r.loss != rd.loss, || format!("a {} loss", if r.loss == RobustLoss::Tukey { "Tukey biweight" } else { "Huber" }));
             changed.add(r.tuning.is_some_and(|t| differs(t, conventional)), || format!("tuning constant {}", r.tuning.unwrap_or(conventional)));
             changed.0.extend(linear.0);
-            doc.say(&[Stage::FieldMap], if r.iterations == 0 {
+            say(doc, if r.iterations == 0 {
                 format!("The B0 field map was estimated using magnitude-weighted linear fit of phase vs echo time, with per-echo residual statistics reported to flag echoes inconsistent with the fit{}.",
                     if changed.is_empty() { String::new() } else { format!("; {}", join_list(&changed.0)) })
             } else {
@@ -255,7 +277,7 @@ fn describe_b0_estimation(config: &PipelineConfig, doc: &mut Draft) {
             } else {
                 String::new()
             };
-            doc.say(&[Stage::FieldMap], format!(
+            say(doc, format!(
                 "The B0 field map was estimated by a magnitude-weighted fit of phase vs echo time through the origin, as in QSMART (Yaghmaie et al., 2021){excluded}."));
         }
         // Worded by describe_complex_fit, which returned above.

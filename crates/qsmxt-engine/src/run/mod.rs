@@ -746,6 +746,30 @@ pub(crate) fn complex_fit_decision(config: &PipelineConfig, meta: &RunMetadata) 
     })
 }
 
+/// What the field map did with `n_echoes` echoes ([`Topic::EchoCombination`],
+/// [`Topic::BipolarCorrection`]), so the methods text says it only of the runs that did it.
+/// Nothing for a complex fit, which fits the echoes itself.
+pub(crate) fn echo_decisions(config: &PipelineConfig, n_echoes: usize) -> Vec<Decision> {
+    use crate::stages::field::{corrects_bipolar, removes_phase_offsets};
+    if config.field_mapping.b0_estimation == crate::enums::B0Estimation::ComplexFit {
+        return Vec::new();
+    }
+    let mut out = Vec::new();
+    if n_echoes == 1 {
+        out.push(Decision::new(Topic::EchoCombination, Choice::NotApplied,
+            "The scan has one echo: no phase offsets were removed and no echoes were combined."));
+    }
+    if config.field_mapping.bipolar_correction && removes_phase_offsets(config, n_echoes) {
+        out.push(if corrects_bipolar(config, n_echoes) {
+            Decision::new(Topic::BipolarCorrection, Choice::Applied, "Bipolar correction was applied.")
+        } else {
+            Decision::new(Topic::BipolarCorrection, Choice::NotApplied,
+                "Bipolar correction was not applied: it needs at least three echoes.")
+        });
+    }
+    out
+}
+
 /// Whether MEDI+0's CSF term is applied to a MEDI run of `n_echoes` echoes ([`Topic::MediCsf`]):
 /// QSM.rs applies it on three or more and runs MEDI without it on fewer (the plan warns), so the
 /// methods text can say what was done. `None` for another inversion or with the term off.
