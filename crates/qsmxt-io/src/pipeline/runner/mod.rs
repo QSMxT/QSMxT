@@ -349,9 +349,12 @@ pub fn run_pipeline_until(
     }
     let chis = qsmxt_engine::compose::sources(config, qsmxt_engine::compose::Need::Chi).to_vec();
     let mut tables = Vec::new();
-    for (pass, slug) in passes.iter().zip(&chis) {
+    for (i, (pass, slug)) in passes.iter().zip(&chis).enumerate() {
         log::info!("{}: statistics of results set '{slug}'", qsm_run.key);
-        run_one_pass(qsm_run, pass, config, output, force, applied, progress, None)?;
+        // Only the last pass completes the run as given: until then the state says the run was
+        // made with one set, so a run stopped part-way is not taken as done.
+        let given = if i + 1 == passes.len() { config } else { pass };
+        run_one_pass(qsm_run, pass, given, output, force, applied, progress, None)?;
         tables.extend(crate::sources::pass_table(output, &qsm_run.key).map(|t| (slug.clone(), t)));
     }
     crate::sources::publish_stacked(output, &qsm_run.key, &tables)
