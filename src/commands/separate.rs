@@ -53,7 +53,7 @@ fn load_common(
     let qsm = load_nifti(&c.qsm)?;
     let (mask, _) = load_mask(&c.mask)?;
     let n_voxels = qsm.data.len();
-    let bdir = (c.b0_direction[0], c.b0_direction[1], c.b0_direction[2]);
+    let bdir = super::common::b0_direction(&c.b0_direction, &qsm.affine);
     let metadata = qsmxt_engine::bridge::to_scan_metadata(
         qsm.dims, qsm.voxel_size, echo_times, field_strength, bdir, Some(qsm.affine),
     );
@@ -299,7 +299,7 @@ fn chi_sep_net(args: SeparateChiSepNetArgs) -> qsmxt_io::Result<Separated> {
     // The local field is the reference grid: the toolbox route reads no QSM.
     let local_field = load_nifti(&args.local_field)?;
     let (mask, _) = load_mask(&args.mask)?;
-    let bdir = (args.b0_direction[0], args.b0_direction[1], args.b0_direction[2]);
+    let bdir = super::common::b0_direction(&args.b0_direction, &local_field.affine);
     // Only R2PRIMEnet (from --r2star) uses the field strength, to check it against its 3 T
     // training; clap requires it there.
     if args.r2star.is_some() && args.field_strength.is_none() {

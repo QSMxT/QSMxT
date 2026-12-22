@@ -80,7 +80,7 @@ pub fn execute(args: QsmartArgs) -> qsmxt_io::Result<()> {
     let grid = nifti_grid(&field);
     let dims = (grid.nx(), grid.ny(), grid.nz());
     let voxel_size = (grid.vsx(), grid.vsy(), grid.vsz());
-    let b0 = (args.b0_direction[0], args.b0_direction[1], args.b0_direction[2]);
+    let b0 = super::common::b0_direction(&args.b0_direction, &field.affine);
     info!("QSMART ({}x{}x{})", dims.0, dims.1, dims.2);
 
     // Lower a QSMART pipeline config to the qsm-core inversion config, exactly like `qsmxt run`.

@@ -58,7 +58,7 @@ fn invert_with(
         voxel_size: field_nifti.voxel_size,
         echo_times: echo_times.to_vec(),
         field_strength,
-        b0_direction: (c.b0_direction[0], c.b0_direction[1], c.b0_direction[2]),
+        b0_direction: super::common::b0_direction(&c.b0_direction, &field_nifti.affine),
         slice_geometry: None,
         affine: Some(field_nifti.affine),
     };
@@ -97,7 +97,7 @@ fn heidi_on_seed(
         voxel_size: field_nifti.voxel_size,
         echo_times: echo_times.to_vec(),
         field_strength,
-        b0_direction: (c.b0_direction[0], c.b0_direction[1], c.b0_direction[2]),
+        b0_direction: super::common::b0_direction(&c.b0_direction, &field_nifti.affine),
         slice_geometry: None,
         affine: Some(field_nifti.affine),
     };
@@ -193,7 +193,7 @@ pub(super) fn load_phase_net_inputs(args: &crate::cli::PhaseNetArgs) -> qsmxt_io
         voxel_size: phase.voxel_size,
         echo_times: args.scan.echo_times.clone(),
         field_strength: args.scan.field_strength,
-        b0_direction: (args.b0_direction[0], args.b0_direction[1], args.b0_direction[2]),
+        b0_direction: super::common::b0_direction(&args.b0_direction, &phase.affine),
         slice_geometry: None,
         affine: Some(phase.affine),
     };
