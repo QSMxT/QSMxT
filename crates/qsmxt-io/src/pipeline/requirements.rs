@@ -173,7 +173,6 @@ mod tests {
         assert!(check_runs(&[run(&[0.005, 0.010, 0.015, 0.020], true)], &c).is_ok());
     }
 
-    /// A custom derivative the config names but the dataset does not have is not found.
     /// A bipolar readout turns bipolar correction on in the run, and MEDI's bipolar fit refuses
     /// uneven echoes: the check sees the configuration the run will take.
     #[test]
@@ -189,6 +188,7 @@ mod tests {
         assert!(err.contains("--bipolar-correction"), "{err}");
     }
 
+    /// A custom derivative the config names but the dataset does not have is not found.
     #[test]
     fn a_named_custom_derivative_that_is_not_there_is_not_found() {
         let mut c = PipelineConfig::default();
