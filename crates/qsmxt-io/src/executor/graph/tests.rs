@@ -73,3 +73,16 @@ fn the_scheduler_respects_the_memory_cap_and_the_order() {
     let leaves = leaf_outcomes(&segments[..1], &out[..1], 1, 1);
     assert!(leaves[0][0].is_ok());
 }
+
+/// A segment whose job panics fails, with the panic's message; the others still run.
+#[test]
+fn a_job_that_panics_fails_its_segment() {
+    let seg = |parent: Option<usize>| Segment {
+        run: 0, variant: 0, variants: vec![0], until: None, steps: vec![], parent, memory: 0,
+    };
+    let segments = vec![seg(None), seg(Some(0)), seg(None)];
+    let out = schedule(&segments, None, 2, |i| if i == 0 { panic!("index out of range") } else { Ok(()) });
+    assert!(out[0].as_ref().unwrap_err().contains("index out of range"), "{:?}", out[0]);
+    assert!(out[1].is_err(), "its child does not run");
+    assert!(out[2].is_ok());
+}
