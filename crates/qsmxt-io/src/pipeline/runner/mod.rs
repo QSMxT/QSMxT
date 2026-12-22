@@ -345,22 +345,26 @@ pub fn run_pipeline_until(
     // with a `source` column ([`crate::sources::stack_tables`]).
     let passes = crate::sources::chi_passes(config);
     if passes.len() == 1 || until.is_some() {
-        return run_one_pass(qsm_run, config, output, force, applied, progress, until);
+        return run_one_pass(qsm_run, config, config, output, force, applied, progress, until);
     }
     let chis = qsmxt_engine::compose::sources(config, qsmxt_engine::compose::Need::Chi).to_vec();
     let mut tables = Vec::new();
     for (pass, slug) in passes.iter().zip(&chis) {
         log::info!("{}: statistics of results set '{slug}'", qsm_run.key);
-        run_one_pass(qsm_run, pass, output, force, applied, progress, None)?;
+        run_one_pass(qsm_run, pass, config, output, force, applied, progress, None)?;
         tables.extend(crate::sources::pass_table(output, &qsm_run.key).map(|t| (slug.clone(), t)));
     }
     crate::sources::publish_stacked(output, &qsm_run.key, &tables)
 }
 
-/// [`run_pipeline_until`] for a configuration that takes at most one χ set.
+/// [`run_pipeline_until`] for a configuration that takes at most one χ set: `config`, one pass of
+/// `given`, the configuration the run was given (an analysis over several χ sets is run once per
+/// set, [`crate::sources::chi_passes`]), which the run's state records it completed under.
+#[allow(clippy::too_many_arguments)]
 fn run_one_pass(
     qsm_run: &QsmRun,
     config: &PipelineConfig,
+    given: &PipelineConfig,
     output: &DerivativeOutputs,
     force: bool,
     applied: &[qsmxt_engine::recommendations::Recommendation],
@@ -369,7 +373,6 @@ fn run_one_pass(
 ) -> crate::Result<()> {
     let sourced = crate::sources::resolve(qsm_run, config).map_err(QsmxtError::Config)?;
     let (completed, facts, plan) = planned(qsm_run, config, true)?;
-    let given = config;
     let config = &completed;
     let state_path = output.state_path(&qsm_run.key);
     let state = PipelineState::load_or_create(&state_path, config, &qsm_run.key, force);
