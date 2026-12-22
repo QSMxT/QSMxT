@@ -15,7 +15,18 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let algorithm = stages::field::algorithm(self.config, &self.meta);
         let params = stages::field::params(self.config, &self.meta);
         let Some(key) = self.begin(Stage::FieldMap, Some(&algorithm), &params, "Skipping unwrap (cached)",
-                                   "Phase unwrapping / echo combination") else { return Ok(()) };
+                                   "Phase unwrapping / echo combination") else {
+            // A field map cached before its echo decisions were recorded: they follow from the
+            // configuration and the echo count, so the record has them without recomputing.
+            if self.state == Some(crate::record::StepState::Cached) && !self.per_echo() {
+                for d in stages::field::echo_decisions(self.config, self.n_echoes()) {
+                    if !self.decisions.iter().any(|e| e.topic == d.topic) {
+                        self.decide(d);
+                    }
+                }
+            }
+            return Ok(());
+        };
         match centre_frequency_decision(self.facts, self.config) {
             Some(d) => {
                 self.log(Level::Warn, &format!("{} ({})", d.reason, d.detail.as_deref().unwrap_or_default()));

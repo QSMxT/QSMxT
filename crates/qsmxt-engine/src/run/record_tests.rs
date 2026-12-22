@@ -551,3 +551,30 @@ fn offsets_echo_combination_and_bipolar_correction_are_said_only_where_they_ran(
     assert!(one.split("## Note").next().is_some_and(|t| !t.contains("ipolar")), "{one}");
     assert!(two.split("## Note").next().is_some_and(|t| t.contains("Phase offset removal was performed") && !t.contains("ipolar")), "{two}");
 }
+
+/// A single-echo run whose field map was cached before the echo decisions were recorded gets
+/// them in its record when the cached step is reused, so the dataset's text leaves out what one
+/// echo does not do; so does a two-echo run with bipolar correction on.
+#[test]
+fn a_cached_field_map_without_echo_decisions_gets_them() {
+    let mut c = config();
+    c.field_mapping.phase_offset_removal = true;
+    c.field_mapping.bipolar_correction = true;
+    c.bg_removal.offset_order = Some(0);
+    for (n, topic, choice) in [(1, Topic::EchoCombination, Choice::NotApplied), (2, Topic::BipolarCorrection, Choice::NotApplied)] {
+        let (mut facts, mut store) = phantom();
+        facts.n_echoes = n;
+        facts.echo_times.truncate(n);
+        run_recorded(&c, &facts, &mut store);
+        // As an earlier version left it: the field map's decisions without the echo ones.
+        let mut recorded = store.recorded();
+        if let Some(d) = recorded.decisions.get_mut("unwrap") {
+            d.retain(|d| d.topic != topic);
+        }
+        store.restore(recorded);
+        let (_, record) = run_recorded(&c, &facts, &mut store);
+        let unwrap = record.step("unwrap").unwrap();
+        assert_eq!(unwrap.state, StepState::Cached, "{n} echoes");
+        assert_eq!(unwrap.decision(topic).map(|d| d.choice), Some(choice), "{n} echoes");
+    }
+}
