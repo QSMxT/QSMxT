@@ -182,7 +182,10 @@ pub fn schedule(segments: &[Segment], limit: Option<u64>, max_jobs: usize, job: 
             while let Some(i) = next(&mut guard) {
                 let (shared, changed, job) = (&shared, &changed, &job);
                 scope.spawn(move || {
-                    let outcome = job(i);
+                    // A job that panics fails its segment: unwinding past here would leave the
+                    // segment running and this loop waiting for ever.
+                    let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| job(i)))
+                        .unwrap_or_else(|p| Err(format!("stopped on an internal error: {}", panic_message(&*p))));
                     let mut s = shared.lock().unwrap_or_else(|e| e.into_inner());
                     s.state[i] = State::Done(outcome);
                     s.running -= 1;
@@ -200,6 +203,13 @@ pub fn schedule(segments: &[Segment], limit: Option<u64>, max_jobs: usize, job: 
         State::Done(o) => o,
         _ => Err("not run".to_string()),
     }).collect()
+}
+
+/// The message a panic carried.
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
+    payload.downcast_ref::<&str>().copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("no message")
 }
 
 /// Each variant's leaf outcome per run, from the segments' outcomes: `[variant][run]`.
