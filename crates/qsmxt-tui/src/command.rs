@@ -508,11 +508,12 @@ fn as_spelled(path: &str, value: serde_json::Value) -> qsmxt_io::Result<serde_js
 }
 
 /// The run's settings from the form: its own settings ([`form_values`]) and those it keeps in a
-/// config ([`stored_values`]), by path, and its dismissals as the flag.
+/// config ([`stored_values`]), by path, its dismissals as the flag, and the toolbox pipeline
+/// chosen on the Pipeline tab, which the run completes for each scan.
 fn settings_args(app: &App) -> qsmxt_io::Result<RunSettings> {
     let (own, given) = (form_values(app), dismissals(app));
     let values = stored_values(app, &own, &given)?;
-    Ok(RunSettings { values: own.into_iter().chain(values).collect(), given })
+    Ok(RunSettings { values: own.into_iter().chain(values).collect(), given, reference_pipeline: app.form.reference_pipeline.clone() })
 }
 
 /// The config the form builds (methods preview, generated command): the settings it keeps in a
