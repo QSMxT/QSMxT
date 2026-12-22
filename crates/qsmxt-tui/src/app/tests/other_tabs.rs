@@ -625,6 +625,59 @@ fn test_try_run_slurm_with_account() {
     assert!(app.should_run);
 }
 
+/// A setting the run would refuse refuses F5, with the reason, before the TUI leaves; and the
+/// reason never becomes one of the command's words.
+#[test]
+fn an_invalid_setting_refuses_the_run() {
+    let mut app = App::new();
+    app.form.bids_dir = "/tmp/bids".to_string();
+    app.set_field_select("mask_preset", 1); // BET, so BET's rows apply
+    *app.field_text_mut("bet.smoothness").unwrap() = "abc".into();
+    app.try_run();
+    assert!(!app.should_run);
+    assert!(app.error_message.as_deref().unwrap().contains("--bet-smoothness abc"), "{:?}", app.error_message);
+    assert!(crate::command::command_words(&app).is_err());
+    // In SLURM mode too.
+    app.form.execution_mode = 1;
+    app.form.slurm_account = "acct".to_string();
+    app.try_run();
+    assert!(!app.should_run);
+}
+
+/// A run option the run would refuse (here the number of processes) refuses F5 too.
+#[test]
+fn an_invalid_run_option_refuses_the_run() {
+    let mut app = App::new();
+    app.form.bids_dir = "/tmp/bids".to_string();
+    app.form.n_procs = "many".to_string();
+    app.try_run();
+    assert!(!app.should_run);
+    assert!(app.error_message.as_deref().unwrap().contains("many"), "{:?}", app.error_message);
+}
+
+/// Every run unticked in the run tree refuses F5: no filter would run them all.
+#[test]
+fn no_runs_selected_refuses_the_run() {
+    let dir = tempfile::tempdir().unwrap();
+    qsmxt_io::testutils::create_single_echo_bids(dir.path());
+    let mut app = App::new();
+    app.form.bids_dir = dir.path().to_str().unwrap().to_string();
+    app.filter_state.maybe_rescan(dir.path().to_str().unwrap());
+    app.active_tab = TAB_INPUT;
+    app.active_field = App::INPUT_IO_FIELDS;
+    app.filter_state.focus = FilterFocus::TreeNode(0);
+    app.handle_key(key(KeyCode::Char('n')));
+    app.active_tab = TAB_EXECUTION;
+    app.try_run();
+    assert!(!app.should_run);
+    assert_eq!(app.error_message.as_deref(), Some("No runs are selected"));
+    assert_eq!(app.active_tab, TAB_INPUT);
+    // Ticked again, it runs.
+    app.handle_key(key(KeyCode::Char('a')));
+    app.try_run();
+    assert!(app.should_run);
+}
+
 // ========== Reset tests on various tabs ==========
 
 #[test]

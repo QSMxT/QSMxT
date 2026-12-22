@@ -178,8 +178,10 @@ pub fn run_task(installer: std::sync::Arc<dyn Installer>, spec: TaskSpec) -> qsm
         println!();
         return Ok(Outcome::BuildMain);
     }
-    let cmd_string = command::build_command_string(&app);
-    page.run_started(&app, &cmd_string);
+    // F5 is refused while the settings are invalid ([`App::run_refusal`]), so these are the run's.
+    let words = command::command_words(&app).map_err(qsmxt_io::error::QsmxtError::Config)?;
+    let cmd_string = qsmxt_engine::command::to_shell(&words);
+    page.run_started(&app, &cmd_string, words);
     // The browser build's page runs it (a process per run, each with its own memory): the TUI
     // leaves.
     if app.page_runs && app.form.execution_mode == 0 {
