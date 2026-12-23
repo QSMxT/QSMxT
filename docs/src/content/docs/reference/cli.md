@@ -3358,7 +3358,7 @@ qsmxt r2 [OPTIONS] --mask <MASK> --output <OUTPUT> --echo-times <ECHO_TIMES>... 
 | `-o, --output <OUTPUT>` | Output R2 map NIfTI file. Required. |
 | `--echo-times <ECHO_TIMES>` | Spin-echo times in seconds (space- or comma-separated) Required. |
 | `--t1 <T1>` | Assumed T1 in seconds (EPG dictionary) Default: `1`. |
-| `--b1-map <B1_MAP>` | Optional B1 map NIfTI (refocusing efficiency); fitted from the dictionary if absent. |
+| `--b1-map <B1_MAP>` | Optional B1 map NIfTI (refocusing efficiency, 1 = nominal; a map in percent is refused); fitted from the dictionary if absent. |
 
 <!-- generated:cli-r2 end -->
 
