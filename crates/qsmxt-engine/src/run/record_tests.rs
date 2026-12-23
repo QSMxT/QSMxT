@@ -495,3 +495,86 @@ fn a_run_without_magnitude_is_recorded_and_said() {
     assert!(!phase_only.contains("Magnitude images were not used") && phase_only.contains("computed from phase data alone"),
             "{phase_only}");
 }
+
+/// One echo has no phase offsets to remove and nothing to combine, and bipolar correction needs
+/// three echoes: each run records what its field map did, and the methods text says it only of
+/// the runs that did it, "for multi-echo data" where the runs differ.
+#[test]
+fn offsets_echo_combination_and_bipolar_correction_are_said_only_where_they_ran() {
+    use crate::methods::methods_for_dataset;
+    use crate::record::merge;
+    let mut c = config();
+    c.field_mapping.phase_offset_removal = true;
+    c.field_mapping.bipolar_correction = true;
+    c.field_mapping.b0_estimation = crate::enums::B0Estimation::WeightedAvg;
+    // No polynomial after background removal, which iSMV's eroded mask on one echo cannot fit.
+    c.bg_removal.offset_order = Some(0);
+    let record = |n: usize| {
+        let (mut facts, mut store) = phantom();
+        facts.n_echoes = n;
+        facts.echo_times.truncate(n);
+        run_recorded(&c, &facts, &mut store).1
+    };
+    let (three, two, one) = (record(3), record(2), record(1));
+    let choice = |r: &RunRecord, t: Topic| r.step("unwrap").and_then(|s| s.decision(t)).map(|d| d.choice);
+    assert_eq!(choice(&one, Topic::EchoCombination), Some(Choice::NotApplied));
+    assert_eq!(choice(&two, Topic::BipolarCorrection), Some(Choice::NotApplied));
+    assert_eq!(choice(&three, Topic::BipolarCorrection), Some(Choice::Applied));
+
+    // The text, without its Note (which may list the reference's advice about bipolar correction).
+    let text = |records: &[RunRecord]| {
+        let md = methods_for_dataset(&c, &merge(records), "qsmxt").to_markdown();
+        md.split("## Note").next().unwrap_or_default().to_string()
+    };
+    let single = text(std::slice::from_ref(&one));
+    for absent in ["Phase offset removal", "phase offset removal", "weighted average", "ipolar"] {
+        assert!(!single.contains(absent), "{absent}: {single}");
+    }
+    let two_echoes = text(std::slice::from_ref(&two));
+    assert!(two_echoes.contains("Phase offset removal was performed using MCPC-3D-S") && !two_echoes.contains("ipolar"), "{two_echoes}");
+    let all = text(std::slice::from_ref(&three));
+    assert!(all.contains("Phase offset removal (Eckstein et al., 2018) and bipolar gradient correction (Eckstein, 2021) were applied."), "{all}");
+    let mixed = text(&[three, two, one]);
+    assert!(mixed.contains("For multi-echo data, phase offset removal was performed using MCPC-3D-S"), "{mixed}");
+    assert!(mixed.contains("For data with three or more echoes, bipolar gradient correction"), "{mixed}");
+    assert!(mixed.contains("For multi-echo data, the B0 field map was estimated as a weighted average"), "{mixed}");
+
+    // The plan's text, before the run, for a scan of one echo and of two.
+    let planned = |n: usize| {
+        let (mut facts, _) = phantom();
+        facts.n_echoes = n;
+        facts.echo_times.truncate(n);
+        methods_structured(&c, &crate::plan::plan(&c, &facts), "qsmxt").to_markdown()
+    };
+    let (one, two) = (planned(1), planned(2));
+    assert!(!one.contains("hase offset removal") && !one.contains("weighted average"), "{one}");
+    assert!(one.split("## Note").next().is_some_and(|t| !t.contains("ipolar")), "{one}");
+    assert!(two.split("## Note").next().is_some_and(|t| t.contains("Phase offset removal was performed") && !t.contains("ipolar")), "{two}");
+}
+
+/// A single-echo run whose field map was cached before the echo decisions were recorded gets
+/// them in its record when the cached step is reused, so the dataset's text leaves out what one
+/// echo does not do; so does a two-echo run with bipolar correction on.
+#[test]
+fn a_cached_field_map_without_echo_decisions_gets_them() {
+    let mut c = config();
+    c.field_mapping.phase_offset_removal = true;
+    c.field_mapping.bipolar_correction = true;
+    c.bg_removal.offset_order = Some(0);
+    for (n, topic, choice) in [(1, Topic::EchoCombination, Choice::NotApplied), (2, Topic::BipolarCorrection, Choice::NotApplied)] {
+        let (mut facts, mut store) = phantom();
+        facts.n_echoes = n;
+        facts.echo_times.truncate(n);
+        run_recorded(&c, &facts, &mut store);
+        // As an earlier version left it: the field map's decisions without the echo ones.
+        let mut recorded = store.recorded();
+        if let Some(d) = recorded.decisions.get_mut("unwrap") {
+            d.retain(|d| d.topic != topic);
+        }
+        store.restore(recorded);
+        let (_, record) = run_recorded(&c, &facts, &mut store);
+        let unwrap = record.step("unwrap").unwrap();
+        assert_eq!(unwrap.state, StepState::Cached, "{n} echoes");
+        assert_eq!(unwrap.decision(topic).map(|d| d.choice), Some(choice), "{n} echoes");
+    }
+}

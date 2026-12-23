@@ -512,7 +512,7 @@ pub fn generate_methods_for(config: &PipelineConfig, tool: &str) -> String {
 /// describes. Its [`Methods::to_markdown`] is [`generate_methods_for`]'s text.
 pub fn methods_structured(config: &PipelineConfig, plan: &Plan, tool: &str) -> Methods {
     let config = &config.normalised_as_planned(plan);
-    let mut methods = draft(config, tool, Ran::default()).planned(|s| plan.has(*s)).finish(config, Some(plan));
+    let mut methods = draft(config, tool, Ran(None, Some(plan.n_echoes))).planned(|s| plan.has(*s)).finish(config, Some(plan));
     methods.note = crate::recommendations::config_note(config).with_required(config);
     methods
 }
@@ -526,7 +526,7 @@ pub fn methods_structured(config: &PipelineConfig, plan: &Plan, tool: &str) -> M
 pub fn methods_for_run(config: &PipelineConfig, plan: &Plan, record: &RunRecord, tool: &str) -> Methods {
     let config = &config.normalised_as_planned(plan);
     let merged = DatasetRecord::from(record);
-    let mut methods = draft(config, tool, Ran(Some(&merged))).planned(|s| plan.has(*s)).finish_drawn(|stage| {
+    let mut methods = draft(config, tool, Ran(Some(&merged), Some(plan.n_echoes))).planned(|s| plan.has(*s)).finish_drawn(|stage| {
         plan.has(*stage) && !crate::pipeline_graph::left_out(plan, config, *stage, record.resampled)
     });
     methods.note = crate::recommendations::note(&merged.recommendations, 1).with_required(config);
@@ -544,7 +544,7 @@ pub fn methods_for_dataset(config: &PipelineConfig, record: &DatasetRecord, tool
         crate::config::enforce_separation_dependencies(&mut config);
     }
     let config = &config;
-    let mut methods = draft(config, tool, Ran(Some(record)))
+    let mut methods = draft(config, tool, Ran(Some(record), None))
         .planned(|s| record.step(&s.name()).is_some())
         .finish_drawn(|stage| record.step(&stage.name()).is_some_and(|s| s.ran() > 0));
     methods.note = crate::recommendations::note(&record.recommendations, record.runs).with_required(config);
@@ -552,9 +552,10 @@ pub fn methods_for_dataset(config: &PipelineConfig, record: &DatasetRecord, tool
 }
 
 /// What the runs the text describes did ([`DatasetRecord`]; one run's is a dataset of one). With
-/// nothing known, the text says what the configuration asks for.
+/// nothing known, the text says what the configuration asks for. With one planned scan, its
+/// echo count.
 #[derive(Clone, Copy, Default)]
-struct Ran<'a>(Option<&'a DatasetRecord>);
+struct Ran<'a>(Option<&'a DatasetRecord>, Option<usize>);
 
 impl Ran<'_> {
     /// Some run decided about `topic`, and every one that did chose one of `choices`.
@@ -577,6 +578,19 @@ impl Ran<'_> {
     fn without_magnitude(&self) -> bool {
         let runs = self.runs();
         runs > 0 && self.count(Topic::Magnitude, Choice::Unavailable) + self.count(Topic::Magnitude, Choice::NotApplied) == runs
+    }
+
+    /// Every run the text describes had one echo ([`Topic::EchoCombination`]), or the one scan
+    /// planned has one.
+    fn one_echo(&self) -> bool {
+        let runs = self.runs();
+        (runs > 0 && self.count(Topic::EchoCombination, Choice::NotApplied) == runs) || self.1 == Some(1)
+    }
+
+    /// Bipolar correction ran in no run the text describes ([`Topic::BipolarCorrection`]): each
+    /// had fewer than three echoes, or the one scan planned has.
+    fn no_bipolar(&self) -> bool {
+        self.only(Topic::BipolarCorrection, &[Choice::NotApplied]) || self.1.is_some_and(|n| n < 3)
     }
 
     /// The runs whose final maps were exported as DICOM series.
