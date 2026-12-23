@@ -729,14 +729,14 @@ impl PageLink {
     }
 
     /// Tell the page the TUI is handing over to the run `command`.
-    pub(crate) fn run_started(&self, app: &App, command: &str) {
+    pub(crate) fn run_started(&self, app: &App, command: &str, args: Vec<String>) {
         let mut fields = Map::new();
         fields.insert("event".into(), "tui_run_started".into());
         fields.insert("bids_dir".into(), app.form.bids_dir.clone().into());
         fields.insert("output_dir".into(), app.form.output_dir.clone().into());
         fields.insert("command".into(), command.into());
         // The command's words, unquoted; and whether the page runs it (the TUI then leaves).
-        fields.insert("args".into(), crate::command::command_words(app).into());
+        fields.insert("args".into(), args.into());
         fields.insert("in_page".into(), app.page_runs.into());
         send(&Value::Object(fields));
     }

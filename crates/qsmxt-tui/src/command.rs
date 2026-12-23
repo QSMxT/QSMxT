@@ -76,13 +76,22 @@ pub struct SlurmOptions {
 }
 
 /// The command the form runs, as a shell takes it: [`command_words`], each quoted where a shell
-/// would split or expand it (an `--include sub-1*` pattern, a path with a space).
+/// would split or expand it (an `--include sub-1*` pattern, a path with a space). An invalid
+/// setting is shown in place of the settings' flags.
 pub fn build_command_string(app: &App) -> String {
-    qsmxt_engine::command::to_shell(&command_words(app))
+    qsmxt_engine::command::to_shell(&shown_words(app).0)
 }
 
-/// The words of the command the form runs, unquoted: `qsmxt run` (or `slurm`) and its arguments.
-pub fn command_words(app: &App) -> Vec<String> {
+/// The words of the command the form runs, unquoted: `qsmxt run` (or `slurm`) and its arguments;
+/// or why the form's settings are invalid, so that the reason is never run as an argument.
+pub fn command_words(app: &App) -> Result<Vec<String>, String> {
+    let (words, invalid) = shown_words(app);
+    invalid.map_or(Ok(words), Err)
+}
+
+/// The command's words, with the reason in place of the settings' flags when they are invalid,
+/// and that reason.
+fn shown_words(app: &App) -> (Vec<String>, Option<String>) {
     let form = &app.form;
     let is_slurm = form.execution_mode == 1;
     let mut words: Vec<String> = vec!["qsmxt".into(), if is_slurm { "slurm" } else { "run" }.into()];
@@ -122,10 +131,16 @@ pub fn command_words(app: &App) -> Vec<String> {
     }
 
     // The pipeline's flags, as the engine says them (after its `qsmxt run <bids_dir>`).
-    match app.current_config().as_ref() {
-        Err(e) => say(&[&format!("<invalid setting: {e}>")]),
-        Ok(config) => say(&qsmxt_engine::command::command_args(config).iter().skip(3).map(String::as_str).collect::<Vec<_>>()),
-    }
+    let invalid = match app.current_config().as_ref() {
+        Err(e) => {
+            say(&[&format!("<invalid setting: {e}>")]);
+            Some(e.clone())
+        }
+        Ok(config) => {
+            say(&qsmxt_engine::command::command_args(config).iter().skip(3).map(String::as_str).collect::<Vec<_>>());
+            None
+        }
+    };
 
     // The run's own options (not the engine's).
     let defaults = super::app::RunForm::default();
@@ -172,7 +187,7 @@ pub fn command_words(app: &App) -> Vec<String> {
             say(&["--dicom-outputs", &o.join(",")]);
         }
     }
-    words
+    (words, invalid)
 }
 
 /// The variant a run keeps its results as: the open custom pipeline's name, or the new name
@@ -547,7 +562,7 @@ mod tests {
         app.form.bids_dir = "/data/my bids".into();
         let cmd = build_command_string(&app);
         assert!(cmd.starts_with("qsmxt run '/data/my bids'"), "{cmd}");
-        let words = command_words(&app);
+        let words = command_words(&app).unwrap();
         assert_eq!(words[2], "/data/my bids", "the words are unquoted");
     }
     use super::super::app::App;

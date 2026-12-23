@@ -88,6 +88,7 @@ const CONVERT_NIFTI_FIRST: &str = "Convert NIfTI to BIDS first (Enter on Convert
 const DOWNLOAD_EXAMPLE_FIRST: &str = "Download the example dataset first (Enter on Download)";
 const BIDS_DIR_REQUIRED: &str = "BIDS directory is required";
 const SLURM_ACCOUNT_REQUIRED: &str = "SLURM account is required";
+const NO_RUNS_SELECTED: &str = "No runs are selected";
 
 pub struct App {
     pub active_tab: usize,
@@ -270,9 +271,25 @@ impl App {
         }
     }
 
-    /// Why F5 would be refused now (the first thing missing), if it would: what the command
-    /// preview's Run button shows when it is greyed out, and what [`Self::try_run`] says.
-    pub fn run_refusal(&self) -> Option<&'static str> {
+    /// Why F5 would be refused now (the first thing missing or invalid), if it would: what the
+    /// command preview's Run button shows when it is greyed out, and what [`Self::try_run`] says.
+    /// A setting or run option the run would refuse is refused here, before the TUI leaves.
+    pub fn run_refusal(&self) -> Option<String> {
+        self.missing().map(str::to_string).or_else(|| {
+            if let Err(e) = self.current_config().as_ref() {
+                return Some(e.clone());
+            }
+            let built = if self.form.execution_mode == 1 {
+                crate::command::build_slurm_args(self).err()
+            } else {
+                crate::command::build_run_args(self).err()
+            };
+            built.map(|e| e.to_string())
+        })
+    }
+
+    /// The first thing F5 needs that is missing, if any.
+    fn missing(&self) -> Option<&'static str> {
         let converted = |status: &ConvertStatus| *status == ConvertStatus::Done;
         if self.input_mode == InputMode::DicomToBids && !converted(&self.dicom_state.convert_status) {
             return Some(CONVERT_DICOM_FIRST);
@@ -290,6 +307,11 @@ impl App {
         if self.form.execution_mode == 1 && self.form.slurm_account.trim().is_empty() {
             return Some(SLURM_ACCOUNT_REQUIRED);
         }
+        // Runs unticked by hand, none left: no filter would run them all.
+        let filter = &self.filter_state;
+        if filter.manual_override && filter.tree.as_ref().is_some_and(|t| t.selected_runs() == 0) {
+            return Some(NO_RUNS_SELECTED);
+        }
         None
     }
 
@@ -299,8 +321,7 @@ impl App {
 
         // Refused: said, and the place to fix it shown.
         if let Some(why) = self.run_refusal() {
-            self.error_message = Some(why.to_string());
-            match why {
+            match why.as_str() {
                 SLURM_ACCOUNT_REQUIRED => {
                     self.goto_field("slurm_account");
                 }
@@ -308,8 +329,11 @@ impl App {
                     self.active_tab = 0;
                     self.active_field = 0;
                 }
-                _ => self.active_tab = 0,
+                CONVERT_DICOM_FIRST | CONVERT_NIFTI_FIRST | DOWNLOAD_EXAMPLE_FIRST | NO_RUNS_SELECTED => self.active_tab = 0,
+                // An invalid setting or run option: the message names it.
+                _ => {}
             }
+            self.error_message = Some(why);
             return;
         }
 

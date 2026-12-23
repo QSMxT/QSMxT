@@ -61,7 +61,7 @@ fn the_shown_command_runs_what_the_tui_runs() {
                 _ => crate::commands::tui::slurm_args(build_slurm_args(&app).unwrap()).pipeline,
             };
             let ran = build_config(None, None, &ran).unwrap_or_else(|e| panic!("{what}: {e}"));
-            let words = command_words(&app);
+            let words = command_words(&app).unwrap_or_else(|e| panic!("{what}: {e}"));
             let cli = parser.try_get_matches_from_mut(&words).and_then(|m| crate::cli::Cli::from_arg_matches(&m))
                 .unwrap_or_else(|e| panic!("{e}\n{words:?}"));
             let (config, shown) = match cli.command {
