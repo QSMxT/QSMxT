@@ -44,7 +44,7 @@ impl MaskPreviewSession {
         let state_path = self.output.state_path(&self.run.key);
         let state = PipelineState::load_or_create(&state_path, &config, &self.run.key, false);
         let mut store = FileStore {
-            run: &self.run, config: &config, output: self.output.clone(), meta: None, state, state_path,
+            run: &self.run, config: &config, given: &config, output: self.output.clone(), meta: None, state, state_path,
             started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
             working_grid_kept: false, shared: None, sourced: Default::default(),
         };

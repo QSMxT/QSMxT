@@ -3,6 +3,7 @@
  * to it, starting it on a dataset, its NIfTI conversion's images, and its settings as a file.
  */
 import { toast } from "../../app/ui.ts";
+import { readBack } from "../../backend/backend.ts";
 import { blobUrl } from "../../app/viewers.ts";
 import { quote } from "../guide.ts";
 import { saveTuiAsPipeline } from "../pipelines.ts";
@@ -277,21 +278,27 @@ export function createTui(page: Page) {
     tuiOn({ load_config: path });
     toast(`Loading ${file.name} into the TUI…`, "info");
   }
-  /** The TUI's settings written to `path`: the running TUI's, or a TUI started for it. */
-  async function saveTuiSettings(path: string): Promise<boolean> {
+  /** The TUI's settings written to `path` (the running TUI's, or a TUI started for it), read
+   * back; undefined when they were not written. */
+  async function saveTuiSettings(path: string): Promise<Uint8Array | undefined> {
     vfs.mkdirp(path.slice(0, path.lastIndexOf("/")));
     const starting = !page.shell.tuiRunning;
     tuiOn({ save_config: path });
     // The TUI takes page messages every pass of its loop (about 0.1 s); starting takes longer.
-    for (let i = 0; i < (starting ? 300 : 30) && !vfs.exists(path); i++) await new Promise((r) => setTimeout(r, 100));
-    return vfs.exists(path);
+    for (let i = 0; i < (starting ? 300 : 30); i++) {
+      const bytes = await readBack(backend, vfs, path);
+      if (bytes) return bytes;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    return undefined;
   }
 
   async function exportSettings(): Promise<void> {
     const path = `/tmp/qsmxt-settings/export-${Date.now().toString(36)}.toml`;
-    if (!(await saveTuiSettings(path))) return toast("The TUI did not write its settings: is it a version that can?", "info");
+    const bytes = await saveTuiSettings(path);
+    if (!bytes) return toast("The TUI did not write its settings: is it a version that can?", "info");
     const link = document.createElement("a");
-    link.href = blobUrl(vfs.readFile(path), "application/toml");
+    link.href = blobUrl(bytes, "application/toml");
     link.download = "pipeline_config.toml";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 30000);

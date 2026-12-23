@@ -216,6 +216,26 @@ fn test_quality_map() {
     assert!(output.exists());
 }
 
+/// Scanner phase (integers over the scanner's range) gives the quality map the same phase in
+/// radians gives: it is converted as `qsmxt run` converts it.
+#[test]
+fn quality_map_takes_scanner_phase_as_run_does() {
+    let dir = tempfile::tempdir().unwrap();
+    let n = qsm_core::io::read_nifti_file(&{ let p = dir.path().join("p.nii"); testutils::write_phase(&p); p }).unwrap();
+    let pi = std::f64::consts::PI;
+    let mut radians: Vec<f64> = (0..n.data.len()).map(|i| ((i as f64) * 0.37).sin() * 3.0).collect();
+    (radians[0], radians[1]) = (-pi, pi);
+    let scanner: Vec<f64> = radians.iter().map(|v| (v + pi) / (2.0 * pi) * 4095.0).collect();
+    let quality = |data: &[f64], name: &str| {
+        let (phase, output) = (dir.path().join(format!("{name}.nii")), dir.path().join(format!("{name}_q.nii")));
+        qsm_core::io::save_nifti_to_file(&phase, data, n.dims, n.voxel_size, &n.affine).unwrap();
+        super::quality_map::execute(QualityMapArgs { phase, output: output.clone(), magnitude: None, phase2: None, te1: 0.02, te2: 0.04 }).unwrap();
+        qsm_core::io::read_nifti_file(&output).unwrap().data
+    };
+    let (a, b) = (quality(&radians, "radians"), quality(&scanner, "scanner"));
+    assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-6), "the quality maps differ");
+}
+
 // --- SWI ---
 
 #[test]

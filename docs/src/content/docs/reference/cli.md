@@ -1816,7 +1816,7 @@ qsmxt bgremove vsharp [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--ball <BALL>` | SMV ball: `default` (the voxels within r + 1/6 mm, centre excluded; a ball fits where all of it is in the mask) or `qsmjl` (QSM.jl's: within r, centre included) Values: `default`, `qsmjl`. |
 | `--vsharp-deconvolve <BOOL>` | Undo V-SHARP's SMV high-pass with a truncated-SVD deconvolution (default: false) |
@@ -1840,7 +1840,7 @@ qsmxt bgremove pdf [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
@@ -1864,7 +1864,7 @@ qsmxt bgremove lbv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
@@ -1890,7 +1890,7 @@ qsmxt bgremove ismv [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0) |
 | `--ismv-variant <VARIANT>` | iSMV implementation: wen2014 (the authors' paper and code) or qsmjl (QSM.jl's) (default: wen2014) |
@@ -1911,7 +1911,7 @@ qsmxt bgremove sharp [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--variant <VARIANT>` | Implementation: sepia (SEPIA's SHARP.m, the default) or qsmjl (QSM.jl's `sharp`, with its own defaults) Values: `sepia`, `qsmjl`. |
 | `--sharp-threshold <SHARP_THRESHOLD>` | SHARP: Deconvolution threshold (default: 0.03) |
@@ -1930,7 +1930,7 @@ qsmxt bgremove resharp [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--resharp-radius <RESHARP_RADIUS>` | RESHARP: SMV kernel radius, in mm (default: 3) |
 | `--resharp-tik-reg <RESHARP_TIK_REG>` | RESHARP: Tikhonov regularisation parameter (default: 0.0001) |
@@ -1993,7 +1993,7 @@ qsmxt bgremove bfrnet [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input total field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
@@ -2015,7 +2015,7 @@ qsmxt bgremove iqfm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI file with the same echoes as the phase (4D), to weight the echo combination by magnitude; without it the echoes are weighted by TE² alone. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2114,7 +2114,7 @@ qsmxt invert rts [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2142,7 +2142,7 @@ qsmxt invert tv [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2165,7 +2165,7 @@ qsmxt invert tkd [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2185,7 +2185,7 @@ qsmxt invert tsvd [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2205,7 +2205,7 @@ qsmxt invert tgv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2234,7 +2234,7 @@ qsmxt invert tikhonov [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2254,7 +2254,7 @@ qsmxt invert nltv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2284,7 +2284,7 @@ qsmxt invert medi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2328,7 +2328,7 @@ qsmxt invert tfi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2363,7 +2363,7 @@ qsmxt invert ilsqr [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2385,7 +2385,7 @@ qsmxt invert star [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2407,7 +2407,7 @@ qsmxt invert lsqr [OPTIONS] --mask <MASK> --output <OUTPUT> --magnitude <MAGNITU
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2431,7 +2431,7 @@ qsmxt invert heidi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2473,7 +2473,7 @@ qsmxt invert ndi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2500,7 +2500,7 @@ qsmxt invert fansi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2530,7 +2530,7 @@ qsmxt invert fansi-tgv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strengt
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2560,7 +2560,7 @@ qsmxt invert l1qsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2590,7 +2590,7 @@ qsmxt invert whqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2621,7 +2621,7 @@ qsmxt invert hdqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --echo-times <ECHO_
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2647,7 +2647,7 @@ qsmxt invert amp-pe [OPTIONS] --mask <MASK> --output <OUTPUT> --b0 <B0> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2678,7 +2678,7 @@ qsmxt invert xqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2698,7 +2698,7 @@ qsmxt invert qsmnet [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2718,7 +2718,7 @@ qsmxt invert qsmnet-plus [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2738,7 +2738,7 @@ qsmxt invert qsmnetme [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2757,7 +2757,7 @@ qsmxt invert autoqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2776,7 +2776,7 @@ qsmxt invert qsmgan [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2796,7 +2796,7 @@ qsmxt invert ir2qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2816,7 +2816,7 @@ qsmxt invert lpcnn [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2835,7 +2835,7 @@ qsmxt invert modl-qsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2855,7 +2855,7 @@ qsmxt invert nextqsm [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `<INPUT>` | Input local field NIfTI file. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2878,7 +2878,7 @@ qsmxt invert iqsm [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FI
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI file with the same echoes as the phase (4D), to weight the echo combination by magnitude; without it the echoes are weighted by TE² alone. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -2901,7 +2901,7 @@ qsmxt invert iqsm-plus [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strengt
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI file with the same echoes as the phase (4D), to weight the echo combination by magnitude; without it the echoes are weighted by TE² alone. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--tile-size <TILE_SIZE>` | DL tiling: output core size per patch, in voxels (enables tiling) (if omitted: the whole volume at once) |
 | `--tile-halo <TILE_HALO>` | DL tiling: context margin per side, in voxels (default 8) |
 | `--dl-isotropic <DL_ISOTROPIC>` | DL networks trained on isotropic voxels, on anisotropic data: `finest` (default) runs the network on an isotropic grid at the smallest voxel dimension and takes its output back to the scan's grid; `off` runs it on the scan's grid. Isotropic data runs unchanged either way. Values: `finest`, `off`. |
@@ -3002,7 +3002,7 @@ qsmxt separate r2star-qsm [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> 
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2star <R2STAR>` | R2\* map NIfTI in Hz (else fit from --magnitude + --echo-times) |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or several 3D files (space-separated). Fits R2\* if --r2star absent. |
 | `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated), required with --magnitude; omit both to use --r2star. |
@@ -3022,7 +3022,7 @@ qsmxt separate decompose [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> -
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or several 3D files (space-separated) Required. |
 | `--qsm-per-echo <QSM_PER_ECHO>` | QSM of each echo (ppm), which sets each echo's phase: one 4D file or one 3D file per echo (space-separated; the same file may be given for every echo) Required. |
 | `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated) Required. |
@@ -3052,7 +3052,7 @@ qsmxt separate chi-sep-ilsqr [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPU
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--local-field <LOCAL_FIELD>` | Local (tissue) field NIfTI in ppm. Required. |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--chi-sep-ilsqr-dr-pos <HZ_PER_PPM>` | χ-sep iLSQR paramagnetic relaxometric constant (Hz/ppm), or auto for 137 × B0 / 2.9 T (default: auto) |
@@ -3082,7 +3082,7 @@ qsmxt separate chi-sep-medi [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--local-field <LOCAL_FIELD>` | Local (tissue) field NIfTI in ppm. Required. |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or one 3D file per echo (space-separated) Required. |
@@ -3113,7 +3113,7 @@ qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--wavesep-dr-pos <WAVESEP_DR_POS>` | WaveSep paramagnetic relaxivity (Hz/ppm) (default: 137) |
 | `--wavesep-dr-neg <WAVESEP_DR_NEG>` | WaveSep diamagnetic relaxivity (Hz/ppm) (default: 137) |
@@ -3136,7 +3136,7 @@ qsmxt separate hc-chisep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> -
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or several 3D files (space-separated) Required. |
 | `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated) Required. |
@@ -3159,7 +3159,7 @@ qsmxt separate susep-net [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> -
 | `--qsm <QSM>` | Conventional QSM (χ_total) NIfTI in ppm. Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--local-field <LOCAL_FIELD>` | Local (tissue) field NIfTI in ppm. Required. |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--susep-net-patch <D> <H> <W>` | Run SUSEP-Net as a sliding window of patches this size in voxels, D H W, each a multiple of 8, so its memory follows the patch, not the volume. Omit to run the whole volume at once. |
@@ -3177,7 +3177,7 @@ qsmxt separate chi-sepnet [OPTIONS] --mask <MASK> --output <OUTPUT> --local-fiel
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla; required with --r2star (R2PRIMEnet refuses a field strength other than 3 T unless --r2primenet-ignore-field-mismatch is given). χ-sepnet itself does not use it, so omit it otherwise. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--local-field <LOCAL_FIELD>` | Local (tissue) field NIfTI in ppm. Required. |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz (χ-sepnet-R2') |
 | `--r2star <R2STAR>` | R2\* map NIfTI in Hz (χ-sepnet-R2\*: R2' predicted by R2PRIMEnet; `--route toolbox` only). Needs --field-strength. |
@@ -3204,7 +3204,7 @@ qsmxt qsmart [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIELD_S
 | `<INPUT>` | Input total field NIfTI file (ppm) Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output susceptibility map NIfTI file. Required. |
-| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values) Default: `0 0 1`. |
+| `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-time <ECHO_TIME>` | Echo time in seconds. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude NIfTI (optional; drives vasculature detection). With --qsmart-vessel-magnitude mean-n4 (the default) every echo's magnitude (4D), averaged and N4 bias-corrected; with `combined`, a combined magnitude (3D), used as it is. |

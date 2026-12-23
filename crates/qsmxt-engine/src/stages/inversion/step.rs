@@ -129,7 +129,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         let stage = step.stage;
         let label = pass_label(pass);
         let algorithm = stages::inversion::iqsm_algorithm(self.config).unwrap_or_default();
-        let params = stages::inversion::iqsm_params(&self.meta);
+        let params = stages::inversion::iqsm_params(self.config, &self.meta);
         let Some(key) = self.begin(stage, Some(algorithm), &params, &format!("Skipping {algorithm} (cached)"),
                                    &format!("iQSM reconstruction{label}")) else { return Ok(()) };
         let (phases, magnitudes) = self.phase_echoes()?;

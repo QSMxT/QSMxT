@@ -227,6 +227,9 @@ segment, no `\` or NUL. `""` is the root itself. Examples: `multi`,
 - The page shows it as `/data/<path>` (its display convention, both builds). `DataPath`
   helpers in `web/src/protocol/datapath.ts` (hand-written, small): `toPage`, `fromPage`,
   `join`, `parent`, `name`.
+- Natively the page's `/tmp` is the data path `.qsmxt/tmp` (`SCRATCH`, `fromServedPage`): the
+  page creates and removes its scratch files by it. Changes there are not announced; the page
+  reads a file a process wrote there back with `api/file?path=/tmp/…`.
 
 ## 6. Status of a results folder
 

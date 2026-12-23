@@ -179,7 +179,7 @@ pub(super) fn tgv(args: InvertTgvArgs) -> qsmxt_io::Result<Inverted> {
     let field_nifti = load_nifti(&c.input)?;
     let (mask, _) = load_mask(&c.mask)?;
     let grid = super::common::nifti_grid(&field_nifti);
-    let bdir = (c.b0_direction[0], c.b0_direction[1], c.b0_direction[2]);
+    let bdir = super::common::b0_direction(&c.b0_direction, &field_nifti.affine);
     info!(target: super::LOG_TARGET, "Dipole inversion (TGV, {}x{}x{})", grid.nx(), grid.ny(), grid.nz());
     let params = qsm_core::inversion::TgvParams {
         // QuantitativeSusceptibilityMappingTGV.jl's choices, for comparison with it: not settings.

@@ -341,13 +341,24 @@ pub fn iqsm_algorithm(config: &PipelineConfig) -> Option<&'static str> {
     }
 }
 
-/// The iQSM/iQSM+ step's parameters.
-pub fn iqsm_params(meta: &RunMetadata) -> serde_json::Value {
-    serde_json::json!({
+/// The iQSM/iQSM+ step's parameters: the scan's, and the grid the network runs on
+/// (`inversion.dl_isotropic`, `inversion.dl_b0_aligned`, for the network that takes each), as
+/// [`network_params`] records them for the other networks. The grid settings are recorded only
+/// where they differ from the defaults, so a run cached at the defaults keeps its key.
+pub fn iqsm_params(config: &PipelineConfig, meta: &RunMetadata) -> serde_json::Value {
+    let mut params = serde_json::json!({
         "echo_times": meta.echo_times,
         "field_strength": meta.field_strength,
         "b0_direction": [meta.b0_direction.0, meta.b0_direction.1, meta.b0_direction.2],
-    })
+    });
+    let (inv, d) = (&config.inversion, crate::config::InversionConfig::default());
+    let grid = network_params(config, false,
+        inv.algorithm.takes_dl_isotropic() && inv.dl_isotropic != d.dl_isotropic,
+        inv.algorithm.takes_dl_b0_aligned() && inv.dl_b0_aligned != d.dl_b0_aligned);
+    if let (Some(p), Some(g)) = (params.as_object_mut(), grid.as_object()) {
+        p.extend(g.clone());
+    }
+    params
 }
 
 /// iQSM / iQSM+: the raw susceptibility map straight from every echo's wrapped phase (joint
@@ -628,6 +639,26 @@ mod tests {
         let support = [1u8, 1, 1, 0];
         let out = combine_two_pass(&reliable, &main, &support, &[1, 1, 1, 1]).unwrap();
         assert_eq!(out, vec![1.0, 20.0, 3.0, 40.0]);
+    }
+
+    /// iQSM's key changes with the grid it runs on, and is what it was at the defaults.
+    #[test]
+    fn the_iqsm_key_has_the_grid_settings_that_differ_from_the_defaults() {
+        use crate::config::{DlB0Aligned, DlIsotropic};
+        let meta = RunMetadata { n_echoes: 2, echo_times: vec![0.004, 0.008], field_strength: 3.0, b0_direction: (0.0, 0.0, 1.0), ..crate::stages::magnitude::tests::meta_4x4x4() };
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Iqsm;
+        let at_defaults = iqsm_params(&c, &meta);
+        assert_eq!(at_defaults, serde_json::json!({
+            "echo_times": [0.004, 0.008], "field_strength": 3.0, "b0_direction": [0.0, 0.0, 1.0],
+        }));
+        c.inversion.dl_isotropic = DlIsotropic::Off;
+        assert_eq!(iqsm_params(&c, &meta)["isotropic"], serde_json::json!("off"));
+        c.inversion.dl_isotropic = DlIsotropic::Finest;
+        c.inversion.dl_b0_aligned = DlB0Aligned::Off;
+        assert_eq!(iqsm_params(&c, &meta)["b0_aligned"], serde_json::json!("off"));
+        c.inversion.algorithm = QsmAlgorithm::IqsmPlus;
+        assert!(iqsm_params(&c, &meta).get("b0_aligned").is_none(), "iQSM+ takes the B0 direction");
     }
 
     #[test]

@@ -112,15 +112,19 @@ mod selected_toml {
         assert_eq!(PipelineConfig::from_toml(&toml).unwrap().to_json().unwrap(), pruned(&browser));
     }
 
+    /// The settings file (`used_table`, what `pipeline_config.toml` and qsmbly's download hold)
+    /// keeps the chosen algorithms' settings and drops the others', and reads back as the config.
+    /// It keeps the settings an algorithm reads from a table not named after it: HEIDI's, and
+    /// FANSI's for FANSI-TGV.
     #[test]
-    fn to_toml_selected_prunes_and_roundtrips() {
+    fn the_settings_file_keeps_the_chosen_algorithms_settings_and_roundtrips() {
         let mut c = PipelineConfig::default();
         c.inversion.algorithm = QsmAlgorithm::Rts;
         c.inversion.rts.delta = 0.22; // non-default, must survive
         c.bg_removal.algorithm = BfAlgorithm::Vsharp;
         c.bg_removal.vsharp.threshold = 0.05; // non-default, must survive
 
-        let toml = c.to_toml_selected().unwrap();
+        let toml = toml::to_string_pretty(&c.used_table().unwrap()).unwrap();
 
         // Only the selected algorithm tables remain.
         assert!(toml.contains("[inversion.rts]"), "selected inversion kept");
@@ -139,6 +143,15 @@ mod selected_toml {
         // Pruned algorithms came back as their defaults.
         assert_eq!(loaded.inversion.tkd, super::super::TkdConfig::default());
         assert_eq!(loaded.bg_removal.pdf, super::super::PdfConfig::default());
+
+        // HEIDI after the inversion, and FANSI-TGV's settings in the `fansi` table.
+        c.inversion.heidi.enabled = true;
+        c.inversion.algorithm = QsmAlgorithm::FansiTgv;
+        c.inversion.fansi.alpha1 *= 2.0;
+        let toml = toml::to_string_pretty(&c.used_table().unwrap()).unwrap();
+        let loaded = PipelineConfig::from_toml(&toml).unwrap();
+        assert!(loaded.inversion.heidi.enabled, "{toml}");
+        assert_eq!(loaded.inversion.fansi.alpha1, c.inversion.fansi.alpha1, "{toml}");
     }
 }
 

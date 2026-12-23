@@ -3,6 +3,7 @@
  * and split over processes (split.ts), a variant's clash asked about, and what a command writes.
  */
 import { askChoice, toast } from "../../app/ui.ts";
+import { readBack } from "../../backend/backend.ts";
 import type { ApiError } from "../../protocol/index.ts";
 import { quote } from "../guide.ts";
 import type { Recogniser } from "../recognise.ts";
@@ -37,7 +38,7 @@ export function createCommands(page: Page) {
    */
   async function runQsmJob(args: string[], line: string): Promise<number | undefined> {
     let refused: ApiError | undefined;
-    const plan = await planOf(args, page.checks.quiet, vfs, (_error, code) => { refused = code; });
+    const plan = await planOf(args, page.checks.quiet, vfs, (path) => readBack(backend, vfs, path), (_error, code) => { refused = code; });
     // A named variant holding results made with other settings: replace them, or keep both
     // (QSMxT's error code says so, and the next free name).
     const clash = refused as ApiError | undefined;

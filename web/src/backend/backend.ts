@@ -4,6 +4,7 @@
  * page asks the back end for a process, a slice, a policy answer.
  */
 import type { NativeSlice } from "../qsmxt/native.ts";
+import type { Vfs } from "../qsmxt/vfs.ts";
 import type { Call } from "./api.ts";
 
 /** A running `qsmxt` (or shell): WasiProcess and NativeProcess both. */
@@ -88,4 +89,14 @@ export function refusalText(what: PolicyRefusal, host: string | undefined): stri
     case "upload": return `Uploads are off on ${where} (its policy).`;
     default: return `There is no command line on ${where} (its policy): use the TUI and the page's actions.`;
   }
+}
+
+/**
+ * A file a `qsmxt` process has just written, or undefined when there is none: natively read from
+ * the server, as the change notice can come after the process has ended (and none comes for the
+ * page's /tmp); in the browser from the Vfs, where the process wrote it.
+ */
+export async function readBack(backend: Pick<Backend, "readFresh">, vfs: Pick<Vfs, "exists" | "readFile">, path: string): Promise<Uint8Array | undefined> {
+  if (backend.readFresh) return backend.readFresh(path).catch(() => undefined);
+  return vfs.exists(path) ? vfs.readFile(path).slice() : undefined;
 }

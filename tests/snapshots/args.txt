@@ -2330,7 +2330,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --ball value=BALL num_args=1 action=Set values=default,qsmjl
 --vsharp-deconvolve aliases=deconvolve value=BOOL num_args=1 action=Set values=true,false
@@ -2346,7 +2346,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
@@ -2362,7 +2362,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
@@ -2380,7 +2380,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --bf-offset-order value=N num_args=1 action=Set
 --ismv-variant aliases=variant value=VARIANT num_args=1 action=Set
@@ -2393,7 +2393,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --variant value=VARIANT num_args=1 action=Set values=sepia,qsmjl
 --sharp-threshold aliases=threshold value=SHARP_THRESHOLD num_args=1 action=Set
@@ -2404,7 +2404,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --resharp-radius aliases=radius value=RESHARP_RADIUS num_args=1 action=Set
 --resharp-tik-reg aliases=tik-reg value=RESHARP_TIK_REG num_args=1 action=Set
@@ -2443,7 +2443,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --output-mask value=OUTPUT_MASK num_args=1 action=Set
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
@@ -2457,7 +2457,7 @@
 --magnitude value=MAGNITUDE num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2472,7 +2472,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2492,7 +2492,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2507,7 +2507,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2519,7 +2519,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2531,7 +2531,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2552,7 +2552,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2564,7 +2564,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2586,7 +2586,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2624,7 +2624,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2651,7 +2651,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2665,7 +2665,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2679,7 +2679,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2695,7 +2695,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2729,7 +2729,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2748,7 +2748,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2770,7 +2770,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2792,7 +2792,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2814,7 +2814,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2837,7 +2837,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2855,7 +2855,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2878,7 +2878,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2890,7 +2890,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2902,7 +2902,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2914,7 +2914,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2925,7 +2925,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2936,7 +2936,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2948,7 +2948,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2960,7 +2960,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2971,7 +2971,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2983,7 +2983,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -2998,7 +2998,7 @@
 --magnitude value=MAGNITUDE num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -3013,7 +3013,7 @@
 --magnitude value=MAGNITUDE num_args=1 action=Set
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-times aliases=echo-time value=ECHO_TIMES num_args=1.. action=Append required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --tile-size value=TILE_SIZE num_args=1 action=Set
 --tile-halo value=TILE_HALO num_args=1 action=Set
 --dl-isotropic value=DL_ISOTROPIC num_args=1 action=Set values=finest,off
@@ -3049,7 +3049,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --r2star value=R2STAR num_args=1 action=Set
 --magnitude value=MAGNITUDE num_args=1.. action=Append
 --echo-times value=ECHO_TIMES num_args=1.. action=Append delimiter=','
@@ -3061,7 +3061,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
 --qsm-per-echo value=QSM_PER_ECHO num_args=1.. action=Append required
 --echo-times value=ECHO_TIMES num_args=1.. action=Append delimiter=',' required
@@ -3083,7 +3083,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --local-field value=LOCAL_FIELD num_args=1 action=Set required
 --r2prime value=R2PRIME num_args=1 action=Set required
 --chi-sep-ilsqr-dr-pos aliases=dr-pos value=HZ_PER_PPM num_args=1 action=Set
@@ -3105,7 +3105,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --local-field value=LOCAL_FIELD num_args=1 action=Set required
 --r2prime value=R2PRIME num_args=1 action=Set required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
@@ -3128,7 +3128,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --r2prime value=R2PRIME num_args=1 action=Set required
 --wavesep-dr-pos aliases=dr-pos value=WAVESEP_DR_POS num_args=1 action=Set
 --wavesep-dr-neg aliases=dr-neg value=WAVESEP_DR_NEG num_args=1 action=Set
@@ -3144,7 +3144,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --r2prime value=R2PRIME num_args=1 action=Set required
 --magnitude value=MAGNITUDE num_args=1.. action=Append required
 --echo-times value=ECHO_TIMES num_args=1.. action=Append delimiter=',' required
@@ -3159,7 +3159,7 @@
 --qsm value=QSM num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --local-field value=LOCAL_FIELD num_args=1 action=Set required
 --r2prime value=R2PRIME num_args=1 action=Set required
 --susep-net-patch aliases=patch value=D,H,W num_args=3 action=Append
@@ -3170,7 +3170,7 @@
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --local-field value=LOCAL_FIELD num_args=1 action=Set required
 --r2prime value=R2PRIME num_args=1 action=Set
 --r2star value=R2STAR num_args=1 action=Set
@@ -3185,7 +3185,7 @@
 <input> value=INPUT num_args=1 action=Set required
 --mask -m value=MASK num_args=1 action=Set required
 --output -o value=OUTPUT num_args=1 action=Set required
---b0-direction value=B0_DIRECTION num_args=3 action=Append default=0,0,1
+--b0-direction value=B0_DIRECTION num_args=3 action=Append
 --field-strength value=FIELD_STRENGTH num_args=1 action=Set required
 --echo-time value=ECHO_TIME num_args=1 action=Set required
 --magnitude value=MAGNITUDE num_args=1 action=Set
