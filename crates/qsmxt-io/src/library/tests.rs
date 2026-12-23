@@ -32,7 +32,7 @@ fn pdf() -> PipelineConfig {
 fn settings(flags: &[(&str, &str)]) -> RunSettings {
     RunSettings {
         given: flags.iter().map(|(f, v)| Given::new(f, vec![v.to_string()]).unwrap()).collect(),
-        values: vec![],
+        ..Default::default()
     }
 }
 

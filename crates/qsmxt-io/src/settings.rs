@@ -16,6 +16,9 @@ const LOG_TARGET: &str = "qsmxt::cli_settings";
 pub struct RunSettings {
     pub given: Vec<Given>,
     pub values: Vec<(&'static str, serde_json::Value)>,
+    /// The toolbox pipeline the TUI's form follows, labelled after the values and flags while
+    /// its choices still hold, as `--pipeline` labels the command line's run.
+    pub reference_pipeline: Option<String>,
 }
 
 /// The registry flags applied here rather than as one value of one setting.
@@ -42,6 +45,7 @@ pub fn build_config_in(mut config: PipelineConfig, settings: &RunSettings, base:
         qsmxt_engine::schema::set(&mut config, path, value.clone()).map_err(QsmxtError::Config)?;
     }
     apply(&mut config, &settings.given)?;
+    label(&mut config, settings);
     if pick {
         crate::sources::autopick(base, &mut config).map_err(QsmxtError::Config)?;
     }
@@ -59,8 +63,16 @@ pub fn apply_normalised(config: &mut PipelineConfig, settings: &RunSettings) -> 
         qsmxt_engine::schema::set(config, path, value.clone()).map_err(QsmxtError::Config)?;
     }
     apply(config, &settings.given)?;
+    label(config, settings);
     crate::pipeline::config::normalise_logged(config);
     Ok(())
+}
+
+/// `config` labelled with the TUI's toolbox pipeline, while its choices hold.
+fn label(config: &mut PipelineConfig, settings: &RunSettings) {
+    if let Some(id) = settings.reference_pipeline.as_ref().filter(|id| qsmxt_engine::pipelines::chosen(config, id)) {
+        config.reference_pipeline = Some(id.clone());
+    }
 }
 
 /// A `--qsmart-fit-threshold-mode` value, refused as the command line refuses it.

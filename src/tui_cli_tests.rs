@@ -4,9 +4,7 @@
 
 use std::path::PathBuf;
 
-use qsmxt_engine::schema::{self, ViewFacts};
-
-use qsmxt_tui::testutils::{build, build_command_string, build_slurm_args, config_from_app, explored, Act, App, DICOM_MAPS};
+use qsmxt_tui::testutils::{build, build_command_string, build_run_args, build_slurm_args, command_words, explored, Act, App, DICOM_MAPS};
 
 fn default_app() -> App {
     App::new()
@@ -16,64 +14,99 @@ fn explore() -> impl Iterator<Item = (&'static Vec<Act>, App)> {
     explored().iter().map(|acts| (acts, build(acts)))
 }
 
-fn facts(app: &App) -> ViewFacts {
-    ViewFacts { num_echoes: app.filter_state.num_echoes.trim().parse().ok(), multi_coil: None, ..Default::default() }
+/// The leaf paths at which two serialised configs differ.
+fn differences(a: &serde_json::Value, b: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+    match (a, b) {
+        (serde_json::Value::Object(x), serde_json::Value::Object(y)) => {
+            for k in x.keys().chain(y.keys().filter(|k| !x.contains_key(*k))) {
+                let null = serde_json::Value::Null;
+                differences(x.get(k).unwrap_or(&null), y.get(k).unwrap_or(&null), &format!("{at}.{k}"), out);
+            }
+        }
+        _ if a != b => out.push(at.trim_start_matches('.').to_string()),
+        _ => {}
+    }
 }
 
-/// What [`schema::get`] reads at `path`, from a config already serialised.
-fn value_at(config: &serde_json::Value, path: &str) -> Option<serde_json::Value> {
-    let (parent, key) = path.rsplit_once('.').unwrap_or(("", path));
-    let obj = parent.split('.').filter(|k| !k.is_empty()).try_fold(config, |v, k| v.get(k))?;
-    obj.as_object().map(|o| o.get(key).cloned().unwrap_or(serde_json::Value::Null))
+/// The forms the parity checks go through: every explored form, and each toolbox pipeline chosen
+/// on a fresh one, named by how they were made.
+fn forms() -> impl Iterator<Item = (String, App)> {
+    let pipelines = qsmxt_engine::pipelines::ids().into_iter().filter_map(|id| {
+        let mut app = default_app();
+        app.choose_pipeline(id).ok().map(|()| (format!("pipeline {id}"), app))
+    });
+    explore().map(|(acts, app)| (format!("{acts:?}"), app)).chain(pipelines)
 }
 
-/// The command the TUI prints runs what the TUI runs: parsed back into a config, it agrees with
-/// the TUI's own config on every setting that applies. (Settings that do not apply are left out
-/// of the command; they do not change the run.)
+/// The command the TUI shows runs what F5 runs: the configuration the TUI's run is built with
+/// (from [`build_run_args`] or [`build_slurm_args`], as `qsmxt run` and `qsmxt slurm` build it)
+/// and the one built from the shown command, parsed with `qsmxt`'s own parser, are the same
+/// throughout, the toolbox pipeline's label included.
 #[test]
-fn the_printed_command_reproduces_the_tuis_run() {
+fn the_shown_command_runs_what_the_tui_runs() {
     use clap::{CommandFactory, FromArgMatches};
+    use crate::commands::run::build_config;
     // Built once: building clap's command is most of the cost of a parse.
     let mut parser = crate::cli::Cli::command();
     parser.build();
-    let settings = schema::schema();
     let mut failures = Vec::new();
-    for (acts, app) in explore() {
-        // The config the TUI's run takes: the outputs other settings need turned on, as the run
-        // turns them on.
-        let config = config_from_app(&app).unwrap().normalised().0;
-        let cmd = qsmxt_engine::generate_command(&config);
-        let argv: Vec<String> = cmd.split_whitespace().map(str::to_string).collect();
-        let cli = parser.try_get_matches_from_mut(&argv).and_then(|m| crate::cli::Cli::from_arg_matches(&m))
-            .unwrap_or_else(|e| panic!("{e}\n{cmd}"));
-        let crate::cli::Command::Run(run) = cli.command else { panic!("expected run") };
-        let mut rebuilt = qsmxt_engine::PipelineConfig::default();
-        qsmxt_io::settings::apply_normalised(&mut rebuilt, &run.pipeline).unwrap();
-        let f = facts(&app);
-        let (mut a, mut b) = (schema::prune_hidden(&config, &f), schema::prune_hidden(&rebuilt, &f));
-        // An unset reliable mask means the main mask without its hole filling: compare the masks.
-        for c in [&mut a, &mut b] {
-            if c.masking.two_pass {
-                c.masking.two_pass_sections = Some(c.masking.resolved_two_pass_sections());
+    for (what, mut app) in forms() {
+        app.form.bids_dir = "/bids".into();
+        app.form.slurm_account = "acct".into();
+        let slurm_too = what.starts_with("pipeline");
+        for mode in if slurm_too { &[0, 1][..] } else { &[0][..] } {
+            app.form.execution_mode = *mode;
+            let ran = match mode {
+                0 => crate::commands::tui::run_args(build_run_args(&app).unwrap()).pipeline,
+                _ => crate::commands::tui::slurm_args(build_slurm_args(&app).unwrap()).pipeline,
+            };
+            let ran = build_config(None, None, &ran).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let words = command_words(&app);
+            let cli = parser.try_get_matches_from_mut(&words).and_then(|m| crate::cli::Cli::from_arg_matches(&m))
+                .unwrap_or_else(|e| panic!("{e}\n{words:?}"));
+            let (config, shown) = match cli.command {
+                crate::cli::Command::Run(r) => (r.dataset.config, r.pipeline),
+                crate::cli::Command::Slurm(s) => (s.dataset.config, s.pipeline),
+                _ => panic!("expected run or slurm: {words:?}"),
+            };
+            let shown = build_config(config.as_deref(), None, &shown).unwrap_or_else(|e| panic!("{what}: {e}"));
+            let (mut ran, mut shown) = (ran, shown);
+            for c in [&mut ran, &mut shown] {
+                // An unset reliable mask means the main mask without its hole filling.
+                if c.masking.two_pass {
+                    c.masking.two_pass_sections = Some(c.masking.resolved_two_pass_sections());
+                }
+                // The outputs the run turned on for other settings: the shown command names them.
+                c.required_changes.clear();
             }
-        }
-        // `schema::get` of each setting, from one serialisation of each config.
-        let (a, b) = (serde_json::to_value(&a).unwrap(), serde_json::to_value(&b).unwrap());
-        let differ: Vec<_> = settings.iter()
-            .filter(|s| value_at(&a, s.path) != value_at(&b, s.path)).map(|s| s.path).collect();
-        if !differ.is_empty() {
-            failures.push(format!("{differ:?} after {acts:?}\n  {cmd}"));
-        }
-        // The two leaks this used to allow: the TUI no longer passes either while it is hidden.
-        let fm = &config.field_mapping;
-        if fm.b0_estimation != qsmxt_engine::B0Estimation::WeightedAvg {
-            assert_eq!(fm.b0_weight_type, qsmxt_engine::B0WeightType::PhaseSNR, "after {acts:?}");
-        }
-        if fm.unwrapping_algorithm != qsmxt_engine::UnwrappingAlgorithm::Romeo {
-            assert_eq!(fm.romeo.individual, qsmxt_engine::RomeoConfig::default().individual, "after {acts:?}");
+            let mut differ = Vec::new();
+            differences(&serde_json::to_value(&ran).unwrap(), &serde_json::to_value(&shown).unwrap(), "", &mut differ);
+            if !differ.is_empty() {
+                failures.push(format!("{differ:?} after {what}, mode {mode}\n  {}", words.join(" ")));
+            }
+            // The two leaks this used to allow: the TUI no longer passes either while it is hidden.
+            let fm = &ran.field_mapping;
+            if fm.b0_estimation != qsmxt_engine::B0Estimation::WeightedAvg {
+                assert_eq!(fm.b0_weight_type, qsmxt_engine::B0WeightType::PhaseSNR, "after {what}");
+            }
+            if fm.unwrapping_algorithm != qsmxt_engine::UnwrappingAlgorithm::Romeo {
+                assert_eq!(fm.romeo.individual, qsmxt_engine::RomeoConfig::default().individual, "after {what}");
+            }
         }
     }
     assert!(failures.is_empty(), "{} forms, e.g.:\n{}", failures.len(), failures[..failures.len().min(4)].join("\n"));
+}
+
+/// A toolbox pipeline chosen on the Pipeline tab labels the run F5 starts, as `--pipeline` labels
+/// the shown command's, so the run completes its settings for each scan.
+#[test]
+fn the_tuis_run_follows_the_chosen_pipeline() {
+    let mut app = default_app();
+    app.form.bids_dir = "/bids".into();
+    app.choose_pipeline("chi-sep-ilsqr").unwrap();
+    let run = crate::commands::tui::run_args(build_run_args(&app).unwrap());
+    let config = crate::commands::run::build_config(None, None, &run.pipeline).unwrap();
+    assert_eq!(config.reference_pipeline.as_deref(), Some("chi-sep-ilsqr"));
 }
 
 
