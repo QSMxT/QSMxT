@@ -229,6 +229,9 @@ fn chi_sep_medi(args: SeparateChiSepMediArgs) -> qsmxt_io::Result<Separated> {
 }
 
 fn wavesep(args: SeparateWavesepArgs) -> qsmxt_io::Result<Separated> {
+    if let Some(why) = args.old_relaxivity_problem() {
+        return Err(QsmxtError::Config(why));
+    }
     let c = &args.common;
     // The relaxivities are the 3 T values, scaled by B0/3.
     let (qsm, mask, metadata, _) = load_common(c, &[], field_strength(c, "wavesep")?)?;

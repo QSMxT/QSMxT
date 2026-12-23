@@ -94,6 +94,7 @@ fn test_separate_wavesep() {
         r2prime,
         // Two iterations: this is a plumbing test, not a convergence one.
         settings: SettingsOf::from_flags(&["--wavesep-max-iter", "2"]),
+        old_dr_pos: None, old_dr_neg: None,
     }))
     .unwrap();
     assert!(dir.path().join("wv_desc-paramagnetic_Chimap.nii").exists());

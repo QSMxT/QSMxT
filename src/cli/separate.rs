@@ -10,8 +10,7 @@ crate::flag_set! {
     /// The QSM is given (`--qsm`), so the settings of the iLSQR that would make it are not flags.
     ChiSepIlsqrFlags = ["separation.chi_sep_ilsqr.", "!separation.chi_sep_ilsqr.qsm_ilsqr."];
     ChiSepMediFlags = ["separation.chi_sep_medi.", "!separation.chi_sep_medi.qsm_ilsqr."];
-    // Its relaxivities' names before they were the 3 T values (QSM.rs#531).
-    WavesepFlags = ["separation.wavesep."], aliases = [("wavesep-dr-pos-3t", "dr-pos"), ("wavesep-dr-neg-3t", "dr-neg")];
+    WavesepFlags = ["separation.wavesep."];
     HcChisepFlags = ["separation.hc_chisep."];
     SusepNetFlags = ["separation.susep_net."];
     /// With R2PRIMEnet's field-strength rule, which the toolbox route runs it under.
@@ -213,6 +212,21 @@ pub struct SeparateWavesepArgs {
     // The settings flags (`qsmxt run`'s, from the flag table).
     #[command(flatten)]
     pub settings: crate::cli_settings::SettingsOf<WavesepFlags>,
+    // The relaxivities' names before they were the 3 T values (QSM.rs#531): a value given for the
+    // scan's field strength would now be scaled again, so they are refused with what to give.
+    #[arg(long = "dr-pos", hide = true, value_name = "HZ_PER_PPM")]
+    pub old_dr_pos: Option<String>,
+    #[arg(long = "dr-neg", hide = true, value_name = "HZ_PER_PPM")]
+    pub old_dr_neg: Option<String>,
+}
+
+impl SeparateWavesepArgs {
+    /// Why the command is refused, when it was given a relaxivity under its old name.
+    pub fn old_relaxivity_problem(&self) -> Option<String> {
+        [("--dr-pos", &self.old_dr_pos, "--wavesep-dr-pos-3t"), ("--dr-neg", &self.old_dr_neg, "--wavesep-dr-neg-3t")]
+            .into_iter().find(|(_, v, _)| v.is_some())
+            .map(|(old, _, new)| format!("{old} is now {new}, the relaxivity at 3 T, which is scaled by B0/3: give the 3 T value"))
+    }
 }
 
 #[derive(Parser, Debug)]

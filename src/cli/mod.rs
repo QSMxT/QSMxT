@@ -608,6 +608,23 @@ mod tests {
         assert!(Cli::try_parse_from([&wavesep[..], &["--field-strength", "7"]].concat()).is_ok());
     }
 
+    /// WaveSep's relaxivities under their names from before they were the 3 T values are refused,
+    /// saying what to give; the 3 T names are taken.
+    #[test]
+    fn wavesep_refuses_its_old_relaxivity_names() {
+        let base = ["qsmxt", "separate", "wavesep", "--qsm", "q.nii", "-m", "m.nii", "-o", "out", "--r2prime", "r.nii",
+                    "--field-strength", "7"];
+        let parsed = |extra: &[&str]| {
+            let Command::Separate { command: SeparateCommand::Wavesep(a) } = Cli::try_parse_from([&base[..], extra].concat()).unwrap().command
+                else { panic!("separate wavesep") };
+            a.old_relaxivity_problem()
+        };
+        assert_eq!(parsed(&["--dr-pos", "319.7"]).as_deref(),
+            Some("--dr-pos is now --wavesep-dr-pos-3t, the relaxivity at 3 T, which is scaled by B0/3: give the 3 T value"));
+        assert!(parsed(&["--dr-neg", "319.7"]).is_some_and(|m| m.starts_with("--dr-neg is now --wavesep-dr-neg-3t")));
+        assert_eq!(parsed(&["--wavesep-dr-pos-3t", "137", "--wavesep-dr-neg-3t", "137"]), None);
+    }
+
     /// χ-sepnet uses the field strength only through R2PRIMEnet's 3 T check, so `--r2star`
     /// needs it and `--r2prime` does not.
     #[test]
