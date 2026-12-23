@@ -63,20 +63,62 @@ fn one_value(v: &Value) -> Option<&Value> {
 
 impl App {
     /// Load the settings file named on the Input tab into the form, as the page's `load_config`
-    /// does: the form, the command it shows and the run then all have the file's settings. A file
-    /// that cannot be read is reported and changes nothing.
+    /// does: the form, the command it shows and the run then all have the file's settings. A
+    /// setting that applies and that no row can show is kept in the settings store, which the run
+    /// and the command take it from; one the form cannot hold even so is named in the message. A
+    /// file that cannot be read is reported and changes nothing.
     pub(crate) fn load_settings_file(&mut self) {
-        let path = super::command::expand_tilde(self.form.config_file.trim());
-        if path.as_os_str().is_empty() {
+        let text = self.form.config_file.trim().to_string();
+        self.settings_file_tried = text.clone();
+        if text.is_empty() {
+            self.settings_file_loaded.clear();
             return;
         }
+        let path = super::command::expand_tilde(&text);
         self.status_message = Some(match qsmxt_io::pipeline::config::load_config(&path) {
             Ok(config) => {
                 self.set_form_from_config(&config);
-                format!("Settings loaded from {}", path.display())
+                self.settings_file_loaded = text;
+                match self.keep_settings_without_rows(&config).as_slice() {
+                    [] => format!("Settings loaded from {}", path.display()),
+                    left => format!("Settings loaded from {}, except {}, which the form cannot show",
+                                    path.display(), left.join(", ")),
+                }
             }
             Err(e) => format!("Settings file not loaded: {e}"),
         });
+    }
+
+    /// Load the Config file field's file when its text has changed since it was last loaded or
+    /// tried, once the field is not being edited, however its editing ended (Enter, Esc, Tab, the
+    /// mouse, the page). Run before each frame.
+    pub(crate) fn sync_settings_file(&mut self) {
+        let editing = self.active_tab == 0 && self.active_field == 3 && self.editing;
+        if !editing && self.form.config_file.trim() != self.settings_file_tried {
+            self.load_settings_file();
+        }
+    }
+
+    /// Why F5 is refused while the Config file field names a file that is not the one loaded.
+    pub(crate) fn settings_file_refusal(&self) -> Option<String> {
+        let text = self.form.config_file.trim();
+        (!text.is_empty() && text != self.settings_file_loaded).then(|| format!(
+            "The settings file {text} is not loaded: press Enter on the Config file field to load it, or clear the field"))
+    }
+
+    /// The settings of `config` that apply and that the form still builds differently after its
+    /// rows were set: each kept in the settings store where it can hold it, and the labels of
+    /// the rest returned.
+    fn keep_settings_without_rows(&mut self, config: &PipelineConfig) -> Vec<&'static str> {
+        let left = |app: &App| super::command::config_from_app(app).ok()
+            .map_or_else(Vec::new, |built| qsmxt_engine::saved_pipeline::differences(&built, config));
+        let target = json(config);
+        for d in left(self) {
+            if let Some(v) = value_at(&target, d.path) {
+                self.form.settings.set(d.path, v.clone());
+            }
+        }
+        left(self).into_iter().map(|d| d.label).collect()
     }
 
     /// Set the form so that it builds `config` again ([`super::command::config_from_app`]), for
@@ -283,6 +325,67 @@ mod tests {
     use super::super::command::config_from_app;
     use super::super::explore::{build, explored};
 
+    /// A settings file `toml` in a folder of its own, and an app whose Config file field names it.
+    fn with_settings_file(toml: &str) -> (tempfile::TempDir, App) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("c.toml");
+        fs_err::write(&path, toml).unwrap();
+        let mut app = App::new_for_trial();
+        app.form.bids_dir = "/bids".into();
+        app.form.config_file = path.display().to_string();
+        (dir, app)
+    }
+
+    /// The file is loaded however editing the field ends (Esc here; Tab, the mouse and the page
+    /// end it without Enter too), once per change of its text: a change made on the form after
+    /// it is not undone by a later frame.
+    #[test]
+    fn a_settings_file_is_loaded_however_editing_ends() {
+        let (_dir, mut app) = with_settings_file("[inversion]\nalgorithm = \"tkd\"\n");
+        app.active_tab = 0;
+        app.active_field = 3;
+        app.editing = true;
+        app.prepare_frame();
+        assert_ne!(config_from_app(&app).unwrap().inversion.algorithm, qsmxt_engine::QsmAlgorithm::Tkd, "not while typing");
+        app.handle_key(crossterm::event::KeyEvent::new(crossterm::event::KeyCode::Esc, crossterm::event::KeyModifiers::NONE));
+        app.prepare_frame();
+        assert_eq!(config_from_app(&app).unwrap().inversion.algorithm, qsmxt_engine::QsmAlgorithm::Tkd);
+        assert_eq!(app.run_refusal(), None);
+        app.form.settings.set("inversion.tkd.threshold", 0.3);
+        app.prepare_frame();
+        assert_eq!(config_from_app(&app).unwrap().inversion.tkd.threshold, 0.3, "loaded once");
+    }
+
+    /// A field naming a file that is not loaded (it could not be read) refuses F5 with the reason;
+    /// clearing the field lifts it.
+    #[test]
+    fn f5_is_refused_while_the_settings_file_is_not_loaded() {
+        let mut app = App::new_for_trial();
+        app.form.bids_dir = "/bids".into();
+        app.form.config_file = "/no/such/settings.toml".into();
+        app.prepare_frame();
+        assert!(app.status_message.as_deref().is_some_and(|m| m.starts_with("Settings file not loaded")), "{:?}", app.status_message);
+        let why = app.run_refusal().unwrap_or_default();
+        assert!(why.contains("/no/such/settings.toml is not loaded"), "{why}");
+        app.form.config_file.clear();
+        app.prepare_frame();
+        assert!(app.run_refusal().is_none_or(|w| !w.contains("is not loaded")));
+    }
+
+    /// A setting that applies and that the rows leave out (a two-pass mask's sections, which no
+    /// row sets when two-pass masking is turned on) is kept in the settings store, so the form
+    /// builds the file's configuration and the message names nothing.
+    #[test]
+    fn settings_the_rows_leave_out_are_kept() {
+        let mut file = PipelineConfig::default();
+        file.masking.two_pass = !file.masking.two_pass;
+        let (_dir, mut app) = with_settings_file(&file.to_toml().unwrap());
+        app.load_settings_file();
+        let message = app.status_message.clone().unwrap_or_default();
+        assert!(message.starts_with("Settings loaded") && !message.contains("except"), "{message}");
+        assert!(qsmxt_engine::saved_pipeline::differences(&config_from_app(&app).unwrap(), &file).is_empty());
+    }
+
     /// The settings two configs differ in, as JSON pointers.
     fn diff(a: &PipelineConfig, b: &PipelineConfig) -> Vec<String> {
         fn walk(p: &str, a: &Value, b: &Value, out: &mut Vec<String>) {
@@ -419,3 +522,4 @@ mod tests {
         }
     }
 }
+

@@ -123,6 +123,12 @@ pub struct App {
     /// A one-line confirmation in the footer (e.g. "Methods copied to clipboard"); cleared,
     /// like `error_message`, by the next key.
     pub status_message: Option<String>,
+    /// The Config file field's text when it was last loaded, or tried and not loaded
+    /// ([`App::sync_settings_file`]): a file is loaded once each time the text changes.
+    pub settings_file_tried: String,
+    /// The Config file field's text when its file was last loaded into the form; F5 is refused
+    /// while the field names another file ([`App::run_refusal`]).
+    pub settings_file_loaded: String,
     /// Text to put on the clipboard: the main loop takes it and writes it out (OSC 52).
     pub clipboard: Option<String>,
     pub input_mode: InputMode,
@@ -233,6 +239,8 @@ impl App {
             pipeline_view: Default::default(),
             error_message: None,
             status_message: None,
+            settings_file_tried: String::new(),
+            settings_file_loaded: String::new(),
             clipboard: None,
             algo_modal: None,
             update: UpdateCheck {
@@ -275,7 +283,7 @@ impl App {
     /// command preview's Run button shows when it is greyed out, and what [`Self::try_run`] says.
     /// A setting or run option the run would refuse is refused here, before the TUI leaves.
     pub fn run_refusal(&self) -> Option<String> {
-        self.missing().map(str::to_string).or_else(|| {
+        self.missing().map(str::to_string).or_else(|| self.settings_file_refusal()).or_else(|| {
             if let Err(e) = self.current_config().as_ref() {
                 return Some(e.clone());
             }
@@ -371,6 +379,7 @@ impl App {
     /// then only reads the form, so the next key and the config see the state this left, whether
     /// or not a frame was drawn in between.
     pub fn prepare_frame(&mut self) {
+        self.sync_settings_file();
         // Built once for the frame: the header, the command, the methods, the rows' context and
         // Basic mode's choice of rows all read it, many times a frame.
         self.config = Some(super::command::config_from_app(self).map_err(|e| e.to_string()));
