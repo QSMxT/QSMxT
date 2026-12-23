@@ -431,12 +431,14 @@ pub fn write_bids(m: &Mapping, bids_dir: &Path) -> crate::Result<Vec<PathBuf>> {
         let list: Vec<String> = issues.iter().map(|i| format!("  - {}", i.message)).collect();
         return Err(QsmxtError::Config(format!("The mapping is not complete:\n{}", list.join("\n"))));
     }
+    let in_place = in_place(m, bids_dir)?;
     let mut written = Vec::new();
     let mut volumes: HashMap<PathBuf, qsm_core::io::Nifti4d> = HashMap::new();
-    for (_, f) in m.included() {
+    for (i, f) in m.included() {
         let dest = bids_dir.join(f.target_path().expect("checked: every included file has an echo"));
         fs::create_dir_all(dest.parent().expect("a path under the dataset"))?;
         match f.volume {
+            None if in_place.contains(&i) => {}
             None => {
                 fs::copy(&f.path, &dest)?;
             }
@@ -457,6 +459,27 @@ pub fn write_bids(m: &Mapping, bids_dir: &Path) -> crate::Result<Vec<PathBuf>> {
     }
     write_description(bids_dir)?;
     Ok(written)
+}
+
+/// The files already at their place in the dataset, which are left as they are (copying a file
+/// onto itself empties it). Refuses when any other destination is one of the inputs, which
+/// would be overwritten before it is read. Paths are compared resolved, so symlinks and relative
+/// paths to one file count as that file (where the system resolves them; WASI does not).
+fn in_place(m: &Mapping, bids_dir: &Path) -> crate::Result<Vec<usize>> {
+    let resolved = |p: &Path| std::fs::canonicalize(p).or_else(|_| std::path::absolute(p)).ok().filter(|_| p.exists());
+    let inputs: HashMap<PathBuf, &MappedFile> = m.included().filter_map(|(_, f)| Some((resolved(&f.path)?, f))).collect();
+    let mut same = Vec::new();
+    for (i, f) in m.included() {
+        let Some(dest) = resolved(&bids_dir.join(f.target_path().expect("checked: every included file has an echo"))) else { continue };
+        match inputs.get(&dest) {
+            Some(_) if f.volume.is_none() && resolved(&f.path).as_ref() == Some(&dest) => same.push(i),
+            Some(input) => return Err(QsmxtError::Config(format!(
+                "{} would be written over {}, which is itself an input. Write the dataset to another folder.",
+                f.label(), input.path.display()))),
+            None => {}
+        }
+    }
+    Ok(same)
 }
 
 fn load_4d(path: &Path) -> crate::Result<qsm_core::io::Nifti4d> {

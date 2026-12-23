@@ -165,3 +165,47 @@ fn echo_times_are_set_per_scan_or_for_all() {
     assert!(same_echo_times(&m.acquisitions()));
     assert!(m.files.iter().all(|f| f.echo_time_ms == Some(4.0 * f.echo.unwrap() as f64)));
 }
+
+/// `path` written relative to the working directory, without changing it.
+fn relative_to_cwd(path: &Path) -> PathBuf {
+    let cwd = std::env::current_dir().unwrap();
+    let up: PathBuf = cwd.components().skip(1).map(|_| "..").collect();
+    up.join(path.strip_prefix("/").unwrap())
+}
+
+#[cfg(unix)]
+#[test]
+fn converting_into_the_images_own_folder_keeps_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let bids = dir.path().join("bids");
+    let anat = bids.join("sub-01/anat");
+    fs::create_dir_all(&anat).unwrap();
+    let (mag, phase) = (anat.join("sub-01_echo-1_part-mag_MEGRE.nii.gz"), anat.join("sub-01_echo-1_part-phase_MEGRE.nii.gz"));
+    crate::testutils::write_magnitude(&mag);
+    crate::testutils::write_phase(&phase);
+    let link = dir.path().join("mag-link.nii.gz");
+    std::os::unix::fs::symlink(&mag, &link).unwrap();
+    let sizes = || [&mag, &phase].map(|p| fs::metadata(p).unwrap().len());
+    let before = sizes();
+    let m = mapping(vec![file(&link, Role::Magnitude, 1, Some(5.0)), file(&relative_to_cwd(&phase), Role::Phase, 1, Some(5.0))]);
+    write_bids(&m, &bids).unwrap();
+    assert_eq!(sizes(), before);
+    assert_eq!(read_json(&anat.join("sub-01_echo-1_part-phase_MEGRE.json"))["MagneticFieldStrength"], 3.0);
+}
+
+#[test]
+fn a_destination_that_is_another_input_is_refused_before_writing() {
+    let dir = tempfile::tempdir().unwrap();
+    let anat = dir.path().join("sub-01/anat");
+    fs::create_dir_all(&anat).unwrap();
+    let first = anat.join("sub-01_echo-1_part-phase_MEGRE.nii.gz");
+    let other = dir.path().join("other.nii.gz");
+    crate::testutils::write_phase(&first);
+    crate::testutils::write_phase(&other);
+    let before = fs::read(&first).unwrap();
+    let m = mapping(vec![file(&first, Role::Phase, 2, Some(10.0)), file(&other, Role::Phase, 1, Some(5.0))]);
+    let err = write_bids(&m, dir.path()).unwrap_err().to_string();
+    assert!(err.contains("is itself an input"), "{err}");
+    assert_eq!(fs::read(&first).unwrap(), before);
+    assert!(!anat.join("sub-01_echo-2_part-phase_MEGRE.nii.gz").exists());
+}
