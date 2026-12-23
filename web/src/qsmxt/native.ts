@@ -14,7 +14,7 @@
  */
 import type { FileNode, Vfs } from "./vfs.ts";
 import { requestText, settle } from "../backend/api.ts";
-import { fromPage, PROTOCOL, toPage, type Spawn, type Spawned, type Entry as ProtocolEntry, type FolderStatus, type Hello as V1Hello, type Listing, type ProcessList } from "../protocol/index.ts";
+import { fromPage, fromServedPage, PROTOCOL, toPage, type Spawn, type Spawned, type Entry as ProtocolEntry, type FolderStatus, type Hello as V1Hello, type Listing, type ProcessList } from "../protocol/index.ts";
 
 export interface Hello {
   qsmxt: "web";
@@ -437,10 +437,13 @@ export class NativeLink {
     };
     this.originals = o;
     const mine = (path: string) => path === "/data" || path.startsWith("/data/") || path.startsWith("/tmp/");
+    // The page's /tmp is the server's too: what its processes write there is read back from the
+    // server (`readBack`), not announced, so it may not be here.
+    const scratch = (path: string) => path.startsWith("/tmp/");
     vfs.mkdirp = (path: string) => {
       const existed = vfs.exists(path);
       const node = o.mkdirp(path);
-      if (!this.applying && !existed && path.startsWith("/data/")) void this.call("files.mkdir", { path: fromPage(path) }).catch(() => {});
+      if (!this.applying && !existed && mine(path)) void this.call("files.mkdir", { path: fromServedPage(path) }).catch(() => {});
       return node;
     };
     vfs.writeFile = (path: string, bytes: Uint8Array) => {
@@ -448,12 +451,12 @@ export class NativeLink {
       if (!this.applying && mine(path)) this.upload(path);
     };
     vfs.remove = (path: string) => {
-      o.remove(path);
-      if (!this.applying && path.startsWith("/data/")) void this.call("files.remove", { path: fromPage(path) }).catch(() => {});
+      if (!scratch(path) || vfs.exists(path)) o.remove(path);
+      if (!this.applying && mine(path)) void this.call("files.remove", { path: fromServedPage(path) }).catch(() => {});
     };
     vfs.rename = (from: string, to: string) => {
       o.rename(from, to);
-      if (!this.applying && from.startsWith("/data/")) void this.call("files.rename", { from: fromPage(from), to: fromPage(to) }).catch(() => {});
+      if (!this.applying && mine(from)) void this.call("files.rename", { from: fromServedPage(from), to: fromServedPage(to) }).catch(() => {});
     };
   }
 

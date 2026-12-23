@@ -7,7 +7,7 @@
  * the page (wiring/page.ts), in the order they were always set up.
  */
 import { toast } from "../app/ui.ts";
-import type { Backend } from "../backend/backend.ts";
+import { readBack, type Backend } from "../backend/backend.ts";
 import { nativeBackend } from "../backend/native.ts";
 import { wasiBackend } from "../backend/wasi.ts";
 import { liveState } from "../model/reducer.ts";
@@ -236,6 +236,7 @@ const pipelinesHost: PipelinesHost = {
   newPipeline: (bids) => tasks.newPipeline(bids),
   editPipeline: (arg, name, bids) => tasks.editPipeline(arg, name, bids),
   saveTuiSettings: tui.saveTuiSettings,
+  readBack: (path) => readBack(backend, vfs, path),
   download: (bytes, name) => {
     const link = document.createElement("a");
     link.href = blobUrl(bytes, "application/toml");

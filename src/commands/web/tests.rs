@@ -204,6 +204,9 @@ fn page_paths_never_lead_outside_the_root() {
     assert_eq!(s.native("/data/new/deeper.txt").unwrap(), f.root.join("new/deeper.txt"));
     assert_eq!(s.native("/data/inner/in.json").unwrap(), f.root.join("inner/in.json"));
     assert!(s.native("/tmp/plan.toml").unwrap().starts_with(&f.root));
+    // The page's /tmp is the data path `.qsmxt/tmp` (PROTOCOL.md §5): the page removes its
+    // scratch files by that path.
+    assert_eq!(s.native("/data/.qsmxt/tmp/plan.toml").unwrap(), s.native("/tmp/plan.toml").unwrap());
 }
 
 /// Writing through a link out of the root writes nothing there; a JSON file the page writes
