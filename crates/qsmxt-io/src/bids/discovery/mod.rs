@@ -240,6 +240,8 @@ pub fn discover_runs(bids_dir: &Path, filter: &DiscoveryFilter) -> crate::Result
         if echoes.is_empty() {
             continue;
         }
+        let mut echoes = echoes;
+        drop_partial_magnitude(&key, &mut echoes);
 
         // Read volume dimensions from the first phase NIfTI header (fast, header-only)
         let dims = qsm_core::io::read_nifti_dims(&echoes[0].phase_nifti)
@@ -547,6 +549,22 @@ fn build_echoes(mut files: Vec<(PathBuf, BidsEntities)>, num_echoes: Option<usiz
     Ok((echoes, echo_times, b0_tesla, b0_dir))
 }
 
+/// A magnitude for some echoes and not others is left out, with a warning: the run goes ahead
+/// on the phase alone, as one with no magnitude does. The steps that take a magnitude take one
+/// for every echo.
+fn drop_partial_magnitude(key: &AcquisitionKey, echoes: &mut [EchoFiles]) {
+    let missing: Vec<String> = echoes.iter().filter(|e| e.imaginary_nifti.is_none() && e.magnitude_nifti.is_none())
+        .map(|e| e.echo_number.to_string()).collect();
+    if missing.is_empty() || missing.len() == echoes.len() {
+        return;
+    }
+    warn!("{key}: no magnitude for echo {}; the run goes ahead without magnitude", missing.join(", "));
+    for e in echoes.iter_mut() {
+        e.magnitude_nifti = None;
+        e.magnitude_json = None;
+    }
+}
+
 /// Discover `MESE` acquisitions and attach each to QSM runs of the same subject/session.
 ///
 /// MESE files are magnitude-only (`sub-XX[_ses-][_acq-][_run-]_echo-N_MESE.nii(.gz)`) so they
@@ -728,6 +746,19 @@ mod tests {
         assert_eq!(runs.len(), 1);
         assert_eq!(runs[0].echoes.len(), 3);
         assert_eq!(runs[0].echo_times.len(), 3);
+    }
+
+    /// A magnitude missing for a later echo: the run is phase-only, not one whose magnitudes
+    /// stand in for each other's echoes.
+    #[test]
+    fn a_magnitude_missing_for_one_echo_leaves_the_run_without_magnitude() {
+        let dir = tempfile::tempdir().unwrap();
+        testutils::create_multi_echo_bids(dir.path());
+        fs_err::remove_file(dir.path().join("sub-1/anat/sub-1_echo-2_part-mag_MEGRE.nii")).unwrap();
+        let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+        assert_eq!(runs[0].echoes.len(), 3);
+        assert!(!runs[0].has_magnitude);
+        assert!(runs[0].echoes.iter().all(|e| e.magnitude_nifti.is_none() && e.magnitude_json.is_none()));
     }
 
     #[test]
