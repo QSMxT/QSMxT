@@ -62,6 +62,23 @@ fn one_value(v: &Value) -> Option<&Value> {
 }
 
 impl App {
+    /// Load the settings file named on the Input tab into the form, as the page's `load_config`
+    /// does: the form, the command it shows and the run then all have the file's settings. A file
+    /// that cannot be read is reported and changes nothing.
+    pub(crate) fn load_settings_file(&mut self) {
+        let path = super::command::expand_tilde(self.form.config_file.trim());
+        if path.as_os_str().is_empty() {
+            return;
+        }
+        self.status_message = Some(match qsmxt_io::pipeline::config::load_config(&path) {
+            Ok(config) => {
+                self.set_form_from_config(&config);
+                format!("Settings loaded from {}", path.display())
+            }
+            Err(e) => format!("Settings file not loaded: {e}"),
+        });
+    }
+
     /// Set the form so that it builds `config` again ([`super::command::config_from_app`]), for
     /// every setting the form can express.
     ///
