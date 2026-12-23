@@ -259,7 +259,7 @@ fn ctx<'a>(c: &'a PipelineConfig, facts: &ViewFacts) -> Ctx<'a> {
         combines: !(c.qsm.per_echo && crate::bridge::per_echo_conflict(c).is_none()),
         multi_coil: facts.multi_coil.unwrap_or(true),
         axial_forced: !crate::bridge::axial_only_algorithms(
-            c, crate::bridge::RunOrientationFacts { has_measured_r2: false }).is_empty(),
+            c, crate::bridge::RunOrientationFacts::default()).is_empty(),
         uses_bet: uses_bet(c),
         tileable: c.runs_a_tileable_network(),
         reads_qsm: p.do_chi_separation || p.do_analysis || p.do_smwi,

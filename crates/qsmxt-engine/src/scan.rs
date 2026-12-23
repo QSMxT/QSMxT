@@ -214,6 +214,7 @@ impl ScanFacts {
 pub fn orientation_facts(facts: &ScanFacts, config: &PipelineConfig) -> crate::bridge::RunOrientationFacts {
     crate::bridge::RunOrientationFacts {
         has_measured_r2: facts.mese_echo_times.is_some() || config.separation.custom_r2_tool.is_some(),
+        b0_dir: facts.acquired_b0_direction(),
     }
 }
 

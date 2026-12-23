@@ -44,6 +44,12 @@ pub(super) fn says_per_echo(config: &PipelineConfig) -> bool {
     config.pipeline.do_qsm && config.qsm.per_echo && crate::bridge::per_echo_conflict(config).is_none()
 }
 
+/// The data `auto`'s phase-offset correction applies to, as the text names it: single-echo data,
+/// and each echo of a per-echo QSM where the text describes one ([`says_per_echo`]).
+pub(super) fn one_echo_scope(config: &PipelineConfig) -> &'static str {
+    if says_per_echo(config) { "For single-echo data and each echo of the per-echo reconstruction" } else { "For single-echo data" }
+}
+
 pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
     if config.field_mapping.phase_scaling == crate::enums::PhaseScaling::Fixed12Bit {
         doc.say(&[Stage::ScalePhase], "Phase was mapped to radians from the scanner's 12-bit range.".to_string());

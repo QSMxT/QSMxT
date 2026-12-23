@@ -39,9 +39,11 @@ see [Output space](#output-space).
 |---|---|
 | all classical dipole inversions, HEIDI, PDF, χ-sep iLSQR and MEDI | correct as acquired — B0 is an explicit parameter |
 | QSMnetME, χ-sepnet (its default route) | correct as acquired — rotate their inputs to B0 along z themselves, as their authors' toolbox does |
+| LPCNN | correct as acquired — takes the B0 direction |
+| iQSM+ | correct as acquired — takes the B0 direction while it is closer to z than to y; **resampled first** otherwise |
 | SHARP, V-SHARP, RESHARP, iSMV, LBV, HARPERELLA, iHARPERELLA, BFRnet | unaffected — never uses B0 |
 | iQSM, iQFM, IR2QSM, QSMnet, QSMnet+, xQSM, QSMGAN, MoDL-QSM, NeXtQSM | correct as acquired — QSM.rs runs them on a B0-aligned grid (`--dl-b0-aligned rotate`, the default); **resampled first** with `--dl-b0-aligned off` |
-| AutoQSM, LPCNN, iQSM+, SUSEP-Net, R2PRIMEnet, χ-sepnet with `--chi-sepnet-route native` | **resampled first** — assumes B0 is +z |
+| AutoQSM, SUSEP-Net, R2PRIMEnet, χ-sepnet with `--chi-sepnet-route native` | **resampled first** — assumes B0 is +z |
 
 Background removal by the spherical mean value property is genuinely
 direction-independent rather than merely untested, which is why PDF is the only
