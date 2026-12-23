@@ -304,6 +304,50 @@ fn a_supplied_mask_written_for_a_run_is_found_for_it() {
     assert_eq!(super::find_custom_mask(&runs[1], "*"), Some(second));
 }
 
+/// A corrected MESE sidecar or a replaced imaginary part is a changed input: the run is
+/// recomputed, not reported as cached.
+#[test]
+fn the_input_identity_covers_mese_sidecars_and_imaginary_parts() {
+    let dir = tempfile::tempdir().unwrap();
+    let phase = dir.path().join("sub-1_echo-1_part-real_MEGRE.nii");
+    let imag = dir.path().join("sub-1_echo-1_part-imag_MEGRE.nii");
+    let mese = dir.path().join("sub-1_echo-1_MESE.nii");
+    let mese_json = dir.path().join("sub-1_echo-1_MESE.json");
+    for p in [&phase, &imag, &mese] {
+        write_vol(p, (2, 2, 2));
+    }
+    fs_err::write(&mese_json, r#"{"EchoTime": 0.01}"#).unwrap();
+    let mut run = run_with_echoes(vec![(phase, None)]);
+    run.echoes[0].imaginary_nifti = Some(imag.clone());
+    run.mese = Some(crate::bids::discovery::MeseRun {
+        key: run.key.clone(), magnitude_niftis: vec![mese], echo_times: vec![0.01], dims: (2, 2, 2), affine: [0.0; 16],
+    });
+    let before = super::input_identity(&run);
+    fs_err::write(&mese_json, r#"{"EchoTime": 0.012}"#).unwrap();
+    let after_sidecar = super::input_identity(&run);
+    assert_ne!(before, after_sidecar, "the MESE sidecar");
+    write_vol(&imag, (2, 2, 3));
+    assert_ne!(after_sidecar, super::input_identity(&run), "the imaginary part");
+}
+
+/// A run without `acq-` takes the subject's own mask, never another acquisition's, though that
+/// one's name starts with the run's (`sub-1_acq-hr_` begins `sub-1_`) and sorts first.
+#[test]
+fn a_run_without_acq_takes_no_other_acquisitions_mask() {
+    let dir = tempfile::tempdir().unwrap();
+    let anat = dir.path().join("sub-1/anat");
+    fs_err::create_dir_all(&anat).unwrap();
+    let phase = anat.join("sub-1_echo-1_part-phase_MEGRE.nii");
+    write_vol(&phase, (2, 2, 2));
+    let run = run_with_echoes(vec![(phase, None)]);
+    let deriv = dir.path().join("derivatives/tool/sub-1/anat");
+    fs_err::create_dir_all(&deriv).unwrap();
+    write_vol(&deriv.join("sub-1_acq-hr_mask.nii"), (2, 2, 2));
+    assert_eq!(super::find_custom_mask(&run, "tool"), None);
+    write_vol(&deriv.join("sub-1_mask.nii"), (2, 2, 2));
+    assert_eq!(super::find_custom_mask(&run, "tool"), Some(deriv.join("sub-1_mask.nii")));
+}
+
 /// A bring-your-own mask must be the brain mask, not a two-pass reliable mask that happens
 /// to sit next to it. `desc-reliable` sorts before the plain `_mask` file, so the first
 /// alphabetical match is the wrong one — and reconstructing inside a holey mask while calling

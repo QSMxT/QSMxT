@@ -652,18 +652,22 @@ fn restore_working_grid(
     state.save(state_path)
 }
 
-/// Every input file of a run — echoes, sidecars, uncombined coils, the MESE — by path, size and
-/// modification time.
+/// Every input file of a run — echoes, imaginary parts, sidecars, uncombined coils, the MESE and
+/// its sidecars — by path, size and modification time.
 fn input_identity(run: &QsmRun) -> Vec<serde_json::Value> {
-    let mut files: Vec<&Path> = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
     let echoes = run.echoes.iter().chain(run.coils.iter().flatten().flat_map(|c| c.echoes.iter()));
     for e in echoes {
-        files.extend([e.phase_nifti.as_path(), e.phase_json.as_path()]);
-        files.extend(e.magnitude_nifti.as_deref());
-        files.extend(e.magnitude_json.as_deref());
+        files.extend([e.phase_nifti.clone(), e.phase_json.clone()]);
+        files.extend(e.magnitude_nifti.clone());
+        files.extend(e.magnitude_json.clone());
+        files.extend(e.imaginary_nifti.clone());
     }
     if let Some(mese) = &run.mese {
-        files.extend(mese.magnitude_niftis.iter().map(|p| p.as_path()));
+        for p in &mese.magnitude_niftis {
+            files.push(p.clone());
+            files.extend(crate::bids::entities::sidecar_path(p));
+        }
     }
     files.iter().map(|p| {
         let meta = fs_err::metadata(p).ok();
@@ -722,16 +726,17 @@ pub(crate) fn find_custom_derivative(
             // `qsmxt_engine::supplied::supplied_mask_path`), then the rest in name order. A file
             // named for another acquisition or run (`_acq-`/`_run-`) is that one's, never this
             // run's: only a file without those entities stands in for every run of the subject.
-            let own = format!("{}_", run.key.basename());
+            // The name's prefix alone does not say it: `sub-1_acq-hr_mask` starts with `sub-1_`.
+            let prefix = format!("{}_", run.key.basename());
+            let entity = |name: &str, e: &str| crate::bids::naming::entity_of(name, e);
+            let own = |name: &str| name.starts_with(&prefix)
+                && entity(name, "acq") == run.key.acquisition && entity(name, "run") == run.key.run;
             let name_of = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
             hits.retain(|p| {
                 let name = name_of(p);
-                name.starts_with(&own) || !(name.contains("_acq-") || name.contains("_run-"))
+                own(&name) || !(name.contains("_acq-") || name.contains("_run-"))
             });
-            hits.sort_by_key(|p| {
-                let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
-                (!name.starts_with(&own), p.clone())
-            });
+            hits.sort_by_key(|p| (!own(&name_of(p)), p.clone()));
             if let Some(p) = hits.into_iter().next() {
                 return Some(p);
             }

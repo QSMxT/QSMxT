@@ -464,6 +464,9 @@ type EchoSet = (Vec<EchoFiles>, Vec<f64>, f64, Option<(f64, f64, f64)>);
 fn build_echoes(mut files: Vec<(PathBuf, BidsEntities)>, num_echoes: Option<usize>) -> crate::Result<EchoSet> {
     // Sort by echo number
     files.sort_by_key(|(_, ent)| ent.echo.unwrap_or(1));
+    if let Some(why) = repeated_echo(&files) {
+        return Err(QsmxtError::BidsDiscovery(format!("{why}: remove or rename one of them")));
+    }
 
     // Apply echo limit
     if let Some(max_echoes) = num_echoes {
@@ -549,6 +552,12 @@ fn build_echoes(mut files: Vec<(PathBuf, BidsEntities)>, num_echoes: Option<usiz
     Ok((echoes, echo_times, b0_tesla, b0_dir))
 }
 
+/// Two files, sorted by echo, with one echo number (`.nii` beside `.nii.gz`, say): which two.
+fn repeated_echo(files: &[(PathBuf, BidsEntities)]) -> Option<String> {
+    files.windows(2).find(|w| w[0].1.echo.unwrap_or(1) == w[1].1.echo.unwrap_or(1)).map(|w| format!(
+        "echo {} is both {} and {}", w[0].1.echo.unwrap_or(1), w[0].0.display(), w[1].0.display()))
+}
+
 /// A magnitude for some echoes and not others is left out, with a warning: the run goes ahead
 /// on the phase alone, as one with no magnitude does. The steps that take a magnitude take one
 /// for every echo.
@@ -598,6 +607,10 @@ fn attach_mese(runs: &mut [QsmRun], bids_dir: &Path) {
     let mut mese_runs: Vec<MeseRun> = Vec::new();
     for (key, mut files) in groups {
         files.sort_by_key(|(_, ent)| ent.echo.unwrap_or(1));
+        if let Some(why) = repeated_echo(&files) {
+            warn!("Ignoring MESE acquisition {key}: {why}");
+            continue;
+        }
         let mut magnitude_niftis = Vec::new();
         let mut echo_times = Vec::new();
         for (path, _) in &files {
@@ -635,14 +648,21 @@ fn attach_mese(runs: &mut [QsmRun], bids_dir: &Path) {
         });
     }
 
-    // Attach by subject/session (ignoring acq/run differences between GRE and MESE).
+    // Attach by subject/session (ignoring acq/run differences between GRE and MESE): the first
+    // by name when a session has several, with a warning.
+    mese_runs.sort_by_key(|m| m.key.to_string());
     for run in runs.iter_mut() {
-        run.mese = mese_runs.iter()
-            .find(|m| m.key.subject == run.key.subject && m.key.session == run.key.session)
-            .cloned();
-        if run.mese.is_some() {
-            debug!("Attached MESE acquisition to run {}", run.key);
+        let matches: Vec<&MeseRun> = mese_runs.iter()
+            .filter(|m| m.key.subject == run.key.subject && m.key.session == run.key.session)
+            .collect();
+        if let [first, rest @ ..] = matches.as_slice() {
+            if !rest.is_empty() {
+                let others: Vec<String> = rest.iter().map(|m| m.key.to_string()).collect();
+                warn!("{}: several spin-echo (MESE) acquisitions; using {}, not {}", run.key, first.key, others.join(", "));
+            }
+            debug!("Attached MESE acquisition {} to run {}", first.key, run.key);
         }
+        run.mese = matches.first().map(|m| (*m).clone());
     }
 }
 
@@ -877,6 +897,45 @@ mod tests {
 
         let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
         assert!(runs[0].mese.is_none(), "a MESE whose grid cannot be read must not attach");
+    }
+
+    /// A session with two spin-echo acquisitions uses the first by name, every time.
+    #[test]
+    fn of_several_mese_acquisitions_the_first_by_name_is_used() {
+        let dir = tempfile::tempdir().unwrap();
+        testutils::create_multi_echo_bids(dir.path());
+        let anat = dir.path().join("sub-1/anat");
+        write_mese_echoes(&anat, 3, (4, 4, 2), [
+            1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+        ]);
+        for acq in ["c", "a", "b"] {
+            for echo in 1..=3 {
+                for ext in ["nii", "json"] {
+                    fs_err::copy(anat.join(format!("sub-1_echo-{echo}_MESE.{ext}")),
+                                 anat.join(format!("sub-1_acq-{acq}_echo-{echo}_MESE.{ext}"))).unwrap();
+                }
+            }
+        }
+        for echo in 1..=3 {
+            for ext in ["nii", "json"] {
+                fs_err::remove_file(anat.join(format!("sub-1_echo-{echo}_MESE.{ext}"))).unwrap();
+            }
+        }
+        for _ in 0..10 {
+            let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+            assert_eq!(runs[0].mese.as_ref().unwrap().key.to_string(), "sub-1_acq-a_MESE");
+        }
+    }
+
+    /// An echo present twice (`.nii` beside `.nii.gz`) is refused, naming both files.
+    #[test]
+    fn an_echo_found_twice_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        testutils::create_multi_echo_bids(dir.path());
+        let anat = dir.path().join("sub-1/anat");
+        fs_err::copy(anat.join("sub-1_echo-2_part-phase_MEGRE.nii"), anat.join("sub-1_echo-2_part-phase_MEGRE.nii.gz")).unwrap();
+        let err = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap_err().to_string();
+        assert!(err.contains("echo 2 is both") && err.contains("MEGRE.nii.gz"), "{err}");
     }
 
     /// Fewer than three echoes cannot fit R2, and are ignored before the grid is ever read.
