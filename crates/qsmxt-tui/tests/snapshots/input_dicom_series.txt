@@ -4,7 +4,7 @@
 │  Input mode:           [ DICOM -> BIDS ▾ ] (experimental)                                                            │
 │  DICOM directory:      /tmp/qsmxt-snap/a; /tmp/qsmxt-snap/b                                                          │
 │  Output BIDS dir:      (auto: bids_output/)                                                                          │
-│  Config file:          (empty)                                                                                       │
+│  Config file:          (a settings file: Enter loads it into the form)                                               │
 │                                                                                                                      │
 │  -- Series --                                                                                                        │
 │  Role         QSM  Series                        Echoes TE (ms)           Field  BIDS name                           │

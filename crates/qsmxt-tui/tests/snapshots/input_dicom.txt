@@ -4,7 +4,7 @@
 │  Input mode:           [ DICOM -> BIDS ▾ ] (experimental)                                                            │
 │  DICOM directory:      (required)                                                                                    │
 │  Output BIDS dir:      (empty)                                                                                       │
-│  Config file:          (empty)                                                                                       │
+│  Config file:          (a settings file: Enter loads it into the form)                                               │
 │                                                                                                                      │
 │  Set DICOM directory above first                                                                                     │
 │                                                                                                                      │

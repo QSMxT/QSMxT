@@ -4,7 +4,7 @@
 │  Input mode:           [ BIDS ▾ ]                                                                                    │
 │  BIDS directory:       (required)                                                                                    │
 │  Output directory:     (empty)                                                                                       │
-│  Config file:          (empty)                                                                                       │
+│  Config file:          (a settings file: Enter loads it into the form)                                               │
 │                                                                                                                      │
 │  -- Filters --                                                                                                       │
 │  Set BIDS directory above first                                                                                      │
