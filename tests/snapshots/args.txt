@@ -3142,8 +3142,8 @@
 --output -o value=OUTPUT num_args=1 action=Set required
 --b0-direction value=B0_DIRECTION num_args=3 action=Append
 --r2prime value=R2PRIME num_args=1 action=Set required
---wavesep-dr-pos-3t aliases=dr-pos-3t value=WAVESEP_DR_POS_3T num_args=1 action=Set
---wavesep-dr-neg-3t aliases=dr-neg-3t value=WAVESEP_DR_NEG_3T num_args=1 action=Set
+--wavesep-dr-pos-3t aliases=dr-pos-3t,dr-pos value=WAVESEP_DR_POS_3T num_args=1 action=Set
+--wavesep-dr-neg-3t aliases=dr-neg-3t,dr-neg value=WAVESEP_DR_NEG_3T num_args=1 action=Set
 --wavesep-alpha aliases=alpha value=WAVESEP_ALPHA num_args=1 action=Set
 --wavesep-lambda aliases=lambda value=WAVESEP_LAMBDA num_args=1 action=Set
 --wavesep-wavelet-order aliases=wavelet-order value=WAVESEP_WAVELET_ORDER num_args=1 action=Set
