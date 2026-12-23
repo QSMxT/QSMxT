@@ -94,7 +94,7 @@ fn the_header_carries_the_first_phase_images_orientation() {
         dims: header.dims, voxel_size: header.voxel_size, affine: header.affine, n_echoes: 1,
         echo_times: vec![0.004], b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0,
         has_magnitude: false, source_geometry: None, slice_geometry: None, orientation: Some(orientation),
-        phase_in_radians: false,
+        phase_in_radians: false, echo_groups: Vec::new(),
     };
     assert_eq!(qsmxt_engine::scan::itk_geometry(&meta).unwrap(), qsm_core::io::read_itk_geometry_file(&phase).unwrap());
 }
@@ -154,7 +154,7 @@ fn computed_magnitude_echoes_are_kept_in_double_precision() {
         dims: (4, 3, 2), voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: 1,
         echo_times: vec![0.004], b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0,
         has_magnitude: true, source_geometry: None, slice_geometry: None, orientation: None,
-        phase_in_radians: false,
+        phase_in_radians: false, echo_groups: Vec::new(),
     };
     let mut store = super::FileStore {
         run: &run, config: &config, given: &config, output: DerivativeOutputs::new(dir.path()),

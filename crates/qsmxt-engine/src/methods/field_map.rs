@@ -103,6 +103,12 @@ pub(super) fn describe_field_mapping(config: &PipelineConfig, ran: Ran, doc: &mu
             doc.say(&[Stage::FieldMap], "For data with three or more echoes, bipolar gradient correction (Eckstein, 2021) was applied.".to_string());
         }
     }
+    // A scan of several interleaved acquisitions ([`Topic::PhaseOffsets`]).
+    if offsets && ran.count(Topic::PhaseOffsets, Choice::Applied) > 0 {
+        doc.say(&[Stage::FieldMap],
+            "Where a scan's echoes came from several interleaved acquisitions, MCPC-3D-S was applied to each \
+             acquisition's echoes on its own, and all echoes were then unwrapped and combined in order of echo time.".to_string());
+    }
     // Where the phase offset could not be estimated there is no field ([`Topic::FieldMask`]); said
     // when a run left any voxel out.
     if ran.count(Topic::FieldMask, Choice::Partial) > 0 {

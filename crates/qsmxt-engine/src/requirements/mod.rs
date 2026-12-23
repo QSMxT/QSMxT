@@ -574,6 +574,24 @@ pub fn bipolar_order_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<S
     })
 }
 
+/// Why phase-offset removal cannot run on this run, when it would run: it removes each
+/// acquisition's offset, estimated from that acquisition's first two echoes, and echoes sorted out
+/// of their numbers' order must split into acquisitions of at least two echoes each
+/// ([`ScanFacts::acquisitions`]).
+pub fn phase_offset_order_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let runs = crate::bridge::field_mapping_runs(config, f.n_echoes)
+        && crate::stages::field::removes_phase_offsets(config, f.n_echoes);
+    let groups = f.acquisitions();
+    (runs && groups.iter().any(|g| g.len() < 2)).then(|| {
+        let numbers: Vec<String> = f.echo_numbers.iter().map(u32::to_string).collect();
+        format!("Phase offset removal cannot run on this scan: its echoes are processed in order of echo \
+                 time (echo {}), and in the order of their numbers they do not split into acquisitions of \
+                 at least two echoes with increasing echo times, from which each acquisition's offset is \
+                 estimated. Turn phase offset removal off, or check the echoes' numbers and times.",
+                numbers.join(", "))
+    })
+}
+
 /// Why the configured phase unwrapping cannot run on this run's data, if it cannot: MEDI's region
 /// growing (QSM.rs `UnwrappingAlgorithm::MediRegionGrowing`) orders its growth by the magnitude,
 /// so it needs magnitude images.
@@ -1427,18 +1445,38 @@ mod tests {
         assert!(check(&run(&[0.005, 0.010, 0.020], false), &c).errors.is_empty());
     }
 
+    /// Echoes sorted out of their numbers' order are split into acquisitions where their times,
+    /// in the order of their numbers, stop increasing; phase-offset removal is refused when an
+    /// acquisition would have one echo.
+    #[test]
+    fn interleaved_echoes_split_into_acquisitions() {
+        let two = ScanFacts { echo_numbers: vec![1, 3, 2, 4], ..run(&EVEN, true) };
+        assert_eq!(two.acquisitions(), vec![vec![0, 2], vec![1, 3]], "echoes 1, 2 and 3, 4");
+        assert_eq!(run(&EVEN, true).acquisitions(), vec![vec![0, 1, 2, 3]]);
+        let c = PipelineConfig::default();
+        assert!(check(&two, &c).errors.is_empty(), "{:?}", check(&two, &c));
+        let lone = ScanFacts { echo_numbers: vec![1, 3, 2], ..run(&EVEN[..3], true) };
+        assert_eq!(lone.acquisitions(), vec![vec![0, 2], vec![1]]);
+        let out = check(&lone, &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("Phase offset removal cannot run"), "{out:?}");
+        assert_eq!(out.problems[0].settings, ["field_mapping.phase_offset_removal"]);
+        let mut off = c.clone();
+        off.field_mapping.phase_offset_removal = false;
+        assert!(check(&lone, &off).errors.is_empty());
+    }
+
     /// Bipolar correction is refused on a scan whose echoes were sorted out of their numbers'
     /// order (QSMxT#631), with MCPC-3D-S or MEDI's bipolar fit, and only where it would run.
     #[test]
     fn bipolar_correction_is_refused_on_reordered_echoes() {
-        let reordered = ScanFacts { echo_numbers: vec![1, 3, 2], ..run(&EVEN, true) };
+        let reordered = ScanFacts { echo_numbers: vec![1, 3, 2, 4], ..run(&EVEN, true) };
         let mut c = PipelineConfig::default();
         assert!(check(&reordered, &c).errors.is_empty(), "correction off");
         c.field_mapping.bipolar_correction = true;
         assert!(check(&run(&EVEN, true), &c).errors.is_empty(), "echoes in order");
         let out = check(&reordered, &c);
         assert!(out.errors.len() == 1 && out.errors[0].contains("Bipolar correction cannot run")
-            && out.errors[0].contains("echo 1, 3, 2"), "{out:?}");
+            && out.errors[0].contains("echo 1, 3, 2, 4"), "{out:?}");
         assert_eq!(out.problems[0].settings, ["field_mapping.bipolar_correction"]);
         c.field_mapping.b0_estimation = B0Estimation::ComplexFit;
         assert!(check(&reordered, &c).errors[0].contains("Bipolar correction cannot run"), "MEDI's bipolar fit");

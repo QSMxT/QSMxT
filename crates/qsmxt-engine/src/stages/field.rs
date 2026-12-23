@@ -103,6 +103,11 @@ pub fn params(config: &PipelineConfig, meta: &RunMetadata) -> serde_json::Value 
     if fm.unwrapping_algorithm == crate::enums::UnwrappingAlgorithm::MediRegionGrowing {
         params["unwrapping_algorithm"] = serde_json::json!("medi-region-growing");
     }
+    // Each acquisition's phase offset removed from its own echoes (QSMxT#631); keyed only for a
+    // scan of several, so other runs keep their keys.
+    if meta.echo_groups.len() > 1 && removes_phase_offsets(config, meta.n_echoes) {
+        params["echo_groups"] = serde_json::json!(meta.echo_groups);
+    }
     // A per-echo QSM's fields: each echo's own, without the echo combination.
     if crate::bridge::per_echo(config, meta.n_echoes) {
         params["per_echo"] = serde_json::json!(true);
@@ -221,7 +226,8 @@ pub fn map_field(
     if let Some(warning) = bipolar_signature_warning(phases, magnitudes, mask, meta, config) {
         log::warn!("{warning}");
     }
-    let (fm_config, _, _, _) = crate::bridge::to_pipeline_stages(config);
+    let (mut fm_config, _, _, _) = crate::bridge::to_pipeline_stages(config);
+    fm_config.echo_groups = meta.echo_groups.clone();
     let mags = if magnitudes.is_empty() { None } else { Some(magnitudes) };
     let field = crate::fieldmap::run_field_mapping(phases, mags, mask, &scan_metadata(meta), &fm_config)
         .map_err(|e| EngineError::Config(format!("field mapping: {}", e)))?;
@@ -418,6 +424,20 @@ mod tests {
 
         let err = map_field(&[&phase], &[&mag], &mask[..10], &m, &config).err().unwrap();
         assert!(format!("{err}").starts_with("field mapping:"), "{err}");
+    }
+
+    /// A scan of several acquisitions keys its field map by them, where the phase offsets are
+    /// removed; one of one acquisition keeps its key.
+    #[test]
+    fn several_acquisitions_are_in_the_field_maps_key() {
+        let c = PipelineConfig::default();
+        let one = params(&c, &meta(4));
+        assert!(one.get("echo_groups").is_none());
+        let two = RunMetadata { echo_groups: vec![vec![0, 2], vec![1, 3]], ..meta(4) };
+        assert_eq!(params(&c, &two)["echo_groups"], serde_json::json!([[0, 2], [1, 3]]));
+        let mut off = c.clone();
+        off.field_mapping.phase_offset_removal = false;
+        assert_eq!(params(&off, &two), params(&off, &meta(4)), "nothing is done with them");
     }
 
     /// The field maps QSM.rs#521 changed (ROMEO's best-path weights; region merging with several

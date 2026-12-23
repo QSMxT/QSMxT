@@ -105,6 +105,9 @@ pub enum Topic {
     /// Bipolar correction, switched on, was applied ([`Choice::Applied`]) or not, for fewer than
     /// three echoes ([`Choice::NotApplied`]). Recorded only where the phase offsets were removed.
     BipolarCorrection,
+    /// The scan's echoes came from several acquisitions, and each one's phase offset was removed
+    /// from its own echoes ([`Choice::Applied`], QSMxT#631). Nothing is recorded for one.
+    PhaseOffsets,
 }
 
 /// What was decided.

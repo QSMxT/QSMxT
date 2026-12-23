@@ -91,7 +91,7 @@ fn field_mapping_stage(cfg: &PipelineConfig) -> PFieldMapping {
         laplacian_keep_outside: cfg.field_mapping.laplacian_keep_outside,
         romeo_params: (&cfg.field_mapping.romeo).into(),
         prelude_params: (&cfg.field_mapping.prelude).into(),
-        // One acquisition: every echo's phase offset is estimated together.
+        // The scan's, not a setting: the field step sets it from the run's echoes.
         echo_groups: Vec::new(),
     }
 }

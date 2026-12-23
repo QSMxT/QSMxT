@@ -73,6 +73,15 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         let phase_refs: Vec<&[f64]> = phases.iter().map(|p| p.as_slice()).collect();
         let mag_refs: Vec<&[f64]> = magnitudes.iter().map(|m| m.as_slice()).collect();
+        if self.meta.echo_groups.len() > 1 && stages::field::removes_phase_offsets(self.config, n) {
+            let groups: Vec<String> = self.meta.echo_groups.iter().map(|g| {
+                let numbers: Vec<String> = g.iter().map(|&i| self.facts.echo_number(i + 1).to_string()).collect();
+                format!("echo {}", numbers.join(", "))
+            }).collect();
+            self.log(Level::Info, &format!("Phase offsets removed per acquisition, each from its own echoes: {}", groups.join("; ")));
+            self.decide(Decision::new(Topic::PhaseOffsets, Choice::Applied,
+                "Each acquisition's phase offset was removed from its own echoes.").with_detail(groups.join("; ")));
+        }
         let field = stages::field::map_field(&phase_refs, &mag_refs, &mask, &self.meta, self.config)?;
         drop(phases);
         if let Some(d) = complex_fit_decision(self.config, &self.meta) {
