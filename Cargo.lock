@@ -2391,7 +2391,7 @@ dependencies = [
 [[package]]
 name = "qsm-core"
 version = "0.0.0"
-source = "git+https://github.com/astewartau/QSM.rs.git?rev=224f2ddbad78d971d5bcb8ef961b090e72d50b0e#224f2ddbad78d971d5bcb8ef961b090e72d50b0e"
+source = "git+https://github.com/astewartau/QSM.rs.git?rev=2a4fdd09db3637e06268303eef50fc2a58b6adab#2a4fdd09db3637e06268303eef50fc2a58b6adab"
 dependencies = [
  "bytemuck",
  "delaunator",
@@ -2411,7 +2411,6 @@ dependencies = [
  "tract-linalg",
  "tract-onnx",
  "ureq",
- "wide",
 ]
 
 [[package]]
@@ -2840,15 +2839,6 @@ name = "safe-transmute"
 version = "0.11.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3944826ff8fa8093089aba3acb4ef44b9446a99a16f3bf4e74af3f77d340ab7d"
-
-[[package]]
-name = "safe_arch"
-version = "0.7.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323"
-dependencies = [
- "bytemuck",
-]
 
 [[package]]
 name = "safetensors"
@@ -4053,16 +4043,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a"
 dependencies = [
  "rustls-pki-types",
-]
-
-[[package]]
-name = "wide"
-version = "0.7.33"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
-dependencies = [
- "bytemuck",
- "safe_arch",
 ]
 
 [[package]]

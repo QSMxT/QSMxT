@@ -29,7 +29,6 @@ getrandom = { version = "0.4", features = ["wasm_js"], optional = true }
 # Forwarded qsm-core features, so a consumer that depends on qsmxt-engine alone (qsmbly's WASM
 # crate, via the `qsm_core` re-export) can switch them on without its own qsm-core pin. All off
 # by default; the qsmxt binary enables what it needs on its own qsm-core dependency.
-simd = ["qsm-core/simd"]
 onnx = ["qsm-core/onnx", "dep:getrandom"]
 parallel = ["qsm-core/parallel"]
 # Enables qsm-core's Serialize derives so the param-coverage test can introspect

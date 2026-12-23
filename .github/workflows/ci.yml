@@ -206,12 +206,12 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Check (classical)
-        run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown --features simd
+        run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown
 
       - name: Check (with ONNX)
         env:
           RUSTFLAGS: -C target-feature=+simd128
-        run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown --features simd,onnx
+        run: cargo check -p qsmxt-engine --target wasm32-unknown-unknown --features onnx
 
   # The browser page runs the `qsmxt` binary itself, built for WASI with threads and SIMD (as
   # docs.yml and web/scripts/build-qsmxt-wasm.sh build it, there in release). Before this job only
@@ -234,7 +234,7 @@ jobs:
       - name: Build
         env:
           RUSTFLAGS: -C target-feature=+simd128
-        run: cargo build --bin qsmxt --target wasm32-wasip1-threads --features qsm-core/simd
+        run: cargo build --bin qsmxt --target wasm32-wasip1-threads
 
   # The derivatives of a run that makes every output QSMxT names have to pass the BIDS validator
   # with only the documented `.bidsignore` entries (#275). The fixture (an ignored test) writes
