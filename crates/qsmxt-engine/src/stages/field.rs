@@ -86,6 +86,13 @@ pub fn params(config: &PipelineConfig, meta: &RunMetadata) -> serde_json::Value 
         // semantics) and its multi-echo ROMEO fixes: field maps from before them are recomputed.
         "field_mask": 1,
     });
+    // QSM.rs#521 fixed ROMEO's best-path weights and its region merging (with several seeds): a
+    // field map made before it with either is recomputed. Others keep their keys.
+    let romeo = &fm.romeo;
+    if fm.unwrapping_algorithm == crate::enums::UnwrappingAlgorithm::Romeo
+        && (romeo.bestpath || (romeo.merge_regions && romeo.max_seeds > 1)) {
+        params["romeo_weights"] = serde_json::json!(2);
+    }
     // PRELUDE and its settings, recorded only when it unwraps (the parameters of runs with
     // another unwrapper stay as they were); with phase offset removal the step is not named for it.
     if fm.unwrapping_algorithm == crate::enums::UnwrappingAlgorithm::Prelude {
@@ -411,5 +418,24 @@ mod tests {
 
         let err = map_field(&[&phase], &[&mag], &mask[..10], &m, &config).err().unwrap();
         assert!(format!("{err}").starts_with("field mapping:"), "{err}");
+    }
+
+    /// The field maps QSM.rs#521 changed (ROMEO's best-path weights; region merging with several
+    /// seeds) are keyed apart from those made before it; the others keep their parameters.
+    #[test]
+    fn romeos_best_path_and_merging_are_keyed_apart_from_before_qsm_rs_521() {
+        let m = meta(3);
+        let mut c = PipelineConfig::default();
+        c.field_mapping.unwrapping_algorithm = UnwrappingAlgorithm::Romeo;
+        assert!(params(&c, &m).get("romeo_weights").is_none(), "the defaults keep their key");
+        c.field_mapping.romeo.merge_regions = true;
+        assert!(params(&c, &m).get("romeo_weights").is_none(), "merging one seed's region changed nothing");
+        c.field_mapping.romeo.max_seeds = 3;
+        assert_eq!(params(&c, &m)["romeo_weights"], 2);
+        c.field_mapping.romeo.merge_regions = false;
+        c.field_mapping.romeo.bestpath = true;
+        assert_eq!(params(&c, &m)["romeo_weights"], 2);
+        c.field_mapping.unwrapping_algorithm = UnwrappingAlgorithm::Laplacian;
+        assert!(params(&c, &m).get("romeo_weights").is_none(), "ROMEO does not unwrap");
     }
 }

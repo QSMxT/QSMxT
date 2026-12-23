@@ -55,7 +55,15 @@ fn method_params(config: &PipelineConfig) -> serde_json::Value {
             key
         }
         QsmAlgorithm::L1qsm => all(&inv.l1qsm),
-        QsmAlgorithm::Whqsm => all(&inv.whqsm),
+        QsmAlgorithm::Whqsm => {
+            let mut key = all(&inv.whqsm);
+            // QSM.rs#522 scaled the data term by mu2: a map made before it at another mu2 is
+            // recomputed. At mu2 = 1 the map is the same, and so is the key.
+            if inv.whqsm.mu2 != 1.0 {
+                key["mu2_scales_the_data_term"] = serde_json::json!(true);
+            }
+            key
+        }
         QsmAlgorithm::Hdqsm => all(&inv.hdqsm),
         QsmAlgorithm::AmpPe => all(&inv.amp_pe),
         QsmAlgorithm::Lsqr => serde_json::json!({ "lsqr": all(&inv.lsqr) }),
@@ -659,6 +667,18 @@ mod tests {
         assert_eq!(iqsm_params(&c, &meta)["b0_aligned"], serde_json::json!("off"));
         c.inversion.algorithm = QsmAlgorithm::IqsmPlus;
         assert!(iqsm_params(&c, &meta).get("b0_aligned").is_none(), "iQSM+ takes the B0 direction");
+    }
+
+    /// WH-QSM maps made before QSM.rs#522 at a mu2 other than 1 are keyed apart; at mu2 = 1
+    /// the map and the key are as they were.
+    #[test]
+    fn whqsm_at_another_mu2_is_keyed_apart_from_before_qsm_rs_522() {
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Whqsm;
+        assert_eq!(c.inversion.whqsm.mu2, 1.0);
+        assert!(params(&c).get("mu2_scales_the_data_term").is_none());
+        c.inversion.whqsm.mu2 = 2.0;
+        assert_eq!(params(&c)["mu2_scales_the_data_term"], true);
     }
 
     #[test]
