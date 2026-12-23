@@ -376,7 +376,6 @@ fn run_one_pass(
 ) -> crate::Result<()> {
     let sourced = crate::sources::resolve(qsm_run, config).map_err(QsmxtError::Config)?;
     let (completed, facts, plan) = planned(qsm_run, config, true)?;
-    let given = config;
     let config = &completed;
     let state_path = output.state_path(&qsm_run.key);
     let state = PipelineState::load_or_create(&state_path, config, &qsm_run.key, force);
