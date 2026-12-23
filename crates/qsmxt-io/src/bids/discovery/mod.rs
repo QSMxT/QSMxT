@@ -989,6 +989,52 @@ mod tests {
         assert!(!tree.subjects[0].runs[0].key_string.contains("+MESE"));
     }
 
+    /// Echoes numbered out of time order (two interleaved acquisitions, QSMxT#631) are taken in
+    /// order of echo time, each with its own files and number; `--num-echoes` keeps the earliest.
+    #[test]
+    fn echoes_are_taken_in_order_of_echo_time() {
+        let dir = tempfile::tempdir().unwrap();
+        testutils::create_interleaved_echo_bids(dir.path(), None);
+        let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+        let run = &runs[0];
+        let numbers = |run: &QsmRun| run.echoes.iter().map(|e| e.echo_number).collect::<Vec<_>>();
+        assert_eq!(numbers(run), [1, 3, 2]);
+        assert_eq!(run.echo_times, [0.004, 0.008, 0.012]);
+        for e in &run.echoes {
+            let n = e.echo_number;
+            assert!(e.phase_nifti.ends_with(format!("sub-1_echo-{n}_part-phase_MEGRE.nii")));
+            assert!(e.phase_json.ends_with(format!("sub-1_echo-{n}_part-phase_MEGRE.json")));
+            assert!(e.magnitude_nifti.as_ref().unwrap().ends_with(format!("sub-1_echo-{n}_part-mag_MEGRE.nii")));
+        }
+        let config = qsmxt_engine::PipelineConfig::default();
+        assert_eq!(crate::pipeline::requirements::scan_facts(run, &config).echo_numbers, [1, 3, 2]);
+        let filter = DiscoveryFilter { num_echoes: Some(2), ..Default::default() };
+        assert_eq!(numbers(&discover_runs(dir.path(), &filter).unwrap()[0]), [1, 3]);
+
+        let ordered = tempfile::tempdir().unwrap();
+        testutils::create_multi_echo_bids(ordered.path());
+        let runs = discover_runs(ordered.path(), &DiscoveryFilter::default()).unwrap();
+        assert!(crate::pipeline::requirements::scan_facts(&runs[0], &config).echo_numbers.is_empty(),
+                "echoes in order record no numbers, so their keys are unchanged");
+    }
+
+    /// A scan marked bipolar in its sidecar, with reordered echoes, is refused before it runs: the
+    /// run would turn bipolar correction on itself.
+    #[test]
+    fn a_bipolar_scan_with_reordered_echoes_is_refused() {
+        let config = qsmxt_engine::PipelineConfig::default();
+        let refused = |polarity: Option<&str>| {
+            let dir = tempfile::tempdir().unwrap();
+            testutils::create_interleaved_echo_bids(dir.path(), polarity);
+            let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+            crate::pipeline::requirements::check_runs(&runs, &config).err()
+                .is_some_and(|e| e.to_string().contains("Bipolar correction cannot run"))
+        };
+        assert!(refused(Some("bipolar")));
+        assert!(!refused(Some("monopolar")));
+        assert!(!refused(None));
+    }
+
     #[test]
     fn test_discover_num_echoes_filter() {
         let dir = tempfile::tempdir().unwrap();

@@ -185,6 +185,24 @@ pub fn create_multi_echo_bids_on(root: &Path, n: usize) -> PathBuf {
     root.to_path_buf()
 }
 
+/// [`create_multi_echo_bids`] with its echoes numbered out of time order, as two interleaved
+/// acquisitions are (QSMxT#631): echoes 1, 2 and 3 at 4, 12 and 8 ms. `readout_polarity`, when
+/// given, goes into every sidecar (`ReadoutPolarity`).
+pub fn create_interleaved_echo_bids(root: &Path, readout_polarity: Option<&str>) -> PathBuf {
+    create_multi_echo_bids(root);
+    for (echo, te) in [(1, 0.004), (2, 0.012), (3, 0.008)] {
+        for part in ["phase", "mag"] {
+            let path = root.join(format!("sub-1/anat/sub-1_echo-{echo}_part-{part}_MEGRE.json"));
+            let mut json = serde_json::json!({ "EchoTime": te, "MagneticFieldStrength": 3.0 });
+            if let Some(p) = readout_polarity {
+                json["ReadoutPolarity"] = p.into();
+            }
+            fs_err::write(path, json.to_string()).expect("write sidecar");
+        }
+    }
+    root.to_path_buf()
+}
+
 /// Three-orientation BIDS dataset in the shape real COSMOS data ships in: `acq-dir1/2/3`
 /// on one shared grid with a declared `B0_dir`, plus an unrelated `acq-highres` in the same
 /// session that a grouping pattern must not sweep in.

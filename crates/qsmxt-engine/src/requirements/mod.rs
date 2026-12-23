@@ -1427,6 +1427,25 @@ mod tests {
         assert!(check(&run(&[0.005, 0.010, 0.020], false), &c).errors.is_empty());
     }
 
+    /// Bipolar correction is refused on a scan whose echoes were sorted out of their numbers'
+    /// order (QSMxT#631), with MCPC-3D-S or MEDI's bipolar fit, and only where it would run.
+    #[test]
+    fn bipolar_correction_is_refused_on_reordered_echoes() {
+        let reordered = ScanFacts { echo_numbers: vec![1, 3, 2], ..run(&EVEN, true) };
+        let mut c = PipelineConfig::default();
+        assert!(check(&reordered, &c).errors.is_empty(), "correction off");
+        c.field_mapping.bipolar_correction = true;
+        assert!(check(&run(&EVEN, true), &c).errors.is_empty(), "echoes in order");
+        let out = check(&reordered, &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("Bipolar correction cannot run")
+            && out.errors[0].contains("echo 1, 3, 2"), "{out:?}");
+        assert_eq!(out.problems[0].settings, ["field_mapping.bipolar_correction"]);
+        c.field_mapping.b0_estimation = B0Estimation::ComplexFit;
+        assert!(check(&reordered, &c).errors[0].contains("Bipolar correction cannot run"), "MEDI's bipolar fit");
+        c.qsm.per_echo = true;
+        assert!(check(&reordered, &c).errors.is_empty(), "a per-echo QSM combines no echoes");
+    }
+
     /// MEDI's region growing needs magnitude images; the other unwrappers do not.
     #[test]
     fn medi_region_growing_needs_the_magnitude() {
