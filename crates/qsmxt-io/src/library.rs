@@ -213,6 +213,7 @@ pub fn run_base(
     let rest = |keep_pipeline: bool| RunSettings {
         given: settings.given.iter().filter(|g| keep_pipeline || g.flag.long != "pipeline").cloned().collect(),
         values: settings.values.clone(),
+        reference_pipeline: settings.reference_pipeline.clone(),
     };
     let from_file = |path: Option<&Path>| path.map(crate::pipeline::config::load_config).transpose()
         .map(Option::unwrap_or_default);

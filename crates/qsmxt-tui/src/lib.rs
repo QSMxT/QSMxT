@@ -43,7 +43,7 @@ mod snapshot;
 #[cfg(feature = "testutils")]
 pub mod testutils {
     pub use super::app::{App, DICOM_MAPS};
-    pub use super::command::{build_command_string, build_slurm_args, config_from_app};
+    pub use super::command::{build_command_string, build_run_args, build_slurm_args, command_words, config_from_app};
     pub use super::explore::{build, explored, Act};
 }
 

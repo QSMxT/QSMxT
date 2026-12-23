@@ -538,7 +538,7 @@ fn only_the_last_inversion_is_named_the_raw_maps_maker() {
             config.masking.sections = if algorithm == Q { qsmart_mask_sections() } else { fast_config().masking.sections };
             let plan = qsmxt_engine::plan::plan(&config, &requirements::scan_facts(&run, &config));
             let mut store = FileStore {
-                run: &run, config: &config, output: output.clone(), meta: None,
+                run: &run, config: &config, given: &config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(&state_path, &config, k, false), state_path: state_path.clone(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
                 working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -604,7 +604,7 @@ fn asking_for_the_r2prime_map_reuses_chi_separation_unless_it_reads_it() {
         config.separation.chi_sepnet.route = route;
         fn store<'a>(run: &'a QsmRun, config: &'a PipelineConfig, output: &DerivativeOutputs, state_path: &Path) -> FileStore<'a> {
             FileStore {
-                run, config, output: output.clone(), meta: None,
+                run, config, given: config, output: output.clone(), meta: None,
                 state: PipelineState::load_or_create(state_path, config, &run.key, false), state_path: state_path.to_path_buf(),
                 started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(), metadata: None,
                 working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -916,6 +916,27 @@ fn methods_and_graphs_are_written_before_the_runs_provisional_until_they_are_don
     // No temporary file is left behind by the atomic writes.
     let stray: Vec<_> = glob::glob(&derivatives.join("**/.*.tmp*").to_string_lossy()).unwrap().flatten().collect();
     assert!(stray.is_empty(), "{stray:?}");
+}
+
+/// A bipolar readout turns bipolar correction on for the run. The run still counts as run with
+/// the configuration given (`qsmxt aggregate`, the dataset's text), and the dataset's text says
+/// what the run did.
+#[test]
+fn a_run_completed_on_its_scan_counts_as_run_with_the_configuration_given() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut run = oblique_run(dir.path(), "a", 3);
+    let json = dir.path().join("bipolar.json");
+    fs_err::write(&json, r#"{"EchoTime": 0.004, "MagneticFieldStrength": 3, "ReadoutPolarity": "bipolar"}"#).unwrap();
+    run.echoes[0].phase_json = json;
+    let config = fast_config();
+    assert!(!config.field_mapping.bipolar_correction);
+    let derivatives = dir.path().join("out");
+    let output = DerivativeOutputs::new(&derivatives);
+    run_pipeline_cached(&run, &config, &output, true, &|_| {}).unwrap();
+    crate::pipeline::graph::run_completed_under(&derivatives, &run.key, &config).unwrap();
+    crate::dataset::write_dataset_summary(&derivatives, &config).unwrap();
+    let methods = fs_err::read_to_string(derivatives.join("methods.md")).unwrap();
+    assert!(methods.contains("bipolar gradient correction"), "{methods}");
 }
 
 /// A per-coil run named by its `coil-NN` entity alone, as `qsmxt dicom-convert` names a coils-only

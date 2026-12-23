@@ -98,6 +98,13 @@ pub enum Topic {
     /// ([`Choice::Uneven`]), in place of `Fit_ppm_complex`. Only that is recorded, so the methods
     /// text can name the fit that ran.
     ComplexFit,
+    /// The field map was made from one echo ([`Choice::NotApplied`]): no phase offsets were
+    /// removed and no echoes combined. Nothing is recorded for several echoes, a complex fit or
+    /// a per-echo QSM.
+    EchoCombination,
+    /// Bipolar correction, switched on, was applied ([`Choice::Applied`]) or not, for fewer than
+    /// three echoes ([`Choice::NotApplied`]). Recorded only where the phase offsets were removed.
+    BipolarCorrection,
 }
 
 /// What was decided.

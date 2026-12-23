@@ -60,8 +60,10 @@ pub fn write_planned(derivatives_dir: &std::path::Path, config: &PipelineConfig,
 pub fn update_methods_so_far(derivatives_dir: &std::path::Path, config: &PipelineConfig) -> crate::Result<()> {
     static TURN: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-    let done: Vec<_> = current_run_records(derivatives_dir, config).into_iter()
-        .map(|(_, file)| (qsmxt_engine::plan::plan(config, &file.scan), file.scan, file.record))
+    let records = current_run_records(derivatives_dir, config);
+    let config = &as_completed(config, &records);
+    let done: Vec<_> = records.into_iter()
+        .map(|(_, file)| (planned_on(config, &file.scan), file.scan, file.record))
         .collect();
     let inputs: Vec<_> = done.iter().map(|(p, f, r)| (p, f, r)).collect();
     if let Some(summary) = qsmxt_engine::dataset::summarise(config, &inputs, "qsmxt") {
@@ -90,9 +92,11 @@ pub fn write_pipeline_config(derivatives_dir: &std::path::Path, config: &Pipelin
 pub fn write_dataset_summary(derivatives_dir: &std::path::Path, config: &PipelineConfig) -> crate::Result<()> {
     use crate::bids::derivatives::write_graph;
     let output = DerivativeOutputs::new(derivatives_dir);
+    let records = current_run_records(derivatives_dir, config);
+    let config = &as_completed(config, &records);
     let done: Vec<(String, qsmxt_engine::plan::Plan, qsmxt_engine::scan::ScanFacts, qsmxt_engine::record::RunRecord)> =
-        current_run_records(derivatives_dir, config).into_iter()
-            .map(|(name, file)| (name, qsmxt_engine::plan::plan(config, &file.scan), file.scan, file.record))
+        records.into_iter()
+            .map(|(name, file)| (name, planned_on(config, &file.scan), file.scan, file.record))
             .collect();
     let inputs: Vec<_> = done.iter().map(|(_, p, f, r)| (p, f, r)).collect();
     let Some(summary) = qsmxt_engine::dataset::summarise(config, &inputs, "qsmxt") else { return Ok(()) };
@@ -113,6 +117,24 @@ pub fn write_dataset_summary(derivatives_dir: &std::path::Path, config: &Pipelin
         info!("{} run(s) processed differently from the rest -> {}", summary.changed.len(), changes.display());
     }
     Ok(())
+}
+
+/// The configuration the runs in `records` took, for the text about them all: `config` as their
+/// scans completed it ([`crate::pipeline::requirements::completed_on`]) when it completed alike on
+/// all of them, else `config` as given.
+fn as_completed(config: &PipelineConfig, records: &[(String, crate::pipeline::runner::RunRecordFile)]) -> PipelineConfig {
+    let completed: Vec<PipelineConfig> = records.iter()
+        .map(|(_, file)| crate::pipeline::requirements::completed_on(config, &file.scan)).collect();
+    let same = |a: &PipelineConfig, b: &PipelineConfig| serde_json::to_value(a).ok() == serde_json::to_value(b).ok();
+    match completed.first() {
+        Some(first) if completed.iter().all(|c| same(c, first)) => first.clone(),
+        _ => config.clone(),
+    }
+}
+
+/// A done run's plan: `config` as its scan completed it, on that scan.
+fn planned_on(config: &PipelineConfig, facts: &qsmxt_engine::scan::ScanFacts) -> qsmxt_engine::plan::Plan {
+    qsmxt_engine::plan::plan(&crate::pipeline::requirements::completed_on(config, facts), facts)
 }
 
 /// Every current run record under `workflow/` (`*_runrecord.json`), by the run's name (its BIDS

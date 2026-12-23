@@ -328,8 +328,11 @@ fn export_map(m: ExportMap) -> crate::Result<usize> {
 
     fs_err::create_dir_all(m.out_dir)?;
 
-    // Per-volume linear rescale of f64 -> u16 [0, 65535].
+    // Per-volume linear rescale of f64 -> u16 [0, 65535], with the slope and intercept as
+    // written, so the values read back are the ones the pixels were made from.
     let (slope, intercept) = rescale_params(&volume.data);
+    let as_written = |x: f64| fmt_ds(x).parse::<f64>().expect("fmt_ds writes a number");
+    let (slope, intercept) = (as_written(slope), as_written(intercept));
 
     let geometry = SliceGeometry::from_affine(&volume.affine, volume.voxel_size);
     let series_uid = make_uid(&[&m.key.basename(), m.suffix]);
@@ -525,21 +528,29 @@ fn rescale_params(data: &[f64]) -> (f64, f64) {
     (slope, min)
 }
 
-/// Format an f64 as a DICOM DS (decimal string), max 16 chars.
+/// Format an f64 as a DICOM DS (decimal string) of at most 16 characters, as near to `v` as
+/// that allows: fixed point or, for small and large values, scientific notation.
 fn fmt_ds(v: f64) -> String {
-    let mut s = format!("{:.6}", v);
-    if s.contains('.') {
-        while s.ends_with('0') {
-            s.pop();
+    let fits = |s: &String| s.len() <= 16;
+    let trim = |mut s: String| {
+        if s.contains('.') {
+            while s.ends_with('0') {
+                s.pop();
+            }
+            if s.ends_with('.') {
+                s.pop();
+            }
         }
-        if s.ends_with('.') {
-            s.pop();
-        }
+        s
+    };
+    let fixed = (0..=15).rev().map(|p| trim(format!("{v:.p$}"))).find(fits);
+    let scientific = (0..=15).rev().map(|p| format!("{v:.p$e}")).find(fits);
+    let error = |s: &String| (s.parse::<f64>().unwrap_or(f64::NAN) - v).abs();
+    match (fixed, scientific) {
+        (Some(f), Some(e)) if error(&e) < error(&f) => e,
+        (Some(f), _) => f,
+        (None, e) => e.unwrap_or_default(),
     }
-    if s.len() > 16 {
-        s = format!("{:.6e}", v);
-    }
-    s
 }
 
 /// Whether a map suffix is selected by a `--dicom-outputs` filter (case-insensitive).
@@ -598,6 +609,41 @@ mod tests {
     fn test_fmt_ds_len_bounded() {
         assert!(fmt_ds(123456789.123456).len() <= 16);
         assert!(fmt_ds(-0.000000123456).len() <= 16);
+    }
+
+    #[test]
+    fn a_ds_keeps_the_precision_16_characters_allow() {
+        for v in [0.3 / 65535.0, -0.1, 0.02 / 65535.0, 1.0 / 3.0, -123456.789, 1e-300] {
+            let s = fmt_ds(v);
+            assert!(s.len() <= 16, "{s}");
+            assert!((s.parse::<f64>().unwrap() - v).abs() <= v.abs() * 1e-10, "{v} written as {s}");
+        }
+    }
+
+    #[test]
+    fn a_small_range_map_reads_back_its_values() {
+        use crate::bids::entities::AcquisitionKey;
+        let tmp = tempfile::tempdir().unwrap();
+        let nii = tmp.path().join("in.nii");
+        let (nx, ny, nz) = (4usize, 4usize, 1usize);
+        let data: Vec<f64> = (0..nx * ny).map(|i| -0.1 + 0.3 * i as f64 / 15.0).collect();
+        let affine = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0];
+        io::save_nifti_to_file(&nii, &data, (nx, ny, nz), (1.0, 1.0, 1.0), &affine).unwrap();
+        let key = AcquisitionKey { subject: "01".into(), session: None, acquisition: None, reconstruction: None,
+                                   inversion: None, run: None, suffix: "MEGRE".into() };
+        let out_dir = tmp.path().join("dicoms");
+        export_map(ExportMap {
+            nifti_path: &nii, out_dir: &out_dir, description: "QSMxT Chimap", suffix: "Chimap",
+            identity: &DicomIdentity::default(), field_strength: 3.0, first_te: None, key: &key,
+        }).unwrap();
+        let obj = open_file(out_dir.join(format!("{}_Chimap_0001.dcm", key.basename()))).unwrap();
+        let ds = |tag| obj.element(tag).unwrap().to_str().unwrap().trim().parse::<f64>().unwrap();
+        let (slope, intercept) = (ds(tags::RESCALE_SLOPE), ds(tags::RESCALE_INTERCEPT));
+        let px = obj.element(tags::PIXEL_DATA).unwrap().to_bytes().unwrap();
+        for (i, v) in data.iter().enumerate() {
+            let read = u16::from_le_bytes([px[2 * i], px[2 * i + 1]]) as f64 * slope + intercept;
+            assert!((read - v).abs() <= slope, "voxel {i}: {v} reads back as {read}");
+        }
     }
 
     #[test]

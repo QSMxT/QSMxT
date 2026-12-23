@@ -47,6 +47,10 @@ pub struct StepRecord {
 pub struct PipelineState {
     pub version: String,
     pub config_hash: String,
+    /// The hash of the configuration as given, before the scan completed it, when the run
+    /// completed. `None` in a state written without it: then `config_hash` stands for both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub given_hash: Option<String>,
     pub run_key: String,
     pub status: RunStatus,
     pub completed_steps: HashMap<String, StepRecord>,
@@ -90,6 +94,7 @@ impl PipelineState {
         Self {
             version: env!("CARGO_PKG_VERSION").to_string(),
             config_hash: config_hash(config),
+            given_hash: None,
             run_key: format!("{}", run_key),
             status: RunStatus::Pending,
             completed_steps: HashMap::new(),
@@ -270,10 +275,12 @@ impl PipelineState {
         }
     }
 
-    /// Mark the entire run as complete, under the configuration it ran with.
-    pub fn mark_run_complete(&mut self, config: &PipelineConfig) {
+    /// Mark the entire run as complete, under the configuration it ran with (`completed`), which
+    /// its scan made from `given`.
+    pub fn mark_run_complete(&mut self, completed: &PipelineConfig, given: &PipelineConfig) {
         self.status = RunStatus::Complete;
-        self.config_hash = config_hash(config);
+        self.config_hash = config_hash(completed);
+        self.given_hash = Some(config_hash(given));
     }
 
     /// Get output paths for a completed step.
@@ -304,7 +311,8 @@ impl PipelineState {
     }
 }
 
-/// Has `key`'s per-run pipeline completed under `config`? `qsmxt aggregate` asks this of every run
+/// Has `key`'s per-run pipeline completed under `config`, as given before its scan completed it?
+/// `qsmxt aggregate` asks this of every run
 /// before the dataset-level steps, in place of the per-run results a local run has in hand. The
 /// error says why not, for the message naming the run.
 pub fn run_completed_under(output_dir: &Path, key: &AcquisitionKey, config: &PipelineConfig) -> Result<(), String> {
@@ -320,7 +328,7 @@ pub fn state_completed_under(path: &Path, config: &PipelineConfig) -> Result<(),
     if state.status != RunStatus::Complete {
         return Err("did not complete".to_string());
     }
-    if state.config_hash != config_hash(config) {
+    if state.given_hash.as_ref().unwrap_or(&state.config_hash) != &config_hash(config) {
         return Err("was processed with a different configuration".to_string());
     }
     Ok(())
@@ -653,8 +661,27 @@ mod tests {
             suffix: "MEGRE".to_string(),
         };
         let mut state = PipelineState::new(&config, &key);
-        state.mark_run_complete(&config);
+        state.mark_run_complete(&config, &config);
         assert_eq!(state.status, RunStatus::Complete);
+    }
+
+    /// A state written before the configuration as given was kept stands for both.
+    #[test]
+    fn a_state_without_the_configuration_as_given_is_judged_by_the_one_it_ran() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = PipelineConfig::default();
+        let mut other = config.clone();
+        other.inversion.algorithm = qsmxt_engine::QsmAlgorithm::Tkd;
+        let key = AcquisitionKey { subject: "01".into(), session: None, acquisition: None, reconstruction: None,
+                                   inversion: None, run: None, suffix: "MEGRE".into() };
+        let mut state = PipelineState::new(&config, &key);
+        state.mark_run_complete(&config, &config);
+        state.given_hash = None;
+        let path = dir.path().join("s.json");
+        state.save(&path).unwrap();
+        assert!(!fs_err::read_to_string(&path).unwrap().contains("given_hash"));
+        assert!(state_completed_under(&path, &config).is_ok());
+        assert!(state_completed_under(&path, &other).is_err());
     }
 
     #[test]
@@ -701,7 +728,7 @@ mod tests {
         let final_output = dir.path().join("qsm.nii");
         fs_err::write(&final_output, "fake").unwrap();
         state.mark_completed("reference", vec![final_output.clone()], None);
-        state.mark_run_complete(&config);
+        state.mark_run_complete(&config, &config);
         let state_path = state_file_path(dir.path(), &key);
         state.save(&state_path).unwrap();
 

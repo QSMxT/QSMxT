@@ -21,7 +21,6 @@ use std::collections::BTreeMap;
 use serde_json::Value;
 
 use crate::config::PipelineConfig;
-use crate::plan::Stage;
 use crate::schema::{self, ValueType, ViewFacts};
 
 /// More variants than this is warned about, with what the sweep would take.
@@ -437,19 +436,14 @@ pub fn expand(spec: &SweepSpec, base: &PipelineConfig, lookup: PipelineLookup) -
     out
 }
 
-/// What a run of `config` on the scan `facts` describes computes, as one string: each planned
-/// step, the algorithm it runs and the part of the configuration it reads
-/// ([`crate::cache::consumed_config`]). Two configurations with the same fingerprint compute the
-/// same steps from the same settings, whatever else differs (a setting no planned step reads).
+/// What a run of `config` on the scan `facts` describes computes, as one string: the hash of the
+/// configuration as planned for the scan ([`crate::cache::config_hash`]), which takes the settings
+/// the pipeline uses ([`PipelineConfig::used_only`]), all that any step's cache key reads
+/// ([`crate::cache::step_cache_key`] and each step's parameters). Two configurations with the same
+/// fingerprint differ only in settings the pipeline does not use, the pipeline's label, or the
+/// recommendations dismissed.
 pub fn fingerprint(config: &PipelineConfig, facts: &crate::scan::ScanFacts) -> String {
-    let plan = crate::plan::plan(config, facts);
-    let config = &plan.config;
-    let parts: Vec<String> = plan.steps.iter().filter(|s| s.stage != Stage::Load).map(|s| {
-        format!("{}|{}|{}", s.name, s.algorithm.as_deref().unwrap_or(""), crate::cache::consumed_config(s.stage, config))
-    }).collect();
-    // The settings that decide the grid and what is published are not any step's to read.
-    let p = &config.pipeline;
-    crate::cache::key_hash(&format!("{}#{}#{}#{:?}", parts.join(";"), p.axial_resampling, p.obliquity_threshold, p.output_space))
+    crate::cache::config_hash(&crate::plan::plan(config, facts).config)
 }
 
 /// The variants of `expansion` that compute something of their own on the scan `facts`

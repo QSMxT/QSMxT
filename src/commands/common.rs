@@ -92,6 +92,17 @@ pub fn rss_over_echoes(multi: &[f64], n_voxels: usize, n_echoes: usize) -> Vec<f
     out
 }
 
+/// `--b0-direction` when it is given, else the direction the input image's `affine` gives, as
+/// `qsmxt run` takes it (logged).
+pub fn b0_direction(given: &[f64], affine: &[f64; 16]) -> (f64, f64, f64) {
+    if let [x, y, z] = given {
+        return (*x, *y, *z);
+    }
+    let (x, y, z) = qsm_core::geometry::b0_direction_from_affine(affine);
+    log::info!("B0 direction from the image's orientation: ({x:.4}, {y:.4}, {z:.4})");
+    (x, y, z)
+}
+
 /// Create a Grid from NIfTI metadata.
 pub fn nifti_grid(nifti: &NiftiData) -> qsm_core::Grid {
     let (nx, ny, nz) = nifti.dims;
