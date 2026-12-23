@@ -81,3 +81,28 @@ fn a_change_is_written_after_a_pause() {
     app.keep_session(false);
     assert!(load().is_some());
 }
+
+/// A restored session's Config file field is not loaded again: the form it restores already has
+/// the file's settings and the changes made after loading it.
+#[test]
+fn a_restored_settings_file_is_not_loaded_over_later_changes() {
+    let _s = crate::tips::TestSettings::new();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("c.toml");
+    fs_err::write(&path, "[bg_removal]\nalgorithm = \"lbv\"\n").unwrap();
+    let mut before = changed_app();
+    before.form.config_file = path.display().to_string();
+    before.prepare_frame();
+    assert_eq!(config(&before).bg_removal.algorithm, qsmxt_engine::enums::BfAlgorithm::Lbv);
+    let mut later = PipelineConfig::default();
+    later.bg_removal.algorithm = qsmxt_engine::enums::BfAlgorithm::Pdf;
+    before.set_form_from_config(&later);
+    before.keep_session(true);
+
+    let mut app = App::new_for_trial();
+    app.offer_last_session();
+    app.handle_key(key(KeyCode::Enter));
+    app.prepare_frame();
+    assert_eq!(config(&app).bg_removal.algorithm, qsmxt_engine::enums::BfAlgorithm::Pdf, "the change made after loading stays");
+    assert_eq!(app.run_refusal().filter(|w| w.contains("is not loaded")), None);
+}

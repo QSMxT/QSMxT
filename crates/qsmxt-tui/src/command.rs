@@ -102,9 +102,6 @@ fn shown_words(app: &App) -> (Vec<String>, Option<String>) {
     if !form.output_dir.is_empty() {
         say(&[&form.output_dir]);
     }
-    if !form.config_file.is_empty() {
-        say(&["--config", &form.config_file]);
-    }
     // A sweep, or one variant: its results are kept under its name, beside other pipelines'.
     say(&sweep_words(app).iter().map(String::as_str).collect::<Vec<_>>());
     let (variant, replace, from) = run_variant(app);
@@ -258,8 +255,7 @@ fn sweep_words(app: &App) -> Vec<String> {
 pub(crate) fn run_config(app: &App) -> qsmxt_io::Result<PipelineConfig> {
     let settings = settings_args(app)?;
     let bids = expand_tilde(&app.form.bids_dir);
-    let file = parse_optional_path(&app.form.config_file);
-    let (config, settings, _) = qsmxt_io::library::run_base(file.as_deref(), Some(&bids), &settings)?;
+    let (config, settings, _) = qsmxt_io::library::run_base(None, Some(&bids), &settings)?;
     qsmxt_io::settings::build_config(config, &settings)
 }
 
@@ -278,7 +274,8 @@ pub fn build_run_args(app: &App) -> qsmxt_io::Result<RunOptions> {
         accept_reference_settings: false,
         bids_dir: expand_tilde(&form.bids_dir),
         output_dir: if form.output_dir.is_empty() { None } else { Some(expand_tilde(&form.output_dir)) },
-        config: parse_optional_path(&form.config_file),
+        // A settings file is loaded into the form when it is given (`App::load_settings_file`).
+        config: None,
         include: app.filter_state.get_include_exclude().0,
         exclude: app.filter_state.get_include_exclude().1,
         num_echoes: typed("--num-echoes", &app.filter_state.num_echoes, "a whole number", count)?,
@@ -404,7 +401,8 @@ pub fn build_slurm_args(app: &App) -> qsmxt_io::Result<SlurmOptions> {
         accept_reference_settings: false,
         bids_dir: expand_tilde(&form.bids_dir),
         output_dir: if form.output_dir.is_empty() { None } else { Some(expand_tilde(&form.output_dir)) },
-        config: parse_optional_path(&form.config_file),
+        // A settings file is loaded into the form when it is given (`App::load_settings_file`).
+        config: None,
         job: SlurmJobOptions {
             account: form.slurm_account.trim().to_string(),
             partition: if form.slurm_partition.trim().is_empty() { None } else { Some(form.slurm_partition.trim().to_string()) },
@@ -1056,34 +1054,40 @@ mod tests {
         App::new()
     }
 
-    /// With a config file named on the form, the run takes the file's settings and the form's on
-    /// top: those the form changed and that apply, the inversion and MEDI's SMV mode always,
-    /// background removal and QSM's switch only when not the default. Any other setting the file
-    /// gives stays the file's.
+    /// A settings file given on the Input tab is loaded into the form when Enter is pressed on its
+    /// field: the form, the command it shows and the run all have the file's settings, its
+    /// inversion and MEDI's SMV mode included, and the run is given no file of its own. Settings
+    /// changed on the form afterwards are the form's.
     #[test]
-    fn the_forms_settings_apply_on_top_of_a_config_file() {
+    fn a_settings_file_on_the_input_tab_is_loaded_into_the_form() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         use qsmxt_engine::{BfAlgorithm, QsmAlgorithm};
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("c.toml");
         let smv = !qsm_core::inversion::MediParams::default().smv;
         fs_err::write(&path, format!(
             "[pipeline]\ndo_swi = true\n\n[swi]\nstrength = 3.0\n\n[inversion]\nalgorithm = \"tkd\"\n\n\
-             [inversion.medi]\nsmv = {smv}\n\n[bg_removal]\nalgorithm = \"pdf\"\n\n[bg_removal.vsharp]\nmax_radius = 9.0\n")).unwrap();
+             [inversion.medi]\nsmv = {smv}\n\n[bg_removal]\nalgorithm = \"pdf\"\n")).unwrap();
         let mut app = default_app();
         app.form.bids_dir = "/bids".into();
         app.form.config_file = path.display().to_string();
+        app.active_tab = 0;
+        app.active_field = 3;
+        app.editing = true;
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(app.status_message.as_deref().is_some_and(|m| m.starts_with("Settings loaded")), "{:?}", app.status_message);
         let run = |app: &App| {
-            let args = build_run_args(app).unwrap();
-            assert_eq!(args.config.as_deref(), Some(path.as_path()));
-            qsmxt_io::settings::build_config(qsmxt_io::pipeline::config::load_config(&path).unwrap(), &args.pipeline).unwrap()
+            assert_eq!(build_run_args(app).unwrap().config, None, "the file's settings are the form's");
+            run_config(app).unwrap()
         };
         let c = run(&app);
-        assert_eq!(c.inversion.algorithm, QsmAlgorithm::Ilsqr, "the form's inversion, always");
-        assert_eq!(c.inversion.medi.smv, !smv, "the form's SMV mode, always");
-        assert_eq!(c.bg_removal.algorithm, BfAlgorithm::Pdf, "the form's default background removal is not passed");
-        assert!(c.pipeline.do_swi && c.swi.strength == 3.0, "settings the form left are the file's");
-        assert_eq!(c.bg_removal.vsharp.max_radius, 9.0);
+        assert_eq!(c.inversion.algorithm, QsmAlgorithm::Tkd, "the file's inversion");
+        assert_eq!(c.inversion.medi.smv, smv);
+        assert_eq!(c.bg_removal.algorithm, BfAlgorithm::Pdf);
+        assert!(c.pipeline.do_swi && c.swi.strength == 3.0);
         assert!(c.pipeline.do_qsm);
+        let shown = build_command_string(&app);
+        assert!(shown.contains("--qsm-algorithm tkd") && !shown.contains("--config"), "{shown}");
 
         app.form.settings.set("pipeline.do_r2starmap", true);
         app.set_field_select("bg_removal.algorithm", crate::app::BF_OPTIONS.iter().position(|o| *o == "lbv").unwrap());
@@ -1093,6 +1097,18 @@ mod tests {
         assert_eq!(c.bg_removal.algorithm, BfAlgorithm::Lbv);
         assert!(!c.pipeline.do_qsm);
         assert!(c.pipeline.do_swi && c.swi.strength == 3.0);
+    }
+
+    /// A settings file that cannot be read is reported on the TUI, and the form stays as it was.
+    #[test]
+    fn an_unreadable_settings_file_changes_nothing() {
+        let mut app = default_app();
+        app.form.bids_dir = "/bids".into();
+        app.form.config_file = "/no/such/settings.toml".into();
+        let before = serde_json::to_value(config_from_app(&app).unwrap()).unwrap();
+        app.load_settings_file();
+        assert!(app.status_message.as_deref().is_some_and(|m| m.starts_with("Settings file not loaded")), "{:?}", app.status_message);
+        assert_eq!(serde_json::to_value(config_from_app(&app).unwrap()).unwrap(), before);
     }
 
     /// The "off" of a setting is a checkbox now, not a magic value typed into it: each one
@@ -1178,7 +1194,7 @@ mod tests {
         let mut app = default_app();
         app.form.config_file = "my.toml".to_string();
         let cmd = build_command_string(&app);
-        assert!(cmd.contains("--config my.toml"));
+        assert!(!cmd.contains("--config"), "a settings file is loaded into the form, not passed: {cmd}");
     }
 
     #[test]
@@ -1343,7 +1359,7 @@ mod tests {
         app.form.output_dir = "/o".to_string();
         app.form.config_file = "pipeline.toml".to_string();
         let args = build_run_args(&app).unwrap();
-        assert_eq!(args.config, Some(PathBuf::from("pipeline.toml")));
+        assert_eq!(args.config, None, "a settings file is loaded into the form, not passed");
     }
 
 
@@ -1568,7 +1584,7 @@ mod tests {
         assert_eq!(args.job.mem, Some(64));
         assert_eq!(args.job.cpus_per_task, 8);
         assert!(args.job.submit);
-        assert_eq!(args.config, Some(PathBuf::from("config.toml")));
+        assert_eq!(args.config, None, "a settings file is loaded into the form, not passed");
     }
 
     /// Regression: SLURM mode used to drop every pipeline setting, so the

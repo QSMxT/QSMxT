@@ -176,6 +176,9 @@ impl App {
         self.form.bids_dir = s.paths.bids_dir.clone();
         self.form.output_dir = s.paths.output_dir.clone();
         self.form.config_file = s.paths.config_file.clone();
+        // The restored form already has the file's settings and any changes made since.
+        self.settings_file_tried = self.form.config_file.trim().to_string();
+        self.settings_file_loaded = self.settings_file_tried.clone();
         self.restore_pipeline(&s.paths);
         if let Ok(v) = serde_json::from_str::<crate::variants::VariantsState>(&s.paths.variants) {
             let dir = self.variants.dir.take();

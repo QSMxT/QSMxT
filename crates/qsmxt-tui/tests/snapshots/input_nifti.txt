@@ -4,7 +4,7 @@
 │  Input mode:           [ NIfTI -> BIDS ▾ ] (experimental)                                                            │
 │  NIfTI images:         (files or folders; separate with ;)                                                           │
 │  Output BIDS dir:      (empty)                                                                                       │
-│  Config file:          (empty)                                                                                       │
+│  Config file:          (a settings file: Enter loads it into the form)                                               │
 │                                                                                                                      │
 │  Give the images above: NIfTI files or folders of them, separated by ;                                               │
 │                                                                                                                      │

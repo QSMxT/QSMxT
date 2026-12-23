@@ -56,6 +56,9 @@ impl App {
                 let was_editing = self.editing;
                 self.handle_editing_key(key);
                 let stopped_editing = was_editing && !self.editing;
+                if stopped_editing && key.code == KeyCode::Enter && self.active_field == 3 {
+                    self.load_settings_file();
+                }
 
                 // BIDS mode: rescan on every keystroke (fast, just globs)
                 // DICOM/NIfTI mode: only rescan when editing finishes (slow, reads files)

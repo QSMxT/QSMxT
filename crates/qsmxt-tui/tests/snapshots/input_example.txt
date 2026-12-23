@@ -4,7 +4,7 @@
 │  Input mode:           [ Example dataset ▾ ]                                                                         │
 │  Dataset directory:    (default: qsmxt-example/)                                                                     │
 │  Output directory:     (defaults to the dataset directory)                                                           │
-│  Config file:          (empty)                                                                                       │
+│  Config file:          (a settings file: Enter loads it into the form)                                               │
 │                                                                                                                      │
 │  [ Download ]  1 selected, 103 MB                                                                                    │
 │ ┌ Example acquisitions (one in-vivo subject, Siemens 3T) ──────────────────────────────────────────────────────────┐ │
