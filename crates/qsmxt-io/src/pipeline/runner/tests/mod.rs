@@ -4,6 +4,7 @@ mod real_imag_input;
 mod reference_support;
 mod chisep_support;
 mod magnitude_grid;
+mod several_chi_sets;
 
 /// A copy is compressed as its name says, so other readers can open it (nibabel refuses
 /// gzipped data under a `.nii` name).
