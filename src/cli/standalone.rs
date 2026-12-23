@@ -168,7 +168,8 @@ pub struct R2Args {
     /// Assumed T1 in seconds (EPG dictionary)
     #[arg(long, default_value_t = qsm_core::relaxometry::R2EpgParams::default().t1)]
     pub t1: f64,
-    /// Optional B1 map NIfTI (refocusing efficiency); fitted from the dictionary if absent
+    /// Optional B1 map NIfTI (refocusing efficiency, 1 = nominal; a map in percent is refused);
+    /// fitted from the dictionary if absent
     #[arg(long)]
     pub b1_map: Option<PathBuf>,
 }
