@@ -13,9 +13,7 @@ Options:
           B0 field strength in Tesla; required with --r2star (R2PRIMEnet refuses a field strength other than 3 T unless --r2primenet-ignore-field-mismatch is given). χ-sepnet itself does not use it, so omit it otherwise
 
       --b0-direction <B0_DIRECTION> <B0_DIRECTION> <B0_DIRECTION>
-          B0 direction (3 values)
-
-          [default: 0 0 1]
+          B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
 
       --local-field <LOCAL_FIELD>
           Local (tissue) field NIfTI in ppm

@@ -41,7 +41,7 @@ fn remove_with(
         echo_times,
         // Only PDF (its noise map) and LBV (its tolerance's units) read it, with the echo times.
         field_strength: scan.map_or(f64::NAN, |s| s.field_strength),
-        b0_direction: (c.b0_direction[0], c.b0_direction[1], c.b0_direction[2]),
+        b0_direction: super::common::b0_direction(&c.b0_direction, &field_nifti.affine),
         slice_geometry: None,
         affine: Some(field_nifti.affine),
     };

@@ -393,3 +393,35 @@ fn the_dl_b0_aligned_flag_is_on_the_networks_it_applies_to() {
         assert!(parse(sub, &[]).is_ok() && parse(sub, &["--dl-b0-aligned", "off"]).is_err(), "{sub:?}");
     }
 }
+
+/// Without `--b0-direction`, `invert` takes B0 from the field's orientation, as `qsmxt run` does;
+/// on a tilted field that is not the slice axis.
+#[test]
+fn invert_takes_b0_from_the_fields_orientation() {
+    use clap::Parser;
+    let cli = crate::cli::Cli::try_parse_from(["qsmxt", "invert", "tkd", "f.nii", "-m", "m.nii", "-o", "o.nii"]).unwrap();
+    let Command::Invert { command: InvertCommand::Tkd(a) } = cli.command else { panic!("expected invert tkd") };
+    assert!(a.common.b0_direction.is_empty(), "no default: the image's orientation");
+
+    let dir = tempfile::tempdir().unwrap();
+    let (input, mask) = (dir.path().join("field.nii"), dir.path().join("mask.nii"));
+    testutils::write_field(&input);
+    testutils::write_mask(&mask);
+    let (c, s) = (30f64.to_radians().cos(), 30f64.to_radians().sin());
+    let affine = [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0];
+    for p in [&input, &mask] {
+        let n = qsm_core::io::read_nifti_file(p).unwrap();
+        qsm_core::io::save_nifti_to_file(p, &n.data, n.dims, n.voxel_size, &affine).unwrap();
+    }
+    let chi = |b0_direction: Vec<f64>, name: &str| {
+        let output = dir.path().join(name);
+        let common = InvertCommonArgs { b0_direction, ..common_invert(input.clone(), mask.clone(), output.clone()) };
+        super::invert::execute(InvertCommand::Tkd(InvertTkdArgs { common, settings: Default::default() })).unwrap();
+        qsm_core::io::read_nifti_file(&output).unwrap().data
+    };
+    let (x, y, z) = qsm_core::geometry::b0_direction_from_affine(&qsm_core::io::read_nifti_file(&input).unwrap().affine);
+    let differ = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(p, q)| (p - q).abs()).fold(0.0, f64::max);
+    let from_image = chi(vec![], "image.nii");
+    assert!(differ(&from_image, &chi(vec![x, y, z], "given.nii")) < 1e-9);
+    assert!(differ(&from_image, &chi(vec![0.0, 0.0, 1.0], "axial.nii")) > 1e-3);
+}

@@ -14,9 +14,7 @@ Options:
           Output susceptibility map NIfTI file
 
       --b0-direction <B0_DIRECTION> <B0_DIRECTION> <B0_DIRECTION>
-          B0 direction (3 values)
-
-          [default: 0 0 1]
+          B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
 
       --field-strength <FIELD_STRENGTH>
           B0 field strength in Tesla

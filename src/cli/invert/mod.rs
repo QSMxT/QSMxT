@@ -52,8 +52,8 @@ pub struct InvertCommonArgs {
     /// Output susceptibility map NIfTI file
     #[arg(short, long)]
     pub output: PathBuf,
-    /// B0 direction (3 values)
-    #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
+    /// B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
     pub b0_direction: Vec<f64>,
     /// Deep-learning overlap-tiling (opt-in) and grid on anisotropic voxels; ignored by classical
     /// algorithms.
@@ -171,8 +171,8 @@ pub struct PhaseNetArgs {
     pub magnitude: Option<PathBuf>,
     #[command(flatten)]
     pub scan: ScanParamArgs,
-    /// B0 direction (3 values)
-    #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
+    /// B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
     pub b0_direction: Vec<f64>,
     /// Deep-learning overlap-tiling (opt-in) and grid on anisotropic voxels.
     #[command(flatten)]

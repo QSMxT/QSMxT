@@ -35,8 +35,8 @@ pub struct SeparateCommonArgs {
     /// B0 field strength in Tesla
     #[arg(long)]
     pub field_strength: Option<f64>,
-    /// B0 direction (3 values)
-    #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
+    /// B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
     pub b0_direction: Vec<f64>,
 }
 
@@ -92,8 +92,8 @@ pub struct SeparateChiSepNetArgs {
     /// not use it, so omit it otherwise
     #[arg(long)]
     pub field_strength: Option<f64>,
-    /// B0 direction (3 values)
-    #[arg(long, num_args = 3, allow_negative_numbers = true, default_values_t = [0.0, 0.0, 1.0])]
+    /// B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
+    #[arg(long, num_args = 3, allow_negative_numbers = true)]
     pub b0_direction: Vec<f64>,
     /// Local (tissue) field NIfTI in ppm
     #[arg(long)]
