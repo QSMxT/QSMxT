@@ -42,6 +42,8 @@ fn facts_for(rule: &Rule) -> Option<Facts> {
         let Test::Range { min, max } = is else { return None };
         match fact {
             core::Fact::EchoCount => f.echo_count = Some(match max { Some(m) => *m as usize, None => min.unwrap_or(2.0) as usize + 2 }),
+            // One echo per map: a single-echo scan meets it whatever the QSM's per-echo setting.
+            core::Fact::EchoesPerQsm if max.is_some() => f.echo_count = Some(max.map_or(1, |m| m as usize)),
             core::Fact::MinVoxelSize => f.voxel_size = Some((0.5, 0.5, 0.5)),
             core::Fact::FieldStrength => f.field_strength = Some(match (min, max) {
                 (Some(m), _) => m + 0.5,

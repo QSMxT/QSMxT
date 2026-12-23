@@ -251,6 +251,11 @@ fn load<S: StageStore + ?Sized>(
     let mut axial_only = crate::bridge::axial_only_algorithms(config, crate::scan::orientation_facts(facts, config));
     if !axial_only.is_empty() {
         let h = store.header()?;
+        // With the header, B0's direction is known (the sidecar's, else the header's): LPCNN and
+        // iQSM+ need axial data only where it is not closest to the slice axis.
+        let b0_dir = facts.b0_dir.or_else(|| Some(qsm_core::geometry::b0_direction_from_affine(&h.affine)));
+        axial_only = crate::bridge::axial_only_algorithms(config,
+            crate::bridge::RunOrientationFacts { b0_dir, ..crate::scan::orientation_facts(facts, config) });
         if !crate::scan::tilted_for_axial_only(&h.affine) {
             axial_only.clear();
         }

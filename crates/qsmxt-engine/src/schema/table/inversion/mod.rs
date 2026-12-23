@@ -267,11 +267,11 @@ fn tfi() -> Vec<Def> {
         .bool_value(),
         // QSM.rs TfiParams::offset_order: 0 to 3, linear data term only (TfiParams::validate).
         // Blank: auto (normalise::single_echo_offsets).
-        d("inversion.tfi.offset_order", Inversion, "Offset order", "Fit a polynomial phase offset of this degree with χ, for single-echo field maps. Blank = auto: 2 on a one-echo scan, otherwise 0; 0 = off", Int)
+        d("inversion.tfi.offset_order", Inversion, "Offset order", "Fit a polynomial phase offset of this degree with χ, for field maps from one echo (a one-echo scan, or each echo of a per-echo QSM). Blank = auto: 2 on a one-echo scan or a per-echo QSM, otherwise 0; 0 = off", Int)
         .min(0.0).max(3.0).optional().flag("--tfi-offset-order")
         .of(Of::Inversion).full("Phase-offset polynomial order")
-        .gui("Fit a polynomial phase offset of this degree together with χ: a single echo's phase offset, which TFI otherwise puts into χ (needs the linear data term). Blank = auto: 2 on a one-echo scan, otherwise 0; 0 = off")
-        .cli("TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan, otherwise 0)")
+        .gui("Fit a polynomial phase offset of this degree together with χ: one echo's phase offset, which TFI otherwise puts into χ (needs the linear data term). Blank = auto: 2 on a one-echo scan or a per-echo QSM, otherwise 0; 0 = off")
+        .cli("TFI: fit a polynomial phase offset of degree N together with χ, for field maps from one echo (a one-echo scan, or each echo of a per-echo QSM); needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan or a per-echo QSM, otherwise 0)")
         .parse(P::NumberOrAuto).value_name("N"),
         d("inversion.tfi.data_weighting", Inversion, "Data weighting", "", Enum(vec![
             o(0, "uniform", "Uniform", "Every voxel of the field weighs the same in the data term"),

@@ -65,12 +65,12 @@ fn mask() -> Vec<Def> {
         .cli("Trim the brain mask of voxels with unreliable phase before and after background removal, as UK Biobank's pipeline does (its phase-reliability maps of the first and last echo)")
         .negated("--no-bf-ukb-mask-trim", "Do not trim the mask by phase reliability (the default), after a `--pipeline` that does").negated_conflicts(),
         // QSM.rs BgRemovalConfig::offset_order: degree 0 to 3. Blank: auto (normalise::single_echo_offsets).
-        d("bg_removal.offset_order", Background, "Offset order", "After background removal, remove a polynomial of this degree from the local field, for single-echo field maps. Blank = auto: 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0; 0 = off", Int)
+        d("bg_removal.offset_order", Background, "Offset order", "After background removal, remove a polynomial of this degree from the local field, for field maps from one echo (a one-echo scan, or each echo of a per-echo QSM). Blank = auto: 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0; 0 = off", Int)
         .min(0.0).max(3.0).optional().flag("--bf-offset-order")
         .when(|x| !x.bf("iqfm"))
         .full("Phase-offset polynomial order")
-        .gui("Remove a polynomial of this degree, fitted over the mask, from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in. Blank = auto: 3 on a one-echo scan, otherwise 0; 0 = off")
-        .cli("After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0)")
+        .gui("Remove a polynomial of this degree, fitted over the mask, from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in. Blank = auto: 3 on a one-echo scan or a per-echo QSM, otherwise 0; 0 = off")
+        .cli("After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0)")
         .parse(P::NumberOrAuto).value_name("N"),
     ]
 }

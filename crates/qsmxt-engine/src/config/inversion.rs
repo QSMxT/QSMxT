@@ -190,7 +190,7 @@ pub struct TfiConfig {
     pub merit: bool,
     pub linear: bool,
     /// Degree of QSM.rs's polynomial phase-offset term (`TfiParams::offset_order`), 0 to 3; `None`
-    /// (default) is `auto`: on a one-echo scan the value of QSM.rs's `tfi.single-echo-offset` rule,
+    /// (default) is `auto`: on a one-echo scan or a per-echo QSM the value of QSM.rs's `tfi.single-echo-offset` rule,
     /// otherwise 0 ([`crate::normalise::single_echo_offsets`]). 0 turns it off.
     pub offset_order: Option<usize>,
     pub lambda: f64,

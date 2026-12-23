@@ -182,7 +182,7 @@ pub fn scan_adjustments(
 
 /// What `auto` (`None`) resolves to for the single-echo phase-offset settings on a scan with
 /// `n_echoes` echoes, set in `c`: the value of QSM.rs's rule for the setting where it applies on
-/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo, and PDF, iSMV or LBV, or TFI). Elsewhere
+/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo per susceptibility map, and PDF, iSMV or LBV, or TFI). Elsewhere
 /// `auto` stays, and is off (`bridge` takes it as 0), so a multi-echo run's configuration, step
 /// keys and methods text are as they were. An explicit value, 0 included, is left as it is.
 /// TFI's term is set only where TFI can take it (`TfiParams::validate`: the linear data term).
