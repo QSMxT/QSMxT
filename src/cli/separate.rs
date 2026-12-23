@@ -10,7 +10,8 @@ crate::flag_set! {
     /// The QSM is given (`--qsm`), so the settings of the iLSQR that would make it are not flags.
     ChiSepIlsqrFlags = ["separation.chi_sep_ilsqr.", "!separation.chi_sep_ilsqr.qsm_ilsqr."];
     ChiSepMediFlags = ["separation.chi_sep_medi.", "!separation.chi_sep_medi.qsm_ilsqr."];
-    WavesepFlags = ["separation.wavesep."];
+    // Its relaxivities' names before they were the 3 T values (QSM.rs#531).
+    WavesepFlags = ["separation.wavesep."], aliases = [("wavesep-dr-pos-3t", "dr-pos"), ("wavesep-dr-neg-3t", "dr-neg")];
     HcChisepFlags = ["separation.hc_chisep."];
     SusepNetFlags = ["separation.susep_net."];
     /// With R2PRIMEnet's field-strength rule, which the toolbox route runs it under.
