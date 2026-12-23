@@ -43,7 +43,7 @@ fn the_two_passes_write_to_different_places() {
     let run = run_with_echoes(vec![(PathBuf::from("/in/sub-1/anat/p.nii"), None)]);
     let config = qsmxt_engine::PipelineConfig::default();
     let store = super::FileStore {
-        run: &run, config: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
+        run: &run, config: &config, given: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: PathBuf::from("/out/s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
     metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -81,7 +81,7 @@ fn the_header_carries_the_first_phase_images_orientation() {
     let run = run_with_echoes(vec![(phase.clone(), None)]);
     let config = qsmxt_engine::PipelineConfig::default();
     let mut store = super::FileStore {
-        run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
+        run: &run, config: &config, given: &config, output: DerivativeOutputs::new(dir.path()),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
         metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -115,7 +115,7 @@ fn a_supplied_files_fingerprint_follows_its_content() {
     let run = run_with_echoes(vec![(phase, None)]);
     let config = qsmxt_engine::PipelineConfig::default();
     let mut store = super::FileStore {
-        run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
+        run: &run, config: &config, given: &config, output: DerivativeOutputs::new(dir.path()),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
         started: None, step: None, supplied_mask: Some(mask.clone()), extra_outputs: Vec::new(),
         metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -156,7 +156,7 @@ fn computed_magnitude_echoes_are_kept_in_double_precision() {
         phase_in_radians: false,
     };
     let mut store = super::FileStore {
-        run: &run, config: &config, output: DerivativeOutputs::new(dir.path()),
+        run: &run, config: &config, given: &config, output: DerivativeOutputs::new(dir.path()),
         meta: Some(meta), state: PipelineState::new(&config, &run.key), state_path: dir.path().join("s.json"),
         started: None, step: Some("tukey_window".into()), supplied_mask: None, extra_outputs: Vec::new(),
         metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
@@ -187,7 +187,7 @@ fn item_metadata_names_the_files_qsmxt_writes() {
     let run = run_with_echoes(vec![(PathBuf::from("/in/sub-1/anat/p.nii"), None)]);
     let config = qsmxt_engine::PipelineConfig::default();
     let store = super::FileStore {
-        run: &run, config: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
+        run: &run, config: &config, given: &config, output: DerivativeOutputs::new(std::path::Path::new("/out")),
         meta: None, state: PipelineState::new(&config, &run.key), state_path: PathBuf::from("/out/s.json"),
         started: None, step: None, supplied_mask: None, extra_outputs: Vec::new(),
         metadata: None, working_grid_kept: false, shared: None, sourced: Default::default(),
