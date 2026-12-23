@@ -139,6 +139,9 @@ impl FileStore<'_> {
     pub(super) fn default_path(&self, item: &Item) -> Option<PathBuf> {
         let (o, key) = (&self.output, &self.run.key);
         let echo = |n: usize| self.run.echoes.get(n.checked_sub(1)?);
+        // Outputs carry the echo's file number, for echoes discovery sorted by echo time.
+        let reordered = crate::bids::discovery::echoes_reordered(&self.run.echoes);
+        let file_number = |n: usize| if reordered { echo(n).map_or(n, |e| e.echo_number as usize) } else { n };
         let pass = |p: EnginePass, main: PathBuf, reliable: PathBuf| match p {
             EnginePass::Main => main,
             EnginePass::Reliable => reliable,
@@ -152,26 +155,26 @@ impl FileStore<'_> {
             Item::CoilPhase(c, n) => self.run.coils.as_ref()?.get(c.checked_sub(1)?)?.echoes.get(n.checked_sub(1)?)?.phase_nifti.clone(),
             Item::CoilMagnitude(c, n) =>
                 self.run.coils.as_ref()?.get(c.checked_sub(1)?)?.echoes.get(n.checked_sub(1)?)?.magnitude_nifti.clone()?,
-            Item::CombinedEchoPhase(n) => o.combined_phase_path(key, n),
-            Item::CombinedEchoMagnitude(n) => o.combined_mag_path(key, n),
+            Item::CombinedEchoPhase(n) => o.combined_phase_path(key, file_number(n)),
+            Item::CombinedEchoMagnitude(n) => o.combined_mag_path(key, file_number(n)),
             Item::CoilCombinationMask => o.combine_mask_path(key),
-            Item::ScaledCoilPhase(c, n) => o.scaled_coil_phase_path(key, c, n),
-            Item::ConvertedPhase(n) => o.acquired_grid_phase_path(key, "complex_to_mag_phase", n),
-            Item::ConvertedMagnitude(n) => o.acquired_grid_mag_path(key, "complex_to_mag_phase", n),
-            Item::ScaledPhase(n) => o.acquired_grid_phase_path(key, "scale_phase", n),
-            Item::CoilCombinedPhase(n) => o.acquired_grid_phase_path(key, "combine_coils", n),
-            Item::CoilCombinedMagnitude(n) => o.acquired_grid_mag_path(key, "combine_coils", n),
-            Item::WindowedPhase(n) => o.acquired_grid_phase_path(key, "tukey_window", n),
-            Item::WindowedMagnitude(n) => o.acquired_grid_mag_path(key, "tukey_window", n),
-            Item::Phase(n) => o.phase_scaled_path(key, n),
-            Item::Magnitude(n) => o.mag_path(key, n),
-            Item::CorrectedPhase(n) => o.motion_phase_path(key, n),
-            Item::CorrectedMagnitude(n) => o.motion_mag_path(key, n),
+            Item::ScaledCoilPhase(c, n) => o.scaled_coil_phase_path(key, c, file_number(n)),
+            Item::ConvertedPhase(n) => o.acquired_grid_phase_path(key, "complex_to_mag_phase", file_number(n)),
+            Item::ConvertedMagnitude(n) => o.acquired_grid_mag_path(key, "complex_to_mag_phase", file_number(n)),
+            Item::ScaledPhase(n) => o.acquired_grid_phase_path(key, "scale_phase", file_number(n)),
+            Item::CoilCombinedPhase(n) => o.acquired_grid_phase_path(key, "combine_coils", file_number(n)),
+            Item::CoilCombinedMagnitude(n) => o.acquired_grid_mag_path(key, "combine_coils", file_number(n)),
+            Item::WindowedPhase(n) => o.acquired_grid_phase_path(key, "tukey_window", file_number(n)),
+            Item::WindowedMagnitude(n) => o.acquired_grid_mag_path(key, "tukey_window", file_number(n)),
+            Item::Phase(n) => o.phase_scaled_path(key, file_number(n)),
+            Item::Magnitude(n) => o.mag_path(key, file_number(n)),
+            Item::CorrectedPhase(n) => o.motion_phase_path(key, file_number(n)),
+            Item::CorrectedMagnitude(n) => o.motion_mag_path(key, file_number(n)),
             // Published with `pipeline.do_magnitude` (`--do-magnitude`); otherwise kept among the
             // run's intermediates for the steps that read it.
             Item::CombinedMagnitude if self.config.pipeline.do_magnitude => o.magnitude_path(key),
             Item::CombinedMagnitude => o.intermediate_magnitude_path(key),
-            Item::HomogeneousMagnitude(n) => o.homogeneous_mag_path(key, n),
+            Item::HomogeneousMagnitude(n) => o.homogeneous_mag_path(key, file_number(n)),
             Item::VesselMagnitude => o.vessel_magnitude_path(key),
             Item::BrainMask => o.mask_path(key),
             // Found before the mask step reads it too, for that step's key.
@@ -190,11 +193,11 @@ impl FileStore<'_> {
             Item::ReliableMask => o.two_pass_mask_path(key),
             Item::QsmartIntermediate(p, name) => o.qsmart_intermediate_path(key, &Stage::Qsmart(p).name(), name)?,
             Item::CombinedRawChi => o.two_pass_chi_raw_path(key),
-            Item::EchoField(n) => o.echo_field_path(key, n),
-            Item::EchoLocalField(n) => o.echo_local_field_path(key, n),
-            Item::EchoLocalFieldMask(n) => o.echo_bg_mask_path(key, n),
-            Item::EchoRawChi(n) => o.echo_chi_raw_path(key, n),
-            Item::EchoChi(n) => o.echo_qsm_path(key, n),
+            Item::EchoField(n) => o.echo_field_path(key, file_number(n)),
+            Item::EchoLocalField(n) => o.echo_local_field_path(key, file_number(n)),
+            Item::EchoLocalFieldMask(n) => o.echo_bg_mask_path(key, file_number(n)),
+            Item::EchoRawChi(n) => o.echo_chi_raw_path(key, file_number(n)),
+            Item::EchoChi(n) => o.echo_qsm_path(key, file_number(n)),
             Item::Chi => o.qsm_path(key),
             Item::ChiSupport => o.qsm_support_path(key),
             Item::SinglePassChi => o.singlepass_qsm_path(key),

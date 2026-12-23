@@ -554,6 +554,26 @@ pub fn field_mapping_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<S
     qsm_core::fieldmap::fit_ppm_complex_any_spacing_problem(&f.echo_times)
 }
 
+/// Why bipolar correction cannot run on this run, when it would run: it takes odd and even echoes
+/// to have opposite readout polarity, and echoes sorted by echo time out of their numbers' order
+/// ([`ScanFacts::echo_numbers`]: two acquisitions with shifted first echoes, QSMxT#631) need not.
+pub fn bipolar_order_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let fm = &config.field_mapping;
+    // MCPC-3D-S's correction, or MEDI's bipolar echo fit with the complex fit.
+    let bipolar_fit = fm.bipolar_correction && fm.b0_estimation == B0Estimation::ComplexFit
+        && !crate::bridge::per_echo(config, f.n_echoes);
+    let runs = crate::bridge::field_mapping_runs(config, f.n_echoes)
+        && (crate::stages::field::corrects_bipolar(config, f.n_echoes) || bipolar_fit);
+    (runs && f.echoes_reordered()).then(|| {
+        let numbers: Vec<String> = f.echo_numbers.iter().map(u32::to_string).collect();
+        format!("Bipolar correction cannot run on this scan: its echoes are processed in order of echo \
+                 time (echo {}), so odd and even echoes need not have opposite readout polarity, which \
+                 the correction assumes. Turn bipolar correction off; for a bipolar readout (the \
+                 sidecar's ReadoutPolarity), process each acquisition's echoes as a run of its own.",
+                numbers.join(", "))
+    })
+}
+
 /// Why the configured phase unwrapping cannot run on this run's data, if it cannot: MEDI's region
 /// growing (QSM.rs `UnwrappingAlgorithm::MediRegionGrowing`) orders its growth by the magnitude,
 /// so it needs magnitude images.
@@ -700,6 +720,7 @@ mod tests {
             affine: None,
             n_echoes: echo_times.len(),
             echo_times: echo_times.to_vec(),
+            echo_numbers: Vec::new(),
             has_magnitude,
             magnitude_unused: None,
             n_coils: 1,

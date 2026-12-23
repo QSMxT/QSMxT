@@ -26,8 +26,15 @@ pub struct ScanFacts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub affine: Option<[f64; 16]>,
     pub n_echoes: usize,
-    /// Echo times in seconds, in echo order.
+    /// Echo times in seconds, in the order the echoes are processed: increasing, for a scan
+    /// `qsmxt` read from BIDS.
     pub echo_times: Vec<f64>,
+    /// The files' echo numbers, in the order the echoes are processed, when that is not the
+    /// numbers' own order: `qsmxt` sorts a run's echoes by echo time (QSMxT#631), and outputs and
+    /// messages give each echo its file's number ([`ScanFacts::echo_number`]). Empty when the
+    /// echoes are processed in the order of their numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub echo_numbers: Vec<u32>,
     /// Magnitude images, or real/imaginary input (which gives them).
     pub has_magnitude: bool,
     /// Why the scan's magnitude images are not used, when it has some on another grid than the
@@ -175,6 +182,7 @@ impl ScanFacts {
             affine: None,
             n_echoes: sidecars.len(),
             echo_times: sidecars.iter().map(|sc| sc.echo_time).collect(),
+            echo_numbers: Vec::new(),
             has_magnitude,
             magnitude_unused: None,
             n_coils: 1,
@@ -197,6 +205,17 @@ impl ScanFacts {
 }
 
 impl ScanFacts {
+    /// The number outputs and messages give the `e`th echo processed (1-based): its file's echo
+    /// number when the echoes were reordered ([`ScanFacts::echo_numbers`]), else `e`.
+    pub fn echo_number(&self, e: usize) -> usize {
+        e.checked_sub(1).and_then(|i| self.echo_numbers.get(i)).map_or(e, |&n| n as usize)
+    }
+
+    /// Whether the echoes are processed in another order than their numbers'.
+    pub fn echoes_reordered(&self) -> bool {
+        !self.echo_numbers.is_empty()
+    }
+
     /// B0's direction in voxel coordinates on the acquired grid: the sidecar's `B0_dir`, else the
     /// affine's ([`ScanFacts::affine`]); `None` when neither is known.
     pub fn acquired_b0_direction(&self) -> Option<(f64, f64, f64)> {
@@ -331,6 +350,7 @@ pub fn typical_scan() -> ScanFacts {
         affine: None,
         n_echoes: 5,
         echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
+        echo_numbers: Vec::new(),
         has_magnitude: true,
         magnitude_unused: None,
         n_coils: 1,

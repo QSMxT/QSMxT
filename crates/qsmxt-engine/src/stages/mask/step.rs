@@ -56,7 +56,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                     self.store.real(&Item::HomogeneousMagnitude(e))?
                 } else {
                     stages::magnitude::homogeneity_correct(&magnitudes[e - 1], &self.meta, self.config,
-                                                           &format!("echo {e}'s magnitude"))?
+                                                           &format!("echo {}'s magnitude", self.facts.echo_number(e)))?
                 };
             }
         }

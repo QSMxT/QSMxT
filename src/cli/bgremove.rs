@@ -89,7 +89,7 @@ pub struct BgremovePdfArgs {
     pub common: BgremoveCommonArgs,
     #[command(flatten)]
     pub scan: ScanParamArgs,
-    /// Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order
+    /// Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo, in order of echo time
     #[arg(long, num_args = 1.., required = true)]
     pub magnitude: Vec<PathBuf>,
     // The settings flags (`qsmxt run`'s, from the flag table).

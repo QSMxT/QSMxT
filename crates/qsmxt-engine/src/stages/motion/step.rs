@@ -54,7 +54,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         self.put(Item::CoverageMask, Data::Mask(&r.mask))?;
         self.put(Item::MotionReport, Data::Json(&stages::motion::report(&r)))?;
         outputs.extend([Item::CoverageMask, Item::MotionReport]);
-        for (level, line) in stages::motion::summary(&r, &mask) {
+        for (level, line) in stages::motion::summary(&r, &mask, |e| self.facts.echo_number(e)) {
             self.log(level, &line);
         }
         self.complete(Done {

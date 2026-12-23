@@ -115,6 +115,7 @@ impl ScanInputs {
                     affine: Some(grid.affine),
                     n_echoes: n,
                     echo_times,
+                    echo_numbers: Vec::new(),
                     has_magnitude,
                     magnitude_unused: None,
                     n_coils,

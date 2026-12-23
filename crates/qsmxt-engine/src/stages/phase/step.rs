@@ -152,7 +152,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                 if !self.store.has(&item) {
                     let part = if matches!(item, Item::AcquiredReal(_)) { "real" } else { "imaginary" };
                     return Err(crate::EngineError::Config(format!(
-                        "echo {e}: a real/imaginary run without the echo's {part} part")).into());
+                        "echo {}: a real/imaginary run without the echo's {part} part", self.facts.echo_number(e))).into());
                 }
                 out.push(self.acquired_volume(&item)?);
             }
@@ -220,7 +220,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                 let mag_item = Item::CoilMagnitude(c, e);
                 if !self.store.has(&mag_item) {
                     return Err(crate::EngineError::Config(format!(
-                        "coil {number} echo {e}: magnitude required for MCPC-3D-S")).into());
+                        "coil {number} echo {}: magnitude required for MCPC-3D-S", self.facts.echo_number(e))).into());
                 }
                 cm.push(self.acquired_volume(&mag_item)?);
             }
@@ -293,7 +293,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             // The plan refuses the window without magnitude; this covers a direct caller.
             let Some(mag_item) = chain.first_magnitude(e).filter(|i| self.store.has(i)) else {
                 return Err(crate::EngineError::Config(format!(
-                    "echo {e}: the Tukey window (--tukey-window) needs the echo's magnitude")).into());
+                    "echo {}: the Tukey window (--tukey-window) needs the echo's magnitude", self.facts.echo_number(e))).into());
             };
             let mut phase = self.store.real(&chain.first_phase(e))?;
             let mut mag = self.store.real(&mag_item)?;

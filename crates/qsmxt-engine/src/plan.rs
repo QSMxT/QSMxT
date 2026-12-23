@@ -687,6 +687,7 @@ pub(crate) mod tests {
             affine: None,
             n_echoes: 5,
             echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
+            echo_numbers: Vec::new(),
             has_magnitude: true,
             magnitude_unused: None,
             n_coils: 1,
