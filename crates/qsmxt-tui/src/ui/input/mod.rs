@@ -276,6 +276,8 @@ fn io_field_lines(app: &App, flags: InputFlags, lines: &mut Vec<Line<'_>>) {
             } else {
                 Span::styled("(required)", Style::default().fg(Color::DarkGray).add_modifier(Modifier::ITALIC))
             }
+        } else if label_idx == 2 && value.is_empty() && !(focused && app.editing) {
+            Span::styled("(a settings file: Enter loads it into the form)", Style::default().fg(Color::DarkGray))
         } else if value.is_empty() && !(focused && app.editing) {
             Span::styled("(empty)", Style::default().fg(Color::DarkGray))
         } else {
