@@ -15,7 +15,7 @@
 /// The qsm-core this crate is built against. Downstream consumers (qsmbly's WASM crate) use
 /// algorithms through this re-export rather than depending on qsm-core themselves, so the
 /// pipeline configuration and the algorithms always come from a single qsm-core version.
-/// qsm-core's `simd`, `onnx` and `parallel` features are forwarded as features of this crate.
+/// qsm-core's `onnx` and `parallel` features are forwarded as features of this crate.
 pub use qsm_core;
 
 pub mod error;

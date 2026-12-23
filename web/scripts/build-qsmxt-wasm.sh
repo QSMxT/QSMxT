@@ -12,7 +12,7 @@ here="$(cd "$(dirname "$0")/.." && pwd)"
 qsmxt="${1:-${QSMXT_DIR:-$here/..}}"
 target=wasm32-wasip1-threads
 rustup target add "$target" >/dev/null 2>&1 || true
-(cd "$qsmxt" && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target "$target" --features qsm-core/simd)
+(cd "$qsmxt" && RUSTFLAGS="-C target-feature=+simd128" cargo build --release --target "$target")
 mkdir -p "$here/public/qsmxt"
 out="$here/public/qsmxt/qsmxt.wasm"
 node "$here/scripts/strip-wasm.mjs" "$qsmxt/target/$target/release/qsmxt.wasm" "$out"

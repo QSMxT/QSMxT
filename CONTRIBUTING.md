@@ -89,9 +89,8 @@ the owner's repository. If both need changes, file it in QSM.rs and note the QSM
 - **Toolchain.** `rust-toolchain.toml` pins the Rust version CI and releases build with; move
   it forward in its own PR. `rust-version` in `Cargo.toml` is the oldest Rust that builds the
   workspace. `unsafe` code is forbidden (`[workspace.lints]`).
-- **Browser build.** `cargo build --release --target wasm32-wasip1-threads --features
-  qsm-core/simd` builds the `qsmxt.wasm` the web page runs (`.cargo/config.toml` adds the
-  target's `+simd128`); the page's host imports are `crates/qsmxt-browser-host`, the only crate
+- **Browser build.** `cargo build --release --target wasm32-wasip1-threads` builds the
+  `qsmxt.wasm` the web page runs (`.cargo/config.toml` adds the target's `+simd128`); the page's host imports are `crates/qsmxt-browser-host`, the only crate
   allowed `unsafe` (calling an import is unsafe).
 - **The web page** (`web/`, TypeScript) is built into `web/dist`, which is not committed:
   `npm --prefix web ci && npm --prefix web run build` (Node 22) builds it, and `build.rs` packs it
