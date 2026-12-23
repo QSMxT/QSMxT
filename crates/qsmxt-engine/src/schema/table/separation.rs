@@ -243,12 +243,12 @@ fn chi_sep_medi() -> Vec<Def> {
 
 fn wavesep() -> Vec<Def> {
     vec![
-        d("separation.wavesep.dr_pos", Separation, "Dr+ (Hz/ppm)", "Paramagnetic relaxivity", Float).units("Hz/ppm").flag("--wavesep-dr-pos")
-        .of(Of::Separation).full("Paramagnetic constant (Dr+)")
-        .cli("WaveSep paramagnetic relaxivity (Hz/ppm)"),
-        d("separation.wavesep.dr_neg", Separation, "Dr- (Hz/ppm)", "Diamagnetic relaxivity", Float).units("Hz/ppm").flag("--wavesep-dr-neg")
-        .of(Of::Separation).full("Diamagnetic constant (Dr−)")
-        .cli("WaveSep diamagnetic relaxivity (Hz/ppm)"),
+        d("separation.wavesep.dr_pos_3t", Separation, "Dr+ @3T (Hz/ppm)", "Paramagnetic relaxivity at 3 T; scaled by B0/3", Float).units("Hz/ppm").flag("--wavesep-dr-pos-3t")
+        .of(Of::Separation).full("Paramagnetic constant at 3 T (Dr+)")
+        .cli("WaveSep paramagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength"),
+        d("separation.wavesep.dr_neg_3t", Separation, "Dr- @3T (Hz/ppm)", "Diamagnetic relaxivity at 3 T; scaled by B0/3", Float).units("Hz/ppm").flag("--wavesep-dr-neg-3t")
+        .of(Of::Separation).full("Diamagnetic constant at 3 T (Dr−)")
+        .cli("WaveSep diamagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength"),
         d("separation.wavesep.alpha", Separation, "Alpha", "Proximal-gradient step size", Float).flag("--wavesep-alpha")
         .of(Of::Separation),
         d("separation.wavesep.lambda", Separation, "Lambda", "Wavelet L1 soft-threshold weight", Float).flag("--wavesep-lambda")
@@ -265,14 +265,31 @@ fn wavesep() -> Vec<Def> {
 
 fn hc_chisep() -> Vec<Def> {
     vec![
-        // QSM.rs separation/hc_chisep.rs: r2prime/dr_pos is inf at 0; below 0 the calibration window is empty.
-        d("separation.hc_chisep.dr_pos_3t", Separation, "Dr+ @3T (Hz/ppm)", "Paramagnetic relaxivity at 3T", Float).above(0.0).units("Hz/ppm").flag("--hc-chisep-dr-pos-3t")
+        // QSM.rs separation/hc_chisep.rs: the closed form divides R2' by Dr+, and self-calibration
+        // takes 0.3–3× it as its plausible range, so it must be above 0.
+        d("separation.hc_chisep.dr_pos_3t", Separation, "Dr+ @3T (Hz/ppm)", "Paramagnetic relaxivity at 3 T; scaled by B0/3", Float).above(0.0).units("Hz/ppm").flag("--hc-chisep-dr-pos-3t")
         .of(Of::Separation).full("Paramagnetic constant at 3 T (Dr+)")
-        .cli("HC-ChiSep paramagnetic relaxivity at 3T (Hz/ppm)"),
+        .cli("HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts"),
+        d("separation.hc_chisep.self_calibrate_dr_pos", Separation, "Self-calibrate Dr+", "Estimate Dr+ from the data", Bool).flag("--hc-chisep-self-calibrate-dr-pos")
+        .of(Of::Separation).full("Self-calibrated Dr+")
+        .gui("Estimate Dr+ from the 5th percentile of R2'/χ, within 0.3–3× the 3 T value scaled")
+        .cli("HC-ChiSep: estimate Dr+ from the data (the 5th percentile of R2'/χ over voxels with χ > 0.02 ppm, if more than 5000 qualify and it lies within 0.3–3× --hc-chisep-dr-pos-3t scaled by B0/3), instead of using that value. The reference uses the value as given"),
+        d("separation.hc_chisep.dr_neg", Separation, "Dr−", "", Enum(vec![
+            o("same-as-dr-pos", "same-as-dr-pos", "Same as Dr+", "Dr− = Dr+, as in the reference"),
+            o("zero", "zero", "Zero", "Dr− = 0: all R2' outside white matter is paramagnetic"),
+        ])).flag("--hc-chisep-dr-neg")
+        .of(Of::Separation).full("Diamagnetic constant (Dr−)")
+        .gui("The diamagnetic relaxivity of the closed form")
+        .cli("HC-ChiSep: the diamagnetic relaxivity of the closed form: same-as-dr-pos (as in the reference) or zero (all R2' outside white matter paramagnetic)")
+        .parse(P::Named).value_name("DR_NEG"),
         d("separation.hc_chisep.bin_hz", Separation, "R2' bin (Hz)", "R2' bin width for anchored grid search", Float).units("Hz").flag("--hc-chisep-bin-hz")
         .of(Of::Separation).full("R2' bin width")
         .gui("R2' bin width for the anchored grid search")
         .cli("HC-ChiSep R2' bin width for the anchored grid search (Hz)"),
+        d("separation.hc_chisep.force_wm_branch", Separation, "Force white-matter fit", "Run the white-matter branch on any echo train", Bool).flag("--hc-chisep-force-wm-branch")
+        .of(Of::Separation).full("White-matter branch on any echo train")
+        .gui("Run the white-matter fit even when the echo span is under 30 ms or the last echo under 35 ms (diagnostic)")
+        .cli("HC-ChiSep: run the white-matter branch even when the echo train is below the reference's gate (an echo span of 30 ms and a last echo of 35 ms). The reference calls this diagnostic only: on a shorter train the fit cannot tell a myelin beat from static dephasing"),
     ]
 }
 

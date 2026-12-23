@@ -592,18 +592,20 @@ mod tests {
         }
     }
 
-    /// WaveSep and SUSEP-Net do not use the field strength: they parse without it, still accept
-    /// it, and do not list it in their help.
+    /// SUSEP-Net does not use the field strength: it parses without it, still accepts it, and does
+    /// not list it in its help. WaveSep scales its 3 T relaxivities by B0/3, so it needs it.
     #[test]
-    fn wavesep_and_susep_net_do_not_need_the_field_strength() {
-        for (alg, inputs) in [("wavesep", &["--r2prime", "r.nii"][..]),
-                              ("susep-net", &["--r2prime", "r.nii", "--local-field", "f.nii"][..])] {
-            let args = [&["qsmxt", "separate", alg, "--qsm", "q.nii", "-m", "m.nii", "-o", "out"][..], inputs].concat();
-            assert!(Cli::try_parse_from(&args).is_ok(), "{alg}");
-            assert!(Cli::try_parse_from([&args[..], &["--field-strength", "7"]].concat()).is_ok(), "{alg}");
-            let help = Cli::try_parse_from(["qsmxt", "separate", alg, "--help"]).unwrap_err().to_string();
-            assert!(!help.contains("--field-strength"), "{alg}: {help}");
-        }
+    fn susep_net_does_not_need_the_field_strength_and_wavesep_does() {
+        let args = ["qsmxt", "separate", "susep-net", "--qsm", "q.nii", "-m", "m.nii", "-o", "out",
+                    "--r2prime", "r.nii", "--local-field", "f.nii"];
+        assert!(Cli::try_parse_from(args).is_ok());
+        assert!(Cli::try_parse_from([&args[..], &["--field-strength", "7"]].concat()).is_ok());
+        let help = Cli::try_parse_from(["qsmxt", "separate", "susep-net", "--help"]).unwrap_err().to_string();
+        assert!(!help.contains("--field-strength"), "{help}");
+        let wavesep = ["qsmxt", "separate", "wavesep", "--qsm", "q.nii", "-m", "m.nii", "-o", "out", "--r2prime", "r.nii"];
+        let err = Cli::try_parse_from(wavesep).unwrap_err().to_string();
+        assert!(err.contains("--field-strength"), "{err}");
+        assert!(Cli::try_parse_from([&wavesep[..], &["--field-strength", "7"]].concat()).is_ok());
     }
 
     /// χ-sepnet uses the field strength only through R2PRIMEnet's 3 T check, so `--r2star`

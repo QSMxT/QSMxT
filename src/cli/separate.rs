@@ -31,7 +31,7 @@ pub struct SeparateCommonArgs {
     #[arg(short, long)]
     pub output: PathBuf,
     // Required (each method's `mut_arg`) by every method that uses it, so no method assumes 3 T;
-    // WaveSep and SUSEP-Net do not use it, and there it is accepted but hidden.
+    // SUSEP-Net does not use it, and there it is accepted but hidden.
     /// B0 field strength in Tesla
     #[arg(long)]
     pub field_strength: Option<f64>,
@@ -202,7 +202,7 @@ pub struct SeparateChiSepMediArgs {
 }
 
 #[derive(Parser, Debug)]
-#[command(mut_arg("field_strength", |a| a.hide(true)))]
+#[command(mut_arg("field_strength", |a| a.required(true)))]
 pub struct SeparateWavesepArgs {
     #[command(flatten)]
     pub common: SeparateCommonArgs,

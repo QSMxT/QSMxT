@@ -597,6 +597,9 @@ fn describe_chi_separation(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
                 doc.say(&[Stage::ChiSeparation], chi_bound_sentence(ran));
             }
         }
+        for sentence in relaxivity_sentences(config) {
+            doc.say(&[Stage::ChiSeparation], sentence);
+        }
         match config.separation.algorithm {
             SeparationAlgorithm::ChiSepIlsqr => doc.say(&[Stage::ChiSeparation],
                 "The two sources were initialised from the susceptibility map and solved by LSQR, \

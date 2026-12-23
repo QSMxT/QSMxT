@@ -253,9 +253,11 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
             ..qsm_core::separation::R2starQsmParams::default()
         },
         wavesep: qsm_core::separation::WaveSepParams {
-            dr_pos: s.wavesep.dr_pos, dr_neg: s.wavesep.dr_neg, alpha: s.wavesep.alpha,
+            dr_pos_3t: s.wavesep.dr_pos_3t, dr_neg_3t: s.wavesep.dr_neg_3t, alpha: s.wavesep.alpha,
             lambda: s.wavesep.lambda, wavelet_order: s.wavesep.wavelet_order,
             max_iter: s.wavesep.max_iter, tol: s.wavesep.tol,
+            // The scan's: `run_separation` sets it from the field strength.
+            ..qsm_core::separation::WaveSepParams::default()
         },
         decompose: {
             // The fit's solvers and scale: the reference code's (the default) or the paper's.
@@ -272,6 +274,8 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
         },
         hc_chisep: qsm_core::separation::HcChisepParams {
             dr_pos_3t: s.hc_chisep.dr_pos_3t, bin_hz: s.hc_chisep.bin_hz,
+            self_calibrate_dr_pos: s.hc_chisep.self_calibrate_dr_pos, dr_neg: s.hc_chisep.dr_neg.into(),
+            force_wm_branch: s.hc_chisep.force_wm_branch,
             ..qsm_core::separation::HcChisepParams::default()
         },
         // The toolbox route runs R2PRIMEnet itself from R2*, under the same field-strength rule.
