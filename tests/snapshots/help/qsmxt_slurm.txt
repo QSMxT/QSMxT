@@ -1423,11 +1423,11 @@ Options:
       --chi-sep-medi-csf-r2star <METHOD>
           χ-sep MEDI: the R2* its CSF mask is extracted from: arlo (MEDI's ARLO; the default) or nnls (the χ-separation toolbox's r2star_nnls, which its script runs)
 
-      --wavesep-dr-pos <WAVESEP_DR_POS>
-          WaveSep paramagnetic relaxivity (Hz/ppm) (default: 137)
+      --wavesep-dr-pos-3t <WAVESEP_DR_POS_3T>
+          WaveSep paramagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137)
 
-      --wavesep-dr-neg <WAVESEP_DR_NEG>
-          WaveSep diamagnetic relaxivity (Hz/ppm) (default: 137)
+      --wavesep-dr-neg-3t <WAVESEP_DR_NEG_3T>
+          WaveSep diamagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137)
 
       --wavesep-alpha <WAVESEP_ALPHA>
           WaveSep: Proximal-gradient step size (default: 0.2)
@@ -1445,10 +1445,19 @@ Options:
           WaveSep: Relative-change stop tolerance (default: 0.001)
 
       --hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>
-          HC-ChiSep paramagnetic relaxivity at 3T (Hz/ppm) (default: 137)
+          HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts (default: 137)
+
+      --hc-chisep-self-calibrate-dr-pos
+          HC-ChiSep: estimate Dr+ from the data (the 5th percentile of R2'/χ over voxels with χ > 0.02 ppm, if more than 5000 qualify and it lies within 0.3–3× --hc-chisep-dr-pos-3t scaled by B0/3), instead of using that value. The reference uses the value as given
+
+      --hc-chisep-dr-neg <DR_NEG>
+          HC-ChiSep: the diamagnetic relaxivity of the closed form: same-as-dr-pos (as in the reference) or zero (all R2' outside white matter paramagnetic) (default: same-as-dr-pos)
 
       --hc-chisep-bin-hz <HC_CHISEP_BIN_HZ>
           HC-ChiSep R2' bin width for the anchored grid search (Hz) (default: 0.25)
+
+      --hc-chisep-force-wm-branch
+          HC-ChiSep: run the white-matter branch even when the echo train is below the reference's gate (an echo span of 30 ms and a last echo of 35 ms). The reference calls this diagnostic only: on a shorter train the fit cannot tell a myelin beat from static dephasing
 
       --chi-sepnet-route <CHI_SEPNET_ROUTE>
           χ-sepnet's input route. `toolbox` (default), the authors': the inputs resampled to 1 mm with B0 along z, the susceptibility channel computed by QSMnetME, R2' measured or predicted from R2* by R2PRIMEnet, the maps resampled back. `native`: the network alone on the acquired grid, given this run's QSM and R2'

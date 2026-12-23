@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --pipeline chi-sepnet
 
 ## Config hash
 
-c63945b5399007d3
+f9e314f6c2da9b3f
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -17,7 +17,7 @@ unwrap                   will_run   37f19506c9ba036b
 bgremove                 will_run   20a20efa1b7414a4
 invert                   will_run   820bed4fd3b86978
 reference                will_run   ab537061af419c5e
-chi_separation           will_run   e6402adff2dc6f39
+chi_separation           will_run   2f89016fd7760c4a
 output_space             skipped    -
 
 ## Methods

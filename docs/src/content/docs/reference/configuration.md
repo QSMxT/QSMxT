@@ -657,15 +657,18 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `separation.chi_sep_medi.qsm_ilsqr.pad_mm` | number, mm, at least 0 | `12.0` | `--chi-sep-medi-qsm-pad-mm` | Zero-padding per side of the iLSQR that reconstructs the QSM χ-separation starts from. |
 | `separation.chi_sep_medi.qsm_ilsqr.precision` | choice | `"double"` | `--chi-sep-medi-qsm-precision` | Arithmetic of the two least-squares solves of the iLSQR that reconstructs the QSM χ-separation starts from. Values: `double`, `single`. |
 | `separation.chi_sep_medi.csf_r2star` | choice | `"arlo"` | `--chi-sep-medi-csf-r2star` | The R2\* fit the CSF mask is extracted from. Values: `arlo`, `nnls`. |
-| `separation.wavesep.dr_pos` | number, Hz/ppm | `137.0` | `--wavesep-dr-pos` | Paramagnetic relaxivity. |
-| `separation.wavesep.dr_neg` | number, Hz/ppm | `137.0` | `--wavesep-dr-neg` | Diamagnetic relaxivity. |
+| `separation.wavesep.dr_pos_3t` | number, Hz/ppm | `137.0` | `--wavesep-dr-pos-3t` | Paramagnetic relaxivity at 3 T; scaled by B0/3. |
+| `separation.wavesep.dr_neg_3t` | number, Hz/ppm | `137.0` | `--wavesep-dr-neg-3t` | Diamagnetic relaxivity at 3 T; scaled by B0/3. |
 | `separation.wavesep.alpha` | number | `0.2` | `--wavesep-alpha` | Proximal-gradient step size. |
 | `separation.wavesep.lambda` | number | `0.02` | `--wavesep-lambda` | Wavelet L1 soft-threshold weight. |
 | `separation.wavesep.wavelet_order` | whole number, from 1 to 4 | `4` | `--wavesep-wavelet-order` | Daubechies order. |
 | `separation.wavesep.max_iter` | whole number | `100` | `--wavesep-max-iter` | ISTA max iterations. |
 | `separation.wavesep.tol` | number | `0.001` | `--wavesep-tol` | Relative-change stop tolerance. |
-| `separation.hc_chisep.dr_pos_3t` | number, Hz/ppm, greater than 0 | `137.0` | `--hc-chisep-dr-pos-3t` | Paramagnetic relaxivity at 3T. |
+| `separation.hc_chisep.dr_pos_3t` | number, Hz/ppm, greater than 0 | `137.0` | `--hc-chisep-dr-pos-3t` | Paramagnetic relaxivity at 3 T; scaled by B0/3. |
+| `separation.hc_chisep.self_calibrate_dr_pos` | true or false | `false` | `--hc-chisep-self-calibrate-dr-pos` | Estimate Dr+ from the 5th percentile of R2'/χ, within 0.3–3× the 3 T value scaled. |
+| `separation.hc_chisep.dr_neg` | choice | `"same-as-dr-pos"` | `--hc-chisep-dr-neg` | The diamagnetic relaxivity of the closed form. Values: `same-as-dr-pos`, `zero`. |
 | `separation.hc_chisep.bin_hz` | number, Hz | `0.25` | `--hc-chisep-bin-hz` | R2' bin width for the anchored grid search. |
+| `separation.hc_chisep.force_wm_branch` | true or false | `false` | `--hc-chisep-force-wm-branch` | Run the white-matter fit even when the echo span is under 30 ms or the last echo under 35 ms (diagnostic). |
 | `separation.chi_sepnet.route` | choice | `"toolbox"` | `--chi-sepnet-route` | How χ-sepnet's inputs are prepared: the authors' route or the network alone. Values: `toolbox`, `native`. |
 | `separation.chi_sepnet.patch` | three whole numbers, voxels, at least 16 | `[192, 192, 128]` | `--chi-sepnet-patch` | Sliding-window patch D H W, each a multiple of 16. |
 | `separation.chi_sepnet.frame_patch` | three whole numbers, voxels, at least 16 | unset | `--chi-sepnet-frame-patch` | Patch size for running the networks piece by piece, which needs less memory, each a multiple of 16; empty runs the whole frame at once. May be left unset. |

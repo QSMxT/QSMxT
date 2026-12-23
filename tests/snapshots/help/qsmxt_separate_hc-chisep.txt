@@ -34,10 +34,19 @@ Options:
           Spin-echo times in seconds (comma-separated) for --se-magnitude; omit both to use no spin-echo data
 
       --hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>
-          HC-ChiSep paramagnetic relaxivity at 3T (Hz/ppm) (default: 137)
+          HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts (default: 137)
+
+      --hc-chisep-self-calibrate-dr-pos
+          HC-ChiSep: estimate Dr+ from the data (the 5th percentile of R2'/χ over voxels with χ > 0.02 ppm, if more than 5000 qualify and it lies within 0.3–3× --hc-chisep-dr-pos-3t scaled by B0/3), instead of using that value. The reference uses the value as given
+
+      --hc-chisep-dr-neg <DR_NEG>
+          HC-ChiSep: the diamagnetic relaxivity of the closed form: same-as-dr-pos (as in the reference) or zero (all R2' outside white matter paramagnetic) (default: same-as-dr-pos)
 
       --hc-chisep-bin-hz <HC_CHISEP_BIN_HZ>
           HC-ChiSep R2' bin width for the anchored grid search (Hz) (default: 0.25)
+
+      --hc-chisep-force-wm-branch
+          HC-ChiSep: run the white-matter branch even when the echo train is below the reference's gate (an echo span of 30 ms and a last echo of 35 ms). The reference calls this diagnostic only: on a shorter train the fit cannot tell a myelin beat from static dephasing
 
   -h, --help
           Print help

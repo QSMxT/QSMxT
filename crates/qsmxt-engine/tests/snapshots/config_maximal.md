@@ -4,7 +4,7 @@ qsmxt run <bids_dir> --two-pass --motion-correction --do-chisep --do-magnitude -
 
 ## Config hash
 
-476e6df3285e912
+4f71828e2502980a
 
 ## Steps (dry run on a 3-echo 3 T scan: step, state, cache key)
 
@@ -29,7 +29,7 @@ twopass                  will_run   a5b9256626e84531
 reference-singlepass     will_run   ab537061af419c5e
 reference                will_run   ab537061af419c5e
 smwi                     will_run   127231076028c778
-chi_separation           will_run   43ec991241300a84
+chi_separation           will_run   dce7a5446259b727
 analysis                 will_run   edfd61c950702653
 output_space             skipped    -
 

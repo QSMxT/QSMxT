@@ -494,8 +494,8 @@ config:
       "r_const_3t": 274.0
     },
     "wavesep": {
-      "dr_pos": 137.0,
-      "dr_neg": 137.0,
+      "dr_pos_3t": 137.0,
+      "dr_neg_3t": 137.0,
       "alpha": 0.2,
       "lambda": 0.02,
       "wavelet_order": 4,
@@ -519,7 +519,10 @@ config:
     },
     "hc_chisep": {
       "dr_pos_3t": 137.0,
-      "bin_hz": 0.25
+      "self_calibrate_dr_pos": false,
+      "dr_neg": "same-as-dr-pos",
+      "bin_hz": 0.25,
+      "force_wm_branch": false
     },
     "custom_qsm_tool": null,
     "custom_r2_tool": null,
