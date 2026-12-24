@@ -130,7 +130,7 @@ pub struct R2starArgs {
     /// Output R2* map NIfTI file
     #[arg(short, long)]
     pub output: PathBuf,
-    /// Echo times in seconds (must match number of inputs)
+    /// Echo times in seconds, increasing, one per input echo
     #[arg(long, required = true, num_args = 3..)]
     pub echo_times: Vec<f64>,
 }
@@ -146,7 +146,7 @@ pub struct T2starArgs {
     /// Output T2* map NIfTI file
     #[arg(short, long)]
     pub output: PathBuf,
-    /// Echo times in seconds (must match number of inputs)
+    /// Echo times in seconds, increasing, one per input echo
     #[arg(long, required = true, num_args = 3..)]
     pub echo_times: Vec<f64>,
 }

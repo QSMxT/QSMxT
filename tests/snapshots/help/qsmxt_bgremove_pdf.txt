@@ -26,7 +26,7 @@ Options:
           Echo times in seconds, every echo's, in order
 
       --magnitude <MAGNITUDE>...
-          Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order
+          Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo, in order of echo time
 
       --bf-offset-order <N>
           After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0)

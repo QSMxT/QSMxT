@@ -50,7 +50,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
             for e in 1..=n {
                 let field = self.store.real(&Item::EchoField(e))?;
                 let magnitude = if stages::background::takes_echo_magnitudes(self.config) { self.one_echo_magnitude(e)? } else { None };
-                self.log(Level::Info, &format!("Background removal ({algorithm}), echo {e} of {n}"));
+                self.log(Level::Info, &format!("Background removal ({algorithm}), echo {} of {n}", self.facts.echo_number(e)));
                 let local = stages::background::remove_background(&field, &mask, magnitude.as_deref(), reliability.as_ref(), &self.echo_meta(e),
                                                                   self.config, self.observer)?;
                 self.put(Item::EchoLocalField(e), Data::Real(&local.local_field_ppm))?;

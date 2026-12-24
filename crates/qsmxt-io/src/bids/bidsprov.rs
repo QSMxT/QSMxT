@@ -175,6 +175,16 @@ fn run_outputs(output: &DerivativeOutputs, key: &AcquisitionKey, n_echoes: usize
         .collect()
 }
 
+/// The highest echo number a run's per-echo outputs are named with: its echo count, or, for
+/// echoes discovery sorted by echo time, which keep their files' numbers, the highest of those.
+fn echo_names(run: &QsmRun) -> usize {
+    if crate::bids::discovery::echoes_reordered(&run.echoes) {
+        run.echoes.iter().map(|e| e.echo_number as usize).max().unwrap_or(0)
+    } else {
+        run.echo_times.len()
+    }
+}
+
 fn is_nifti(path: &Path) -> bool {
     let name = path.to_string_lossy();
     name.ends_with(".nii") || name.ends_with(".nii.gz")
@@ -367,7 +377,7 @@ fn owners<'a>(runs: &'a [QsmRun], groups: &[ProvGroup], output: &DerivativeOutpu
     for run in runs {
         owners.push((run.key.clone(), Owner {
             dirs: output.published_dirs(&run.key).to_vec(),
-            known: run_outputs(&output.published(&run.key), &run.key, run.echo_times.len()),
+            known: run_outputs(&output.published(&run.key), &run.key, echo_names(run)),
             default_meta: outputs::MASK,
             field_strength: run.magnetic_field_strength,
             echo_times: &run.echo_times,

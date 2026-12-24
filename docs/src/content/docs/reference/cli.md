@@ -72,7 +72,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--config <CONFIG>` | Pipeline configuration file (TOML) |
 | `--include <INCLUDE>` | Include only runs matching these glob patterns (e.g. "sub-1\*" "\*ses-pre\*") (if omitted: every run) |
 | `--exclude <EXCLUDE>` | Exclude runs matching these glob patterns (e.g. "\*mygrea\*") (if omitted: none) |
-| `--num-echoes <NUM_ECHOES>` | Limit number of echoes to process (if omitted: every echo) |
+| `--num-echoes <NUM_ECHOES>` | Process only this many echoes, the earliest by echo time (if omitted: every echo) |
 | `--variant <NAME>` | Keep the results as a named variant, in &lt;dir&gt;/derivatives/qsmxt-variants/&lt;name&gt;/, beside other variants of the same dataset. Without a name, the name of the pipeline given with --pipeline. A name already holding results made with other settings is refused (if omitted: the results go to derivatives/qsmxt/) |
 | `--replace` | With --variant: replace a variant of the same name made with other settings (its results are removed first) |
 | `--sweep <SETTING=VALUES>` | Sweep a setting over these values, each value one variant: the setting by its qsmxt run option or path, as --sweep qsm-algorithm=rts,tv. Several --sweep flags form a product. The variants are kept in &lt;dir&gt;/derivatives/qsmxt-variants/ (if omitted: no sweep) |
@@ -1595,7 +1595,7 @@ qsmxt fieldmap romeo [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output B0 field map NIfTI file (in ppm) Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude NIfTI file (4D; improves weighting) |
-| `--tes <TES>` | Echo times in seconds (space-separated, one per echo) (if omitted: the --params file's TE) |
+| `--tes <TES>` | Echo times in seconds, increasing (space-separated, one per echo) (if omitted: the --params file's TE) |
 | `--b0 <B0>` | Field strength in Tesla (alias: --field-strength) (if omitted: the --params file's B0) |
 | `--params <PARAMS>` | JSON params file: {"TE":[..seconds], "B0":&lt;tesla&gt;, "voxel_size":[..], "B0_dir":[..]}. --tes / --b0 override values from this file when both are present. |
 | `--reliability-output <RELIABILITY_OUTPUT>` | `--b0-estimation qsmart-echofit`: also save its reliability map (1 = reliable) here, for `qsmxt qsmart --reliability`. |
@@ -1653,7 +1653,7 @@ qsmxt fieldmap laplacian [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output B0 field map NIfTI file (in ppm) Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude NIfTI file (4D; improves weighting) |
-| `--tes <TES>` | Echo times in seconds (space-separated, one per echo) (if omitted: the --params file's TE) |
+| `--tes <TES>` | Echo times in seconds, increasing (space-separated, one per echo) (if omitted: the --params file's TE) |
 | `--b0 <B0>` | Field strength in Tesla (alias: --field-strength) (if omitted: the --params file's B0) |
 | `--params <PARAMS>` | JSON params file: {"TE":[..seconds], "B0":&lt;tesla&gt;, "voxel_size":[..], "B0_dir":[..]}. --tes / --b0 override values from this file when both are present. |
 | `--reliability-output <RELIABILITY_OUTPUT>` | `--b0-estimation qsmart-echofit`: also save its reliability map (1 = reliable) here, for `qsmxt qsmart --reliability`. |
@@ -1698,7 +1698,7 @@ qsmxt fieldmap prelude [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output B0 field map NIfTI file (in ppm) Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude NIfTI file (4D; improves weighting) |
-| `--tes <TES>` | Echo times in seconds (space-separated, one per echo) (if omitted: the --params file's TE) |
+| `--tes <TES>` | Echo times in seconds, increasing (space-separated, one per echo) (if omitted: the --params file's TE) |
 | `--b0 <B0>` | Field strength in Tesla (alias: --field-strength) (if omitted: the --params file's B0) |
 | `--params <PARAMS>` | JSON params file: {"TE":[..seconds], "B0":&lt;tesla&gt;, "voxel_size":[..], "B0_dir":[..]}. --tes / --b0 override values from this file when both are present. |
 | `--reliability-output <RELIABILITY_OUTPUT>` | `--b0-estimation qsmart-echofit`: also save its reliability map (1 = reliable) here, for `qsmxt qsmart --reliability`. |
@@ -1739,7 +1739,7 @@ qsmxt fieldmap medi-region-growing [OPTIONS] --mask <MASK> --output <OUTPUT> <IN
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output B0 field map NIfTI file (in ppm) Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude NIfTI file (4D; improves weighting) |
-| `--tes <TES>` | Echo times in seconds (space-separated, one per echo) (if omitted: the --params file's TE) |
+| `--tes <TES>` | Echo times in seconds, increasing (space-separated, one per echo) (if omitted: the --params file's TE) |
 | `--b0 <B0>` | Field strength in Tesla (alias: --field-strength) (if omitted: the --params file's B0) |
 | `--params <PARAMS>` | JSON params file: {"TE":[..seconds], "B0":&lt;tesla&gt;, "voxel_size":[..], "B0_dir":[..]}. --tes / --b0 override values from this file when both are present. |
 | `--reliability-output <RELIABILITY_OUTPUT>` | `--b0-estimation qsmart-echofit`: also save its reliability map (1 = reliable) here, for `qsmxt qsmart --reliability`. |
@@ -1847,7 +1847,7 @@ qsmxt bgremove pdf [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
-| `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
+| `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo, in order of echo time. Required. |
 | `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0) |
 | `--pdf-tol <PDF_TOL>` | PDF tolerance, relative to the noise level (default: 0.1) |
 | `--pdf-n-cg <PDF_N_CG>` | PDF: Maximum conjugate-gradient iterations (default: 30) |
@@ -3008,7 +3008,7 @@ qsmxt separate r2star-qsm [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> 
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2star <R2STAR>` | R2\* map NIfTI in Hz (else fit from --magnitude + --echo-times) |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or several 3D files (space-separated). Fits R2\* if --r2star absent. |
-| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated), required with --magnitude; omit both to use --r2star. |
+| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds, increasing (space- or comma-separated), required with --magnitude; omit both to use --r2star. |
 | `--r2star-qsm-r-const-3t <R2STAR_QSM_R_CONST_3T>` | R2\*-QSM relaxometric constant at 3T (Hz/ppm) (default: 274) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 
@@ -3089,7 +3089,7 @@ qsmxt separate chi-sep-medi [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT
 | `--local-field <LOCAL_FIELD>` | Local (tissue) field NIfTI in ppm. Required. |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or one 3D file per echo (space-separated) Required. |
-| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated) Required. |
+| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds, increasing (space- or comma-separated) Required. |
 | `--csf-mask <FILE\|none>` | CSF mask NIfTI for the CSF-uniformity term, or `none` for no CSF term (the toolbox's GUI without a CSF mask) (default: the CSF found from R2\* of the echoes, as the toolbox's script does; see --csf-r2star) |
 | `--chi-sep-medi-lambda <CHI_SEP_MEDI_LAMBDA>` | χ-sep MEDI weight of the data terms against the L1 terms (default: 1) |
 | `--chi-sep-medi-lambda-csf <CHI_SEP_MEDI_LAMBDA_CSF>` | χ-sep MEDI weight of the CSF-uniformity term (default: 1) |
@@ -3143,7 +3143,7 @@ qsmxt separate hc-chisep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> -
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
 | `--magnitude <MAGNITUDE>` | Multi-echo magnitude: one 4D file or several 3D files (space-separated) Required. |
-| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated) Required. |
+| `--echo-times <ECHO_TIMES>` | GRE echo times in seconds, increasing (space- or comma-separated) Required. |
 | `--se-magnitude <SE_MAGNITUDE>` | Multi-echo spin-echo magnitude: one 4D file or several 3D files (optional) |
 | `--se-echo-times <SE_ECHO_TIMES>` | Spin-echo times in seconds (comma-separated) for --se-magnitude; omit both to use no spin-echo data. |
 | `--hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>` | HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts (default: 137) |
@@ -3325,7 +3325,7 @@ qsmxt r2star --mask <MASK> --output <OUTPUT> --echo-times <ECHO_TIMES> <ECHO_TIM
 | `<INPUTS>` | Multi-echo magnitude: one 4D file or several 3D files (3+ echoes; space-separated) Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output R2\* map NIfTI file. Required. |
-| `--echo-times <ECHO_TIMES>` | Echo times in seconds (must match number of inputs) Required. |
+| `--echo-times <ECHO_TIMES>` | Echo times in seconds, increasing, one per input echo. Required. |
 
 <!-- generated:cli-r2star end -->
 
@@ -3344,7 +3344,7 @@ qsmxt t2star --mask <MASK> --output <OUTPUT> --echo-times <ECHO_TIMES> <ECHO_TIM
 | `<INPUTS>` | Multi-echo magnitude: one 4D file or several 3D files (3+ echoes; space-separated) Required. |
 | `-m, --mask <MASK>` | Binary mask NIfTI file. Required. |
 | `-o, --output <OUTPUT>` | Output T2\* map NIfTI file. Required. |
-| `--echo-times <ECHO_TIMES>` | Echo times in seconds (must match number of inputs) Required. |
+| `--echo-times <ECHO_TIMES>` | Echo times in seconds, increasing, one per input echo. Required. |
 
 <!-- generated:cli-t2star end -->
 

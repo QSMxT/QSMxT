@@ -49,16 +49,17 @@ pub fn report(r: &qsm_core::pipeline::MotionCorrectionResult) -> serde_json::Val
 
 /// What the log says about a correction: each echo's motion, the series' extremes, any echo whose
 /// registration may have failed, and how much the mask (`mask_in` before) shrank. Each line with
-/// its level.
-pub fn summary(r: &qsm_core::pipeline::MotionCorrectionResult, mask_in: &[u8]) -> Vec<(log::Level, String)> {
+/// its level. `echo_number` names the `e`th echo (1-based) ([`crate::scan::ScanFacts::echo_number`]).
+pub fn summary(r: &qsm_core::pipeline::MotionCorrectionResult, mask_in: &[u8], echo_number: impl Fn(usize) -> usize)
+    -> Vec<(log::Level, String)> {
     let mut lines: Vec<(log::Level, String)> = r.motion.volumes.iter().map(|v| (log::Level::Info, format!(
         "  echo {}: rotation {:.2}°, translation {:.2} mm, max displacement {:.2} mm, NCC {:.3}, overlap {:.2}{}",
-        v.index + 1, v.rotation_deg, v.translation_mm, v.max_displacement_mm, v.ncc, v.overlap,
+        echo_number(v.index + 1), v.rotation_deg, v.translation_mm, v.max_displacement_mm, v.ncc, v.overlap,
         if v.suspect { "  [suspect registration]" } else { "" }))).collect();
     lines.push((log::Level::Info, format!(
         "Motion: max displacement {:.2} mm, B0 direction spread {:.2}° (field mapping uses the reference echo's)",
         r.max_displacement_mm(), r.rotation_spread_deg())));
-    let suspect: Vec<String> = r.motion.volumes.iter().filter(|v| v.suspect).map(|v| (v.index + 1).to_string()).collect();
+    let suspect: Vec<String> = r.motion.volumes.iter().filter(|v| v.suspect).map(|v| echo_number(v.index + 1).to_string()).collect();
     if !suspect.is_empty() {
         lines.push((log::Level::Warn, format!(
             "Motion correction: the registration of echo(es) {} may have failed (low NCC or overlap); \

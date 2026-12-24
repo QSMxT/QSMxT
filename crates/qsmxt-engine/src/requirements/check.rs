@@ -150,6 +150,22 @@ fn method_problems_into(f: &ScanFacts, config: &PipelineConfig, out: &mut Check)
             settings: vec![path], reason: why.clone(), message: format!("{} {why}", label(path)),
         });
     }
+    if let Some(why) = phase_offset_order_problem(f, config) {
+        let path = "field_mapping.phase_offset_removal";
+        out.errors.push(why.clone());
+        out.problems.push(Problem {
+            severity: Severity::Error, setting: Some(path), implied_by: None,
+            settings: vec![path], reason: why.clone(), message: why,
+        });
+    }
+    if let Some(why) = bipolar_order_problem(f, config) {
+        let path = "field_mapping.bipolar_correction";
+        out.errors.push(why.clone());
+        out.problems.push(Problem {
+            severity: Severity::Error, setting: Some(path), implied_by: None,
+            settings: vec![path], reason: why.clone(), message: why,
+        });
+    }
     let bg = config.bg_removal.algorithm;
     // A per-echo QSM reconstructs each echo as a single-echo scan's: its methods are checked
     // on each echo's, and no echo combination runs.

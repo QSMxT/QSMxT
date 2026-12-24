@@ -9,6 +9,8 @@ use crate::config::PipelineConfig;
 use crate::error::EngineError;
 use crate::record::{Choice, Decision, Topic};
 
+mod echo_order;
+
 /// The facts about one scan that decide what it can produce and how it is reconstructed: the
 /// acquisition from its headers and sidecars, and which bring-your-own derivatives the config
 /// names were found for it.
@@ -26,8 +28,15 @@ pub struct ScanFacts {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub affine: Option<[f64; 16]>,
     pub n_echoes: usize,
-    /// Echo times in seconds, in echo order.
+    /// Echo times in seconds, in the order the echoes are processed: increasing, for a scan
+    /// `qsmxt` read from BIDS.
     pub echo_times: Vec<f64>,
+    /// The files' echo numbers, in the order the echoes are processed, when that is not the
+    /// numbers' own order: `qsmxt` sorts a run's echoes by echo time (QSMxT#631), and outputs and
+    /// messages give each echo its file's number ([`ScanFacts::echo_number`]). Empty when the
+    /// echoes are processed in the order of their numbers.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub echo_numbers: Vec<u32>,
     /// Magnitude images, or real/imaginary input (which gives them).
     pub has_magnitude: bool,
     /// Why the scan's magnitude images are not used, when it has some on another grid than the
@@ -175,6 +184,7 @@ impl ScanFacts {
             affine: None,
             n_echoes: sidecars.len(),
             echo_times: sidecars.iter().map(|sc| sc.echo_time).collect(),
+            echo_numbers: Vec::new(),
             has_magnitude,
             magnitude_unused: None,
             n_coils: 1,
@@ -331,6 +341,7 @@ pub fn typical_scan() -> ScanFacts {
         affine: None,
         n_echoes: 5,
         echo_times: vec![0.004, 0.008, 0.012, 0.016, 0.020],
+        echo_numbers: Vec::new(),
         has_magnitude: true,
         magnitude_unused: None,
         n_coils: 1,
@@ -381,6 +392,10 @@ pub struct RunMetadata {
     /// phase as given. Always false for real and imaginary parts.
     #[serde(default)]
     pub phase_in_radians: bool,
+    /// The acquisitions the echoes came from ([`ScanFacts::acquisitions`]), when there are
+    /// several: field mapping removes each one's phase offset from its own echoes. Empty for one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub echo_groups: Vec<Vec<usize>>,
 }
 
 /// How far B0 may sit from the slice normal before an axial-only algorithm is given resampled
@@ -438,6 +453,7 @@ pub fn resolve_geometry(
         has_magnitude: facts.has_magnitude,
         source_geometry: None, slice_geometry: None, orientation: None,
         phase_in_radians: false,
+        echo_groups: Some(facts.acquisitions()).filter(|g| g.len() > 1).unwrap_or_default(),
     };
 
     if obliquity > 0.01 {
@@ -923,7 +939,7 @@ mod tests {
             dims, voxel_size: read.voxel_size, affine: read.affine, n_echoes: 1, echo_times: vec![0.01],
             b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
             source_geometry: None, slice_geometry: None, orientation: None,
-            phase_in_radians: false,
+            phase_in_radians: false, echo_groups: Vec::new(),
         };
 
         meta.orientation = Some(HeaderOrientation::read(&file).unwrap());

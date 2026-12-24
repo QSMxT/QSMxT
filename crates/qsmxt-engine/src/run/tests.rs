@@ -56,7 +56,7 @@ pub(crate) fn phantom_at(affine: [f64; 16], tes: &[f64]) -> (ScanFacts, MemorySt
         store.insert(Item::AcquiredMagnitude(e + 1), VolumeData::Real(mag));
     }
     let facts = ScanFacts {
-        dims: (N, N, N), n_echoes: tes.len(), echo_times: tes.to_vec(), has_magnitude: true,
+        dims: (N, N, N), n_echoes: tes.len(), echo_times: tes.to_vec(), has_magnitude: true, echo_numbers: Vec::new(),
         magnitude_unused: None,
         voxel_size: None,
         affine: None,

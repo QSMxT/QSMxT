@@ -87,6 +87,11 @@ pub fn scan_facts(run: &QsmRun, config: &PipelineConfig) -> ScanFacts {
         affine: run.echoes.first().and_then(|e| crate::nifti::geometry::read_grid(&e.phase_nifti).ok()).map(|g| g.affine),
         n_echoes: run.echoes.len(),
         echo_times: run.echo_times.clone(),
+        echo_numbers: if crate::bids::discovery::echoes_reordered(&run.echoes) {
+            run.echoes.iter().map(|e| e.echo_number).collect()
+        } else {
+            Vec::new()
+        },
         has_magnitude: run.has_magnitude,
         magnitude_unused: run.magnitude_unused.clone(),
         n_coils: run.coils.as_ref().map_or(1, |c| c.len()),

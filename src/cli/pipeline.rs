@@ -35,7 +35,7 @@ pub struct DatasetArgs {
     #[command(flatten)]
     pub filter: RunFilterArgs,
 
-    /// Limit number of echoes to process (if omitted: every echo)
+    /// Process only this many echoes, the earliest by echo time (if omitted: every echo)
     #[arg(long)]
     pub num_echoes: Option<usize>,
 }

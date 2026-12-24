@@ -69,9 +69,9 @@ pub struct QsmRun {
 #[derive(Debug, Clone)]
 pub struct MeseRun {
     pub key: AcquisitionKey,
-    /// Per-echo magnitude NIfTI paths, ordered by echo number.
+    /// Per-echo magnitude NIfTI paths, ordered by echo time.
     pub magnitude_niftis: Vec<PathBuf>,
-    /// Echo times in seconds, ordered by echo number.
+    /// Echo times in seconds, in increasing order.
     pub echo_times: Vec<f64>,
     /// Volume dimensions of the echoes, from the first echo's header.
     pub dims: (usize, usize, usize),
@@ -242,6 +242,10 @@ pub fn discover_runs(bids_dir: &Path, filter: &DiscoveryFilter) -> crate::Result
         }
         let mut echoes = echoes;
         drop_partial_magnitude(&key, &mut echoes);
+        if echoes_reordered(&echoes) {
+            let numbers: Vec<String> = echoes.iter().map(|e| e.echo_number.to_string()).collect();
+            log::info!("{key}: echoes are processed in order of echo time: echo {}", numbers.join(", "));
+        }
 
         // Read volume dimensions from the first phase NIfTI header (fast, header-only)
         let dims = qsm_core::io::read_nifti_dims(&echoes[0].phase_nifti)
@@ -458,19 +462,17 @@ fn disambiguate_suffixes(runs: &mut [QsmRun]) {
 }
 
 /// Echo files, echo times, field strength and B0 direction for one set of phase files
-/// (one coil, or the combined data), sorted by echo number.
+/// (one coil, or the combined data), sorted by echo time.
 type EchoSet = (Vec<EchoFiles>, Vec<f64>, f64, Option<(f64, f64, f64)>);
 
+/// The echoes of `files`, sorted by echo time, each keeping its file's echo number
+/// ([`EchoFiles::echo_number`]); `num_echoes` keeps that many of the earliest. Two acquisitions
+/// with shifted first echoes, exported as one run, number their echoes pass by pass (QSMxT#631),
+/// and every step after this one takes the echoes in time order.
 fn build_echoes(mut files: Vec<(PathBuf, BidsEntities)>, num_echoes: Option<usize>) -> crate::Result<EchoSet> {
-    // Sort by echo number
     files.sort_by_key(|(_, ent)| ent.echo.unwrap_or(1));
     if let Some(why) = repeated_echo(&files) {
         return Err(QsmxtError::BidsDiscovery(format!("{why}: remove or rename one of them")));
-    }
-
-    // Apply echo limit
-    if let Some(max_echoes) = num_echoes {
-        files.truncate(max_echoes);
     }
 
     let mut echoes = Vec::new();
@@ -549,7 +551,17 @@ fn build_echoes(mut files: Vec<(PathBuf, BidsEntities)>, num_echoes: Option<usiz
         });
     }
 
+    let mut by_time: Vec<(EchoFiles, f64)> = echoes.into_iter().zip(echo_times).collect();
+    by_time.sort_by(|a, b| a.1.total_cmp(&b.1));
+    by_time.truncate(num_echoes.unwrap_or(by_time.len()));
+    let (echoes, echo_times) = by_time.into_iter().unzip();
     Ok((echoes, echo_times, b0_tesla, b0_dir))
+}
+
+/// Whether discovery put `run`'s echoes in another order than their echo numbers', because their
+/// times are not in that order ([`build_echoes`]).
+pub fn echoes_reordered(echoes: &[EchoFiles]) -> bool {
+    echoes.windows(2).any(|w| w[0].echo_number > w[1].echo_number)
 }
 
 /// Two files, sorted by echo, with one echo number (`.nii` beside `.nii.gz`, say): which two.
@@ -603,7 +615,7 @@ fn attach_mese(runs: &mut [QsmRun], bids_dir: &Path) {
         }
     }
 
-    // Build a MeseRun per acquisition key (sorted by echo, echo times from sidecars).
+    // Build a MeseRun per acquisition key (sorted by echo time, echo times from sidecars).
     let mut mese_runs: Vec<MeseRun> = Vec::new();
     for (key, mut files) in groups {
         files.sort_by_key(|(_, ent)| ent.echo.unwrap_or(1));
@@ -623,6 +635,12 @@ fn attach_mese(runs: &mut [QsmRun], bids_dir: &Path) {
                 Err(e) => warn!("Skipping MESE echo (bad sidecar {}): {}", json_path.display(), e),
             }
         }
+        let mut by_time: Vec<(PathBuf, f64)> = magnitude_niftis.into_iter().zip(echo_times).collect();
+        if by_time.windows(2).any(|w| w[0].1 > w[1].1) {
+            by_time.sort_by(|a, b| a.1.total_cmp(&b.1));
+            log::info!("{key}: spin-echo (MESE) echoes are processed in order of echo time");
+        }
+        let (magnitude_niftis, echo_times): (Vec<PathBuf>, Vec<f64>) = by_time.into_iter().unzip();
         if magnitude_niftis.len() < 3 {
             if !magnitude_niftis.is_empty() {
                 warn!("Ignoring MESE acquisition with <3 usable echoes: {}", key);
@@ -969,6 +987,52 @@ mod tests {
         assert!(display.contains("(+MESE)"), "expected MESE annotation, got: {}", display);
         // The key_string (used for include/exclude filtering) must NOT carry the annotation.
         assert!(!tree.subjects[0].runs[0].key_string.contains("+MESE"));
+    }
+
+    /// Echoes numbered out of time order (two interleaved acquisitions, QSMxT#631) are taken in
+    /// order of echo time, each with its own files and number; `--num-echoes` keeps the earliest.
+    #[test]
+    fn echoes_are_taken_in_order_of_echo_time() {
+        let dir = tempfile::tempdir().unwrap();
+        testutils::create_interleaved_echo_bids(dir.path(), None);
+        let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+        let run = &runs[0];
+        let numbers = |run: &QsmRun| run.echoes.iter().map(|e| e.echo_number).collect::<Vec<_>>();
+        assert_eq!(numbers(run), [1, 3, 2]);
+        assert_eq!(run.echo_times, [0.004, 0.008, 0.012]);
+        for e in &run.echoes {
+            let n = e.echo_number;
+            assert!(e.phase_nifti.ends_with(format!("sub-1_echo-{n}_part-phase_MEGRE.nii")));
+            assert!(e.phase_json.ends_with(format!("sub-1_echo-{n}_part-phase_MEGRE.json")));
+            assert!(e.magnitude_nifti.as_ref().unwrap().ends_with(format!("sub-1_echo-{n}_part-mag_MEGRE.nii")));
+        }
+        let config = qsmxt_engine::PipelineConfig::default();
+        assert_eq!(crate::pipeline::requirements::scan_facts(run, &config).echo_numbers, [1, 3, 2]);
+        let filter = DiscoveryFilter { num_echoes: Some(2), ..Default::default() };
+        assert_eq!(numbers(&discover_runs(dir.path(), &filter).unwrap()[0]), [1, 3]);
+
+        let ordered = tempfile::tempdir().unwrap();
+        testutils::create_multi_echo_bids(ordered.path());
+        let runs = discover_runs(ordered.path(), &DiscoveryFilter::default()).unwrap();
+        assert!(crate::pipeline::requirements::scan_facts(&runs[0], &config).echo_numbers.is_empty(),
+                "echoes in order record no numbers, so their keys are unchanged");
+    }
+
+    /// A scan marked bipolar in its sidecar, with reordered echoes, is refused before it runs: the
+    /// run would turn bipolar correction on itself.
+    #[test]
+    fn a_bipolar_scan_with_reordered_echoes_is_refused() {
+        let config = qsmxt_engine::PipelineConfig::default();
+        let refused = |polarity: Option<&str>| {
+            let dir = tempfile::tempdir().unwrap();
+            testutils::create_interleaved_echo_bids(dir.path(), polarity);
+            let runs = discover_runs(dir.path(), &DiscoveryFilter::default()).unwrap();
+            crate::pipeline::requirements::check_runs(&runs, &config).err()
+                .is_some_and(|e| e.to_string().contains("Bipolar correction cannot run"))
+        };
+        assert!(refused(Some("bipolar")));
+        assert!(!refused(Some("monopolar")));
+        assert!(!refused(None));
     }
 
     #[test]

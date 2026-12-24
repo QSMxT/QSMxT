@@ -28,7 +28,7 @@ Options:
           Multi-echo magnitude: one 4D file or one 3D file per echo (space-separated)
 
       --echo-times <ECHO_TIMES>...
-          GRE echo times in seconds (space- or comma-separated)
+          GRE echo times in seconds, increasing (space- or comma-separated)
 
       --csf-mask <FILE|none>
           CSF mask NIfTI for the CSF-uniformity term, or `none` for no CSF term (the toolbox's GUI without a CSF mask) (default: the CSF found from R2* of the echoes, as the toolbox's script does; see --csf-r2star)

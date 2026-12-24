@@ -93,7 +93,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
                         self.decide(d);
                     }
                 }
-                self.log(Level::Info, &format!("Dipole inversion ({algorithm}), echo {e} of {n}"));
+                self.log(Level::Info, &format!("Dipole inversion ({algorithm}), echo {} of {n}", self.facts.echo_number(e)));
                 let chi = stages::inversion::invert(&field, &mask, magnitude.as_deref(), &self.echo_meta(e), config, self.observer)?;
                 self.put(Item::EchoRawChi(e), Data::Real(&chi))?;
                 outputs.push(Item::EchoRawChi(e));

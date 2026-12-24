@@ -554,6 +554,44 @@ pub fn field_mapping_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<S
     qsm_core::fieldmap::fit_ppm_complex_any_spacing_problem(&f.echo_times)
 }
 
+/// Why bipolar correction cannot run on this run, when it would run: it takes odd and even echoes
+/// to have opposite readout polarity, and echoes sorted by echo time out of their numbers' order
+/// ([`ScanFacts::echo_numbers`]: two acquisitions with shifted first echoes, QSMxT#631) need not.
+pub fn bipolar_order_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let fm = &config.field_mapping;
+    // MCPC-3D-S's correction, or MEDI's bipolar echo fit with the complex fit.
+    let bipolar_fit = fm.bipolar_correction && fm.b0_estimation == B0Estimation::ComplexFit
+        && !crate::bridge::per_echo(config, f.n_echoes);
+    let runs = crate::bridge::field_mapping_runs(config, f.n_echoes)
+        && (crate::stages::field::corrects_bipolar(config, f.n_echoes) || bipolar_fit);
+    (runs && f.echoes_reordered()).then(|| {
+        let numbers: Vec<String> = f.echo_numbers.iter().map(u32::to_string).collect();
+        format!("Bipolar correction cannot run on this scan: its echoes are processed in order of echo \
+                 time (echo {}), so odd and even echoes need not have opposite readout polarity, which \
+                 the correction assumes. Turn bipolar correction off; for a bipolar readout (the \
+                 sidecar's ReadoutPolarity), process each acquisition's echoes as a run of its own.",
+                numbers.join(", "))
+    })
+}
+
+/// Why phase-offset removal cannot run on this run, when it would run: it removes each
+/// acquisition's offset, estimated from that acquisition's first two echoes, and echoes sorted out
+/// of their numbers' order must split into acquisitions of at least two echoes each
+/// ([`ScanFacts::acquisitions`]).
+pub fn phase_offset_order_problem(f: &ScanFacts, config: &PipelineConfig) -> Option<String> {
+    let runs = crate::bridge::field_mapping_runs(config, f.n_echoes)
+        && crate::stages::field::removes_phase_offsets(config, f.n_echoes);
+    let groups = f.acquisitions();
+    (runs && groups.iter().any(|g| g.len() < 2)).then(|| {
+        let numbers: Vec<String> = f.echo_numbers.iter().map(u32::to_string).collect();
+        format!("Phase offset removal cannot run on this scan: its echoes are processed in order of echo \
+                 time (echo {}), and in the order of their numbers they do not split into acquisitions of \
+                 at least two echoes with increasing echo times, from which each acquisition's offset is \
+                 estimated. Turn phase offset removal off, or check the echoes' numbers and times.",
+                numbers.join(", "))
+    })
+}
+
 /// Why the configured phase unwrapping cannot run on this run's data, if it cannot: MEDI's region
 /// growing (QSM.rs `UnwrappingAlgorithm::MediRegionGrowing`) orders its growth by the magnitude,
 /// so it needs magnitude images.
@@ -700,6 +738,7 @@ mod tests {
             affine: None,
             n_echoes: echo_times.len(),
             echo_times: echo_times.to_vec(),
+            echo_numbers: Vec::new(),
             has_magnitude,
             magnitude_unused: None,
             n_coils: 1,
@@ -1404,6 +1443,45 @@ mod tests {
         // Without the complex fit none of this applies.
         c.field_mapping.b0_estimation = B0Estimation::WeightedAvg;
         assert!(check(&run(&[0.005, 0.010, 0.020], false), &c).errors.is_empty());
+    }
+
+    /// Echoes sorted out of their numbers' order are split into acquisitions where their times,
+    /// in the order of their numbers, stop increasing; phase-offset removal is refused when an
+    /// acquisition would have one echo.
+    #[test]
+    fn interleaved_echoes_split_into_acquisitions() {
+        let two = ScanFacts { echo_numbers: vec![1, 3, 2, 4], ..run(&EVEN, true) };
+        assert_eq!(two.acquisitions(), vec![vec![0, 2], vec![1, 3]], "echoes 1, 2 and 3, 4");
+        assert_eq!(run(&EVEN, true).acquisitions(), vec![vec![0, 1, 2, 3]]);
+        let c = PipelineConfig::default();
+        assert!(check(&two, &c).errors.is_empty(), "{:?}", check(&two, &c));
+        let lone = ScanFacts { echo_numbers: vec![1, 3, 2], ..run(&EVEN[..3], true) };
+        assert_eq!(lone.acquisitions(), vec![vec![0, 2], vec![1]]);
+        let out = check(&lone, &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("Phase offset removal cannot run"), "{out:?}");
+        assert_eq!(out.problems[0].settings, ["field_mapping.phase_offset_removal"]);
+        let mut off = c.clone();
+        off.field_mapping.phase_offset_removal = false;
+        assert!(check(&lone, &off).errors.is_empty());
+    }
+
+    /// Bipolar correction is refused on a scan whose echoes were sorted out of their numbers'
+    /// order (QSMxT#631), with MCPC-3D-S or MEDI's bipolar fit, and only where it would run.
+    #[test]
+    fn bipolar_correction_is_refused_on_reordered_echoes() {
+        let reordered = ScanFacts { echo_numbers: vec![1, 3, 2, 4], ..run(&EVEN, true) };
+        let mut c = PipelineConfig::default();
+        assert!(check(&reordered, &c).errors.is_empty(), "correction off");
+        c.field_mapping.bipolar_correction = true;
+        assert!(check(&run(&EVEN, true), &c).errors.is_empty(), "echoes in order");
+        let out = check(&reordered, &c);
+        assert!(out.errors.len() == 1 && out.errors[0].contains("Bipolar correction cannot run")
+            && out.errors[0].contains("echo 1, 3, 2, 4"), "{out:?}");
+        assert_eq!(out.problems[0].settings, ["field_mapping.bipolar_correction"]);
+        c.field_mapping.b0_estimation = B0Estimation::ComplexFit;
+        assert!(check(&reordered, &c).errors[0].contains("Bipolar correction cannot run"), "MEDI's bipolar fit");
+        c.qsm.per_echo = true;
+        assert!(check(&reordered, &c).errors.is_empty(), "a per-echo QSM combines no echoes");
     }
 
     /// MEDI's region growing needs magnitude images; the other unwrappers do not.

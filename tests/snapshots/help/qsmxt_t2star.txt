@@ -14,7 +14,7 @@ Options:
           Output T2* map NIfTI file
 
       --echo-times <ECHO_TIMES> <ECHO_TIMES> <ECHO_TIMES>...
-          Echo times in seconds (must match number of inputs)
+          Echo times in seconds, increasing, one per input echo
 
   -h, --help
           Print help

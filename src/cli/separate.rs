@@ -126,8 +126,8 @@ pub struct SeparateR2starQsmArgs {
     /// Multi-echo magnitude: one 4D file or several 3D files (space-separated). Fits R2* if --r2star absent.
     #[arg(long, num_args = 1.., requires = "echo_times")]
     pub magnitude: Vec<PathBuf>,
-    /// GRE echo times in seconds (space- or comma-separated), required with --magnitude; omit
-    /// both to use --r2star
+    /// GRE echo times in seconds, increasing (space- or comma-separated), required with
+    /// --magnitude; omit both to use --r2star
     #[arg(long, num_args = 1.., value_delimiter = ',')]
     pub echo_times: Vec<f64>,
     // The settings flags (`qsmxt run`'s, from the flag table).
@@ -188,7 +188,7 @@ pub struct SeparateChiSepMediArgs {
     /// Multi-echo magnitude: one 4D file or one 3D file per echo (space-separated)
     #[arg(long, num_args = 1.., required = true)]
     pub magnitude: Vec<PathBuf>,
-    /// GRE echo times in seconds (space- or comma-separated)
+    /// GRE echo times in seconds, increasing (space- or comma-separated)
     #[arg(long, num_args = 1.., value_delimiter = ',', required = true)]
     pub echo_times: Vec<f64>,
     /// CSF mask NIfTI for the CSF-uniformity term, or `none` for no CSF term (the toolbox's GUI
@@ -240,7 +240,7 @@ pub struct SeparateHcChisepArgs {
     /// Multi-echo magnitude: one 4D file or several 3D files (space-separated)
     #[arg(long, num_args = 1.., required = true)]
     pub magnitude: Vec<PathBuf>,
-    /// GRE echo times in seconds (space- or comma-separated)
+    /// GRE echo times in seconds, increasing (space- or comma-separated)
     #[arg(long, num_args = 1.., value_delimiter = ',', required = true)]
     pub echo_times: Vec<f64>,
     /// Multi-echo spin-echo magnitude: one 4D file or several 3D files (optional)

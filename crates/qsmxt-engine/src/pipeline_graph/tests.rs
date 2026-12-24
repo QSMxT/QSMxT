@@ -22,7 +22,7 @@ fn grid(resampled: bool) -> RunMetadata {
         dims: f.dims, voxel_size: (1.0, 1.0, 1.0), affine, n_echoes: f.n_echoes, echo_times: f.echo_times,
         b0_direction: (0.0, 0.0, 1.0), field_strength: 3.0, has_magnitude: true,
         source_geometry: resampled.then_some(((16, 16, 8), affine)), slice_geometry: None, orientation: None,
-        phase_in_radians: false,
+        phase_in_radians: false, echo_groups: Vec::new(),
     }
 }
 

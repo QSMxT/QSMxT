@@ -36,7 +36,8 @@ pub struct FieldmapCommonArgs {
     /// Multi-echo magnitude NIfTI file (4D; improves weighting)
     #[arg(long)]
     pub magnitude: Option<PathBuf>,
-    /// Echo times in seconds (space-separated, one per echo) (if omitted: the --params file's TE)
+    /// Echo times in seconds, increasing (space-separated, one per echo) (if omitted: the
+    /// --params file's TE)
     #[arg(long, num_args = 1..)]
     pub tes: Option<Vec<f64>>,
     /// Field strength in Tesla (alias: --field-strength) (if omitted: the --params file's B0)

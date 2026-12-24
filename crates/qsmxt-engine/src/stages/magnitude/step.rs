@@ -61,7 +61,7 @@ impl<S: StageStore + ?Sized> Run<'_, S> {
         }
         for &e in &targets.echoes {
             let Some(m) = self.current_magnitude(e)? else { continue };
-            let corrected = stages::magnitude::homogeneity_correct(&m, &self.meta, self.config, &format!("echo {e}'s magnitude"))?;
+            let corrected = stages::magnitude::homogeneity_correct(&m, &self.meta, self.config, &format!("echo {}'s magnitude", self.facts.echo_number(e)))?;
             self.put(Item::HomogeneousMagnitude(e), Data::Real(&corrected))?;
             outputs.push(Item::HomogeneousMagnitude(e));
         }
