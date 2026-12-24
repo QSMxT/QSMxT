@@ -592,18 +592,37 @@ mod tests {
         }
     }
 
-    /// WaveSep and SUSEP-Net do not use the field strength: they parse without it, still accept
-    /// it, and do not list it in their help.
+    /// SUSEP-Net does not use the field strength: it parses without it, still accepts it, and does
+    /// not list it in its help. WaveSep scales its 3 T relaxivities by B0/3, so it needs it.
     #[test]
-    fn wavesep_and_susep_net_do_not_need_the_field_strength() {
-        for (alg, inputs) in [("wavesep", &["--r2prime", "r.nii"][..]),
-                              ("susep-net", &["--r2prime", "r.nii", "--local-field", "f.nii"][..])] {
-            let args = [&["qsmxt", "separate", alg, "--qsm", "q.nii", "-m", "m.nii", "-o", "out"][..], inputs].concat();
-            assert!(Cli::try_parse_from(&args).is_ok(), "{alg}");
-            assert!(Cli::try_parse_from([&args[..], &["--field-strength", "7"]].concat()).is_ok(), "{alg}");
-            let help = Cli::try_parse_from(["qsmxt", "separate", alg, "--help"]).unwrap_err().to_string();
-            assert!(!help.contains("--field-strength"), "{alg}: {help}");
-        }
+    fn susep_net_does_not_need_the_field_strength_and_wavesep_does() {
+        let args = ["qsmxt", "separate", "susep-net", "--qsm", "q.nii", "-m", "m.nii", "-o", "out",
+                    "--r2prime", "r.nii", "--local-field", "f.nii"];
+        assert!(Cli::try_parse_from(args).is_ok());
+        assert!(Cli::try_parse_from([&args[..], &["--field-strength", "7"]].concat()).is_ok());
+        let help = Cli::try_parse_from(["qsmxt", "separate", "susep-net", "--help"]).unwrap_err().to_string();
+        assert!(!help.contains("--field-strength"), "{help}");
+        let wavesep = ["qsmxt", "separate", "wavesep", "--qsm", "q.nii", "-m", "m.nii", "-o", "out", "--r2prime", "r.nii"];
+        let err = Cli::try_parse_from(wavesep).unwrap_err().to_string();
+        assert!(err.contains("--field-strength"), "{err}");
+        assert!(Cli::try_parse_from([&wavesep[..], &["--field-strength", "7"]].concat()).is_ok());
+    }
+
+    /// WaveSep's relaxivities under their names from before they were the 3 T values are refused,
+    /// saying what to give; the 3 T names are taken.
+    #[test]
+    fn wavesep_refuses_its_old_relaxivity_names() {
+        let base = ["qsmxt", "separate", "wavesep", "--qsm", "q.nii", "-m", "m.nii", "-o", "out", "--r2prime", "r.nii",
+                    "--field-strength", "7"];
+        let parsed = |extra: &[&str]| {
+            let Command::Separate { command: SeparateCommand::Wavesep(a) } = Cli::try_parse_from([&base[..], extra].concat()).unwrap().command
+                else { panic!("separate wavesep") };
+            a.old_relaxivity_problem()
+        };
+        assert_eq!(parsed(&["--dr-pos", "319.7"]).as_deref(),
+            Some("--dr-pos is now --wavesep-dr-pos-3t, the relaxivity at 3 T, which is scaled by B0/3: give the 3 T value"));
+        assert!(parsed(&["--dr-neg", "319.7"]).is_some_and(|m| m.starts_with("--dr-neg is now --wavesep-dr-neg-3t")));
+        assert_eq!(parsed(&["--wavesep-dr-pos-3t", "137", "--wavesep-dr-neg-3t", "137"]), None);
     }
 
     /// χ-sepnet uses the field strength only through R2PRIMEnet's 3 T check, so `--r2star`

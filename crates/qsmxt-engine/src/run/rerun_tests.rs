@@ -80,6 +80,33 @@ fn an_axial_only_inversion_on_oblique_data_recomputes_from_the_load_step() {
     assert!(store.grid().is_some_and(|m| m.source_geometry.is_some()), "resampled for xQSM");
 }
 
+/// LPCNN takes a tilted scan's grid while B0 is closest to the slice axis: switching to it from a
+/// classical inversion keeps every step before the inversion, and the load step's key is the one
+/// a run without an axial-only algorithm has. On a sagittal scan it is still resampled, so
+/// everything is computed again from the load step.
+#[test]
+fn lpcnn_keeps_a_tilted_scans_grid_while_b0_is_closest_to_the_slice_axis() {
+    let rotated = |deg: f64, about_y: bool| {
+        let (c, s) = (deg.to_radians().cos(), deg.to_radians().sin());
+        if about_y { [c, 0.0, s, 0.0, 0.0, 1.0, 0.0, 0.0, -s, 0.0, c, 0.0, 0.0, 0.0, 0.0, 1.0] }
+        else { [1.0, 0.0, 0.0, 0.0, 0.0, c, -s, 0.0, 0.0, s, c, 0.0, 0.0, 0.0, 0.0, 1.0] }
+    };
+    let switched = |affine| {
+        let (facts, mut store) = phantom_on(affine);
+        let mut config = config();
+        run_once(&config, &facts, &mut store);
+        config.inversion.algorithm = QsmAlgorithm::Lpcnn;
+        let events = run_until_done_or_failed(&config, &facts, &mut store);
+        (events, store.grid().is_some_and(|m| m.source_geometry.is_some()))
+    };
+    let (events, resampled) = switched(rotated(20.0, false));
+    assert_eq!(events.cached, ["load", "mask", "unwrap", "bgremove"], "{:?}", events.computed);
+    assert!(!resampled);
+    let (events, resampled) = switched(rotated(80.0, true));
+    assert!(events.cached.is_empty(), "{:?}", events.cached);
+    assert!(resampled, "sagittal: resampled for LPCNN");
+}
+
 /// The load step hands N4 the first phase image's header orientation while the run works on
 /// that image's grid, and not once the run is resampled onto another one.
 #[test]

@@ -130,8 +130,9 @@ pub struct BgRemovalConfig {
     pub ukb_mask_trim: bool,
     /// After background removal, subtract the least-squares polynomial of this degree over the
     /// stage's mask from the local field (qsm-core's `BgRemovalConfig::offset_order`, which has
-    /// the measurements), 0 to 3. For single-echo field maps, whose phase offset PDF, iSMV and LBV
-    /// leave in the local field. `None` (default) is `auto`: on a one-echo scan the value of
+    /// the measurements), 0 to 3. For field maps from one echo (a one-echo scan, or each echo of a
+    /// per-echo QSM), whose phase offset PDF, iSMV and LBV leave in the local field. `None`
+    /// (default) is `auto`: on a one-echo scan or a per-echo QSM the value of
     /// QSM.rs's `bgremove.single-echo-offset` rule, otherwise 0
     /// ([`crate::normalise::single_echo_offsets`]). 0 turns it off.
     pub offset_order: Option<usize>,

@@ -23,8 +23,10 @@ pub(super) fn separation_changes(config: &PipelineConfig) -> Changed {
         // Its QSM's iLSQR is worded with that QSM.
         SeparationAlgorithm::ChiSepIlsqr => c.add_fields(&s.chi_sep_ilsqr, &d.chi_sep_ilsqr, &["qsm_ilsqr"]),
         SeparationAlgorithm::ChiSepMedi => c.add_fields(&s.chi_sep_medi, &d.chi_sep_medi, &["qsm_ilsqr", "csf_r2star"]),
-        SeparationAlgorithm::WaveSep => c.add_fields(&s.wavesep, &d.wavesep, &[]),
-        SeparationAlgorithm::HcChisep => c.add_fields(&s.hc_chisep, &d.hc_chisep, &[]),
+        // Their relaxivities have sentences of their own ([`relaxivity_sentences`]).
+        SeparationAlgorithm::WaveSep => c.add_fields(&s.wavesep, &d.wavesep, &["dr_pos_3t", "dr_neg_3t"]),
+        SeparationAlgorithm::HcChisep => c.add_fields(&s.hc_chisep, &d.hc_chisep,
+            &["dr_pos_3t", "self_calibrate_dr_pos", "dr_neg", "force_wm_branch"]),
         SeparationAlgorithm::ChiSepNet => match s.chi_sepnet.route {
             ChiSepNetRoute::Toolbox => {
                 c.add(true, || "the inputs resampled to 1 mm with B0 along z and the susceptibility \
@@ -46,6 +48,42 @@ pub(super) fn separation_changes(config: &PipelineConfig) -> Changed {
         }
     }
     c
+}
+
+/// The relaxivities WaveSep and HC-ChiSep convert R2' with, and HC-ChiSep's white-matter branch:
+/// what they are at the scan's field strength, from their 3 T values (QSM.rs#531, #536).
+pub(super) fn relaxivity_sentences(config: &PipelineConfig) -> Vec<String> {
+    let s = &config.separation;
+    let hz = |x: f64| format!("{x} Hz/ppm");
+    match s.algorithm {
+        SeparationAlgorithm::WaveSep => vec![if s.wavesep.dr_pos_3t == s.wavesep.dr_neg_3t {
+            format!("The paramagnetic and diamagnetic relaxivities were {} at 3 T, scaled by B0/3.", hz(s.wavesep.dr_pos_3t))
+        } else {
+            format!("The paramagnetic and diamagnetic relaxivities were {} and {} at 3 T, scaled by B0/3.",
+                hz(s.wavesep.dr_pos_3t), hz(s.wavesep.dr_neg_3t))
+        }],
+        SeparationAlgorithm::HcChisep => {
+            let h = &s.hc_chisep;
+            let dr_pos = if h.self_calibrate_dr_pos {
+                format!("The paramagnetic relaxivity Dr+ was estimated from the data as the 5th percentile of \
+                         R2'/χ (within 0.3–3 times {} at 3 T, scaled by B0/3, which was used otherwise)", hz(h.dr_pos_3t))
+            } else {
+                format!("The paramagnetic relaxivity Dr+ was {} at 3 T, scaled by B0/3", hz(h.dr_pos_3t))
+            };
+            let dr_neg = match h.dr_neg {
+                crate::config::HcChisepDrNeg::SameAsDrPos => "and the diamagnetic relaxivity Dr− equal to Dr+",
+                crate::config::HcChisepDrNeg::Zero => "and the diamagnetic relaxivity Dr− zero",
+            };
+            let wm = if h.force_wm_branch {
+                "The white-matter hollow-cylinder fit was used whatever the echo train."
+            } else {
+                "The white-matter hollow-cylinder fit was used where the echoes spanned at least 30 ms and the \
+                 last echo was at least 35 ms, and the closed form otherwise."
+            };
+            vec![format!("{dr_pos}, {dr_neg}."), wm.to_string()]
+        }
+        _ => Vec::new(),
+    }
 }
 
 /// DECOMPOSE's χ bound from the echo spacing: in ppm where every run that recorded it
@@ -114,5 +152,34 @@ fn separation_label(alg: SeparationAlgorithm) -> &'static str {
         SeparationAlgorithm::SusepNet => "SUSEP-Net (deep-learning source separation)",
         SeparationAlgorithm::ChiSepNet => "χ-sepnet (deep-learning source separation)",
         _ => catalogue_method(MethodStage::Separation, alg.as_str()).name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WaveSep's and HC-ChiSep's relaxivities are said as their 3 T values scaled by B0/3, with
+    /// HC-ChiSep's options in their own words; other methods have no such sentence.
+    #[test]
+    fn the_relaxivities_are_said_at_3t() {
+        let mut c = PipelineConfig::default();
+        c.separation.algorithm = SeparationAlgorithm::WaveSep;
+        assert_eq!(relaxivity_sentences(&c),
+            ["The paramagnetic and diamagnetic relaxivities were 137 Hz/ppm at 3 T, scaled by B0/3."]);
+        c.separation.wavesep.dr_neg_3t = 120.0;
+        assert!(relaxivity_sentences(&c)[0].contains("137 Hz/ppm and 120 Hz/ppm at 3 T"));
+        c.separation.algorithm = SeparationAlgorithm::HcChisep;
+        let said = relaxivity_sentences(&c).join(" ");
+        assert!(said.contains("Dr+ was 137 Hz/ppm at 3 T, scaled by B0/3") && said.contains("Dr− equal to Dr+")
+            && said.contains("at least 30 ms"), "{said}");
+        c.separation.hc_chisep.self_calibrate_dr_pos = true;
+        c.separation.hc_chisep.dr_neg = crate::config::HcChisepDrNeg::Zero;
+        c.separation.hc_chisep.force_wm_branch = true;
+        let said = relaxivity_sentences(&c).join(" ");
+        assert!(said.contains("estimated from the data") && said.contains("Dr− zero")
+            && said.contains("whatever the echo train"), "{said}");
+        c.separation.algorithm = SeparationAlgorithm::R2starQsm;
+        assert!(relaxivity_sentences(&c).is_empty());
     }
 }

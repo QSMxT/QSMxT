@@ -37,7 +37,8 @@ pub(super) fn inversion_changes(config: &PipelineConfig, alg: QsmAlgorithm) -> C
             let skip: Vec<&str> = TE.iter().copied().chain(unset.then_some("offset_order")).collect();
             c.add_fields(&i.tfi, &d.tfi, &skip);
             if let Some(o) = auto {
-                c.0.push(format!("for single-echo data, a polynomial phase offset of degree {o} fitted together with the susceptibility"));
+                c.0.push(format!("{}, a polynomial phase offset of degree {o} fitted together with the susceptibility",
+                    super::field_map::one_echo_scope(config).to_lowercase()));
             }
         }
         QsmAlgorithm::Ilsqr => c.add_fields(&i.ilsqr, &d.ilsqr, &[]),

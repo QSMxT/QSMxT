@@ -31,7 +31,7 @@ pub struct SeparateCommonArgs {
     #[arg(short, long)]
     pub output: PathBuf,
     // Required (each method's `mut_arg`) by every method that uses it, so no method assumes 3 T;
-    // WaveSep and SUSEP-Net do not use it, and there it is accepted but hidden.
+    // SUSEP-Net does not use it, and there it is accepted but hidden.
     /// B0 field strength in Tesla
     #[arg(long)]
     pub field_strength: Option<f64>,
@@ -202,7 +202,7 @@ pub struct SeparateChiSepMediArgs {
 }
 
 #[derive(Parser, Debug)]
-#[command(mut_arg("field_strength", |a| a.hide(true)))]
+#[command(mut_arg("field_strength", |a| a.required(true)))]
 pub struct SeparateWavesepArgs {
     #[command(flatten)]
     pub common: SeparateCommonArgs,
@@ -212,6 +212,21 @@ pub struct SeparateWavesepArgs {
     // The settings flags (`qsmxt run`'s, from the flag table).
     #[command(flatten)]
     pub settings: crate::cli_settings::SettingsOf<WavesepFlags>,
+    // The relaxivities' names before they were the 3 T values (QSM.rs#531): a value given for the
+    // scan's field strength would now be scaled again, so they are refused with what to give.
+    #[arg(long = "dr-pos", hide = true, value_name = "HZ_PER_PPM")]
+    pub old_dr_pos: Option<String>,
+    #[arg(long = "dr-neg", hide = true, value_name = "HZ_PER_PPM")]
+    pub old_dr_neg: Option<String>,
+}
+
+impl SeparateWavesepArgs {
+    /// Why the command is refused, when it was given a relaxivity under its old name.
+    pub fn old_relaxivity_problem(&self) -> Option<String> {
+        [("--dr-pos", &self.old_dr_pos, "--wavesep-dr-pos-3t"), ("--dr-neg", &self.old_dr_neg, "--wavesep-dr-neg-3t")]
+            .into_iter().find(|(_, v, _)| v.is_some())
+            .map(|(old, _, new)| format!("{old} is now {new}, the relaxivity at 3 T, which is scaled by B0/3: give the 3 T value"))
+    }
 }
 
 #[derive(Parser, Debug)]

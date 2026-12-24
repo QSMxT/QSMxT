@@ -229,9 +229,12 @@ fn chi_sep_medi(args: SeparateChiSepMediArgs) -> qsmxt_io::Result<Separated> {
 }
 
 fn wavesep(args: SeparateWavesepArgs) -> qsmxt_io::Result<Separated> {
+    if let Some(why) = args.old_relaxivity_problem() {
+        return Err(QsmxtError::Config(why));
+    }
     let c = &args.common;
-    // WaveSep and SUSEP-Net do not use the field strength.
-    let (qsm, mask, metadata, _) = load_common(c, &[], c.field_strength.unwrap_or(f64::NAN))?;
+    // The relaxivities are the 3 T values, scaled by B0/3.
+    let (qsm, mask, metadata, _) = load_common(c, &[], field_strength(c, "wavesep")?)?;
     info!("Chi-separation (wavesep, {}x{}x{})", qsm.dims.0, qsm.dims.1, qsm.dims.2);
     let r2prime = load_nifti(&args.r2prime)?;
     let cfg = separation(qsmxt_engine::SeparationAlgorithm::WaveSep, &args.settings.0)?;
@@ -272,7 +275,7 @@ fn hc_chisep(args: SeparateHcChisepArgs) -> qsmxt_io::Result<Separated> {
 
 fn susep_net(args: SeparateSusepNetArgs) -> qsmxt_io::Result<Separated> {
     let c = &args.common;
-    // WaveSep and SUSEP-Net do not use the field strength.
+    // SUSEP-Net does not use the field strength.
     let (qsm, mask, metadata, _) = load_common(c, &[], c.field_strength.unwrap_or(f64::NAN))?;
     info!("Chi-separation (susep-net, {}x{}x{})", qsm.dims.0, qsm.dims.1, qsm.dims.2);
     qsmxt_io::pipeline::runner::prefetch_weights("susep-net", "susep-net")?;

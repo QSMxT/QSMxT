@@ -309,6 +309,7 @@ pub fn migrate(value: &mut toml::Table, out: &mut Migration) -> Result<(), Confi
         }
     }
     renamed_and_removed(value, out);
+    wavesep_relaxivity_at_3t(value, out);
     heidi_is_lsqr_with_heidi(value, out);
     if version < 2 {
         let kind = match (full, get(value, "pipeline.axial_resampling").is_some()) {
@@ -350,6 +351,25 @@ fn renamed_and_removed(value: &mut toml::Table, out: &mut Migration) {
             out.warnings.push(format!(
                 "{path} = {v} is no longer a setting and is ignored: {why}"
             ));
+        }
+    }
+}
+
+/// WaveSep's relaxivities were used as given at every field strength; they are now the values at
+/// 3 T, scaled by B0/3 (QSM.rs#531), under names that say so. A file of any version: its value is
+/// carried over as the 3 T value, with a note unless it was the default, 137 Hz/ppm, which is
+/// still the 3 T default.
+fn wavesep_relaxivity_at_3t(value: &mut toml::Table, out: &mut Migration) {
+    for (from, to) in [("separation.wavesep.dr_pos", "separation.wavesep.dr_pos_3t"),
+                       ("separation.wavesep.dr_neg", "separation.wavesep.dr_neg_3t")] {
+        let Some(v) = take(value, from) else { continue };
+        if !v.as_float().is_some_and(|x| x == 137.0) && !v.as_integer().is_some_and(|x| x == 137) {
+            out.notes.push(format!(
+                "{from} = {v} is read as {to}, WaveSep's relaxivity at 3 T: it is scaled by B0/3 at \
+                 other field strengths, where it was used as given before"));
+        }
+        if get(value, to).is_none() {
+            set(value, to, v);
         }
     }
 }
@@ -694,6 +714,18 @@ mod tests {
 
     fn read(toml: &str) -> crate::Result<(PipelineConfig, super::Migration)> {
         PipelineConfig::from_toml_noting(toml)
+    }
+
+    /// WaveSep's relaxivities are read as the 3 T values under their new names: the old default
+    /// (137) quietly, any other value with a note that it is now scaled by B0/3.
+    #[test]
+    fn wavesep_relaxivities_are_read_as_their_3t_values() {
+        let (c, m) = read("[separation.wavesep]\ndr_pos = 137.0\ndr_neg = 150.0\n").unwrap();
+        assert_eq!((c.separation.wavesep.dr_pos_3t, c.separation.wavesep.dr_neg_3t), (137.0, 150.0));
+        assert_eq!(m.notes.len(), 1, "{m:?}");
+        assert!(m.notes[0].contains("separation.wavesep.dr_neg = 150") && m.notes[0].contains("B0/3"), "{m:?}");
+        let (c, _) = read("[separation.wavesep]\ndr_pos = 100.0\ndr_pos_3t = 120.0\n").unwrap();
+        assert_eq!(c.separation.wavesep.dr_pos_3t, 120.0, "the new name wins");
     }
 
     /// Every old default gives way to today's, one note each; the result is today's defaults.

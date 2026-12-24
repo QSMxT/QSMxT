@@ -165,6 +165,7 @@ mod tests {
             "separation.decompose.unwrap_phase", "separation.decompose.fit",
             "separation.chi_sep_ilsqr.qsm_ilsqr.precision", "separation.chi_sep_medi.qsm_ilsqr.precision",
             "separation.chi_sep_medi.csf_r2star", "swi.unwrap", "swi.scaling",
+            "separation.hc_chisep.self_calibrate_dr_pos", "separation.hc_chisep.dr_neg", "separation.hc_chisep.force_wm_branch",
             "separation.r2primenet.ignore_field_mismatch", "segmentation.flip_averaging", "segmentation.topology_cleanup",
         ];
         let choice = |s: &Setting| matches!(s.value_type,

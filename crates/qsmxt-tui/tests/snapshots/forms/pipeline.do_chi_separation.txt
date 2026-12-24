@@ -39,7 +39,7 @@ config:
 command:
   + --do-chisep
   + --chisep wavesep
-methods: c688285760cafb10 (39 lines)
+methods: 8cd33fa8eb0de804 (39 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = hc-chisep
 config:
@@ -48,7 +48,7 @@ config:
 command:
   + --do-chisep
   + --chisep hc-chisep
-methods: 4c81bb37f6c03d43 (40 lines)
+methods: aec5bf2ecc5b93f8 (40 lines)
 
 ## toggle pipeline.do_chi_separation, separation.algorithm = susep-net
 config:

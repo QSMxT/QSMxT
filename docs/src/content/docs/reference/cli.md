@@ -195,7 +195,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--no-bf-polish-mask` | Do not polish the background-removal mask (the default), after a `--pipeline` that does. |
 | `--bf-ukb-mask-trim` | Trim the brain mask of voxels with unreliable phase before and after background removal, as UK Biobank's pipeline does (its phase-reliability maps of the first and last echo) |
 | `--no-bf-ukb-mask-trim` | Do not trim the mask by phase reliability (the default), after a `--pipeline` that does. |
-| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0) |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0) |
 | `--vsharp-deconvolve <BOOL>` | Undo V-SHARP's SMV high-pass with a truncated-SVD deconvolution (default: false) |
 | `--vsharp-threshold <VSHARP_THRESHOLD>` | V-SHARP deconvolution (TSVD) threshold; only used with --vsharp-deconvolve true (default: 0.05) |
 | `--vsharp-max-radius <VSHARP_MAX_RADIUS>` | V-SHARP: Largest SMV kernel radius, in mm (default: 12) |
@@ -302,7 +302,7 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--tfi-tol <TFI_TOL>` | TFI: Outer convergence tolerance (default: 0.1) |
 | `--tfi-merit <TFI_MERIT>` | TFI: enable MERIT weighting (default: true) |
 | `--tfi-linear <TFI_LINEAR>` | TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term. |
-| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan, otherwise 0) |
+| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for field maps from one echo (a one-echo scan, or each echo of a per-echo QSM); needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan or a per-echo QSM, otherwise 0) |
 | `--tfi-data-weighting <TFI_DATA_WEIGHTING>` | TFI: data weighting mode (0=uniform, 1=SNR) (default: 1) |
 | `--tfi-te <TE>` | TFI: the echo time the field is converted to phase at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: spacing) |
 | `--ilsqr-tol <ILSQR_TOL>` | iLSQR tolerance of the streaking-artefact solve (default: 0.001) |
@@ -461,15 +461,18 @@ qsmxt run [OPTIONS] <BIDS_DIR> [OUTPUT_DIR]
 | `--chi-sep-medi-qsm-pad-mm <MM>` | χ-sep MEDI: zero-padding of that QSM's iLSQR, in mm per side (default: 12) |
 | `--chi-sep-medi-qsm-precision <PRECISION>` | χ-sep MEDI: arithmetic of that QSM's two LSQR solves: double, or single as the original implementation (default: double) |
 | `--chi-sep-medi-csf-r2star <METHOD>` | χ-sep MEDI: the R2\* its CSF mask is extracted from: arlo (MEDI's ARLO; the default) or nnls (the χ-separation toolbox's r2star_nnls, which its script runs) |
-| `--wavesep-dr-pos <WAVESEP_DR_POS>` | WaveSep paramagnetic relaxivity (Hz/ppm) (default: 137) |
-| `--wavesep-dr-neg <WAVESEP_DR_NEG>` | WaveSep diamagnetic relaxivity (Hz/ppm) (default: 137) |
+| `--wavesep-dr-pos-3t <WAVESEP_DR_POS_3T>` | WaveSep paramagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137) |
+| `--wavesep-dr-neg-3t <WAVESEP_DR_NEG_3T>` | WaveSep diamagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137) |
 | `--wavesep-alpha <WAVESEP_ALPHA>` | WaveSep: Proximal-gradient step size (default: 0.2) |
 | `--wavesep-lambda <WAVESEP_LAMBDA>` | WaveSep: Wavelet L1 soft-threshold weight (default: 0.02) |
 | `--wavesep-wavelet-order <WAVESEP_WAVELET_ORDER>` | WaveSep: Daubechies order (default: 4) |
 | `--wavesep-max-iter <WAVESEP_MAX_ITER>` | WaveSep: ISTA max iterations (default: 100) |
 | `--wavesep-tol <WAVESEP_TOL>` | WaveSep: Relative-change stop tolerance (default: 0.001) |
-| `--hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>` | HC-ChiSep paramagnetic relaxivity at 3T (Hz/ppm) (default: 137) |
+| `--hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>` | HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts (default: 137) |
+| `--hc-chisep-self-calibrate-dr-pos` | HC-ChiSep: estimate Dr+ from the data (the 5th percentile of R2'/χ over voxels with χ &gt; 0.02 ppm, if more than 5000 qualify and it lies within 0.3–3× --hc-chisep-dr-pos-3t scaled by B0/3), instead of using that value. The reference uses the value as given. |
+| `--hc-chisep-dr-neg <DR_NEG>` | HC-ChiSep: the diamagnetic relaxivity of the closed form: same-as-dr-pos (as in the reference) or zero (all R2' outside white matter paramagnetic) (default: same-as-dr-pos) |
 | `--hc-chisep-bin-hz <HC_CHISEP_BIN_HZ>` | HC-ChiSep R2' bin width for the anchored grid search (Hz) (default: 0.25) |
+| `--hc-chisep-force-wm-branch` | HC-ChiSep: run the white-matter branch even when the echo train is below the reference's gate (an echo span of 30 ms and a last echo of 35 ms). The reference calls this diagnostic only: on a shorter train the fit cannot tell a myelin beat from static dephasing. |
 | `--chi-sepnet-route <CHI_SEPNET_ROUTE>` | χ-sepnet's input route. `toolbox` (default), the authors': the inputs resampled to 1 mm with B0 along z, the susceptibility channel computed by QSMnetME, R2' measured or predicted from R2\* by R2PRIMEnet, the maps resampled back. `native`: the network alone on the acquired grid, given this run's QSM and R2'. Values: `toolbox`, `native`. |
 | `--chi-sepnet-patch <D> <H> <W>` | χ-sepnet (`--chi-sepnet-route native`) sliding-window patch in voxels, D H W, each a multiple of 16 (default: 192 192 128, the authors') |
 | `--chi-sepnet-frame-patch <D> <H> <W>` | χ-sepnet (`--chi-sepnet-route toolbox`): run the networks as a sliding window of patches this size over the 1 mm frame, D H W, each a multiple of 16, so memory follows the patch. Omit to run the whole frame at once, as the authors do. |
@@ -1845,7 +1848,7 @@ qsmxt bgremove pdf [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
 | `--magnitude <MAGNITUDE>` | Magnitude of every echo: one 4D NIfTI, or one 3D NIfTI per echo in echo order. Required. |
-| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0) |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0) |
 | `--pdf-tol <PDF_TOL>` | PDF tolerance, relative to the noise level (default: 0.1) |
 | `--pdf-n-cg <PDF_N_CG>` | PDF: Maximum conjugate-gradient iterations (default: 30) |
 | `--pdf-space <SPACE>` | PDF dipole kernel when B0 is oblique to the voxel grid: kspace (the analytic k-space kernel) or image (the FFT of the dipole sampled on the voxel grid) (default: kspace) |
@@ -1868,7 +1871,7 @@ qsmxt bgremove lbv [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <F
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 | `--echo-times <ECHO_TIMES>` | Echo times in seconds, every echo's, in order. Required. |
-| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0) |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0) |
 | `--lbv-tol <LBV_TOL>` | LBV tolerance: stop the coarsest grid's relaxation when its summed absolute update falls below this, in radians over the echo spacing (default: 0.01) |
 | `--lbv-depth <LEVEL>` | LBV coarsest multigrid level, at most 8 (default: log2 of the smallest dimension minus 3) |
 | `--lbv-peel <LAYERS>` | LBV: Boundary layers removed from the mask beyond the first, in voxels (default: 0) |
@@ -1892,7 +1895,7 @@ qsmxt bgremove ismv [OPTIONS] --mask <MASK> --output <OUTPUT> <INPUT>
 | `-o, --output <OUTPUT>` | Output local field NIfTI file. Required. |
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--output-mask <OUTPUT_MASK>` | Output eroded mask (for algorithms that erode) |
-| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan with PDF, iSMV or LBV, otherwise 0) |
+| `--bf-offset-order <N>` | After background removal, subtract the least-squares polynomial of degree N over the mask from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in; 0 turns it off (default: auto, 3 on a one-echo scan or a per-echo QSM with PDF, iSMV or LBV, otherwise 0) |
 | `--ismv-variant <VARIANT>` | iSMV implementation: wen2014 (the authors' paper and code) or qsmjl (QSM.jl's) (default: wen2014) |
 | `--ismv-tol <ISMV_TOL>` | iSMV tolerance: the relative change between iterates it stops at (qsmjl: the residual relative to the first) (default: 5e-5) |
 | `--ismv-max-iter <ISMV_MAX_ITER>` | iSMV max iterations (default: no limit) |
@@ -2346,7 +2349,7 @@ qsmxt invert tfi [OPTIONS] --mask <MASK> --output <OUTPUT> --field-strength <FIE
 | `--tfi-tol <TFI_TOL>` | TFI: Outer convergence tolerance (default: 0.1) |
 | `--tfi-merit <TFI_MERIT>` | TFI: enable MERIT weighting (default: true) |
 | `--tfi-linear <TFI_LINEAR>` | TFI: fit the field linearly, as the TFI paper does (default: true); false uses MEDI's exponential data term. |
-| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for single-echo field maps; needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan, otherwise 0) |
+| `--tfi-offset-order <N>` | TFI: fit a polynomial phase offset of degree N together with χ, for field maps from one echo (a one-echo scan, or each echo of a per-echo QSM); needs the linear data term; 0 turns it off (default: auto, 2 on a one-echo scan or a per-echo QSM, otherwise 0) |
 | `--tfi-data-weighting <TFI_DATA_WEIGHTING>` | TFI: data weighting mode (0=uniform, 1=SNR) (default: 1) |
 | `--tfi-te <TE>` | TFI: the echo time the field is converted to phase at: first, last, spacing (TE2 - TE1), sum (of the echo times), or a time in ms (default: spacing) |
 
@@ -3105,7 +3108,7 @@ qsmxt separate chi-sep-medi [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT
 WaveSep wavelet-L1 (Fang 2023) — QSM + R2'
 
 ```sh
-qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r2prime <R2PRIME>
+qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r2prime <R2PRIME> --field-strength <FIELD_STRENGTH>
 ```
 
 | Argument | Description |
@@ -3115,13 +3118,14 @@ qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r
 | `-o, --output <OUTPUT>` | Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names. Required. |
 | `--b0-direction <B0_DIRECTION>` | B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it) |
 | `--r2prime <R2PRIME>` | R2' map NIfTI in Hz. Required. |
-| `--wavesep-dr-pos <WAVESEP_DR_POS>` | WaveSep paramagnetic relaxivity (Hz/ppm) (default: 137) |
-| `--wavesep-dr-neg <WAVESEP_DR_NEG>` | WaveSep diamagnetic relaxivity (Hz/ppm) (default: 137) |
+| `--wavesep-dr-pos-3t <WAVESEP_DR_POS_3T>` | WaveSep paramagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137) |
+| `--wavesep-dr-neg-3t <WAVESEP_DR_NEG_3T>` | WaveSep diamagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137) |
 | `--wavesep-alpha <WAVESEP_ALPHA>` | WaveSep: Proximal-gradient step size (default: 0.2) |
 | `--wavesep-lambda <WAVESEP_LAMBDA>` | WaveSep: Wavelet L1 soft-threshold weight (default: 0.02) |
 | `--wavesep-wavelet-order <WAVESEP_WAVELET_ORDER>` | WaveSep: Daubechies order (default: 4) |
 | `--wavesep-max-iter <WAVESEP_MAX_ITER>` | WaveSep: ISTA max iterations (default: 100) |
 | `--wavesep-tol <WAVESEP_TOL>` | WaveSep: Relative-change stop tolerance (default: 0.001) |
+| `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 
 ### `qsmxt separate hc-chisep`
 
@@ -3142,8 +3146,11 @@ qsmxt separate hc-chisep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> -
 | `--echo-times <ECHO_TIMES>` | GRE echo times in seconds (space- or comma-separated) Required. |
 | `--se-magnitude <SE_MAGNITUDE>` | Multi-echo spin-echo magnitude: one 4D file or several 3D files (optional) |
 | `--se-echo-times <SE_ECHO_TIMES>` | Spin-echo times in seconds (comma-separated) for --se-magnitude; omit both to use no spin-echo data. |
-| `--hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>` | HC-ChiSep paramagnetic relaxivity at 3T (Hz/ppm) (default: 137) |
+| `--hc-chisep-dr-pos-3t <HC_CHISEP_DR_POS_3T>` | HC-ChiSep paramagnetic relaxivity at 3 T (Hz/ppm), scaled by B0/3 at the scan's field strength. With --hc-chisep-self-calibrate-dr-pos it is the fallback and the centre of the 0.3–3× range the calibration accepts (default: 137) |
+| `--hc-chisep-self-calibrate-dr-pos` | HC-ChiSep: estimate Dr+ from the data (the 5th percentile of R2'/χ over voxels with χ &gt; 0.02 ppm, if more than 5000 qualify and it lies within 0.3–3× --hc-chisep-dr-pos-3t scaled by B0/3), instead of using that value. The reference uses the value as given. |
+| `--hc-chisep-dr-neg <DR_NEG>` | HC-ChiSep: the diamagnetic relaxivity of the closed form: same-as-dr-pos (as in the reference) or zero (all R2' outside white matter paramagnetic) (default: same-as-dr-pos) |
 | `--hc-chisep-bin-hz <HC_CHISEP_BIN_HZ>` | HC-ChiSep R2' bin width for the anchored grid search (Hz) (default: 0.25) |
+| `--hc-chisep-force-wm-branch` | HC-ChiSep: run the white-matter branch even when the echo train is below the reference's gate (an echo span of 30 ms and a last echo of 35 ms). The reference calls this diagnostic only: on a shorter train the fit cannot tell a myelin beat from static dephasing. |
 | `--field-strength <FIELD_STRENGTH>` | B0 field strength in Tesla. Required. |
 
 ### `qsmxt separate susep-net`

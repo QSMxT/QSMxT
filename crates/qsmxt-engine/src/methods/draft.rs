@@ -273,13 +273,13 @@ fn describe_bg_removal(config: &PipelineConfig, doc: &mut Draft) {
              component with its holes filled, and the local field was set to zero outside it."
                 .to_string());
     }
-    // `auto`: what it does on single-echo data, said the same before and after the scan is known.
+    // `auto`: what it does on a field from one echo, said the same before and after the scan is known.
     let order = config.bg_removal.offset_order.unwrap_or(0);
     if let Some(auto) = crate::normalise::offset_auto_order(config, "bg_removal.offset_order") {
         doc.say(&both(Stage::BackgroundRemoval), format!(
-            "For single-echo data, a polynomial of degree {auto} was fitted to the local field over the \
+            "{}, a polynomial of degree {auto} was fitted to the local field over the \
              mask by least squares and subtracted after background field removal, to remove the echo's \
-             initial phase."));
+             initial phase.", one_echo_scope(config)));
     } else if order > 0 {
         doc.say(&both(Stage::BackgroundRemoval), format!(
             "After background field removal, a polynomial of degree {order} was fitted to the local \
@@ -596,6 +596,9 @@ fn describe_chi_separation(config: &PipelineConfig, ran: Ran, doc: &mut Draft) {
             if config.separation.decompose.chi_bound == ChiBoundChoice::EchoSpacing {
                 doc.say(&[Stage::ChiSeparation], chi_bound_sentence(ran));
             }
+        }
+        for sentence in relaxivity_sentences(config) {
+            doc.say(&[Stage::ChiSeparation], sentence);
         }
         match config.separation.algorithm {
             SeparationAlgorithm::ChiSepIlsqr => doc.say(&[Stage::ChiSeparation],

@@ -57,6 +57,11 @@ pub fn params(config: &PipelineConfig, meta: &RunMetadata, has_mese: bool) -> se
     {
         params["qsm_per_echo"] = serde_json::json!(true);
     }
+    // QSM.rs#536 made HC-ChiSep follow its current reference (a fixed Dr+, Dr− = Dr+, the
+    // white-matter branch gated on the echo train): maps made before it are recomputed.
+    if s.algorithm == SeparationAlgorithm::HcChisep {
+        params["hc_chisep"] = serde_json::json!(2);
+    }
     // DECOMPOSE's unwrapping only unwraps since QSM.rs#345: it no longer also bounds the χ search
     // at the echo spacing (now `chi_bound = "echo-spacing"`), so maps an older release fitted
     // with it on are recomputed rather than reused.
@@ -280,6 +285,18 @@ pub fn separate(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// HC-ChiSep's maps from before QSM.rs#536 are keyed apart from today's; other methods carry no
+    /// such marker.
+    #[test]
+    fn hc_chisep_is_keyed_apart_from_before_qsm_rs_536() {
+        let meta = crate::stages::magnitude::tests::meta_4x4x4();
+        let mut c = PipelineConfig::default();
+        c.separation.algorithm = SeparationAlgorithm::HcChisep;
+        assert_eq!(params(&c, &meta, false)["hc_chisep"], 2);
+        c.separation.algorithm = SeparationAlgorithm::WaveSep;
+        assert!(params(&c, &meta, false).get("hc_chisep").is_none());
+    }
 
     /// R2′ and R2* reach the χ-separation toolbox's methods (and χ-sepnet's toolbox route) as
     /// they are outside the support, NaN aside; every other method gets them zeroed there.

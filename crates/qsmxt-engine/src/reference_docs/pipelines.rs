@@ -124,6 +124,9 @@ fn fact_text(c: &Condition) -> Option<String> {
     match (fact, is) {
         (Fact::EchoCount, Test::Range { min: Some(m), max: None }) => Some(format!("with {} or more echoes", number(*m))),
         (Fact::EchoCount, Test::Range { min: None, max: Some(m) }) => Some(format!("with at most {m} echoes")),
+        // A single-echo scan, or each echo of a QSM per echo.
+        (Fact::EchoesPerQsm, Test::Range { min: None, max: Some(m) }) if *m == 1.0 => Some("with one echo per susceptibility map".to_string()),
+        (Fact::EchoesPerQsm, Test::Range { min: None, max: Some(m) }) => Some(format!("with at most {m} echoes per susceptibility map")),
         (Fact::FieldStrength, Test::Range { min: Some(m), max: None }) => Some(format!("at {m} T or more")),
         (Fact::FieldStrength, Test::Range { min: None, max: Some(m) }) => Some(format!("at up to {m} T")),
         (Fact::Manufacturer, Test::OneOf { values }) => Some(format!("from {}", names(values).join(" or "))),

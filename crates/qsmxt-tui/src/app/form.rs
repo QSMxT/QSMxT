@@ -241,7 +241,7 @@ impl App {
             inputs: self.input_relevance(),
             axial_forced_by: config.as_ref().and_then(|c| {
                 let names = qsmxt_engine::bridge::axial_only_algorithms(
-                    &c.normalised().0, qsmxt_engine::bridge::RunOrientationFacts { has_measured_r2: false });
+                    &c.normalised().0, qsmxt_engine::bridge::RunOrientationFacts::default());
                 (!names.is_empty()).then(|| names.join(", "))
             }),
             multi_coil: self.multi_coil(),

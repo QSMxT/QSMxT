@@ -1237,10 +1237,10 @@
     (no change)
 --chi-sep-medi-csf-r2star nnls
     /separation/chi_sep_medi/csf_r2star: "arlo" -> "nnls"
---wavesep-dr-pos 2
-    /separation/wavesep/dr_pos: 137.0 -> 2.0
---wavesep-dr-neg 2
-    /separation/wavesep/dr_neg: 137.0 -> 2.0
+--wavesep-dr-pos-3t 2
+    /separation/wavesep/dr_pos_3t: 137.0 -> 2.0
+--wavesep-dr-neg-3t 2
+    /separation/wavesep/dr_neg_3t: 137.0 -> 2.0
 --wavesep-alpha 2
     /separation/wavesep/alpha: 0.2 -> 2.0
 --wavesep-lambda 2
@@ -1253,8 +1253,16 @@
     /separation/wavesep/tol: 0.001 -> 2.0
 --hc-chisep-dr-pos-3t 2
     /separation/hc_chisep/dr_pos_3t: 137.0 -> 2.0
+--hc-chisep-self-calibrate-dr-pos
+    /separation/hc_chisep/self_calibrate_dr_pos: false -> true
+--hc-chisep-dr-neg same-as-dr-pos
+    (no change)
+--hc-chisep-dr-neg zero
+    /separation/hc_chisep/dr_neg: "same-as-dr-pos" -> "zero"
 --hc-chisep-bin-hz 2
     /separation/hc_chisep/bin_hz: 0.25 -> 2.0
+--hc-chisep-force-wm-branch
+    /separation/hc_chisep/force_wm_branch: false -> true
 --chi-sepnet-route toolbox
     (no change)
 --chi-sepnet-route native

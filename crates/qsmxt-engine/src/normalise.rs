@@ -182,15 +182,20 @@ pub fn scan_adjustments(
 
 /// What `auto` (`None`) resolves to for the single-echo phase-offset settings on a scan with
 /// `n_echoes` echoes, set in `c`: the value of QSM.rs's rule for the setting where it applies on
-/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo, and PDF, iSMV or LBV, or TFI). Elsewhere
+/// this scan ([`SINGLE_ECHO_OFFSET_RULES`]: one echo per susceptibility map, and PDF, iSMV or LBV, or TFI). Elsewhere
 /// `auto` stays, and is off (`bridge` takes it as 0), so a multi-echo run's configuration, step
 /// keys and methods text are as they were. An explicit value, 0 included, is left as it is.
 /// TFI's term is set only where TFI can take it (`TfiParams::validate`: the linear data term).
 /// Each value set is added to [`PipelineConfig::required_changes`] and returned, for the log.
 ///
+/// A per-echo QSM ([`crate::bridge::per_echo`]) reconstructs each echo from its own field, which
+/// keeps that echo's initial phase, so the rules fire for it at any echo count (QSM.rs
+/// `Fact::EchoesPerQsm`).
+///
 /// Decided 2026-12-18 (Ashley): the correction is on by default for single-echo data, as QSMxT
 /// adjusts per scan for a bipolar readout ([`scan_adjustments`]); 0 turns it off, which the
-/// toolbox pipelines set ([`crate::pipelines`]).
+/// toolbox pipelines set ([`crate::pipelines`]). Decided 2026-12-24 (Ashley): and for each echo
+/// of a per-echo QSM.
 pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> Vec<String> {
     use qsm_core::pipeline::rules as core;
     let mut out = Vec::new();
@@ -204,7 +209,10 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
         if slot.is_some() {
             continue;
         }
-        let pipeline = crate::bridge::to_qsm_pipeline_config(c);
+        let mut pipeline = crate::bridge::to_qsm_pipeline_config(c);
+        // The per-echo QSM that runs, not a tick the configuration rules out.
+        let per_echo = n_echoes.is_some_and(|n| crate::bridge::per_echo(c, n));
+        pipeline.qsm_per_echo = per_echo;
         let fires = core::RULES.iter().find(|r| r.id == rule_id)
             .and_then(|r| core::check(r, &core::RuleInput::pipeline(&pipeline), &facts).map(|_| r));
         let order = match fires.map(|r| &r.default) {
@@ -220,9 +228,13 @@ pub fn single_echo_offsets(c: &mut PipelineConfig, n_echoes: Option<usize>) -> V
         } else {
             c.bg_removal.offset_order = Some(order);
         }
+        let because = if per_echo {
+            "because each echo's QSM is reconstructed from that echo's field alone, which keeps the echo's initial phase"
+        } else {
+            "because the scan has one echo, whose field keeps the echo's initial phase"
+        };
         let message = format!(
-            "{OFFSET_AUTO_PREFIX} {}, because the scan has one echo, whose field keeps \
-             the echo's initial phase ({setting} = auto, set to {order}; QSM.rs rule {rule_id})",
+            "{OFFSET_AUTO_PREFIX} {}, {because} ({setting} = auto, set to {order}; QSM.rs rule {rule_id})",
             what.replace("{order}", &order.to_string()));
         if !c.required_changes.contains(&message) {
             c.required_changes.push(message.clone());
@@ -697,6 +709,26 @@ mod tests {
         c.inversion.algorithm = QsmAlgorithm::Tfi;
         single_echo_offsets(&mut c, Some(1));
         assert_eq!(c.inversion.tfi.offset_order, Some(2));
+    }
+
+    /// A per-echo QSM reconstructs each echo from its own field, so `auto` takes the rule's value
+    /// at any echo count, and says why; a per-echo tick the configuration rules out does not.
+    #[test]
+    fn auto_takes_the_rules_value_for_each_echo_of_a_per_echo_qsm() {
+        let mut c = with_bfr(crate::enums::BfAlgorithm::Pdf);
+        c.qsm.per_echo = true;
+        let said = single_echo_offsets(&mut c, Some(4));
+        assert_eq!(c.bg_removal.offset_order, Some(3));
+        assert!(said.len() == 1 && said[0].contains("each echo's QSM is reconstructed from that echo's field alone"), "{said:?}");
+        let mut c = PipelineConfig::default();
+        c.inversion.algorithm = QsmAlgorithm::Tfi;
+        c.qsm.per_echo = true;
+        single_echo_offsets(&mut c, Some(4));
+        assert_eq!(c.inversion.tfi.offset_order, Some(2));
+        let mut ruled_out = with_bfr(crate::enums::BfAlgorithm::Pdf);
+        ruled_out.qsm.per_echo = true;
+        ruled_out.pipeline.do_qsm = false;
+        assert!(single_echo_offsets(&mut ruled_out, Some(4)).is_empty());
     }
 
     #[test]

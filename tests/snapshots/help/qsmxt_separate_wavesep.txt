@@ -1,6 +1,6 @@
 WaveSep wavelet-L1 (Fang 2023) — QSM + R2'
 
-Usage: qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r2prime <R2PRIME>
+Usage: qsmxt separate wavesep [OPTIONS] --qsm <QSM> --mask <MASK> --output <OUTPUT> --r2prime <R2PRIME> --field-strength <FIELD_STRENGTH>
 
 Options:
       --qsm <QSM>
@@ -12,17 +12,20 @@ Options:
   -o, --output <OUTPUT>
           Output prefix; writes {prefix}_desc-paramagnetic_Chimap.nii, {prefix}_desc-diamagnetic_Chimap.nii and {prefix}_desc-total_Chimap.nii — the pipeline's names
 
+      --field-strength <FIELD_STRENGTH>
+          B0 field strength in Tesla
+
       --b0-direction <B0_DIRECTION> <B0_DIRECTION> <B0_DIRECTION>
           B0 direction (3 values; default: from the input image's orientation, as `qsmxt run` takes it)
 
       --r2prime <R2PRIME>
           R2' map NIfTI in Hz
 
-      --wavesep-dr-pos <WAVESEP_DR_POS>
-          WaveSep paramagnetic relaxivity (Hz/ppm) (default: 137)
+      --wavesep-dr-pos-3t <WAVESEP_DR_POS_3T>
+          WaveSep paramagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137)
 
-      --wavesep-dr-neg <WAVESEP_DR_NEG>
-          WaveSep diamagnetic relaxivity (Hz/ppm) (default: 137)
+      --wavesep-dr-neg-3t <WAVESEP_DR_NEG_3T>
+          WaveSep diamagnetic relaxivity at 3 T (Hz/ppm); scaled by B0/3 at the scan's field strength (default: 137)
 
       --wavesep-alpha <WAVESEP_ALPHA>
           WaveSep: Proximal-gradient step size (default: 0.2)

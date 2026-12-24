@@ -253,9 +253,11 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
             ..qsm_core::separation::R2starQsmParams::default()
         },
         wavesep: qsm_core::separation::WaveSepParams {
-            dr_pos: s.wavesep.dr_pos, dr_neg: s.wavesep.dr_neg, alpha: s.wavesep.alpha,
+            dr_pos_3t: s.wavesep.dr_pos_3t, dr_neg_3t: s.wavesep.dr_neg_3t, alpha: s.wavesep.alpha,
             lambda: s.wavesep.lambda, wavelet_order: s.wavesep.wavelet_order,
             max_iter: s.wavesep.max_iter, tol: s.wavesep.tol,
+            // The scan's: `run_separation` sets it from the field strength.
+            ..qsm_core::separation::WaveSepParams::default()
         },
         decompose: {
             // The fit's solvers and scale: the reference code's (the default) or the paper's.
@@ -272,6 +274,8 @@ pub fn to_separation_config(cfg: &PipelineConfig) -> PSeparation {
         },
         hc_chisep: qsm_core::separation::HcChisepParams {
             dr_pos_3t: s.hc_chisep.dr_pos_3t, bin_hz: s.hc_chisep.bin_hz,
+            self_calibrate_dr_pos: s.hc_chisep.self_calibrate_dr_pos, dr_neg: s.hc_chisep.dr_neg.into(),
+            force_wm_branch: s.hc_chisep.force_wm_branch,
             ..qsm_core::separation::HcChisepParams::default()
         },
         // The toolbox route runs R2PRIMEnet itself from R2*, under the same field-strength rule.
@@ -383,11 +387,16 @@ fn convert_mask_op(op: &crate::masking::MaskOp, bet: &crate::config::BetConfig) 
 /// `--r2prime-strategy auto` resolves to R2PRIMEnet only when the run has no measured R2 to
 /// subtract, so whether an orientation-sensitive network runs is a per-run question while the
 /// config is shared across runs.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct RunOrientationFacts {
     /// Whether a measured R2 is available for this run: a matched MESE acquisition, or a custom
     /// R2 map under `derivatives/`.
     pub has_measured_r2: bool,
+    /// B0's direction in the scan's voxel coordinates on the acquired grid, when known: LPCNN and
+    /// iQSM+ take the scan's grid only while it is closest to z (QSM.rs
+    /// `OrientationSupport::ArbitraryWhileClosestToZ`). Unknown counts as one that may need axial
+    /// data.
+    pub b0_dir: Option<(f64, f64, f64)>,
 }
 
 /// The configured algorithms that cannot reconstruct a non-axial acquisition.
@@ -415,6 +424,11 @@ pub struct RunOrientationFacts {
 ///   runner intercepts it and `map_bf_alg` sends it to a placeholder. Asking the placeholder about
 ///   orientation answers for the wrong method, so QSM.rs's `iqfm_orientation_support` answers.
 pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -> Vec<String> {
+    // With the direction unknown, a method that needs axial data for some direction may need it.
+    let requires_axial = |s: qsm_core::pipeline::OrientationSupport| match facts.b0_dir {
+        Some(b0) => s.requires_axial(b0),
+        None => s.requires_axial((0.0, 0.0, 1.0)) || s.requires_axial((1.0, 0.0, 0.0)),
+    };
     let mut out = Vec::new();
     let mut note = |requires: bool, stage: &str, name: String| {
         if requires {
@@ -426,13 +440,13 @@ pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -
         // The inversion's support follows `inversion.dl_b0_aligned`: the networks QSM.rs runs on
         // a B0-aligned grid take the scan's grid with `rotate`, and need axial data with `off`.
         let b0_aligned = cfg.dl_b0_aligned();
-        note(to_pipeline_stages(cfg).2.orientation_support().requires_axial(), "dipole inversion",
+        note(requires_axial(to_pipeline_stages(cfg).2.orientation_support()), "dipole inversion",
              cfg.inversion.algorithm.to_string());
 
         // QSMART runs its own inversion inside, so that is the one that matters.
         if cfg.inversion.algorithm == QsmAlgorithm::Qsmart {
             let inner = map_alg(cfg.inversion.qsmart.inversion);
-            note(inner.orientation_support(b0_aligned).requires_axial(), "QSMART inversion",
+            note(requires_axial(inner.orientation_support(b0_aligned)), "QSMART inversion",
                  cfg.inversion.qsmart.inversion.to_string());
         }
 
@@ -442,7 +456,7 @@ pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -
             BfAlgorithm::Iqfm => qsm_core::pipeline::iqfm_orientation_support(b0_aligned),
             other => map_bf_alg(other).orientation_support(),
         };
-        note(bf.requires_axial(), "background field removal",
+        note(requires_axial(bf), "background field removal",
              cfg.bg_removal.algorithm.to_string());
     }
 
@@ -463,7 +477,7 @@ pub fn axial_only_algorithms(cfg: &PipelineConfig, facts: RunOrientationFacts) -
         // χ-sepnet's toolbox route rotates its inputs itself; the network alone assumes B0 along z.
         let native_chisepnet = cfg.separation.algorithm == crate::SeparationAlgorithm::ChiSepNet
             && cfg.separation.chi_sepnet.route == crate::ChiSepNetRoute::Native;
-        note(sep.orientation_support().requires_axial() || native_chisepnet, "chi-separation",
+        note(requires_axial(sep.orientation_support()) || native_chisepnet, "chi-separation",
              cfg.separation.algorithm.to_string());
     }
 
@@ -962,8 +976,28 @@ mod tests {
         cfg
     }
 
+    /// LPCNN and iQSM+ take the scan's grid with its B0 direction while B0 is closest to z, and
+    /// need axial data on a sagittal or coronal scan, or when the direction is not known (QSM.rs
+    /// `OrientationSupport::ArbitraryWhileClosestToZ`).
+    #[test]
+    fn lpcnn_and_iqsm_plus_take_a_tilted_scans_grid_while_b0_is_closest_to_z() {
+        let at = |alg: QsmAlgorithm, b0_dir| {
+            let mut c = PipelineConfig::default();
+            c.inversion.algorithm = alg;
+            !axial_only_algorithms(&c, RunOrientationFacts { has_measured_r2: true, b0_dir }).is_empty()
+        };
+        let (tilted, sagittal, coronal) = ((0.0, 0.5, 0.866), (0.99, 0.0, 0.14), (0.0, 0.99, 0.14));
+        for alg in [QsmAlgorithm::Lpcnn, QsmAlgorithm::IqsmPlus] {
+            assert!(!at(alg, Some(tilted)), "{alg:?}");
+            assert!(at(alg, Some(sagittal)) && at(alg, Some(coronal)), "{alg:?}");
+            assert!(at(alg, None), "{alg:?}: unknown");
+        }
+        assert!(at(QsmAlgorithm::Autoqsm, Some(tilted)));
+        assert!(!at(QsmAlgorithm::Rts, Some(sagittal)) && !at(QsmAlgorithm::Rts, None));
+    }
+
     fn gate(cfg: &PipelineConfig, has_measured_r2: bool) -> Vec<String> {
-        axial_only_algorithms(cfg, RunOrientationFacts { has_measured_r2 })
+        axial_only_algorithms(cfg, RunOrientationFacts { has_measured_r2, b0_dir: None })
     }
 
     /// R2PRIMEnet used to sit outside the gate entirely: a run could have everything else
@@ -1040,7 +1074,7 @@ mod tests {
         assert!(listed.iter().any(|s| s.contains("iqfm")), "off: {listed:?}");
         // The placeholder it maps to must not be what answered.
         assert_eq!(map_bf_alg(crate::enums::BfAlgorithm::Iqfm), PBgAlg::Vsharp);
-        assert!(!PBgAlg::Vsharp.orientation_support().requires_axial());
+        assert!(!PBgAlg::Vsharp.orientation_support().requires_axial((0.0, 0.0, 1.0)));
     }
 
     /// Classical background removal is unaffected by the iQFM special case.

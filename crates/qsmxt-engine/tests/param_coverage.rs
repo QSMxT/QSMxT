@@ -120,7 +120,7 @@ fn qsmxt_engine_covers_qsm_core_separation_params() {
     assert_eq!(<c::ChiSepIlsqrConfig as Default>::default().params().prc_w_i, q::separation::ChiSepIlsqrParams::default().prc_w_i);
     cover!(q::separation::ChiSepMediParams => c::ChiSepMediConfig, ignore: ["cf"]);
     cover!(q::separation::R2starQsmParams => c::R2starQsmConfig, ignore: ["b0"]);
-    cover!(q::separation::WaveSepParams => c::WaveSepConfig);
+    cover!(q::separation::WaveSepParams => c::WaveSepConfig, ignore: ["b0"]);
     // `solvers` picks each stage's solver; qsm-core has one (lsqcurvefit's trust-region-reflective
     // method, the reference's), so there is nothing to choose yet.
     // The stage solvers and the magnitude scale are chosen together by `fit` (reference-code or

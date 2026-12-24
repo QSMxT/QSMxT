@@ -373,7 +373,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `bg_removal.erode_voxels` | whole number, voxels, at least 0 | `0` | `--bf-erode-voxels` | Erode the brain mask before background removal; the field map itself is not masked again. |
 | `bg_removal.polish_mask` | true or false | `false` | `--bf-polish-mask` | Keep the background-removal mask's largest connected component, holes filled, as STI Suite's PolishMask. |
 | `bg_removal.ukb_mask_trim` | true or false | `false` | `--bf-ukb-mask-trim` | Trim the mask by the phase reliability of the first and last echo before and after background removal, as UK Biobank's pipeline does. |
-| `bg_removal.offset_order` | whole number, from 0 to 3 | unset | `--bf-offset-order` | Remove a polynomial of this degree, fitted over the mask, from the local field: a single echo's phase offset, which PDF, iSMV and LBV leave in. Blank = auto: 3 on a one-echo scan, otherwise 0; 0 = off. May be left unset. |
+| `bg_removal.offset_order` | whole number, from 0 to 3 | unset | `--bf-offset-order` | Remove a polynomial of this degree, fitted over the mask, from the local field: one echo's phase offset, which PDF, iSMV and LBV leave in. Blank = auto: 3 on a one-echo scan or a per-echo QSM, otherwise 0; 0 = off. May be left unset. |
 | `bg_removal.vsharp.deconvolve` | true or false | `false` | `--vsharp-deconvolve` | Undo the SMV high-pass with a truncated-SVD deconvolution. |
 | `bg_removal.vsharp.threshold` | number, greater than 0 | `0.05` | `--vsharp-threshold` | Deconvolution (TSVD) threshold. |
 | `bg_removal.vsharp.max_radius` | number, mm | `12.0` | `--vsharp-max-radius` | Largest SMV kernel radius. |
@@ -483,7 +483,7 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `inversion.tfi.tol` | number | `0.1` | `--tfi-tol` | Outer convergence tolerance. |
 | `inversion.tfi.merit` | true or false | `true` | `--tfi-merit` | Iteratively down-weight voxels whose residual stays large. |
 | `inversion.tfi.linear` | true or false | `true` | `--tfi-linear` | Fit the field linearly, as the TFI paper does; off uses MEDI's exponential data term. |
-| `inversion.tfi.offset_order` | whole number, from 0 to 3 | unset | `--tfi-offset-order` | Fit a polynomial phase offset of this degree together with χ: a single echo's phase offset, which TFI otherwise puts into χ (needs the linear data term). Blank = auto: 2 on a one-echo scan, otherwise 0; 0 = off. May be left unset. |
+| `inversion.tfi.offset_order` | whole number, from 0 to 3 | unset | `--tfi-offset-order` | Fit a polynomial phase offset of this degree together with χ: one echo's phase offset, which TFI otherwise puts into χ (needs the linear data term). Blank = auto: 2 on a one-echo scan or a per-echo QSM, otherwise 0; 0 = off. May be left unset. |
 | `inversion.tfi.data_weighting` | choice | `1` | `--tfi-data-weighting` | How the voxels of the field are weighted in the data term. Values: `0`, `1`. |
 | `inversion.tfi.te` | echo time | `"spacing"` | `--tfi-te` | The echo time the field is converted to phase at. Values: `first`, `last`, `spacing`, `sum`, a time in seconds, `{ seconds = … }`. |
 | `inversion.ilsqr.tol` | number | `0.001` | `--ilsqr-tol` | Convergence tolerance. |
@@ -657,15 +657,18 @@ goes in the file (`a.b.c` is `c` under `[a.b]`), what it takes, its default, and
 | `separation.chi_sep_medi.qsm_ilsqr.pad_mm` | number, mm, at least 0 | `12.0` | `--chi-sep-medi-qsm-pad-mm` | Zero-padding per side of the iLSQR that reconstructs the QSM χ-separation starts from. |
 | `separation.chi_sep_medi.qsm_ilsqr.precision` | choice | `"double"` | `--chi-sep-medi-qsm-precision` | Arithmetic of the two least-squares solves of the iLSQR that reconstructs the QSM χ-separation starts from. Values: `double`, `single`. |
 | `separation.chi_sep_medi.csf_r2star` | choice | `"arlo"` | `--chi-sep-medi-csf-r2star` | The R2\* fit the CSF mask is extracted from. Values: `arlo`, `nnls`. |
-| `separation.wavesep.dr_pos` | number, Hz/ppm | `137.0` | `--wavesep-dr-pos` | Paramagnetic relaxivity. |
-| `separation.wavesep.dr_neg` | number, Hz/ppm | `137.0` | `--wavesep-dr-neg` | Diamagnetic relaxivity. |
+| `separation.wavesep.dr_pos_3t` | number, Hz/ppm | `137.0` | `--wavesep-dr-pos-3t` | Paramagnetic relaxivity at 3 T; scaled by B0/3. |
+| `separation.wavesep.dr_neg_3t` | number, Hz/ppm | `137.0` | `--wavesep-dr-neg-3t` | Diamagnetic relaxivity at 3 T; scaled by B0/3. |
 | `separation.wavesep.alpha` | number | `0.2` | `--wavesep-alpha` | Proximal-gradient step size. |
 | `separation.wavesep.lambda` | number | `0.02` | `--wavesep-lambda` | Wavelet L1 soft-threshold weight. |
 | `separation.wavesep.wavelet_order` | whole number, from 1 to 4 | `4` | `--wavesep-wavelet-order` | Daubechies order. |
 | `separation.wavesep.max_iter` | whole number | `100` | `--wavesep-max-iter` | ISTA max iterations. |
 | `separation.wavesep.tol` | number | `0.001` | `--wavesep-tol` | Relative-change stop tolerance. |
-| `separation.hc_chisep.dr_pos_3t` | number, Hz/ppm, greater than 0 | `137.0` | `--hc-chisep-dr-pos-3t` | Paramagnetic relaxivity at 3T. |
+| `separation.hc_chisep.dr_pos_3t` | number, Hz/ppm, greater than 0 | `137.0` | `--hc-chisep-dr-pos-3t` | Paramagnetic relaxivity at 3 T; scaled by B0/3. |
+| `separation.hc_chisep.self_calibrate_dr_pos` | true or false | `false` | `--hc-chisep-self-calibrate-dr-pos` | Estimate Dr+ from the 5th percentile of R2'/χ, within 0.3–3× the 3 T value scaled. |
+| `separation.hc_chisep.dr_neg` | choice | `"same-as-dr-pos"` | `--hc-chisep-dr-neg` | The diamagnetic relaxivity of the closed form. Values: `same-as-dr-pos`, `zero`. |
 | `separation.hc_chisep.bin_hz` | number, Hz | `0.25` | `--hc-chisep-bin-hz` | R2' bin width for the anchored grid search. |
+| `separation.hc_chisep.force_wm_branch` | true or false | `false` | `--hc-chisep-force-wm-branch` | Run the white-matter fit even when the echo span is under 30 ms or the last echo under 35 ms (diagnostic). |
 | `separation.chi_sepnet.route` | choice | `"toolbox"` | `--chi-sepnet-route` | How χ-sepnet's inputs are prepared: the authors' route or the network alone. Values: `toolbox`, `native`. |
 | `separation.chi_sepnet.patch` | three whole numbers, voxels, at least 16 | `[192, 192, 128]` | `--chi-sepnet-patch` | Sliding-window patch D H W, each a multiple of 16. |
 | `separation.chi_sepnet.frame_patch` | three whole numbers, voxels, at least 16 | unset | `--chi-sepnet-frame-patch` | Patch size for running the networks piece by piece, which needs less memory, each a multiple of 16; empty runs the whole frame at once. May be left unset. |

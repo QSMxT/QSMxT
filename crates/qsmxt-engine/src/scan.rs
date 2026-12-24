@@ -214,6 +214,7 @@ impl ScanFacts {
 pub fn orientation_facts(facts: &ScanFacts, config: &PipelineConfig) -> crate::bridge::RunOrientationFacts {
     crate::bridge::RunOrientationFacts {
         has_measured_r2: facts.mese_echo_times.is_some() || config.separation.custom_r2_tool.is_some(),
+        b0_dir: facts.acquired_b0_direction(),
     }
 }
 
@@ -454,11 +455,10 @@ pub fn resolve_geometry(
         GridChoice::Axial { forced_by } => {
             if let Some(axial_only) = &forced_by {
                 log::info!(
-                    "Resampling to axial because {} {} no B0 direction and {} it is +z; B0 is \
+                    "Resampling to axial because {} {} B0 along the slice normal on this scan; B0 is \
                      {:.1}° from the slice normal here",
                     axial_only.join(", "),
-                    if axial_only.len() == 1 { "takes" } else { "take" },
-                    if axial_only.len() == 1 { "it assumes" } else { "they assume" },
+                    if axial_only.len() == 1 { "needs" } else { "need" },
                     tilt
                 );
             }
@@ -514,11 +514,13 @@ enum GridChoice {
 }
 
 fn grid_choice(affine: &[f64; 16], facts: &ScanFacts, config: &PipelineConfig) -> GridChoice {
-    // An algorithm that only understands axial data settles the question before anything else
-    // does. It takes no B0 direction, so neither a sidecar nor the affine can help it: the only
-    // way to reconstruct correctly is to move the data. Below the obliquity threshold the tilt
-    // is small enough not to bother.
-    let axial_only = crate::bridge::axial_only_algorithms(config, orientation_facts(facts, config));
+    // An algorithm that needs axial data on this scan settles the question before anything else
+    // does: one that takes no B0 direction, or LPCNN and iQSM+ when B0 is not closest to the slice
+    // axis (the sidecar's B0_dir, else this affine's). The only way to reconstruct correctly is to
+    // move the data. Below the obliquity threshold the tilt is small enough not to bother.
+    let b0_dir = facts.b0_dir.or_else(|| Some(qsm_core::geometry::b0_direction_from_affine(affine)));
+    let orientation = crate::bridge::RunOrientationFacts { b0_dir, ..orientation_facts(facts, config) };
+    let axial_only = crate::bridge::axial_only_algorithms(config, orientation);
     if !axial_only.is_empty() && tilted_for_axial_only(affine) {
         return GridChoice::Axial { forced_by: Some(axial_only) };
     }
@@ -748,7 +750,7 @@ pub fn grid_decision(meta: &RunMetadata, facts: &ScanFacts, config: &PipelineCon
         Decision::new(Topic::Grid, Choice::Acquired, "Processed on the acquired grid.").with_detail(detail)
     } else if !axial_only.is_empty() && tilted_for_axial_only(&acquired_affine) {
         Decision::new(Topic::Grid, Choice::ResampledForAlgorithm,
-            "Resampled onto an axial grid, as an algorithm the run uses assumes B0 along the slice normal.")
+            "Resampled onto an axial grid, as an algorithm the run uses needs B0 along the slice normal on this scan.")
             .with_detail(format!("{detail}; {}", axial_only.join(", ")))
     } else {
         Decision::new(Topic::Grid, Choice::Resampled, "Resampled onto an axial grid, the acquisition being oblique.")
